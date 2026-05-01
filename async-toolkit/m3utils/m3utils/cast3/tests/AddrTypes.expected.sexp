@@ -8,5 +8,5 @@
   (module "AddrTypes" (exports "AddrTypes")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "r" (id raw_addr)) (seq (recv (id R) (id r)) (send (id V) (val (apply (id ord) (id r)) (id virt_addr))))))))))))
+        (do
+          (chp-block (sequence (var-decl "r" (id raw_addr)) (sequence (recv (id R) (id r)) (send (id V) (val (apply (id ord) (id r)) (id virt_addr))))))))))))

@@ -8,12 +8,12 @@
   (module "WCHBSpec" (exports (id WCHB))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "v" (boolean #f)) (seq (assign (id v) #f) (loop
-          (seq (sel
+        (chp-block (sequence (var-decl "v" (boolean #f)) (sequence (assign (id v) #f) (do
+          (sequence (nondet-if
                 (guard (not (id v))
-                  (seq (recv (id Li) (id v)) (send (id Lo) #t)))
+                  (sequence (recv (id Li) (id v)) (send (id Lo) #t)))
                 (guard (id v)
-                  (seq (recv (id Ri) (id v)) (send (id Ro) #t)))) (send (id Lo) #f) (send (id Ro) #f))))))))))
+                  (sequence (recv (id Ri) (id v)) (send (id Ro) #t)))) (send (id Lo) #f) (send (id Ro) #f))))))))))
   (module "WCHBPRS" (exports (id WCHB))
     (reveal (id T) (process
       (prs "Li & ~Ro -> Ro+\n~Li -> Ro-\nRi -> Lo+\n~Ri -> Lo-")))))

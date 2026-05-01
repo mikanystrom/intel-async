@@ -6,8 +6,8 @@
   (module "DoublerSpec" (exports (id Doubler))
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id L) (id x)) (send (id R) (+ (id x) (id x)))))))))))
+        (do
+          (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id L) (id x)) (send (id R) (+ (id x) (id x)))))))))))
   (generic-interface "AddK" (params (param-nat "W") (param-nat "K"))
     (type-opaque "T" (process-type
         (port "L" - (integer #f #f (id W) ()))

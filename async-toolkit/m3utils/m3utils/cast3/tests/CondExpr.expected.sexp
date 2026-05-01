@@ -6,5 +6,5 @@
   (module "CondExpr" (exports "CondExpr")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
-          (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id L) (id x)) (send (id R) (cond-expr (> (id x) 10) (id x) 0)))))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (do
+          (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id L) (id x)) (send (id R) (cond-expr (> (id x) 10) (id x) 0)))))))))))))

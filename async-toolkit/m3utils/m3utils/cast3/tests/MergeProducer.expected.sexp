@@ -7,4 +7,4 @@
     (import (id MergeTypes))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (member-access (id MergeTypes) data_t)) (seq (assign (id n) 42) (send (id Out) (id n))))))))))
+        (chp-block (sequence (var-decl "n" (member-access (id MergeTypes) data_t)) (sequence (assign (id n) 42) (send (id Out) (id n))))))))))

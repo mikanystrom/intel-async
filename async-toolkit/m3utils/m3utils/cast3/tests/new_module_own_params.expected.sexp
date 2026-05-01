@@ -6,10 +6,10 @@
   (module "Stage" (exports "Stage")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (loop
-          (seq (recv (id L) (id x)) (send (id R) (id x))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f (id W) ())) (do
+          (sequence (recv (id L) (id x)) (send (id R) (id x))))))))))
   (module "FastStage" (exports (id Stage))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (loop
-          (seq (recv (id L) (id x)) (send (id R) (+ (id x) (id K))))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f (id W) ())) (do
+          (sequence (recv (id L) (id x)) (send (id R) (+ (id x) (id K))))))))))))

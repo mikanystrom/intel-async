@@ -24,8 +24,8 @@
     (import (id WordALU))
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "a" (member-access (id Types) word)) (var-decl "b" (member-access (id Types) word)) (var-decl "cmd" (member-access (id WordALU) op)) (seq (recv (id A) (id a)) (recv (id B) (id b)) (recv (id Op) (id cmd)) (sel
+        (do
+          (chp-block (sequence (var-decl "a" (member-access (id Types) word)) (var-decl "b" (member-access (id Types) word)) (var-decl "cmd" (member-access (id WordALU) op)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (recv (id Op) (id cmd)) (nondet-if
                 (guard (== (id cmd) (member-access (id WordALU) alu_add))
                   (send (id R) (+ (id a) (id b))))
                 (guard (== (id cmd) (member-access (id WordALU) alu_sub))

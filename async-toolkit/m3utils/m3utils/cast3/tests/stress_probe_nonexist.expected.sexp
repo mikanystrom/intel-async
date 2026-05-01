@@ -6,9 +6,9 @@
   (module "StressProbeNone" (exports "StressProbeNone")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (loop
-          (sel
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (do
+          (nondet-if
                 (guard (probe (id Z))
-                  (seq (recv (id Z) (id x)) (send (id R) (id x))))
-                (else-guard
-                  (skip)))))))))))
+                  (sequence (recv (id Z) (id x)) (send (id R) (id x))))
+                (else
+                  skip))))))))))

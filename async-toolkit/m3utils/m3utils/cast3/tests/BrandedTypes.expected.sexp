@@ -8,5 +8,5 @@
   (module "BrandedTypes" (exports "BrandedTypes")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "a" (id addr_a)) (seq (recv (id A) (id a)) (send (id B) (id a)))))))))))
+        (do
+          (chp-block (sequence (var-decl "a" (id addr_a)) (sequence (recv (id A) (id a)) (send (id B) (id a)))))))))))

@@ -408,10 +408,16 @@
                            ,(resolve-expr (cadddr expr) env))))
 
         ;; const-def inside CHP: evaluate at elaboration time, bind read-only
-        ((const-def)
-         (let ((val (eval-const (caddr expr) env)))
-           (env-bind! env (cadr expr) `(const-def ,(cadr expr) ,val))
-           `(const-def ,(cadr expr) ,val)))
+        ;; New format: (const (id name) value) — extract name from (id ...)
+        ((const-def const)
+         (let* ((raw-name (cadr expr))
+                (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                          (let ((n (cadr raw-name)))
+                            (if (symbol? n) (symbol->string n) n))
+                          raw-name))
+                (val (eval-const (caddr expr) env)))
+           (env-bind! env name `(const-def ,name ,val))
+           `(const-def ,name ,val)))
 
         ((ghost-var-decl)
          `(ghost-var-decl ,(cadr expr) ,(resolve-type (caddr expr) env)))
@@ -446,6 +452,7 @@
         ((skip abort) expr)
 
         ;; simple-if: evaluate guard, if true execute body, else skip
+        ;; New format: merged into 'if (same handling)
         ((simple-if)
          (let ((guard (resolve-expr (cadr expr) env))
                (body (map (lambda (s) (resolve-expr s env)) (cddr expr))))
@@ -457,22 +464,24 @@
         ((print)
          `(print ,(resolve-expr (cadr expr) env)))
 
-        ((seq)
-         `(seq ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
+        ((seq sequence)
+         `(,(car expr) ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
 
-        ((par)
-         `(par ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
+        ((par parallel)
+         `(,(car expr) ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
 
         ;; sel: nondeterministic (:), det-sel: deterministic ([]),
         ;; ndet-sel: explicit nondeterministic (legacy)
-        ((sel det-sel ndet-sel)
+        ;; New format: if (deterministic), nondet-if (nondeterministic)
+        ((sel det-sel ndet-sel if nondet-if)
          `(,(car expr) ,@(map (lambda (g)
                                 (cond
-                                  ((eq? (car g) 'else-guard)
-                                   ;; else-guard: no guard expression, just body
-                                   `(else-guard ,@(map (lambda (s) (resolve-expr s env))
-                                                       (cdr g))))
-                                  ((memq (car g) '(repl-det-guard repl-nondet-guard))
+                                  ((memq (car g) '(else-guard else))
+                                   ;; else-guard/else: no guard expression, just body
+                                   `(,(car g) ,@(map (lambda (s) (resolve-expr s env))
+                                                     (cdr g))))
+                                  ((memq (car g) '(repl-det-guard repl-nondet-guard
+                                                   repl-if repl-nondet-if))
                                    ;; Replicated guard: resolve range and inner guard
                                    (let* ((var-name (cadr g))
                                           (range-expr (caddr g))
@@ -482,8 +491,8 @@
                                      `(,(car g) ,var-name
                                        (range ,(resolve-expr (cadr range-expr) env)
                                               ,(resolve-expr (caddr range-expr) env))
-                                       ,(if (eq? (car inner-guard) 'else-guard)
-                                            `(else-guard ,@(map (lambda (s) (resolve-expr s loop-env))
+                                       ,(if (memq (car inner-guard) '(else-guard else))
+                                            `(,(car inner-guard) ,@(map (lambda (s) (resolve-expr s loop-env))
                                                                 (cdr inner-guard)))
                                             `(guard ,(resolve-expr (cadr inner-guard) loop-env)
                                                     ,@(map (lambda (s) (resolve-expr s loop-env))
@@ -499,8 +508,9 @@
         ;; (repl-sel "i" (range lo hi) guard ...)
         ;; (repl-det-sel "i" (range lo hi) guard ...)
         ;; (repl-nondet-sel "i" (range lo hi) guard ...)
+        ;; New format: repl-if, repl-nondet-if
         ;; Range bounds may be runtime expressions — preserve as-is.
-        ((repl-sel repl-det-sel repl-nondet-sel)
+        ((repl-sel repl-det-sel repl-nondet-sel repl-if repl-nondet-if)
          (let* ((var-name (cadr expr))
                 (range-expr (caddr expr))
                 (template-guards (cdddr expr))
@@ -511,9 +521,9 @@
                     ,(resolve-expr (caddr range-expr) env))
              ,@(map (lambda (g)
                       (cond
-                        ((eq? (car g) 'else-guard)
-                         `(else-guard ,@(map (lambda (s) (resolve-expr s loop-env))
-                                             (cdr g))))
+                        ((memq (car g) '(else-guard else))
+                         `(,(car g) ,@(map (lambda (s) (resolve-expr s loop-env))
+                                           (cdr g))))
                         ((eq? (car g) 'guard)
                          `(guard ,(resolve-expr (cadr g) loop-env)
                                  ,@(map (lambda (s) (resolve-expr s loop-env))
@@ -521,23 +531,25 @@
                         (else (resolve-expr g loop-env))))
                     template-guards))))
 
-        ((loop)
+        ((loop do nondet-do)
          ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
-         ;; If body is already a selection (det-sel/sel), keep as-is.
+         ;; If body is already a selection (det-sel/sel/if/nondet-if), keep as-is.
          ;; Otherwise wrap in (det-sel (guard #t body)).
+         ;; Preserves the original tag (loop, do, or nondet-do).
          (let ((resolved-body (map (lambda (s) (resolve-expr s env)) (cdr expr))))
            (if (and (= (length resolved-body) 1)
                     (pair? (car resolved-body))
-                    (memq (car (car resolved-body)) '(det-sel sel ndet-sel)))
-               `(loop ,(car resolved-body))
-               `(loop (det-sel (guard #t ,@resolved-body))))))
+                    (memq (car (car resolved-body))
+                          '(det-sel sel ndet-sel if nondet-if)))
+               `(,(car expr) ,(car resolved-body))
+               `(,(car expr) (det-sel (guard #t ,@resolved-body))))))
 
         ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
         ;; <i:N:body> — N evaluated once at entry, i scoped to body.
         ;; We preserve it as (counted-loop var count body...) for the
         ;; runtime/synthesis backend. Only in subcells context (handled
         ;; separately in resolve-subcells-body) is it unrolled.
-        ((elab-loop)
+        ((elab-loop sequential-loop)
          (let* ((var-name (cadr expr))
                 (range-expr (caddr expr))
                 (body-exprs (cdddr expr))
@@ -558,7 +570,7 @@
                               ,@resolved-body)))))
 
         ;; Elab-par-loop: unroll to parallel
-        ((elab-par-loop)
+        ((elab-par-loop parallel-loop)
          (let* ((var-name (cadr expr))
                 (range-expr (caddr expr))
                 (body-exprs (cdddr expr))
@@ -962,7 +974,7 @@
                                                '()))
                                acc))))))
 
-                ((elab-loop)
+                ((elab-loop sequential-loop)
                  ;; (elab-loop "i" range-expr stmt ...)
                  (let* ((var-name (cadr item))
                         (range-expr (caddr item))
@@ -1111,8 +1123,8 @@
                 (cond
                   ((null? body) (loop (cdr rest) inner-acc))
                   ((not (pair? (car body))) (scan (cdr body) inner-acc))
-                  ((and (pair? (car body)) (eq? (car (car body)) 'seq))
-                   ;; Recurse into seq children
+                  ((and (pair? (car body)) (memq (car (car body)) '(seq sequence)))
+                   ;; Recurse into seq/sequence children
                    (scan (append (cdr (car body)) (cdr body)) inner-acc))
                   ((memq (car (car body)) '(var-decl var-decl-init var-decl-infer))
                    (scan (cdr body) (cons (cadr (car body)) inner-acc)))
@@ -1268,9 +1280,14 @@
                 (init (resolve-expr (cadddr decl) env)))
            (env-bind! env (cadr decl) ty)
            `(ghost-var-decl-init ,(cadr decl) ,ty ,init)))
-        ((const-def)
+        ((const-def const)
          ;; Constant declaration inside block scope — evaluate at elaboration time
-         (let* ((name (cadr decl))
+         ;; New format: (const (id name) value) — extract name from (id ...)
+         (let* ((raw-name (cadr decl))
+                (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                          (let ((n (cadr raw-name)))
+                            (if (symbol? n) (symbol->string n) n))
+                          raw-name))
                 (val (eval-const (caddr decl) env)))
            (env-bind! env name `(const-def ,name ,val))
            `(const-def ,name ,val)))

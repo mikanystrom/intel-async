@@ -8,5 +8,5 @@
   (module "PortTest" (exports "PortTest")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (var-decl "cfg" (integer #f #f 4 (0 15))) (seq (recv (id Config) (id cfg)) (loop
-          (seq (recv (id DataIn) (id x)) (send (id DataOut) (id x)) (send (id Status) #t)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (var-decl "cfg" (integer #f #f 4 (0 15))) (sequence (recv (id Config) (id cfg)) (do
+          (sequence (recv (id DataIn) (id x)) (send (id DataOut) (id x)) (send (id Status) #t)))))))))))

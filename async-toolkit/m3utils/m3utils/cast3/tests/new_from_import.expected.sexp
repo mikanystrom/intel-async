@@ -13,5 +13,5 @@
     (from-import (id DataTypes) (as "WIDTH" "W"))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (id word)) (loop
-          (seq (recv (id L) (id x)) (send (id R) (id x)))))))))))
+        (chp-block (sequence (var-decl "x" (id word)) (do
+          (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))))

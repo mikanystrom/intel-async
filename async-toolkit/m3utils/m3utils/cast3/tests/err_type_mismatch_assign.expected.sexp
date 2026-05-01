@@ -7,4 +7,4 @@
       (process-type
         (port "R" + (integer #f #f 8 (0 255))))
       (chp
-        (chp-block (seq (var-decl "x" (boolean #f)) (seq (assign (id x) 42) (send (id R) 0)))))))))
+        (chp-block (sequence (var-decl "x" (boolean #f)) (sequence (assign (id x) 42) (send (id R) 0)))))))))

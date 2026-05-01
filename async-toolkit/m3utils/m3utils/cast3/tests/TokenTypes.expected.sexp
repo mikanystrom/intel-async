@@ -14,5 +14,5 @@
     (import (id WidgetTypes))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (member-access (id TokenTypes) token_a)) (loop
-          (seq (recv (id A) (id a)) (send (id B) (id a)))))))))))
+        (chp-block (sequence (var-decl "a" (member-access (id TokenTypes) token_a)) (do
+          (sequence (recv (id A) (id a)) (send (id B) (id a)))))))))))

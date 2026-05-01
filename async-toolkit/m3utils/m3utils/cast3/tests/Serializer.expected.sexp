@@ -6,8 +6,8 @@
   (module "Serializer" (exports "Serializer")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "d0" (integer #f #f (id W) ())) (var-decl "d1" (integer #f #f (id W) ())) (seq (recv (id Par) (id d0)) (recv (id Par) (id d1)) (send (id Ser) (id d0)) (send (id Ser) (id d1))))))))))
+        (do
+          (chp-block (sequence (var-decl "d0" (integer #f #f (id W) ())) (var-decl "d1" (integer #f #f (id W) ())) (sequence (recv (id Par) (id d0)) (recv (id Par) (id d1)) (send (id Ser) (id d0)) (send (id Ser) (id d1))))))))))
   (generic-interface "Deserializer" (params (param-nat "W"))
     (type-opaque "T" (process-type
         (port "Ser" - (integer #f #f (id W) ()))
@@ -15,8 +15,8 @@
   (module "Deserializer" (exports "Deserializer")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "d0" (integer #f #f (id W) ())) (var-decl "d1" (integer #f #f (id W) ())) (seq (recv (id Ser) (id d0)) (recv (id Ser) (id d1)) (send (id Par) (id d0)) (send (id Par) (id d1))))))))))
+        (do
+          (chp-block (sequence (var-decl "d0" (integer #f #f (id W) ())) (var-decl "d1" (integer #f #f (id W) ())) (sequence (recv (id Ser) (id d0)) (recv (id Ser) (id d1)) (send (id Par) (id d0)) (send (id Par) (id d1))))))))))
   (interface "SerDesLink"
     (type-opaque "T" (process-type
         (port "TxIn" - (integer #f #f 8 ()))

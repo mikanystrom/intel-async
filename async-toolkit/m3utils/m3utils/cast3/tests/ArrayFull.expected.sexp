@@ -10,4 +10,4 @@
   (module "ArrayFull" (exports "ArrayFull")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "w" (id schedule)) (var-decl "acc" (id word)) (seq (recv (id In) (id w)) (assign (id acc) (array-access (id w) 0)) (assign (id acc) (+ (id acc) (array-access (id w) 1))) (assign (id acc) (+ (id acc) (array-access (id w) 2))) (assign (id acc) (+ (id acc) (array-access (id w) 3))) (send (id Out) (id acc))))))))))
+        (chp-block (sequence (var-decl "w" (id schedule)) (var-decl "acc" (id word)) (sequence (recv (id In) (id w)) (assign (id acc) (array-access (id w) 0)) (assign (id acc) (+ (id acc) (array-access (id w) 1))) (assign (id acc) (+ (id acc) (array-access (id w) 2))) (assign (id acc) (+ (id acc) (array-access (id w) 3))) (send (id Out) (id acc))))))))))

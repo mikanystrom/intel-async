@@ -9,5 +9,5 @@
   (module "ParallelCompose" (exports "ParallelCompose")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "c" (integer #f #f 8 (0 255))) (loop
-          (seq (par (recv (id A) (id a)) (recv (id B) (id b)) (recv (id C) (id c))) (par (send (id X) (id a)) (send (id Y) (+ (id b) (id c)))))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "c" (integer #f #f 8 (0 255))) (do
+          (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b)) (recv (id C) (id c))) (parallel (send (id X) (id a)) (send (id Y) (+ (id b) (id c)))))))))))))

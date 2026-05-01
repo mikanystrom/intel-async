@@ -2,4 +2,4 @@
   (module "Hello" (exports "Hello")
     (reveal (id T) (process
       (chp
-        (print "hello, world!"))))))
+        (eval (apply (id print) "hello, world!")))))))

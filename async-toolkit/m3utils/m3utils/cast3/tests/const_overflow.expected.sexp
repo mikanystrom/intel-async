@@ -7,4 +7,4 @@
   (module "ConstOverflow" (exports "ConstOverflow")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (id small)) (seq (assign (id x) (id MAX)) (send (id R) (id x))))))))))
+        (chp-block (sequence (var-decl "x" (id small)) (sequence (assign (id x) (id MAX)) (send (id R) (id x))))))))))

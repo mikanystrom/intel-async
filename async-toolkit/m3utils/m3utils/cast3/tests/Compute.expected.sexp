@@ -12,5 +12,5 @@
   (module "ComputeImpl" (exports (id Compute) (id Debug))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (loop
-          (seq (recv (id A) (id a)) (recv (id B) (id b)) (print (id a)) (print (id b)) (send (id S) (+ (id a) (id b))))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (do
+          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (eval (apply (id print) (id a))) (eval (apply (id print) (id b))) (send (id S) (+ (id a) (id b))))))))))))

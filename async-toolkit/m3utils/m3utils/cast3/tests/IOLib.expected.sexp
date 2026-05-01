@@ -10,4 +10,4 @@
     (import (id IOLib))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 32 ())) (var-decl "y" (integer #f #f 32 ())) (seq (assign (id x) (call-qualified "IOLib" "readWord" 0)) (assign (id y) (call-qualified "IOLib" "addWords" (id x) (id x))) (print (id y))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 32 ())) (var-decl "y" (integer #f #f 32 ())) (sequence (assign (id x) (call-qualified "IOLib" "readWord" 0)) (assign (id y) (call-qualified "IOLib" "addWords" (id x) (id x))) (eval (apply (id print) (id y)))))))))))

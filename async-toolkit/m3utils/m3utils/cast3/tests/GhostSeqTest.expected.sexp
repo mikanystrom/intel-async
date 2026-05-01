@@ -7,5 +7,5 @@
   (module "GhostSeqTest" (exports "GhostSeqTest")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (ghost-var-decl "t" (seq-type (integer #f #f () ()))) (chp-block (loop
-          (seq (recv (id L) (id x)) (ghost-assign (id t) (apply (id append) (id t) (id x))) (send (id R) (id x)))))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (ghost-var-decl "t" (seq-type (integer #f #f () ()))) (chp-block (do
+          (sequence (recv (id L) (id x)) (ghost-assign (id t) (apply (id append) (id t) (id x))) (send (id R) (id x)))))))))))))

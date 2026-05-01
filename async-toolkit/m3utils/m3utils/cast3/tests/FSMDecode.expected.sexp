@@ -9,9 +9,9 @@
   (module "FSMDecode" (exports "FSMDecode")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "raw" (integer #f #f 2 ())) (seq (recv (id Raw) (id raw)) (sel
+        (do
+          (chp-block (sequence (var-decl "raw" (integer #f #f 2 ())) (sequence (recv (id Raw) (id raw)) (nondet-if
                 (guard (<= (id raw) 2)
-                  (seq (send (id S) (decode (id raw) (id state))) (send (id Valid) #t)))
+                  (sequence (send (id S) (decode (id raw) (id state))) (send (id Valid) #t)))
                 (guard (> (id raw) 2)
                   (send (id Valid) #f))))))))))))

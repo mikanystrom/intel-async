@@ -8,4 +8,4 @@
   (module "RW" (exports (id Reader) (id Writer))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id W) (id x)) (send (id R) (id x))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id W) (id x)) (send (id R) (id x))))))))))

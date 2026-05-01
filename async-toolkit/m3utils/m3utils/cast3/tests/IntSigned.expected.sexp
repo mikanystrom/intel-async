@@ -8,5 +8,5 @@
   (module "IntSigned" (exports "IntSigned")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #t () ((- 128) 127))) (var-decl "b" (integer #f #t 32 (-2147483648 2147483647))) (loop
-          (seq (recv (id A) (id a)) (assign (id b) (id a)) (assign (id b) (- (id a))) (assign (id b) (+ (id a) 100)) (assign (id b) (* (id a) (id a))) (send (id B) (id b)))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #t () ((- 128) 127))) (var-decl "b" (integer #f #t 32 (-2147483648 2147483647))) (do
+          (sequence (recv (id A) (id a)) (assign (id b) (id a)) (assign (id b) (- (id a))) (assign (id b) (+ (id a) 100)) (assign (id b) (* (id a) (id a))) (send (id B) (id b)))))))))))

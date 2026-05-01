@@ -6,4 +6,4 @@
   (module "Stage" (exports "Stage")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (seq (recv (id L) (id x)) (send (id R) (id x))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f (id W) ())) (sequence (recv (id L) (id x)) (send (id R) (id x))))))))))

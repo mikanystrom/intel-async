@@ -10,5 +10,5 @@
   (module "Adder" (exports (id Adder) (id AdderSpec))
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "a" (integer #f #f 32 (0 4294967295))) (var-decl "b" (integer #f #f 32 (0 4294967295))) (seq (recv (id A) (id a)) (recv (id B) (id b)) (send (id S) (+ (id a) (id b))))))))))))
+        (do
+          (chp-block (sequence (var-decl "a" (integer #f #f 32 (0 4294967295))) (var-decl "b" (integer #f #f 32 (0 4294967295))) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (send (id S) (+ (id a) (id b))))))))))))

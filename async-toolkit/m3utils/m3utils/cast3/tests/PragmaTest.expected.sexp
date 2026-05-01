@@ -7,5 +7,5 @@
   (module "PragmaTest" (exports "PragmaTest")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (var-decl "y" (integer #f #f 8 ())) (var-decl "tmp" (integer #f #f 8 ())) (loop
-          (seq (pragma "schedule_together" ((id L) (id M))) (par (recv (id L) (id x)) (recv (id M) (id y))) (pragma "max_cycles" (2)) (assign (id tmp) (id x)) (assign (id tmp) (+ (id tmp) (id y))) (send (id R) (id tmp)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (var-decl "y" (integer #f #f 8 ())) (var-decl "tmp" (integer #f #f 8 ())) (do
+          (sequence (pragma "schedule_together" ((id L) (id M))) (parallel (recv (id L) (id x)) (recv (id M) (id y))) (pragma "max_cycles" (2)) (assign (id tmp) (id x)) (assign (id tmp) (+ (id tmp) (id y))) (send (id R) (id tmp)))))))))))

@@ -7,5 +7,5 @@
   (module "Adder" (exports "Adder")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id A) (id x)) (send (id S) (id x)))))))))))
+        (do
+          (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id A) (id x)) (send (id S) (id x)))))))))))

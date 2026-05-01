@@ -10,5 +10,5 @@
   (module "ChannelRecord" (exports "ChannelRecord")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (id packet)) (loop
-          (seq (recv (id In) (id p)) (assign (member-access (id p) src) (member-access (id p) dst)) (assign (member-access (id p) dst) 0) (send (id Out) (id p)))))))))))
+        (chp-block (sequence (var-decl "p" (id packet)) (do
+          (sequence (recv (id In) (id p)) (assign (member-access (id p) src) (member-access (id p) dst)) (assign (member-access (id p) dst) 0) (send (id Out) (id p)))))))))))

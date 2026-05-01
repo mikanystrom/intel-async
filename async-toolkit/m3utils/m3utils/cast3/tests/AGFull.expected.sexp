@@ -13,5 +13,5 @@
   (module "AGFull" (exports "AGFull")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "s" (integer #f #f 9 (0 511))) (seq (ghost-var-decl "total" (integer #f #f () ())) (ghost-assign (id total) 0) (loop
-          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id s) (+ (id a) (id b))) (ghost-assign (id total) (+ (id total) (id s))) (assert (<= (id s) 255)) (send (id S) (id s))))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "s" (integer #f #f 9 (0 511))) (sequence (ghost-var-decl "total" (integer #f #f () ())) (ghost-assign (id total) 0) (do
+          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id s) (+ (id a) (id b))) (ghost-assign (id total) (+ (id total) (id s))) (eval (apply (id assert) (<= (id s) 255))) (send (id S) (id s))))))))))))

@@ -8,5 +8,5 @@
   (module "SynthParSimple" (exports "SynthParSimple")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 8 ())) (var-decl "b" (integer #f #f 8 ())) (var-decl "sum" (integer #f #f 8 ())) (var-decl "diff" (integer #f #f 8 ())) (loop
-          (seq (recv (id A) (id a)) (recv (id B) (id b)) (par (assign (id sum) (+ (id a) (id b))) (assign (id diff) (- (id a) (id b)))) (send (id SumOut) (id sum)) (send (id DiffOut) (id diff)))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #f 8 ())) (var-decl "b" (integer #f #f 8 ())) (var-decl "sum" (integer #f #f 8 ())) (var-decl "diff" (integer #f #f 8 ())) (do
+          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (parallel (assign (id sum) (+ (id a) (id b))) (assign (id diff) (- (id a) (id b)))) (send (id SumOut) (id sum)) (send (id DiffOut) (id diff)))))))))))

@@ -11,5 +11,5 @@
   (module "RepresentsAll" (exports "RepresentsAll")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "s" (id state)) (var-decl "oh" (id s_onehot)) (var-decl "o" (id s_ord)) (var-decl "g" (id s_gray)) (var-decl "c" (id s_custom)) (var-decl "result" (integer #f #f 8 ())) (loop
-          (seq (recv (id S) (id s)) (assign (id result) 0) (send (id R) (id result)))))))))))
+        (chp-block (sequence (var-decl "s" (id state)) (var-decl "oh" (id s_onehot)) (var-decl "o" (id s_ord)) (var-decl "g" (id s_gray)) (var-decl "c" (id s_custom)) (var-decl "result" (integer #f #f 8 ())) (do
+          (sequence (recv (id S) (id s)) (assign (id result) 0) (send (id R) (id result)))))))))))

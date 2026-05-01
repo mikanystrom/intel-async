@@ -7,12 +7,12 @@
   (module "SubrangeOps" (exports "SubrangeOps")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "i" (id idx)) (var-decl "n" (id idx)) (var-decl "p" (id idx)) (seq (recv (id L) (id i)) (sel
+        (do
+          (chp-block (sequence (var-decl "i" (id idx)) (var-decl "n" (id idx)) (var-decl "p" (id idx)) (sequence (recv (id L) (id i)) (nondet-if
                 (guard (< (id i) (last (id idx)))
                   (assign (id n) (apply (id succ) (id i))))
                 (guard (== (id i) (last (id idx)))
-                  (assign (id n) (first (id idx))))) (sel
+                  (assign (id n) (first (id idx))))) (nondet-if
                 (guard (> (id i) (first (id idx)))
                   (assign (id p) (apply (id pred) (id i))))
                 (guard (== (id i) (first (id idx)))

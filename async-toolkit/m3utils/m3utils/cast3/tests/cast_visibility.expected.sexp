@@ -6,5 +6,5 @@
   (module "Counter" (exports "Counter")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (integer #f #f 16 (0 65535))) (seq (assign (id n) 0) (loop
-          (seq (recv (id Inc) (id n)) (assign (id n) (+ (id n) 1)) (send (id Val) (id n))))))))))))
+        (chp-block (sequence (var-decl "n" (integer #f #f 16 (0 65535))) (sequence (assign (id n) 0) (do
+          (sequence (recv (id Inc) (id n)) (assign (id n) (+ (id n) 1)) (send (id Val) (id n))))))))))))

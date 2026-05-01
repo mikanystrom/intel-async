@@ -15,5 +15,5 @@
   (module "BitsizeBytesize" (exports "BitsizeBytesize")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (id pixel)) (var-decl "raw" (integer #f #f 32 ())) (loop
-          (seq (recv (id L) (id p)) (assign (id raw) 0) (send (id R) (id raw)))))))))))
+        (chp-block (sequence (var-decl "p" (id pixel)) (var-decl "raw" (integer #f #f 32 ())) (do
+          (sequence (recv (id L) (id p)) (assign (id raw) 0) (send (id R) (id raw)))))))))))

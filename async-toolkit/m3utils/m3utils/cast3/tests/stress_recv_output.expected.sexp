@@ -5,4 +5,4 @@
   (module "StressRecvOutput" (exports "StressRecvOutput")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (recv (id R) (id x)))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (recv (id R) (id x)))))))))

@@ -17,5 +17,5 @@
   (module "RecordEnd" (exports "RecordEnd")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (id pixel)) (loop
-          (seq (recv (id In) (id p)) (send (id Out) (id p)))))))))))
+        (chp-block (sequence (var-decl "p" (id pixel)) (do
+          (sequence (recv (id In) (id p)) (send (id Out) (id p)))))))))))

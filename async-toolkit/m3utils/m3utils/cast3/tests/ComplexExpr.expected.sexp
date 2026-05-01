@@ -7,5 +7,5 @@
   (module "ComplexExpr" (exports "ComplexExpr")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 32 ())) (var-decl "b" (integer #f #f 32 ())) (var-decl "r" (integer #f #f 32 ())) (loop
-          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id r) (| (& (id a) 255) (^ (id b) 240))) (assign (id r) (+ (id a) (* (id b) 2))) (assign (id r) (| (not (& (id a) (id b))) (^ (id a) (id b)))) (assign (id r) (| (<< (id a) 8) (>> (id b) 24))) (assign (id r) (** (+ (id a) 1) 2)) (send (id R) (id r)))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #f 32 ())) (var-decl "b" (integer #f #f 32 ())) (var-decl "r" (integer #f #f 32 ())) (do
+          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id r) (| (& (id a) 255) (^ (id b) 240))) (assign (id r) (+ (id a) (* (id b) 2))) (assign (id r) (| (not (& (id a) (id b))) (^ (id a) (id b)))) (assign (id r) (| (<< (id a) 8) (>> (id b) 24))) (assign (id r) (** (+ (id a) 1) 2)) (send (id R) (id r)))))))))))

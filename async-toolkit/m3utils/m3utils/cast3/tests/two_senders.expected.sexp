@@ -5,4 +5,4 @@
   (module "TwoSenders" (exports "TwoSenders")
     (reveal (id T) (process
       (chp
-        (par (send (id R) 1) (send (id R) 2)))))))
+        (parallel (send (id R) 1) (send (id R) 2)))))))

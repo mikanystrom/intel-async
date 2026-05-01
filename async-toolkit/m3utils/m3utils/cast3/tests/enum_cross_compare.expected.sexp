@@ -9,4 +9,4 @@
   (module "EnumCrossCompare" (exports "EnumCrossCompare")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (id color)) (var-decl "f" (id fruit)) (seq (recv (id C) (id c)) (recv (id F) (id f)) (send (id R) (== (id c) (id f)))))))))))
+        (chp-block (sequence (var-decl "c" (id color)) (var-decl "f" (id fruit)) (sequence (recv (id C) (id c)) (recv (id F) (id f)) (send (id R) (== (id c) (id f)))))))))))

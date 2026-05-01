@@ -6,4 +6,4 @@
   (module "ElabLoopChp" (exports "ElabLoopChp")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "buf" (array-type (subrange-type 0 3) (integer #f #f 8 (0 255)))) (seq (elab-loop "i" (range 0 (- (id N) 1)) (assign (array-access (id buf) (id i)) (id i))) (elab-loop "i" (range 0 (- (id N) 1)) (send (id Out) (array-access (id buf) (id i))))))))))))
+        (chp-block (sequence (var-decl "buf" (array-type (subrange-type 0 3) (integer #f #f 8 (0 255)))) (sequence (sequential-loop "i" (range 0 (- (id N) 1)) (assign (array-access (id buf) (id i)) (id i))) (sequential-loop "i" (range 0 (- (id N) 1)) (send (id Out) (array-access (id buf) (id i))))))))))))

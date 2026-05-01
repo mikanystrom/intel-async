@@ -2026,8 +2026,8 @@
     ((not (pair? stmt))
      (list 'done env trace))
 
-    ;; Sequential composition: (seq s1 s2 ...)
-    ((eq? (car stmt) 'seq)
+    ;; Sequential composition: (seq s1 s2 ...) or (sequence s1 s2 ...)
+    ((memq (car stmt) '(seq sequence))
      (interp-seq (cdr stmt) env channels trace))
 
     ;; M3-style block: (block (decls D1 D2 ...) (body S1 S2 ...))
@@ -2144,10 +2144,14 @@
             (val (eval-expr init-expr env channels)))
        (list 'done (env-set env name val) trace)))
 
-    ;; Constant declaration: (const-def name expr)
+    ;; Constant declaration: (const-def name expr) or (const (id name) expr)
     ;; Bind as const-binding so assignment is rejected.
-    ((eq? (car stmt) 'const-def)
-     (let* ((name (cadr stmt))
+    ((memq (car stmt) '(const-def const))
+     (let* ((raw-name (cadr stmt))
+            (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                      (let ((n (cadr raw-name)))
+                        (if (symbol? n) (symbol->string n) n))
+                      raw-name))
             (val (eval-expr (caddr stmt) env channels)))
        (list 'done (env-set env name `(const-binding ,val)) trace)))
 
@@ -2257,12 +2261,12 @@
                (list 'done new-env
                      (append trace (list (list 'recv-discard port-name))))))))
 
-    ;; Nondeterministic selection: (sel guard1 guard2 ...)
+    ;; Nondeterministic selection: (sel guard1 guard2 ...) or (nondet-if ...)
     ;; Separator : — if multiple guards true, pick first.
     ;; Behavior on no-true-guard depends on calling context:
     ;;   procedure: ABORT
     ;;   task / chp: skip (treat as done) — caller may loop and retry
-    ((eq? (car stmt) 'sel)
+    ((memq (car stmt) '(sel nondet-if))
      (let ((result (interp-sel-nd (cdr stmt) env channels trace)))
        (cond
          ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
@@ -2273,11 +2277,11 @@
               (cons 'done (cdr result))))
          (else result))))
 
-    ;; Deterministic selection: (det-sel guard1 guard2 ...)
+    ;; Deterministic selection: (det-sel guard1 guard2 ...) or (if ...)
     ;; Separator [] — guards must be mutually exclusive.
     ;; If >1 true: IMMEDIATE ERROR (programming bug).
     ;; If 0 true: same procedure-vs-task rule as nondet sel.
-    ((eq? (car stmt) 'det-sel)
+    ((memq (car stmt) '(det-sel if))
      (let ((result (interp-sel-det (cdr stmt) env channels trace)))
        (cond
          ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
@@ -2288,9 +2292,10 @@
               (cons 'done (cdr result))))
          (else result))))
 
-    ;; Loop: (loop body) — equivalent to *[true -> body]
+    ;; Loop: (loop body) or (do ...) or (nondet-do ...) — equivalent to *[true -> body]
     ;; body may be a sel (guarded loop) or any other statement
-    ((eq? (car stmt) 'loop)
+    ;; For (do ...), guards are direct children: (do (g1 s1) (g2 s2))
+    ((memq (car stmt) '(loop do nondet-do))
      (let ((body (cadr stmt)))
        (interp-loop body env channels trace)))
 
@@ -2374,7 +2379,7 @@
              (call-or-foreign proc-name raw-args env channels)
              (list 'done env trace)))))
 
-    ;; Skip
+    ;; Skip (list form — bare symbol handled by non-pair check above)
     ((eq? (car stmt) 'skip)
      (list 'done env trace))
 
@@ -2418,9 +2423,9 @@
        (list 'done (env-set env name (type-check-assign ty val))
              (append trace (list (list 'ghost-decl name val))))))
 
-    ;; Parallel composition: (par s1 s2 ...)
+    ;; Parallel composition: (par s1 s2 ...) or (parallel s1 s2 ...)
     ;; Interleaved execution: each branch in round-robin, all share env.
-    ((eq? (car stmt) 'par)
+    ((memq (car stmt) '(par parallel))
      (interp-par (cdr stmt) env channels trace))
 
     ;; Simple-if: #[ G -> S ] — if guard true execute, else skip
@@ -2432,8 +2437,8 @@
              (list 'done env trace)  ; no guard true → skip
              (let* ((g (car gs)))
                (cond
-                 ;; else-guard: always fires if we reach it
-                 ((eq? (car g) 'else-guard)
+                 ;; else-guard/else: always fires if we reach it
+                 ((memq (car g) '(else-guard else))
                   (let* ((marker (env-scope-marker env))
                          (result (interp-seq (cdr g) marker channels trace)))
                     (if (eq? (car result) 'done)
@@ -2506,11 +2511,16 @@
                        ((and (pair? d) (eq? (car d) 'ghost-var-decl-init))
                         (let ((val (eval-expr (cadddr d) e channels)))
                           (decl-loop (cdr ds) (env-set e (cadr d) val))))
-                       ;; const-def: bind as read-only constant
-                       ((and (pair? d) (eq? (car d) 'const-def))
-                        (let ((val (eval-expr (caddr d) e channels)))
+                       ;; const-def/const: bind as read-only constant
+                       ((and (pair? d) (memq (car d) '(const-def const)))
+                        (let* ((raw-name (cadr d))
+                               (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                                         (let ((n (cadr raw-name)))
+                                           (if (symbol? n) (symbol->string n) n))
+                                         raw-name))
+                               (val (eval-expr (caddr d) e channels)))
                           (decl-loop (cdr ds)
-                                     (env-set e (cadr d)
+                                     (env-set e name
                                               `(const-binding ,val)))))
                        ;; chp-proc-def: register in proc table
                        ((and (pair? d) (eq? (car d) 'chp-proc-def))
@@ -2552,11 +2562,11 @@
        ;; Delegate to regular call mechanism
        (interp-stmt `(apply (id ,(string->symbol method-name)) ,@raw-args) env channels trace)))
 
-    ;; Elab loop (sequential): (elab-loop var N body)
+    ;; Elab loop (sequential): (elab-loop var N body) or (sequential-loop ...)
     ;; <i:N:body> — loop i from 0 to N-1, i is read-only
     ;; Unroll to (seq body[i=0] body[i=1] ... body[i=N-1])
     ;; so that the continuation-passing works through interp-seq.
-    ((eq? (car stmt) 'elab-loop)
+    ((memq (car stmt) '(elab-loop sequential-loop))
      (let* ((var-name (cadr stmt))
             (n-expr (caddr stmt))
             (body (cadddr stmt))
@@ -2568,7 +2578,7 @@
            (interp-elab-loop var-name n body 0 env channels trace))))
 
     ;; Elab parallel loop: same as elab-loop (conservative sequential)
-    ((eq? (car stmt) 'elab-par-loop)
+    ((memq (car stmt) '(elab-par-loop parallel-loop))
      (let* ((var-name (cadr stmt))
             (n-expr (caddr stmt))
             (body (cadddr stmt))
@@ -2597,7 +2607,8 @@
 
     ;; Replicated selection (single guard, treated as deterministic):
     ;; (repl-sel "i" (range lo hi) guard1 guard2 ...)
-    ((eq? (car stmt) 'repl-sel)
+    ;; New format: repl-if
+    ((memq (car stmt) '(repl-sel repl-if))
      (let* ((var-name (cadr stmt))
             (range-expr (caddr stmt))
             (template-guards (cdddr stmt))
@@ -2618,7 +2629,7 @@
     ;; (repl-det-sel "i" (range lo hi) guard1 guard2 ...)
     ;; Expand: for each i in [lo..hi], instantiate all guards with i bound,
     ;; then run as a single det-sel over the collected guards.
-    ((eq? (car stmt) 'repl-det-sel)
+    ((memq (car stmt) '(repl-det-sel))
      (let* ((var-name (cadr stmt))
             (range-expr (caddr stmt))
             (template-guards (cdddr stmt))
@@ -2637,7 +2648,8 @@
 
     ;; Replicated nondeterministic selection:
     ;; (repl-nondet-sel "i" (range lo hi) guard1 guard2 ...)
-    ((eq? (car stmt) 'repl-nondet-sel)
+    ;; New format: repl-nondet-if
+    ((memq (car stmt) '(repl-nondet-sel repl-nondet-if))
      (let* ((var-name (cadr stmt))
             (range-expr (caddr stmt))
             (template-guards (cdddr stmt))
@@ -3003,7 +3015,8 @@
         (reverse acc)
         (let ((g (car gs)))
           (if (and (pair? g)
-                   (memq (car g) '(repl-det-guard repl-nondet-guard)))
+                   (memq (car g) '(repl-det-guard repl-nondet-guard
+                                   repl-if repl-nondet-if)))
               ;; Expand: substitute var for each value in range
               (let* ((var-name (cadr g))
                      (range-expr (caddr g))
@@ -3049,9 +3062,9 @@
   ;; Separate else-guard from normal guards
   (let* ((else-guard (let find ((gs expanded-guards))
                        (cond ((null? gs) #f)
-                             ((eq? (car (car gs)) 'else-guard) (car gs))
+                             ((memq (car (car gs)) '(else-guard else)) (car gs))
                              (else (find (cdr gs))))))
-         (normal-guards (filter (lambda (g) (not (eq? (car g) 'else-guard)))
+         (normal-guards (filter (lambda (g) (not (memq (car g) '(else-guard else))))
                                 expanded-guards))
          ;; Shuffle normal guards for random evaluation order
          (shuffled (shuffle-list normal-guards)))
@@ -3088,7 +3101,7 @@
 ;; Check if a guard is an else-guard:
 ;;   (else-guard ...) OR (guard #t ...)
 (define (is-else-guard? g)
-  (or (eq? (car g) 'else-guard)
+  (or (memq (car g) '(else-guard else))
       (and (eq? (car g) 'guard)
            (pair? (cdr g))
            (eq? (cadr g) #t))))
@@ -3109,8 +3122,8 @@
                ;; No guard true — try else, or sel-none
                (if else-g
                    (let* ((marker (env-scope-marker env))
-                          ;; else-guard body: (cdr g) for else-guard, (cddr g) for guard
-                          (body (if (eq? (car else-g) 'else-guard)
+                          ;; else-guard/else body: (cdr g) for else-guard/else, (cddr g) for guard
+                          (body (if (memq (car else-g) '(else-guard else))
                                     (cdr else-g) (cddr else-g)))
                           (result (interp-seq body marker channels trace)))
                      (if (eq? (car result) 'done)
@@ -3172,9 +3185,11 @@
         (cond
           ;; If body is a selection (either kind): use sel-done/sel-none
           ((and (pair? body) (or (eq? (car body) 'sel)
-                                 (eq? (car body) 'det-sel)))
+                                 (eq? (car body) 'det-sel)
+                                 (eq? (car body) 'if)
+                                 (eq? (car body) 'nondet-if)))
            (let ((result
-                  (if (eq? (car body) 'det-sel)
+                  (if (memq (car body) '(det-sel if))
                       (interp-sel-det (cdr body) env channels trace)
                       (interp-sel-nd (cdr body) env channels trace))))
              (if (and *interp-trace-loops* (= (modulo iters 1000) 0) (> iters 0))
@@ -4212,9 +4227,13 @@
                     (qual-name (string-append qual-prefix "." name)))
                (proc-table-add! qual-name params body)
                (proc-table-add! name params body)))
-            ;; const-def: register constant
-            ((eq? (car node) 'const-def)
-             (let* ((name (cadr node))
+            ;; const-def/const: register constant
+            ((memq (car node) '(const-def const))
+             (let* ((raw-name (cadr node))
+                    (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                              (let ((n (cadr raw-name)))
+                                (if (symbol? n) (symbol->string n) n))
+                              raw-name))
                     (val (eval-const-expr (caddr node))))
                (if val
                    (begin

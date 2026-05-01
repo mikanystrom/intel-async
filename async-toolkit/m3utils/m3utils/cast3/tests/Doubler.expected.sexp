@@ -6,4 +6,4 @@
   (module "Doubler" (exports "Doubler")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id In) (id x)) (send (id Out) (+ (id x) (id x)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id In) (id x)) (send (id Out) (+ (id x) (id x)))))))))))

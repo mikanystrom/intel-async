@@ -12,5 +12,5 @@
   (module "ContractExpr" (exports "ContractExpr")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
-          (seq (recv (id In) (id x)) (send (id Out) (id x)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (do
+          (sequence (recv (id In) (id x)) (send (id Out) (id x)))))))))))

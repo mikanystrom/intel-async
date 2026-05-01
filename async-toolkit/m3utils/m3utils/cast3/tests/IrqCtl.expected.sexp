@@ -8,7 +8,7 @@
   (module "IrqCtl" (exports "IrqCtl")
     (reveal (id T) (process
       (chp
-        (loop
-          (sel
+        (do
+          (nondet-if
                 (guard #t
-                  (chp-block (seq (var-decl "p" (set-type (id irq))) (var-decl "m" (set-type (id irq))) (var-decl "a" (set-type (id irq))) (seq (recv (id Pending) (id p)) (recv (id Mask) (id m)) (assign (id a) (* (id p) (id m))) (send (id Active) (+ (id a) (id p))))))))))))))
+                  (chp-block (sequence (var-decl "p" (set-type (id irq))) (var-decl "m" (set-type (id irq))) (var-decl "a" (set-type (id irq))) (sequence (recv (id Pending) (id p)) (recv (id Mask) (id m)) (assign (id a) (* (id p) (id m))) (send (id Active) (+ (id a) (id p))))))))))))))

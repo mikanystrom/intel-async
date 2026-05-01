@@ -3,7 +3,7 @@
     (func-def "min"
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
-      (sel
+      (nondet-if
                 (guard (<= (id a) (id b))
                   (assign (id min) (id a)))
                 (guard (> (id a) (id b))
@@ -11,7 +11,7 @@
     (func-def "max"
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
-      (sel
+      (nondet-if
                 (guard (>= (id a) (id b))
                   (assign (id max) (id a)))
                 (guard (< (id a) (id b))

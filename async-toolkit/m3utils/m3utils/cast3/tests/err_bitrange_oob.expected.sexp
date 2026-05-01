@@ -5,4 +5,4 @@
   (module "ErrBitrangeOob" (exports "ErrBitrangeOob")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 16 ())) (seq (assign (id x) 43981) (send (id R) (bits (id x) 31 24))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 16 ())) (sequence (assign (id x) 43981) (send (id R) (bits (id x) 31 24))))))))))

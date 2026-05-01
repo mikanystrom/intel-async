@@ -6,8 +6,8 @@
   (module "Node" (exports "Node")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (seq (recv (id L) (id x)) (send (id R) (+ (id x) 1))))))))))
+        (do
+          (chp-block (sequence (var-decl "x" (integer #f #f (id W) ())) (sequence (recv (id L) (id x)) (send (id R) (+ (id x) 1))))))))))
   (interface "Ring"
     (type-opaque "T" (process-type)))
   (module "Ring" (exports "Ring")

@@ -6,8 +6,8 @@
   (module "BidirPort" (exports "BidirPort")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (var-decl "read" (boolean #f)) (loop
-          (seq (recv (id Ctl) (id read)) (sel
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (var-decl "read" (boolean #f)) (do
+          (sequence (recv (id Ctl) (id read)) (nondet-if
                 (guard (id read)
                   (recv (id IO) (id x)))
                 (guard (not (id read))

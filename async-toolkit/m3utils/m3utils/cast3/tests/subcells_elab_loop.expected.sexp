@@ -6,8 +6,8 @@
   (module "Cell" (exports "Cell")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (loop
-          (seq (recv (id L) (id x)) (send (id R) (id x))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f (id W) ())) (do
+          (sequence (recv (id L) (id x)) (send (id R) (id x))))))))))
   (interface "Chain"
     (const-def "N" 4)
     (const-def "W" 8)

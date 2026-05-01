@@ -8,5 +8,5 @@
   (module "BrandedMix" (exports "BrandedMix")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "r" (id raw_addr)) (seq (recv (id R) (id r)) (send (id V) (id r)))))))))))
+        (do
+          (chp-block (sequence (var-decl "r" (id raw_addr)) (sequence (recv (id R) (id r)) (send (id V) (id r)))))))))))

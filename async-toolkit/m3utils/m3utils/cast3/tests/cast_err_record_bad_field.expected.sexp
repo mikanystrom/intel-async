@@ -9,4 +9,4 @@
   (module "BadField" (exports "BadField")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (id point)) (seq (recv (id P) (id p)) (send (id R) (member-access (id p) z))))))))))
+        (chp-block (sequence (var-decl "p" (id point)) (sequence (recv (id P) (id p)) (send (id R) (member-access (id p) z))))))))))

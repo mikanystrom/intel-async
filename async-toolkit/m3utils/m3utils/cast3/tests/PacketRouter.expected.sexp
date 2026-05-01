@@ -11,9 +11,9 @@
   (module "PacketRouter" (exports "PacketRouter")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "h" (id header)) (seq (recv (id L) (id h)) (sel
+        (do
+          (chp-block (sequence (var-decl "h" (id header)) (sequence (recv (id L) (id h)) (nondet-if
                 (guard (!= (member-access (id h) dst) 0)
-                  (seq (send (id R) (id h)) (send (id Drop) #f)))
+                  (sequence (send (id R) (id h)) (send (id Drop) #f)))
                 (guard (== (member-access (id h) dst) 0)
                   (send (id Drop) #t))))))))))))

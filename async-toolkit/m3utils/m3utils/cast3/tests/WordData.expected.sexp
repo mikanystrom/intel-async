@@ -10,8 +10,8 @@
   (module "FIFO" (exports "FIFO")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (member-access (id Elem) T)) (loop
-          (seq (recv (id Enq) (id x)) (send (id Deq) (id x))))))))))
+        (chp-block (sequence (var-decl "x" (member-access (id Elem) T)) (do
+          (sequence (recv (id Enq) (id x)) (send (id Deq) (id x))))))))))
   (interface-inst "WordFIFO" (instantiated-type (id FIFO) (actuals (id WordData)))
 )
   (interface-inst "ByteFIFO" (instantiated-type (id FIFO) (actuals (id ByteData)))

@@ -11,28 +11,28 @@
   (module "Arbiter" (exports "Arbiter")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "priority" (id port_id)) (ghost-var-decl "grant_count" (integer #f #f () ())) (seq (assign (id priority) (id p0)) (ghost-assign (id grant_count) 0) (loop
-          (sel
+        (chp-block (sequence (var-decl "priority" (id port_id)) (ghost-var-decl "grant_count" (integer #f #f () ())) (sequence (assign (id priority) (id p0)) (ghost-assign (id grant_count) 0) (do
+          (nondet-if
                 (guard (probe (& (id R0) (== (id priority) (id p0))))
-                  (chp-block (seq (var-decl "d" (integer #f #f 8 ())) (seq (recv (id R0) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p0)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (sel
+                  (chp-block (sequence (var-decl "d" (integer #f #f 8 ())) (sequence (recv (id R0) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p0)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (nondet-if
                 (guard (!= (id priority) (last (id port_id)))
                   (assign (id priority) (apply (id succ) (id priority))))
                 (guard (== (id priority) (last (id port_id)))
                   (assign (id priority) (first (id port_id)))))))))
                 (guard (probe (& (id R1) (== (id priority) (id p1))))
-                  (chp-block (seq (var-decl "d" (integer #f #f 8 ())) (seq (recv (id R1) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p1)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (sel
+                  (chp-block (sequence (var-decl "d" (integer #f #f 8 ())) (sequence (recv (id R1) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p1)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (nondet-if
                 (guard (!= (id priority) (last (id port_id)))
                   (assign (id priority) (apply (id succ) (id priority))))
                 (guard (== (id priority) (last (id port_id)))
                   (assign (id priority) (first (id port_id)))))))))
                 (guard (probe (& (id R2) (== (id priority) (id p2))))
-                  (chp-block (seq (var-decl "d" (integer #f #f 8 ())) (seq (recv (id R2) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p2)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (sel
+                  (chp-block (sequence (var-decl "d" (integer #f #f 8 ())) (sequence (recv (id R2) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p2)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (nondet-if
                 (guard (!= (id priority) (last (id port_id)))
                   (assign (id priority) (apply (id succ) (id priority))))
                 (guard (== (id priority) (last (id port_id)))
                   (assign (id priority) (first (id port_id)))))))))
                 (guard (probe (& (id R3) (== (id priority) (id p3))))
-                  (chp-block (seq (var-decl "d" (integer #f #f 8 ())) (seq (recv (id R3) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p3)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (sel
+                  (chp-block (sequence (var-decl "d" (integer #f #f 8 ())) (sequence (recv (id R3) (id d)) (send (id Grant) (id d)) (send (id Winner) (id p3)) (ghost-assign (id grant_count) (+ (id grant_count) 1)) (nondet-if
                 (guard (!= (id priority) (last (id port_id)))
                   (assign (id priority) (apply (id succ) (id priority))))
                 (guard (== (id priority) (last (id port_id)))

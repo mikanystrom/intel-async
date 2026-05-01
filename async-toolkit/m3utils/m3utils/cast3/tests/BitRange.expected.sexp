@@ -7,5 +7,5 @@
   (module "BitRange" (exports "BitRange")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 32 ())) (loop
-          (seq (recv (id A) (id x)) (send (id Lo) (bits (id x) 7 0)) (send (id Hi) (bits (id x) 31 24)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 32 ())) (do
+          (sequence (recv (id A) (id x)) (send (id Lo) (bits (id x) 7 0)) (send (id Hi) (bits (id x) 31 24)))))))))))

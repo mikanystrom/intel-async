@@ -23,13 +23,13 @@
     (import (id Mod24))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "s" (member-access (id Mod60) T)) (var-decl "m" (member-access (id Mod60) T)) (var-decl "h" (member-access (id Mod24) T)) (seq (assign (id s) 0) (assign (id m) 0) (assign (id h) 0) (loop
-          (seq (par (send (id Seconds) (id s)) (send (id Minutes) (id m)) (send (id Hours) (id h))) (assign (id s) (call-qualified "Mod60" "add" (id s) 1)) (sel
+        (chp-block (sequence (var-decl "s" (member-access (id Mod60) T)) (var-decl "m" (member-access (id Mod60) T)) (var-decl "h" (member-access (id Mod24) T)) (sequence (assign (id s) 0) (assign (id m) 0) (assign (id h) 0) (do
+          (sequence (parallel (send (id Seconds) (id s)) (send (id Minutes) (id m)) (send (id Hours) (id h))) (assign (id s) (call-qualified "Mod60" "add" (id s) 1)) (nondet-if
                 (guard (== (id s) 0)
-                  (seq (assign (id m) (call-qualified "Mod60" "add" (id m) 1)) (sel
+                  (sequence (assign (id m) (call-qualified "Mod60" "add" (id m) 1)) (nondet-if
                 (guard (== (id m) 0)
                   (assign (id h) (call-qualified "Mod24" "add" (id h) 1)))
                 (guard (!= (id m) 0)
-                  (skip)))))
+                  skip))))
                 (guard (!= (id s) 0)
-                  (skip)))))))))))))
+                  skip))))))))))))

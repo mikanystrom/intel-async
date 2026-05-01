@@ -6,4 +6,4 @@
   (module "RevealNotExported" (exports "RevealNotExported")
     (reveal (id Q) (process
       (chp
-        (skip))))))
+        skip)))))

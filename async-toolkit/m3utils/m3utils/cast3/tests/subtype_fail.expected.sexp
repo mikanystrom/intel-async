@@ -6,5 +6,5 @@
   (module "SubtypeFail" (exports "SubtypeFail")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (integer #f #f 10 (0 999))) (seq (recv (id L) (id x)) (send (id R) (id x)))))))))))
+        (do
+          (chp-block (sequence (var-decl "x" (integer #f #f 10 (0 999))) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))))

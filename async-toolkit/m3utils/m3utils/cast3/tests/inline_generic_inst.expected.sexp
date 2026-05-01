@@ -6,8 +6,8 @@
   (module "Buf" (exports "Buf")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (seq (recv (id L) (id x)) (send (id R) (id x))))))))))
+        (do
+          (chp-block (sequence (var-decl "x" (integer #f #f (id W) ())) (sequence (recv (id L) (id x)) (send (id R) (id x))))))))))
   (interface "Top"
     (type-opaque "T" (process-type)))
   (module "Top" (exports "Top")

@@ -8,5 +8,5 @@
   (module "ValOrdCast" (exports "ValOrdCast")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (id raw_addr)) (var-decl "v" (id virt_addr)) (loop
-          (seq (recv (id R) (id r)) (assign (id v) (val (apply (id ord) (id r)) (id virt_addr))) (send (id V) (id v)))))))))))
+        (chp-block (sequence (var-decl "r" (id raw_addr)) (var-decl "v" (id virt_addr)) (do
+          (sequence (recv (id R) (id r)) (assign (id v) (val (apply (id ord) (id r)) (id virt_addr))) (send (id V) (id v)))))))))))

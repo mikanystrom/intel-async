@@ -5,4 +5,4 @@
   (module "SendWrongType" (exports "SendWrongType")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 16 ())) (seq (assign (id x) 0) (send (id R) (id x))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 16 ())) (sequence (assign (id x) 0) (send (id R) (id x))))))))))

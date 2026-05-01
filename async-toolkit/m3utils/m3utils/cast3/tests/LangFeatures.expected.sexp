@@ -9,5 +9,5 @@
   (module "LangFeatures" (exports "LangFeatures")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
-          (seq (assign (id x) (peek (id L))) (send (id R) (recv-expression (id L))) (send (id R) (cond-expr (> (id x) 10) (id x) 0)) (send (id R) (apply (id b2i) (> (id x) 5))))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (do
+          (sequence (assign (id x) (peek (id L))) (send (id R) (recv-expression (id L))) (send (id R) (cond-expr (> (id x) 10) (id x) 0)) (send (id R) (apply (id b2i) (> (id x) 5))))))))))))

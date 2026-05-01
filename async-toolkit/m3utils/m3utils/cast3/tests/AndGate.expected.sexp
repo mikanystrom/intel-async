@@ -7,8 +7,8 @@
   (module "AndGateBeh" (exports (id AndGate))
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "a" (boolean #f)) (var-decl "b" (boolean #f)) (seq (par (recv (id A) (id a)) (recv (id B) (id b))) (send (id Y) (& (id a) (id b)))))))))))
+        (do
+          (chp-block (sequence (var-decl "a" (boolean #f)) (var-decl "b" (boolean #f)) (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b))) (send (id Y) (& (id a) (id b)))))))))))
   (module "AndGatePRS" (exports (id AndGate))
     (reveal (id T) (process
       (prs "A & B -> Y+\n~A | ~B -> Y-")))))

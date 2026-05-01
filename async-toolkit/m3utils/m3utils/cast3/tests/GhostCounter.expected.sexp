@@ -6,9 +6,9 @@
   (module "GhostCounter" (exports "GhostCounter")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (integer #f #f 8 (0 255))) (seq (assign (id n) 0) (ghost-var-decl "total" (integer #f #f () ())) (chp-block (seq (ghost-assign (id total) 0) (loop
-          (chp-block (seq (var-decl "cmd" (boolean #f)) (seq (recv (id Inc) (id cmd)) (sel
+        (chp-block (sequence (var-decl "n" (integer #f #f 8 (0 255))) (sequence (assign (id n) 0) (ghost-var-decl "total" (integer #f #f () ())) (chp-block (sequence (ghost-assign (id total) 0) (do
+          (chp-block (sequence (var-decl "cmd" (boolean #f)) (sequence (recv (id Inc) (id cmd)) (nondet-if
                 (guard (== (id cmd) #t)
-                  (seq (ghost-assign (id total) (+ (id total) 1)) (assign (id n) (+ (id n) 1)) (assert (== (id n) (id total)))))
+                  (sequence (ghost-assign (id total) (+ (id total) 1)) (assign (id n) (+ (id n) 1)) (eval (apply (id assert) (== (id n) (id total))))))
                 (guard (== (id cmd) #f)
-                  (skip))) (send (id Count) (id n))))))))))))))))
+                  skip)) (send (id Count) (id n))))))))))))))))

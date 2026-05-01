@@ -6,4 +6,4 @@
   (module "SubrangeErr" (exports "SubrangeErr")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (integer #f #f 8 (0 255))) (seq (recv (id N) (id n)) (send (id W) (id n))))))))))
+        (chp-block (sequence (var-decl "n" (integer #f #f 8 (0 255))) (sequence (recv (id N) (id n)) (send (id W) (id n))))))))))

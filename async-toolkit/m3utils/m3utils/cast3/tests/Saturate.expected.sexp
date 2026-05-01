@@ -7,8 +7,8 @@
     (const-def "MAX" (- (** 2 (id W)) 1))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f () (0 (id MAX)))) (loop
-          (seq (recv (id L) (id x)) (sel
+        (chp-block (sequence (var-decl "x" (integer #f #f () (0 (id MAX)))) (do
+          (sequence (recv (id L) (id x)) (nondet-if
                 (guard (>= (id x) (id MAX))
                   (send (id R) (id MAX)))
                 (guard (< (id x) (id MAX))

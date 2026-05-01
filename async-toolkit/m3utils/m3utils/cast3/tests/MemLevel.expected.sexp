@@ -6,4 +6,4 @@
   (module "MemLevel" (exports "MemLevel")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (seq (assign (id x) 42) (print (id x))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (sequence (assign (id x) 42) (eval (apply (id print) (id x)))))))))))

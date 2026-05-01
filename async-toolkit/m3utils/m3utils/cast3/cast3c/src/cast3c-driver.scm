@@ -905,8 +905,13 @@
 (define (cast3c-extract-const-defs sexp)
   (cond
     ((not (pair? sexp)) '())
-    ((eq? (car sexp) 'const-def)
-     (list (cons (cadr sexp) (cast3c-extract-const-value (caddr sexp)))))
+    ((memq (car sexp) '(const-def const))
+     (let* ((raw-name (cadr sexp))
+            (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                      (let ((n (cadr raw-name)))
+                        (if (symbol? n) (symbol->string n) n))
+                      raw-name)))
+       (list (cons name (cast3c-extract-const-value (caddr sexp))))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
 
 ;; Extract interface-level constants: for each (interface "Name" ...)
@@ -920,7 +925,7 @@
      (let* ((name (cadr sexp))
             (body (cddr sexp))
             (consts (filter (lambda (item)
-                              (and (pair? item) (eq? (car item) 'const-def)))
+                              (and (pair? item) (memq (car item) '(const-def const))))
                             body))
             ;; Build alist iteratively: each const can reference
             ;; earlier ones from the same interface.
@@ -928,7 +933,11 @@
                      (if (null? remaining)
                          (reverse acc)
                          (let* ((cd (car remaining))
-                                (cname (cadr cd))
+                                (raw-cname (cadr cd))
+                                (cname (if (and (pair? raw-cname) (eq? (car raw-cname) 'id))
+                                           (let ((n (cadr raw-cname)))
+                                             (if (symbol? n) (symbol->string n) n))
+                                           raw-cname))
                                 (raw-val (caddr cd))
                                 ;; Substitute earlier consts into this value
                                 (subst-val (cast3c-fold-iface-const raw-val acc))
@@ -1002,14 +1011,19 @@
                                       (eq? (car item) 'module)))
                              (for-each
                               (lambda (decl)
-                                (if (and (pair? decl) (eq? (car decl) 'const-def)
-                                         (string? (cadr decl))
-                                         (pair? (caddr decl))
-                                         (eq? (car (caddr decl)) 'set-literal))
-                                    (if (not (assoc (cadr decl) *cast3c-constants*))
-                                        (set! *cast3c-constants*
-                                              (cons (cons (cadr decl) (caddr decl))
-                                                    *cast3c-constants*)))))
+                                (if (and (pair? decl) (memq (car decl) '(const-def const)))
+                                    (let* ((raw-n (cadr decl))
+                                           (dn (if (and (pair? raw-n) (eq? (car raw-n) 'id))
+                                                   (let ((nn (cadr raw-n)))
+                                                     (if (symbol? nn) (symbol->string nn) nn))
+                                                   raw-n)))
+                                      (if (and (string? dn)
+                                               (pair? (caddr decl))
+                                               (eq? (car (caddr decl)) 'set-literal))
+                                          (if (not (assoc dn *cast3c-constants*))
+                                              (set! *cast3c-constants*
+                                                    (cons (cons dn (caddr decl))
+                                                          *cast3c-constants*)))))))
                               (cddr item)))
                          (walk (cdr items))))))))
          (*elab-parsed-files* 'keys)))
@@ -2510,9 +2524,13 @@
                        ;; Extract const-defs from interface body
                        (for-each
                         (lambda (item)
-                          (if (and (pair? item) (eq? (car item) 'const-def))
-                              (let ((cname (cadr item))
-                                    (cval  (caddr item)))
+                          (if (and (pair? item) (memq (car item) '(const-def const)))
+                              (let* ((raw-cname (cadr item))
+                                     (cname (if (and (pair? raw-cname) (eq? (car raw-cname) 'id))
+                                                (let ((nn (cadr raw-cname)))
+                                                  (if (symbol? nn) (symbol->string nn) nn))
+                                                raw-cname))
+                                     (cval  (caddr item)))
                                 (set! *mf-const-table*
                                       (cons (cons cname cval) *mf-const-table*))
                                 ;; Check if it's a set-literal

@@ -8,7 +8,7 @@
     (func-def "max"
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
-      (sel
+      (nondet-if
                 (guard (>= (id a) (id b))
                   (assign (id max) (id a)))
                 (guard (< (id a) (id b))
@@ -20,8 +20,8 @@
   (module "ConstElab" (exports "ConstElab")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
-          (seq (recv (id L) (id x)) (sel
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (do
+          (sequence (recv (id L) (id x)) (nondet-if
                 (guard (> (id x) (id HALF))
                   (send (id R) (id MASK)))
                 (guard (<= (id x) (id HALF))

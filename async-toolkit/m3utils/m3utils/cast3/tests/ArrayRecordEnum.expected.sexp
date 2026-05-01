@@ -10,5 +10,5 @@
   (module "ArrayRecordEnum" (exports "ArrayRecordEnum")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "buf" (array-type (subrange-type 0 15) (id pixel))) (var-decl "i" (integer #f #f 4 (0 15))) (loop
-          (seq (recv (id Idx) (id i)) (send (id Pix) (array-access (id buf) (id i))))))))))))
+        (chp-block (sequence (var-decl "buf" (array-type (subrange-type 0 15) (id pixel))) (var-decl "i" (integer #f #f 4 (0 15))) (do
+          (sequence (recv (id Idx) (id i)) (send (id Pix) (array-access (id buf) (id i))))))))))))

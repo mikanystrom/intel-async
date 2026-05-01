@@ -5,4 +5,4 @@
   (module "MultiProvider" (exports "MultiProvider")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (integer #f #f 8 (0 255))) (seq (assign (id n) 42) (send (id Out) (id n))))))))))
+        (chp-block (sequence (var-decl "n" (integer #f #f 8 (0 255))) (sequence (assign (id n) 42) (send (id Out) (id n))))))))))

@@ -7,7 +7,7 @@
   (module "EnumGuard" (exports "EnumGuard")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "s" (id state)) (var-decl "m" (id mode)) (seq (assign (id m) (member-access (id mode) idle)) (loop
-          (seq (recv (id S) (id s)) (sel
+        (chp-block (sequence (var-decl "s" (id state)) (var-decl "m" (id mode)) (sequence (assign (id m) (member-access (id mode) idle)) (do
+          (sequence (recv (id S) (id s)) (nondet-if
                 (guard (== (id s) (id m))
-                  (skip)))))))))))))
+                  skip))))))))))))

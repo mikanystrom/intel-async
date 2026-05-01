@@ -21,5 +21,5 @@
     (import (id SingleFP))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (member-access (id HalfFP) fp_struct)) (var-decl "y" (member-access (id SingleFP) fp_struct)) (loop
-          (seq (recv (id L) (id x)) (assign (member-access (id y) mantissa) (<< (member-access (id x) mantissa) (- (member-access (id SingleFP) MBITS) (member-access (id HalfFP) MBITS)))) (assign (member-access (id y) exponent) (+ (member-access (id x) exponent) (- (member-access (id SingleFP) BIAS) (member-access (id HalfFP) BIAS)))) (send (id R) (id y)))))))))))
+        (chp-block (sequence (var-decl "x" (member-access (id HalfFP) fp_struct)) (var-decl "y" (member-access (id SingleFP) fp_struct)) (do
+          (sequence (recv (id L) (id x)) (assign (member-access (id y) mantissa) (<< (member-access (id x) mantissa) (- (member-access (id SingleFP) MBITS) (member-access (id HalfFP) MBITS)))) (assign (member-access (id y) exponent) (+ (member-access (id x) exponent) (- (member-access (id SingleFP) BIAS) (member-access (id HalfFP) BIAS)))) (send (id R) (id y)))))))))))

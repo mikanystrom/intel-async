@@ -8,4 +8,4 @@
   (module "BrandedCross" (exports "BrandedCross")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (id addr)) (var-decl "d" (id data)) (seq (recv (id A) (id a)) (assign (id d) (id a)) (send (id D) (id d))))))))))
+        (chp-block (sequence (var-decl "a" (id addr)) (var-decl "d" (id data)) (sequence (recv (id A) (id a)) (assign (id d) (id a)) (send (id D) (id d))))))))))

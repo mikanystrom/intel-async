@@ -7,12 +7,12 @@
   (module "Merge" (exports "Merge")
     (reveal (id T) (process
       (chp
-        (loop
-          (sel
+        (do
+          (nondet-if
                 (guard (probe (id A))
-                  (chp-block (seq (var-decl "a" (integer #f #f (id W) ())) (seq (recv (id A) (id a)) (send (id R) (id a))))))
+                  (chp-block (sequence (var-decl "a" (integer #f #f (id W) ())) (sequence (recv (id A) (id a)) (send (id R) (id a))))))
                 (guard (probe (id B))
-                  (chp-block (seq (var-decl "b" (integer #f #f (id W) ())) (seq (recv (id B) (id b)) (send (id R) (id b))))))))))))
+                  (chp-block (sequence (var-decl "b" (integer #f #f (id W) ())) (sequence (recv (id B) (id b)) (send (id R) (id b))))))))))))
   (interface "Merge4x8"
     (type-opaque "T" (process-type
         (port "A" - (integer #f #f 8 ()))

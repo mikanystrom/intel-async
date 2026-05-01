@@ -7,11 +7,11 @@
   (module "ProbeGuard" (exports "ProbeGuard")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (loop
-          (sel
+        (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (do
+          (nondet-if
                 (guard (probe (& (id A) (probe (id B))))
-                  (seq (par (recv (id A) (id a)) (recv (id B) (id b))) (send (id R) (+ (id a) (id b)))))
+                  (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b))) (send (id R) (+ (id a) (id b)))))
                 (guard (probe (& (id A) (not (probe (id B)))))
-                  (seq (recv (id A) (id a)) (send (id R) (id a))))
+                  (sequence (recv (id A) (id a)) (send (id R) (id a))))
                 (guard (not (probe (& (id A) (probe (id B)))))
-                  (seq (recv (id B) (id b)) (send (id R) (id b)))))))))))))
+                  (sequence (recv (id B) (id b)) (send (id R) (id b)))))))))))))

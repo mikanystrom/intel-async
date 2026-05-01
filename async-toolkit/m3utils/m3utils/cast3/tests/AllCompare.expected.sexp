@@ -7,5 +7,5 @@
   (module "AllCompare" (exports "AllCompare")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "r" (boolean #f)) (loop
-          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id r) (== (id a) (id b))) (assign (id r) (!= (id a) (id b))) (assign (id r) (< (id a) (id b))) (assign (id r) (> (id a) (id b))) (assign (id r) (<= (id a) (id b))) (assign (id r) (>= (id a) (id b))) (send (id R) (id r)))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "r" (boolean #f)) (do
+          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id r) (== (id a) (id b))) (assign (id r) (!= (id a) (id b))) (assign (id r) (< (id a) (id b))) (assign (id r) (> (id a) (id b))) (assign (id r) (<= (id a) (id b))) (assign (id r) (>= (id a) (id b))) (send (id R) (id r)))))))))))

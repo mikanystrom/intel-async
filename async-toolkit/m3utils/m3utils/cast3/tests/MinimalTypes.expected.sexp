@@ -9,4 +9,4 @@
   (module "MinimalTypes" (exports "MinimalTypes")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (integer #f #f 0 (0 0))) (var-decl "b" (integer #f #f 1 ())) (seq (recv (id N) (id n)) (recv (id B) (id b)) (send (id R) (== (id n) 0))))))))))
+        (chp-block (sequence (var-decl "n" (integer #f #f 0 (0 0))) (var-decl "b" (integer #f #f 1 ())) (sequence (recv (id N) (id n)) (recv (id B) (id b)) (send (id R) (== (id n) 0))))))))))

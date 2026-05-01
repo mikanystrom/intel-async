@@ -3,17 +3,17 @@
     (func-def "hamming_r"
       (formals (formal "n" - (integer #f #f () ())))
       (integer #f #f () ())
-      (seq (var-decl "r" (integer #f #f () ())) (seq (assign (id r) 1) (sel
+      (sequence (var-decl "r" (integer #f #f () ())) (sequence (assign (id r) 1) (nondet-if
                 (guard (> (id n) 2)
-                  (assign (id r) 2))) (sel
+                  (assign (id r) 2))) (nondet-if
                 (guard (> (id n) 4)
-                  (assign (id r) 3))) (sel
+                  (assign (id r) 3))) (nondet-if
                 (guard (> (id n) 11)
-                  (assign (id r) 4))) (sel
+                  (assign (id r) 4))) (nondet-if
                 (guard (> (id n) 26)
-                  (assign (id r) 5))) (sel
+                  (assign (id r) 5))) (nondet-if
                 (guard (> (id n) 57)
-                  (assign (id r) 6))) (sel
+                  (assign (id r) 6))) (nondet-if
                 (guard (> (id n) 120)
                   (assign (id r) 7))) (assign (id hamming_r) (id r)))))
     (const-def "DATA_BITS" 64)
@@ -29,5 +29,5 @@
   (module "ECCEncoder" (exports "ECCEncoder")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "din" (integer #f #f (id D) ())) (var-decl "cw" (id codeword)) (seq (recv (id DataIn) (id din)) (assign (member-access (id cw) data) (id din)) (assign (member-access (id cw) check) (^ (bits (id din) (- (id C) 1) 0) (bits (id din) (- (id D) 1) (- (id D) (id C))))) (send (id CodeOut) (id cw)))))))))))
+        (do
+          (chp-block (sequence (var-decl "din" (integer #f #f (id D) ())) (var-decl "cw" (id codeword)) (sequence (recv (id DataIn) (id din)) (assign (member-access (id cw) data) (id din)) (assign (member-access (id cw) check) (^ (bits (id din) (- (id C) 1) 0) (bits (id din) (- (id D) 1) (- (id D) (id C))))) (send (id CodeOut) (id cw)))))))))))

@@ -505,7 +505,7 @@ opt_return_type: { val : TEXT; }
 
 proc_body: { val : TEXT; }
   block_named { $$.val := $1 }
-  var_block  { $$.val := "(seq " & $1 & " " & $2 & ")" }
+  var_block  { $$.val := "(sequence " & $1 & " " & $2 & ")" }
 
 func_body: { val : TEXT; }
   chp    { $$.val := $1 }
@@ -780,13 +780,13 @@ chp_top_decl: { val : TEXT; }
   task_def { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
 
 chp_body: { val : TEXT; cnt : INTEGER; }
-  empty { $$.val := "(skip)"; $$.cnt := 1 }
+  empty { $$.val := "skip"; $$.cnt := 1 }
   yes   { $$.val := $1; $$.cnt := $1.cnt }
 
 chp_stmt_seq: { val : TEXT; cnt : INTEGER; }
   single { $$.val := $1; $$.cnt := 1 }
   seq {
-    IF $1.cnt = 1 THEN $$.val := "(seq " & $1 & " " & $2 & ")"
+    IF $1.cnt = 1 THEN $$.val := "(sequence " & $1 & " " & $2 & ")"
     ELSE VAR s := $1; BEGIN $$.val := Text.Sub(s, 0, Text.Length(s) - 1) & " " & $2 & ")" END END;
     $$.cnt := $1.cnt + 1
   }
@@ -794,7 +794,7 @@ chp_stmt_seq: { val : TEXT; cnt : INTEGER; }
 chp_par_group: { val : TEXT; cnt : INTEGER; }
   single { $$.val := $1; $$.cnt := 1 }
   par {
-    IF $1.cnt = 1 THEN $$.val := "(par " & $1 & " " & $2 & ")"
+    IF $1.cnt = 1 THEN $$.val := "(parallel " & $1 & " " & $2 & ")"
     ELSE VAR s := $1; BEGIN $$.val := Text.Sub(s, 0, Text.Length(s) - 1) & " " & $2 & ")" END END;
     $$.cnt := $1.cnt + 1
   }
@@ -822,26 +822,26 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     ELSE <* ASSERT FALSE *> END;
     $$.cnt := 1
   }
-  skip              { $$.val := "(skip)"; $$.cnt := 1 }
-  assert_paren      { $$.val := "(assert " & $1 & ")"; $$.cnt := 1 }
-  assert_msg        { $$.val := "(assert " & $1 & " " & $2 & ")"; $$.cnt := 1 }
-  abort             { $$.val := "(abort)"; $$.cnt := 1 }
+  skip              { $$.val := "skip"; $$.cnt := 1 }
+  assert_paren      { $$.val := "(eval (apply (id assert) " & $1 & "))"; $$.cnt := 1 }
+  assert_msg        { $$.val := "(eval (apply (id assert) " & $1 & " " & $2 & "))"; $$.cnt := 1 }
+  abort             { $$.val := "(eval (apply (id abort)))"; $$.cnt := 1 }
   pragma            { $$.val := "(pragma " & Q($1) & " (" & $2 & "))"; $$.cnt := 1 }
-  print             { $$.val := "(print " & $1 & ")"; $$.cnt := 1 }
-  sel               { IF $1.cnt = 2 THEN $$.val := "(det-sel\n" & $1 & ")" ELSE $$.val := "(sel\n" & $1 & ")" END; $$.cnt := 1 }
-  simple_if         { $$.val := "(simple-if\n" & $1 & ")"; $$.cnt := 1 }
-  loop              { $$.val := "(loop\n          " & $1 & ")"; $$.cnt := 1 }
-  loop_guarded      { IF $1.cnt = 1 THEN $$.val := "(loop\n          (sel\n" & $1 & "))" ELSE $$.val := "(loop\n          (det-sel\n" & $1 & "))" END; $$.cnt := 1 }
+  print             { $$.val := "(eval (apply (id print) " & $1 & "))"; $$.cnt := 1 }
+  sel               { IF $1.cnt = 2 THEN $$.val := "(if\n" & $1 & ")" ELSE $$.val := "(nondet-if\n" & $1 & ")" END; $$.cnt := 1 }
+  simple_if         { $$.val := "(if\n" & $1 & ")"; $$.cnt := 1 }
+  loop              { $$.val := "(do\n          " & $1 & ")"; $$.cnt := 1 }
+  loop_guarded      { IF $1.cnt = 1 THEN $$.val := "(nondet-do\n" & $1 & ")" ELSE $$.val := "(do\n" & $1 & ")" END; $$.cnt := 1 }
   paren             { $$.val := $1; $$.cnt := 1 }
   ghost_var_decl    { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")"; $$.cnt := 1 }
   ghost_var_decl_init { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   ghost_assign      { $$.val := "(ghost-assign " & $1 & " " & $2 & ")"; $$.cnt := 1 }
-  chp_elab_loop     { $$.val := "(elab-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
-  chp_elab_par_loop { $$.val := "(elab-par-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
-  chp_repl_det      { IF $3.cnt = 2 THEN $$.val := "(repl-det-sel " & Q($1) & " " & $2 & "\n" & $3 & ")" ELSE $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")" END; $$.cnt := 1 }
-  chp_repl_nondet   { $$.val := "(repl-sel " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
+  chp_elab_loop     { $$.val := "(sequential-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
+  chp_elab_par_loop { $$.val := "(parallel-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
+  chp_repl_det      { IF $3.cnt = 2 THEN $$.val := "(repl-if " & Q($1) & " " & $2 & "\n" & $3 & ")" ELSE $$.val := "(repl-nondet-if " & Q($1) & " " & $2 & "\n" & $3 & ")" END; $$.cnt := 1 }
+  chp_repl_nondet   { $$.val := "(repl-nondet-if " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
   chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
-  chp_var_block     { $$.val := "(chp-block (seq " & $1 & " " & $2 & "))"; $$.cnt := 1 }
+  chp_var_block     { $$.val := "(chp-block (sequence " & $1 & " " & $2 & "))"; $$.cnt := 1 }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }
@@ -876,7 +876,7 @@ var_block_item: { val : TEXT; }
   ghost         { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }
   ghost_init    { $$.val := "(ghost-var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
   ghost_infer   { $$.val := "(ghost-var-decl-infer " & $1 & " " & $2 & ")" }
-  const_decl    { $$.val := "(const-def " & Q($1) & " " & $2 & ")" }
+  const_decl    { $$.val := "(const (id " & $1 & ") " & $2 & ")" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }
@@ -890,7 +890,7 @@ guard_element: { val : TEXT; }
 
 guard: { val : TEXT; }
   x          { $$.val := "                (guard " & $1 & "\n                  " & $2 & ")" }
-  else_guard { $$.val := "                (else-guard\n                  " & $1 & ")" }
+  else_guard { $$.val := "                (else\n                  " & $1 & ")" }
 
 expr: { val : TEXT; }
   x  { $$.val := $1 }

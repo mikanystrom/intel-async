@@ -10,7 +10,7 @@
   (module "TypeAlias" (exports "TypeAlias")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (id byte)) (var-decl "w" (id word)) (var-decl "f" (id flag)) (seq (assign (id f) #t) (loop
-          (seq (recv (id A) (id a)) (assign (id w) (id a)) (sel
+        (chp-block (sequence (var-decl "a" (id byte)) (var-decl "w" (id word)) (var-decl "f" (id flag)) (sequence (assign (id f) #t) (do
+          (sequence (recv (id A) (id a)) (assign (id w) (id a)) (nondet-if
                 (guard (id f)
                   (send (id R) (id w))))))))))))))

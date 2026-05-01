@@ -12,5 +12,5 @@
   (module "SignedBitsize" (exports "SignedBitsize")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "a" (id narrow)) (var-decl "b" (id byte)) (seq (recv (id A) (id a)) (recv (id B) (id b)) (send (id NarrowSize) (id NARROW_BITS)) (send (id ByteSize) (id BYTE_BITS)))))))))))
+        (do
+          (chp-block (sequence (var-decl "a" (id narrow)) (var-decl "b" (id byte)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (send (id NarrowSize) (id NARROW_BITS)) (send (id ByteSize) (id BYTE_BITS)))))))))))

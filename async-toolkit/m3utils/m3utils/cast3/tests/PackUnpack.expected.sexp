@@ -16,4 +16,4 @@
   (module "PackUnpack" (exports "PackUnpack")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "instr" (integer #f #f 32 ())) (var-decl "fields" (id rtype)) (seq (recv (id Instr) (id instr)) (assign (id fields) (unpack (id instr) (id rtype))) (send (id Op) (member-access (id fields) op)) (send (id Rs) (member-access (id fields) rs))))))))))
+        (chp-block (sequence (var-decl "instr" (integer #f #f 32 ())) (var-decl "fields" (id rtype)) (sequence (recv (id Instr) (id instr)) (assign (id fields) (unpack (id instr) (id rtype))) (send (id Op) (member-access (id fields) op)) (send (id Rs) (member-access (id fields) rs))))))))))

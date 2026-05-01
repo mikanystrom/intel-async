@@ -13,5 +13,5 @@
   (module "RecordNested" (exports "RecordNested")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (id rect)) (var-decl "a" (integer #f #f 32 (0 4294967295))) (loop
-          (seq (recv (id R) (id r)) (assign (id a) (* (member-access (id r) width) (member-access (id r) height))) (send (id Area) (id a)))))))))))
+        (chp-block (sequence (var-decl "r" (id rect)) (var-decl "a" (integer #f #f 32 (0 4294967295))) (do
+          (sequence (recv (id R) (id r)) (assign (id a) (* (member-access (id r) width) (member-access (id r) height))) (send (id Area) (id a)))))))))))

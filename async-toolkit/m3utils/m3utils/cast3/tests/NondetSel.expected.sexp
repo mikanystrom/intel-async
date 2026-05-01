@@ -7,8 +7,8 @@
   (module "NondetSel" (exports "NondetSel")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (loop
-          (seq (recv (id A) (id a)) (recv (id B) (id b)) (sel
+        (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (do
+          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (nondet-if
                 (guard (> (id a) (id b))
                   (send (id R) (id a)))
                 (guard (> (id b) (id a))

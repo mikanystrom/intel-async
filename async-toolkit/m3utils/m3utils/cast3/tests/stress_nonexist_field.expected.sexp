@@ -8,4 +8,4 @@
   (module "StressNoField" (exports "StressNoField")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (id point)) (seq (assign (member-access (id p) x) 10) (send (id R) (member-access (id p) z))))))))))
+        (chp-block (sequence (var-decl "p" (id point)) (sequence (assign (member-access (id p) x) 10) (send (id R) (member-access (id p) z))))))))))

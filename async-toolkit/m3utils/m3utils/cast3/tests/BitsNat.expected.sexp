@@ -6,5 +6,5 @@
   (module "BitsNat" (exports "BitsNat")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (seq (recv (id L) (id x)) (send (id R) (id x)))))))))))
+        (do
+          (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))))

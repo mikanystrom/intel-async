@@ -5,4 +5,4 @@
   (module "StressBitRange" (exports "StressBitRange")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (seq (assign (id x) 42) (send (id R) (bits (id x) 15 8))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (sequence (assign (id x) 42) (send (id R) (bits (id x) 15 8))))))))))

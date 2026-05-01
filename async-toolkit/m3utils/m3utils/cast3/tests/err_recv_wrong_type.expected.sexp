@@ -7,4 +7,4 @@
       (process-type
         (port "L" - (integer #f #f 32 ())))
       (chp
-        (chp-block (seq (var-decl "b" (boolean #f)) (recv (id L) (id b)))))))))
+        (chp-block (sequence (var-decl "b" (boolean #f)) (recv (id L) (id b)))))))))

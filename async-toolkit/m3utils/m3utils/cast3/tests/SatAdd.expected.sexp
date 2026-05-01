@@ -9,8 +9,8 @@
   (module "SatAdd" (exports "SatAdd")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "sum" (integer #f #t () ())) (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id sum) (+ (id a) (id b))) (sel
+        (do
+          (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "sum" (integer #f #t () ())) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id sum) (+ (id a) (id b))) (nondet-if
                 (guard (<= (id sum) 255)
                   (send (id S) (id sum)))
                 (guard (> (id sum) 255)

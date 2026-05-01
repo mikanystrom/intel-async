@@ -7,5 +7,5 @@
   (module "DecodeFunc" (exports "DecodeFunc")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "raw" (integer #f #f 2 ())) (var-decl "o" (id op)) (loop
-          (seq (recv (id Raw) (id raw)) (assign (id o) (decode (id raw) (id op))) (send (id Op) (id o)))))))))))
+        (chp-block (sequence (var-decl "raw" (integer #f #f 2 ())) (var-decl "o" (id op)) (do
+          (sequence (recv (id Raw) (id raw)) (assign (id o) (decode (id raw) (id op))) (send (id Op) (id o)))))))))))

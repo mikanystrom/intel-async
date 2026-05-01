@@ -6,8 +6,8 @@
   (module "AbortTest" (exports "AbortTest")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "cmd" (integer #f #f 2 (0 3))) (loop
-          (seq (recv (id Cmd) (id cmd)) (sel
+        (chp-block (sequence (var-decl "cmd" (integer #f #f 2 (0 3))) (do
+          (sequence (recv (id Cmd) (id cmd)) (nondet-if
                 (guard (== (id cmd) 0)
                   (send (id R) 0))
                 (guard (== (id cmd) 1)
@@ -15,4 +15,4 @@
                 (guard (== (id cmd) 2)
                   (send (id R) 2))
                 (guard (== (id cmd) 3)
-                  (abort))))))))))))
+                  (eval (apply (id abort))))))))))))))

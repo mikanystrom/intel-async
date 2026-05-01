@@ -10,4 +10,4 @@
       (assign (id add_to) (+ (id v) (id dst))))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (var-decl "y" (integer #f #f 8 ())) (seq (recv (id L) (id x)) (assign (id y) 10) (apply (id add_to) (id x) (id y)) (send (id R) (id y))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (var-decl "y" (integer #f #f 8 ())) (sequence (recv (id L) (id x)) (assign (id y) 10) (apply (id add_to) (id x) (id y)) (send (id R) (id y))))))))))

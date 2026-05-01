@@ -5,4 +5,4 @@
   (module "EmptyRecord" (exports "EmptyRecord")
     (reveal (id T) (process
       (chp
-        (skip))))))
+        skip)))))

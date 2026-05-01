@@ -25,5 +25,5 @@
   (module "BigNumTypes" (exports "BigNumTypes")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f () (0 (- (** 2 128) 1)))) (var-decl "y" (integer #f #f 256 ())) (loop
-          (seq (recv (id A) (id x)) (assign (id y) 0) (send (id B) (id y)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f () (0 (- (** 2 128) 1)))) (var-decl "y" (integer #f #f 256 ())) (do
+          (sequence (recv (id A) (id x)) (assign (id y) 0) (send (id B) (id y)))))))))))

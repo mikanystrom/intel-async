@@ -7,4 +7,4 @@
   (module "ElabParLoop" (exports "ElabParLoop")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id In) (id x)) (elab-par-loop "i" (range 0 (- 4 1)) (send (id Out) (+ (id x) (id i))))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id In) (id x)) (parallel-loop "i" (range 0 (- 4 1)) (send (id Out) (+ (id x) (id i))))))))))))

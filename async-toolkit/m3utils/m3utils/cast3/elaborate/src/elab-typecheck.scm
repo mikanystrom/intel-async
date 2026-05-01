@@ -977,7 +977,7 @@
         (let ((branch-env (make-env type-env)))
           (check-guard-expr! (cadr g) type-env mod-name)
           (type-check-chp! (cddr g) branch-env mod-name)))
-       ((and (pair? g) (eq? (car g) 'else-guard))
+       ((and (pair? g) (memq (car g) '(else-guard else)))
         (let ((branch-env (make-env type-env)))
           (type-check-chp! (cdr g) branch-env mod-name)))))
    (cdr stmt)))
@@ -1062,10 +1062,10 @@
            ((recv)   (tc-recv! stmt type-env mod-name))
            ;; var-decl-infer: type-inferred variable (future parser support)
            ((var-decl-infer) (tc-var-decl-infer! stmt type-env mod-name))
-           ;; seq: recurse
-           ((seq) (type-check-chp! (cdr stmt) type-env mod-name))
-           ;; loop: introduces a new scope (vars inside don't leak)
-           ((loop)
+           ;; seq/sequence: recurse
+           ((seq sequence) (type-check-chp! (cdr stmt) type-env mod-name))
+           ;; loop/do/nondet-do: introduces a new scope (vars inside don't leak)
+           ((loop do nondet-do)
             (let ((loop-env (make-env type-env)))
               (type-check-chp! (cdr stmt) loop-env mod-name)))
            ;; counted-loop: runtime loop, introduces scope for loop var
@@ -1074,8 +1074,8 @@
               ;; Register loop variable as nat (read-only, scoped)
               (env-bind! loop-env (cadr stmt) '(integer #f #f () ()))
               (type-check-chp! (cdddr stmt) loop-env mod-name)))
-           ;; sel/det-sel/ndet-sel: each guard branch has its own scope
-           ((sel det-sel ndet-sel)
+           ;; sel/det-sel/ndet-sel/if/nondet-if: each guard branch has its own scope
+           ((sel det-sel ndet-sel if nondet-if)
             (for-each
              (lambda (g)
                (cond
@@ -1083,12 +1083,12 @@
                   (let ((branch-env (make-env type-env)))
                     (check-guard-expr! (cadr g) type-env mod-name)
                     (type-check-chp! (cddr g) branch-env mod-name)))
-                 ((and (pair? g) (eq? (car g) 'else-guard))
+                 ((and (pair? g) (memq (car g) '(else-guard else)))
                   (let ((branch-env (make-env type-env)))
                     (type-check-chp! (cdr g) branch-env mod-name)))))
              (cdr stmt)))
-           ;; par: each parallel branch has its own scope
-           ((par)
+           ;; par/parallel: each parallel branch has its own scope
+           ((par parallel)
             (for-each
              (lambda (branch)
                (let ((par-env (make-env type-env)))
@@ -1106,6 +1106,8 @@
            ((assert) #f)
            ;; print/skip/ghost-assign: pass through
            ((print skip ghost-assign) #f)
+           ;; New format tags that need no type checking
+           ((nondet-do) #f)
            ;; ghost var declarations: register type + decidable-equality check
            ((ghost-var-decl) (tc-ghost-var-decl! stmt type-env mod-name))
            ((ghost-var-decl-init) (tc-ghost-var-decl-init! stmt type-env mod-name))
@@ -1265,7 +1267,7 @@
           "Semantic error: procedure '" proc-name
           "' contains a probe operation. Procedures cannot block; use a task.")))
         ;; Recurse through compound forms
-        ((seq chp-block)
+        ((seq sequence chp-block)
          (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                    (cdr stmt)))
         ;; M3-style block: check both decls and body
@@ -1287,10 +1289,10 @@
            ;; Check body statements
            (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                      body)))
-        ((loop counted-loop)
+        ((loop do nondet-do counted-loop)
          (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                    (cdr stmt)))
-        ((sel det-sel ndet-sel)
+        ((sel det-sel ndet-sel if nondet-if)
          (for-each (lambda (g)
                      (if (and (pair? g) (eq? (car g) 'guard))
                          (for-each (lambda (s)

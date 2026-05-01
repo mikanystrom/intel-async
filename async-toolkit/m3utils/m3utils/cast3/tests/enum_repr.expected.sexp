@@ -10,5 +10,5 @@
   (module "Encoding" (exports "Encoding")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "c" (id color)) (var-decl "r" (id color_onehot)) (var-decl "c2" (id color)) (seq (recv (id L) (id c)) (assign (id r) (rep (id c) (id color_onehot))) (assign (id c2) (abstract (id r))) (send (id R) (rep (id c2) (id color_onehot))))))))))))
+        (do
+          (chp-block (sequence (var-decl "c" (id color)) (var-decl "r" (id color_onehot)) (var-decl "c2" (id color)) (sequence (recv (id L) (id c)) (assign (id r) (rep (id c) (id color_onehot))) (assign (id c2) (abstract (id r))) (send (id R) (rep (id c2) (id color_onehot))))))))))))

@@ -6,5 +6,5 @@
   (module "UnitChannel" (exports "UnitChannel")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "t" (boolean #f)) (loop
-          (seq (recv (id Trigger) (id t)) (send (id Ack) #t))))))))))
+        (chp-block (sequence (var-decl "t" (boolean #f)) (do
+          (sequence (recv (id Trigger) (id t)) (send (id Ack) #t))))))))))

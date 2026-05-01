@@ -8,5 +8,5 @@
   (module "EnumMismatch" (exports "EnumMismatch")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "c" (id color)) (seq (recv (id C) (id c)) (send (id F) (id c)))))))))))
+        (do
+          (chp-block (sequence (var-decl "c" (id color)) (sequence (recv (id C) (id c)) (send (id F) (id c)))))))))))

@@ -3,7 +3,7 @@
     (func-def "is_even"
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f)
-      (sel
+      (nondet-if
                 (guard (== (id n) 0)
                   (assign (id is_even) #t))
                 (guard (> (id n) 0)
@@ -11,7 +11,7 @@
     (func-def "is_odd"
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f)
-      (sel
+      (nondet-if
                 (guard (== (id n) 0)
                   (assign (id is_odd) #f))
                 (guard (> (id n) 0)
@@ -24,5 +24,5 @@
   (module "MutualRecur" (exports "MutualRecur")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (integer #f #f 8 (0 255))) (loop
-          (seq (recv (id N) (id n)) (send (id R) (apply (id is_even) (id n))))))))))))
+        (chp-block (sequence (var-decl "n" (integer #f #f 8 (0 255))) (do
+          (sequence (recv (id N) (id n)) (send (id R) (apply (id is_even) (id n))))))))))))

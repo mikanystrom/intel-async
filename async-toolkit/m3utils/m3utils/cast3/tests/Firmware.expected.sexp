@@ -9,7 +9,7 @@
   (module "CPU" (exports "CPU")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "pc" (integer #f #f () (0 (- (member-access (id FW) SIZE) 1)))) (seq (assign (id pc) 0) (loop
-          (seq (send (id Addr) (id pc)) (chp-block (seq (var-decl "i" (member-access (id FW) instr)) (seq (recv (id Instr) (id i)) (print (id i)) (assign (id pc) (% (+ (id pc) 1) (member-access (id FW) SIZE)))))))))))))))
+        (chp-block (sequence (var-decl "pc" (integer #f #f () (0 (- (member-access (id FW) SIZE) 1)))) (sequence (assign (id pc) 0) (do
+          (sequence (send (id Addr) (id pc)) (chp-block (sequence (var-decl "i" (member-access (id FW) instr)) (sequence (recv (id Instr) (id i)) (eval (apply (id print) (id i))) (assign (id pc) (% (+ (id pc) 1) (member-access (id FW) SIZE)))))))))))))))
   (interface-inst "FirmwareCPU" (instantiated-type (id CPU) (actuals (id Firmware)))
 ))

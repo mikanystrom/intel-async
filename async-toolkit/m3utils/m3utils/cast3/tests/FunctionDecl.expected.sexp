@@ -3,7 +3,7 @@
     (func-def "min"
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
-      (sel
+      (nondet-if
                 (guard (<= (id a) (id b))
                   (assign (id min) (id a)))
                 (guard (> (id a) (id b))
@@ -11,7 +11,7 @@
     (func-def "max"
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
-      (sel
+      (nondet-if
                 (guard (>= (id a) (id b))
                   (assign (id max) (id a)))
                 (guard (< (id a) (id b))
@@ -27,5 +27,5 @@
   (module "FunctionDecl" (exports "FunctionDecl")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
-          (seq (recv (id L) (id x)) (send (id R) (apply (id clamp) (id x) 10 200)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (do
+          (sequence (recv (id L) (id x)) (send (id R) (apply (id clamp) (id x) 10 200)))))))))))

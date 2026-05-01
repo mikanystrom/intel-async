@@ -6,5 +6,5 @@
   (module "SubtypePass" (exports "SubtypePass")
     (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (integer #f #f 7 (0 99))) (seq (recv (id L) (id x)) (send (id R) (id x)))))))))))
+        (do
+          (chp-block (sequence (var-decl "x" (integer #f #f 7 (0 99))) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))))

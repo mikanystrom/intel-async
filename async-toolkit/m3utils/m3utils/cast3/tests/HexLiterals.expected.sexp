@@ -9,5 +9,5 @@
   (module "HexLiterals" (exports "HexLiterals")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 32 ())) (loop
-          (seq (recv (id L) (id x)) (assign (id x) (& (id x) 255)) (assign (id x) (| (id x) 160)) (send (id R) (id x)))))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 32 ())) (do
+          (sequence (recv (id L) (id x)) (assign (id x) (& (id x) 255)) (assign (id x) (| (id x) 160)) (send (id R) (id x)))))))))))

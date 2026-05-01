@@ -5,4 +5,4 @@
   (module "EmptyVar" (exports "EmptyVar")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (integer #f #f 2 (5 3))) (send (id R) 0))))))))
+        (chp-block (sequence (var-decl "x" (integer #f #f 2 (5 3))) (send (id R) 0))))))))

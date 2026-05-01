@@ -10,5 +10,5 @@
   (module "PercentSlash" (exports "PercentSlash")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (integer #f #f 16 (0 65535))) (var-decl "q" (integer #f #f 16 (0 65535))) (var-decl "r" (integer #f #f 16 (0 65535))) (loop
-          (seq (recv (id A) (id a)) (assign (id q) (/ (id a) 7)) (assign (id r) (% (id a) 7)) (send (id Q) (id q)) (send (id R) (id r)))))))))))
+        (chp-block (sequence (var-decl "a" (integer #f #f 16 (0 65535))) (var-decl "q" (integer #f #f 16 (0 65535))) (var-decl "r" (integer #f #f 16 (0 65535))) (do
+          (sequence (recv (id A) (id a)) (assign (id q) (/ (id a) 7)) (assign (id r) (% (id a) 7)) (send (id Q) (id q)) (send (id R) (id r)))))))))))

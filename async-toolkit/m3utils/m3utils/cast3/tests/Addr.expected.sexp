@@ -12,5 +12,5 @@
     (import (id Addr))
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (member-access (id Addr) T)) (loop
-          (seq (recv (id A) (id a)) (send (id R) (id a)))))))))))
+        (chp-block (sequence (var-decl "a" (member-access (id Addr) T)) (do
+          (sequence (recv (id A) (id a)) (send (id R) (id a)))))))))))

@@ -1188,19 +1188,20 @@
 
 (define (cast3c-convert-stmt stmt)
   (cond
-    ((not (pair? stmt)) 'skip)
+    ((not (pair? stmt))
+     (if (and (symbol? stmt) (eq? stmt 'skip)) 'skip 'skip))
     ((null? stmt) 'skip)
 
     ;; CHP block: (chp-block stmt) -- unwrap the block wrapper
     ((eq? (car stmt) 'chp-block)
      (cast3c-convert-stmt (cadr stmt)))
 
-    ;; Sequential composition: (seq s1 s2 ...) → (sequence s1' s2' ...)
-    ((eq? (car stmt) 'seq)
+    ;; Sequential composition: (seq s1 s2 ...) or (sequence ...) → (sequence s1' s2' ...)
+    ((memq (car stmt) '(seq sequence))
      (cons 'sequence (map cast3c-convert-stmt (cdr stmt))))
 
-    ;; Parallel composition: (par s1 s2 ...) → (parallel s1' s2' ...)
-    ((eq? (car stmt) 'par)
+    ;; Parallel composition: (par s1 s2 ...) or (parallel ...) → (parallel s1' s2' ...)
+    ((memq (car stmt) '(par parallel))
      (cons 'parallel (map cast3c-convert-stmt (cdr stmt))))
 
     ;; Sequential counted loop: <i : N : body> (runtime M3 FOR).
@@ -1208,7 +1209,7 @@
     ;; native (sequential-loop idxvar range stmt) form; translate
     ;; straight through, giving cspc's loops.scm + convert.scm the
     ;; shape they expect (idxvar is a bare symbol, not (id x)).
-    ((eq? (car stmt) 'elab-loop)
+    ((memq (car stmt) '(elab-loop sequential-loop))
      (let* ((idx-name (string->symbol (cadr stmt)))
             (range    (caddr stmt))
             (body     (cadddr stmt)))
@@ -1222,7 +1223,7 @@
     ;; Parallel replication: <,i : N : body>.  Elaboration-time expansion;
     ;; cspc unrolls (parallel-loop idxvar range stmt) into N parallel
     ;; instances at compile time (cspc/src/loops.scm + blocking.scm).
-    ((eq? (car stmt) 'elab-par-loop)
+    ((memq (car stmt) '(elab-par-loop parallel-loop))
      (let* ((idx-name (string->symbol (cadr stmt)))
             (range    (caddr stmt))
             (body     (cadddr stmt)))
@@ -1233,10 +1234,10 @@
                    (cast3c-convert-expr (caddr range)))
              (cast3c-convert-stmt body))))
 
-    ;; Repetition: (loop body) → (do (#t body'))
+    ;; Repetition: (loop body) or (do ...) → (do (#t body'))
     ;; CHP-3's *[body] is an infinite loop with exit via guards.
     ;; cspc's (do (guard body)...) with guard=#t (always true) is the same.
-    ((eq? (car stmt) 'loop)
+    ((memq (car stmt) '(loop do nondet-do))
      (let ((body (cast3c-convert-stmt (cadr stmt))))
        ;; If the body is a sel (now converted to if), wrap it in (do ...)
        ;; with the guards from the if.  If it's just a sequence, wrap as
@@ -1253,7 +1254,7 @@
     ;; guard expressions properly (local-if only supports simple values).
     ;; Guard lists may contain repl-det-guard / repl-nondet-guard elements
     ;; which are expanded inline before conversion.
-    ((eq? (car stmt) 'sel)
+    ((memq (car stmt) '(sel if))
      (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
        (cons 'if guards)))
 
@@ -1262,10 +1263,10 @@
      (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
        (cons 'if guards)))
 
-    ;; nondet-sel: nondeterministic selection.
+    ;; nondet-sel/nondet-if: nondeterministic selection.
     ;; CHP-3: treat as deterministic if (no blocking).
     ;; FCSP would use nondet-if (blocking wait).
-    ((eq? (car stmt) 'nondet-sel)
+    ((memq (car stmt) '(nondet-sel nondet-if ndet-sel))
      (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
        (cons 'if guards)))
 
@@ -1277,7 +1278,8 @@
        (cons 'if guards)))
 
     ;; Replicated selection (single-guard, treated as deterministic):
-    ((eq? (car stmt) 'repl-sel)
+    ;; New format: repl-if
+    ((memq (car stmt) '(repl-sel repl-if))
      (let* ((idx-name (cadr stmt))
             (range-node (caddr stmt))
             (guard-template (cadddr stmt))
@@ -1295,7 +1297,7 @@
     ;; (repl-det-sel "i" (range lo hi) (guard expr body))
     ;; Unroll at adapter time.
     ;; Produces: (if (guard[lo] body[lo]) (guard[lo+1] body[lo+1]) ...)
-    ((eq? (car stmt) 'repl-det-sel)
+    ((memq (car stmt) '(repl-det-sel))
      (let* ((idx-name (cadr stmt))
             (range-node (caddr stmt))
             (guard-template (cadddr stmt))
@@ -1314,7 +1316,7 @@
     ;; (repl-nondet-sel "i" (range lo hi) (guard expr body))
     ;; Same unrolling as det-sel; cspc uses (if ...) for both
     ;; (nondeterminism is a semantic contract, not a codegen difference).
-    ((eq? (car stmt) 'repl-nondet-sel)
+    ((memq (car stmt) '(repl-nondet-sel repl-nondet-if))
      (let* ((idx-name (cadr stmt))
             (range-node (caddr stmt))
             (guard-template (cadddr stmt))
@@ -1455,6 +1457,11 @@
     ((memq (car stmt) '(func-def func-forward))
      'skip)
 
+    ;; Eval: (eval expr) — already in cspc format (from new parser).
+    ;; Convert the inner expression and pass through.
+    ((eq? (car stmt) 'eval)
+     (list 'eval (cast3c-convert-expr (cadr stmt))))
+
     ;; Abort: (abort) → (eval (apply (id abort)))
     ((eq? (car stmt) 'abort)
      (list 'eval (list 'apply (list 'id 'abort))))
@@ -1496,7 +1503,7 @@
        ;; Extract var-decl nodes and body from a (seq decl... body) pattern.
        ;; If inner is a seq whose elements start with var-decl/var-decl-init,
        ;; insert re-init assignments for each declared var.
-       (if (and (pair? inner) (eq? (car inner) 'seq))
+       (if (and (pair? inner) (memq (car inner) '(seq sequence)))
            (let collect ((items (cdr inner)) (decls '()) (body-items '()))
              (if (null? items)
                  ;; All items processed — emit: decls + re-inits + body
@@ -1589,7 +1596,7 @@
     ((and (pair? g) (eq? (car g) 'guard))
      (list (cast3c-convert-expr (cadr g))
            (cast3c-convert-stmt (caddr g))))
-    ((and (pair? g) (eq? (car g) 'else-guard))
+    ((and (pair? g) (memq (car g) '(else-guard else)))
      (list 'else (cast3c-convert-stmt (cadr g))))
     (else
      (list #t (cast3c-convert-stmt g)))))
@@ -1603,7 +1610,8 @@
         (reverse acc)
         (let ((g (car gs)))
           (if (and (pair? g)
-                   (memq (car g) '(repl-det-guard repl-nondet-guard)))
+                   (memq (car g) '(repl-det-guard repl-nondet-guard
+                                   repl-if repl-nondet-if)))
               ;; Expand replicated guard: unroll lo..hi
               (let* ((idx-name (cadr g))
                      (range-node (caddr g))

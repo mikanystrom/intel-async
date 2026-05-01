@@ -6,4 +6,4 @@
   (module "StressEnumArith" (exports "StressEnumArith")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (id color)) (var-decl "x" (integer #f #f 8 (0 255))) (seq (assign (id c) (member-access (id color) red)) (assign (id x) (+ (id c) 1)) (send (id R) (id x))))))))))
+        (chp-block (sequence (var-decl "c" (id color)) (var-decl "x" (integer #f #f 8 (0 255))) (sequence (assign (id c) (member-access (id color) red)) (assign (id x) (+ (id c) 1)) (send (id R) (id x))))))))))

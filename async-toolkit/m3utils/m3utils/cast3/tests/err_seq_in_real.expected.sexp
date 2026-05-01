@@ -5,4 +5,4 @@
   (module "ErrSeqReal" (exports "ErrSeqReal")
     (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "trace" (seq-type (integer #f #f () ()))) (send (id R) 0))))))))
+        (chp-block (sequence (var-decl "trace" (seq-type (integer #f #f () ()))) (send (id R) 0))))))))
