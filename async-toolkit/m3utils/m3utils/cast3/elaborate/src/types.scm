@@ -422,6 +422,10 @@
    ((named-type? a)
     (equal? (named-type-name a) (named-type-name b)))
 
+   ;; (ident "name") — dequalified named type reference
+   ((and (pair? a) (eq? (type-tag a) 'ident))
+    (equal? (cadr a) (cadr b)))
+
    ((qualified-type? a)
     (and (equal? (qualified-type-intf a) (qualified-type-intf b))
          (equal? (qualified-type-name a) (qualified-type-name b))))
