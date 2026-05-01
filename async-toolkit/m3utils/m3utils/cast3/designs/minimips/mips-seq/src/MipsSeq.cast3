@@ -6,6 +6,7 @@ interface MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
                         opfield, rtype_fields, itype_fields,
                         jtype_fields,
+                        opcode_enum, funct_enum, exception_enum,
                         rtype_ops, itype_ops, branch_ops,
                         jump_ops, load_ops, store_ops,
                         HALT_SENTINEL, STATUS_EXL,
@@ -22,6 +23,7 @@ module MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
                         opfield, rtype_fields, itype_fields,
                         jtype_fields,
+                        opcode_enum, funct_enum, exception_enum,
                         rtype_ops, itype_ops, branch_ops,
                         jump_ops, load_ops, store_ops,
                         HALT_SENTINEL, STATUS_EXL,
@@ -62,7 +64,7 @@ module MipsSeq;
           [] else -> skip
           ];
 
-          exc_code := EXC_NONE;
+          exc_code := exception_enum.EXC_NONE;
 
           // Fetch
           LoadAddr ! pc;
@@ -71,7 +73,7 @@ module MipsSeq;
           op := ri_tmp.op;
 
           // Decode + execute: dispatch on opcode class
-          [ exc_code # EXC_NONE ->
+          [ exc_code # exception_enum.EXC_NONE ->
               skip
 
           [] op in rtype_ops ->
@@ -81,16 +83,16 @@ module MipsSeq;
                 ri := unpack(instr, rtype_fields);
 
                 // Handle JR/JALR/MULT/DIV/MFHI/MFLO specially
-                [ ri.fn = FN_JR ->
+                [ ri.fn = funct_enum.FN_JR ->
                     branch_pending := true;
                     branch_target := reg[ri.rs]
-                [] ri.fn = FN_JALR ->
+                [] ri.fn = funct_enum.FN_JALR ->
                     branch_pending := true;
                     branch_target := reg[ri.rs];
                     [ ri.rd # 0 -> reg[ri.rd] := (pc + 8) & MipsArith.MASK
                     [] else -> skip
                     ]
-                [] ri.fn = FN_MULT ->
+                [] ri.fn = funct_enum.FN_MULT ->
                     // Signed multiply: convert to absolute values,
                     // multiply, negate 64-bit result if signs differ.
                     var prod  : bits[64];
@@ -115,14 +117,14 @@ module MipsSeq;
                       lo := prod & MipsArith.MASK;
                       hi := (prod >> 32) & MipsArith.MASK
                     end
-                [] ri.fn = FN_MULTU ->
+                [] ri.fn = funct_enum.FN_MULTU ->
                     var prod : bits[64];
                     begin
                       prod := reg[ri.rs] * reg[ri.rt];
                       lo := prod & MipsArith.MASK;
                       hi := (prod >> 32) & MipsArith.MASK
                     end
-                [] ri.fn = FN_DIV ->
+                [] ri.fn = funct_enum.FN_DIV ->
                     // Signed division (truncated toward zero).
                     // Quotient negated if signs differ;
                     // remainder has sign of dividend.
@@ -153,21 +155,21 @@ module MipsSeq;
                         end
                     [] else -> skip
                     ]
-                [] ri.fn = FN_DIVU ->
+                [] ri.fn = funct_enum.FN_DIVU ->
                     [ reg[ri.rt] # 0 ->
                         lo := reg[ri.rs] / reg[ri.rt];
                         hi := reg[ri.rs] % reg[ri.rt]
                     [] else -> skip
                     ]
-                [] ri.fn = FN_MFHI ->
+                [] ri.fn = funct_enum.FN_MFHI ->
                     [ ri.rd # 0 -> reg[ri.rd] := hi
                     [] else -> skip
                     ]
-                [] ri.fn = FN_MFLO ->
+                [] ri.fn = funct_enum.FN_MFLO ->
                     [ ri.rd # 0 -> reg[ri.rd] := lo
                     [] else -> skip
                     ]
-                [] ri.fn = FN_SYSCALL ->
+                [] ri.fn = funct_enum.FN_SYSCALL ->
                     // Syscall: $v0 in reg[2], $a0 in reg[4]
                     // SC_PRINT_INT  = 1:  print $a0 as decimal integer
                     // SC_HALT       = 10: print $a0 as exit status, halt
@@ -186,7 +188,7 @@ module MipsSeq;
                     // All other R-type: use exec_rtype
                     ar := MipsExecute.exec_rtype(ri, reg[ri.rs], reg[ri.rt]);
                     exc_code := ar.exc_code;
-                    [ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
+                    [ ar.reg_write & (ar.dest # 0) & (exc_code = exception_enum.EXC_NONE) ->
                         reg[ar.dest] := ar.value
                     [] else -> skip
                     ]
@@ -250,7 +252,7 @@ module MipsSeq;
                 ]
               end
 
-          [] op = OP_COP0 ->
+          [] op = opcode_enum.OP_COP0 ->
               var ri : rtype_fields;
               begin
                 ri := unpack(instr, rtype_fields);
@@ -269,11 +271,11 @@ module MipsSeq;
               end
 
           [] else ->
-              exc_code := EXC_RI
+              exc_code := exception_enum.EXC_RI
           ];
 
           // Exception handling
-          [ exc_code # EXC_NONE ->
+          [ exc_code # exception_enum.EXC_NONE ->
               MipsExecute.handle_exception(
                 exc_code, pc, in_delay_slot, cp0,
                 branch_pending, branch_target)
