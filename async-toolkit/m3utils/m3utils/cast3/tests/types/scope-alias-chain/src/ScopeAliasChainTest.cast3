@@ -1,0 +1,14 @@
+interface ScopeAliasChainTest;
+  type T <: process ();
+end ScopeAliasChainTest.
+
+module ScopeAliasChainTest;
+  import ScopeAliasChain;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ScopeAliasChain.T);
+  }
+  end;
+begin
+end ScopeAliasChainTest.

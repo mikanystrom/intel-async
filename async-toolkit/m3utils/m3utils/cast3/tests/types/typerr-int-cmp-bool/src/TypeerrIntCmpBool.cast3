@@ -1,0 +1,18 @@
+(* ERROR: comparing integer with boolean *)
+interface TypeerrIntCmpBool;
+  type T <: process ();
+end TypeerrIntCmpBool.
+
+module TypeerrIntCmpBool;
+  reveal T = process
+    chp {
+      var b : bool;
+      var n : bits[8];
+      begin
+        b := true; n := 1;
+        [ n = b -> print(1) ]   (* ERROR: int = bool *)
+      end
+    }
+  end;
+begin
+end TypeerrIntCmpBool.

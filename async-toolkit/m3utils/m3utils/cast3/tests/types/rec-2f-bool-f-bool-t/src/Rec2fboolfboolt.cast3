@@ -1,0 +1,20 @@
+(* Record: bool + bool *)
+interface Rec2fboolfboolt;
+  type R = record F1 : bool; F2 : bool; end;
+  type T <: process ();
+end Rec2fboolfboolt.
+
+module Rec2fboolfboolt;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F1 := false;
+        r.F2 := true;
+        print(b2i(r.F1));
+        print(b2i(r.F2))
+      end
+    }
+  end;
+begin
+end Rec2fboolfboolt.

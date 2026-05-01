@@ -1,0 +1,9 @@
+% m3makefile -- enum-first-last
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumFirstLast")
+cast3_topology("EnumFirstLastTest")
+cast3_simulation("test")

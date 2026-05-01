@@ -1,0 +1,9 @@
+% m3makefile -- rec-nest-3
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecNest3")
+cast3_topology("RecNest3Test")
+cast3_simulation("test")

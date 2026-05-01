@@ -1,0 +1,14 @@
+interface Rec2fbooltbits8Test;
+  type T <: process ();
+end Rec2fbooltbits8Test.
+
+module Rec2fbooltbits8Test;
+  import Rec2fbooltbits8;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec2fbooltbits8.T);
+  }
+  end;
+begin
+end Rec2fbooltbits8Test.

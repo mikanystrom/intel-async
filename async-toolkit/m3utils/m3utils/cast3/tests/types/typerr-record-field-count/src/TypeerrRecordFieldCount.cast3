@@ -1,0 +1,19 @@
+(* ERROR: records with different number of fields *)
+interface TypeerrRecordFieldCount;
+  type r1 = record x : bits[8]; end;
+  type r2 = record x : bits[8]; y : bits[8]; end;
+  type T <: process ();
+end TypeerrRecordFieldCount.
+
+module TypeerrRecordFieldCount;
+  reveal T = process
+    chp {
+      var a : r1;
+      var b : r2;
+      begin
+        a := b   (* ERROR: different field count *)
+      end
+    }
+  end;
+begin
+end TypeerrRecordFieldCount.

@@ -1,0 +1,24 @@
+(* Nested record with unbounded nat field *)
+interface RecNestUnbounded;
+  type payload = record big : nat; tag : bits[8]; end;
+  type wrapper = record hdr : bits[4]; body : payload; end;
+  type T <: process ();
+end RecNestUnbounded.
+
+module RecNestUnbounded;
+  reveal T = process
+    chp {
+      var w : wrapper;
+      begin
+        w.hdr := 3;
+        w.body.tag := 7;
+        w.body.big := 1;
+        w.body.big := w.body.big << 100;
+        print(w.hdr);
+        print(w.body.tag);
+        print(w.body.big)
+      end
+    }
+  end;
+begin
+end RecNestUnbounded.

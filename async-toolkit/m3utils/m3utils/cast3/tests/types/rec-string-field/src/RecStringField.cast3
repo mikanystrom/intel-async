@@ -1,0 +1,20 @@
+(* Record with string field *)
+interface RecStringField;
+  type R = record msg : string; code : bits[8]; end;
+  type T <: process ();
+end RecStringField.
+
+module RecStringField;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.msg := "hello";
+        r.code := 42;
+        print(r.msg);
+        print(r.code)
+      end
+    }
+  end;
+begin
+end RecStringField.

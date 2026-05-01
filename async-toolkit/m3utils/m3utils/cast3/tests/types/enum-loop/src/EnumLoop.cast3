@@ -1,0 +1,22 @@
+(* Loop over enum values using succ *)
+interface EnumLoop;
+  type digit = { zero, one, two, three, four };
+  type T <: process ();
+end EnumLoop.
+
+module EnumLoop;
+  reveal T = process
+    chp {
+      var d : digit;
+      begin
+        d := first(digit);
+        *[ d # last(digit) ->
+          print(ord(d));
+          d := succ(d)
+        ];
+        print(ord(d))
+      end
+    }
+  end;
+begin
+end EnumLoop.

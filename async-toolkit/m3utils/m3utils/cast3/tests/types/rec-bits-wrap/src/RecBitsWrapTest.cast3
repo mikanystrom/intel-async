@@ -1,0 +1,14 @@
+interface RecBitsWrapTest;
+  type T <: process ();
+end RecBitsWrapTest.
+
+module RecBitsWrapTest;
+  import RecBitsWrap;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecBitsWrap.T);
+  }
+  end;
+begin
+end RecBitsWrapTest.

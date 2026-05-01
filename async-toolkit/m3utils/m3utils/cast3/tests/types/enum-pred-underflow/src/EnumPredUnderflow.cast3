@@ -1,0 +1,18 @@
+(* pred(first(T)) must abort — out of range *)
+interface EnumPredUnderflow;
+  type tiny = { only, two };
+  type T <: process ();
+end EnumPredUnderflow.
+
+module EnumPredUnderflow;
+  reveal T = process
+    chp {
+      var t : tiny;
+      begin
+        t := first(tiny);
+        t := pred(t)
+      end
+    }
+  end;
+begin
+end EnumPredUnderflow.

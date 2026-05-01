@@ -1,0 +1,21 @@
+(* bits[8] wraps on overflow: 255 + 1 = 0, 0 - 1 = 255 *)
+interface Bits8Wrap;
+  type T <: process ();
+end Bits8Wrap.
+
+module Bits8Wrap;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 255;
+        x := x + 1;
+        print(x);
+        x := 0;
+        x := x - 1;
+        print(x)
+      end
+    }
+  end;
+begin
+end Bits8Wrap.

@@ -1,0 +1,23 @@
+(* Array of nested records *)
+interface RecArrayNested;
+  type inner = record x : bits[8]; end;
+  type outer = record tag : bits[4]; data : inner; end;
+  type T <: process ();
+end RecArrayNested.
+
+module RecArrayNested;
+  reveal T = process
+    chp {
+      var arr : array[0..3] of outer;
+      begin
+        arr[0].tag := 1; arr[0].data.x := 10;
+        arr[1].tag := 2; arr[1].data.x := 20;
+        arr[2].tag := 3; arr[2].data.x := 30;
+        arr[3].tag := 4; arr[3].data.x := 40;
+        print(arr[2].tag);
+        print(arr[2].data.x)
+      end
+    }
+  end;
+begin
+end RecArrayNested.

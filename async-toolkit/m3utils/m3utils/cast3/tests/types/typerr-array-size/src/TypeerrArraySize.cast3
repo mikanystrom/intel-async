@@ -1,0 +1,17 @@
+(* ERROR: arrays of different sizes *)
+interface TypeerrArraySize;
+  type T <: process ();
+end TypeerrArraySize.
+
+module TypeerrArraySize;
+  reveal T = process
+    chp {
+      var a : array[0..3] of bits[8];
+      var b : array[0..7] of bits[8];
+      begin
+        a := b   (* ERROR: different sizes *)
+      end
+    }
+  end;
+begin
+end TypeerrArraySize.

@@ -1,0 +1,22 @@
+(* Type defined inside a block *)
+interface ScopeBlockType;
+  type T <: process ();
+end ScopeBlockType.
+
+module ScopeBlockType;
+  reveal T = process
+    chp {
+      begin
+        var
+          type narrow = bits[4];
+          x : narrow;
+        begin
+          x := 15;
+          x := x + 1;
+          print(x)
+        end
+      end
+    }
+  end;
+begin
+end ScopeBlockType.

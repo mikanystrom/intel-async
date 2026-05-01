@@ -1,0 +1,20 @@
+(* ERROR: arithmetic on enum field of record *)
+interface TypeerrRecEnumArith;
+  type color = { red, green, blue };
+  type item = record c : color; end;
+  type T <: process ();
+end TypeerrRecEnumArith.
+
+module TypeerrRecEnumArith;
+  reveal T = process
+    chp {
+      var it : item;
+      var n : bits[8];
+      begin
+        it.c := color.red;
+        n := it.c + 1   (* ERROR: arithmetic on enum field *)
+      end
+    }
+  end;
+begin
+end TypeerrRecEnumArith.

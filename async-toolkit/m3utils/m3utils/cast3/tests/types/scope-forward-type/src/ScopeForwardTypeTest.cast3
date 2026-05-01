@@ -1,0 +1,14 @@
+interface ScopeForwardTypeTest;
+  type T <: process ();
+end ScopeForwardTypeTest.
+
+module ScopeForwardTypeTest;
+  import ScopeForwardType;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ScopeForwardType.T);
+  }
+  end;
+begin
+end ScopeForwardTypeTest.

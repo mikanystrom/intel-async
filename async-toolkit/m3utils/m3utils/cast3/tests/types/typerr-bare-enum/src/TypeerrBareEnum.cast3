@@ -1,0 +1,17 @@
+(* ERROR: bare enum value not allowed *)
+interface TypeerrBareEnum;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrBareEnum.
+
+module TypeerrBareEnum;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := red   (* ERROR: must be color.red *)
+      end
+    }
+  end;
+begin
+end TypeerrBareEnum.

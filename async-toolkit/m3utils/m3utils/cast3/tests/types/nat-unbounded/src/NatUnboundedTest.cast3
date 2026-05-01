@@ -1,0 +1,14 @@
+interface NatUnboundedTest;
+  type T <: process ();
+end NatUnboundedTest.
+
+module NatUnboundedTest;
+  import NatUnbounded;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NatUnbounded.T);
+  }
+  end;
+begin
+end NatUnboundedTest.

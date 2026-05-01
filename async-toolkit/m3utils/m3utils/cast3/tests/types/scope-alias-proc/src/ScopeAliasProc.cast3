@@ -1,0 +1,25 @@
+(* Type alias in procedure signature *)
+interface ScopeAliasProc;
+  type word = bits[32];
+  procedure double(-x : word) : word;
+  type T <: process ();
+end ScopeAliasProc.
+
+module ScopeAliasProc;
+  procedure double(-x : word) : word =
+  begin
+    double := x + x
+  end double;
+
+  reveal T = process
+    chp {
+      var v : word;
+      begin
+        v := 100;
+        v := double(v);
+        print(v)
+      end
+    }
+  end;
+begin
+end ScopeAliasProc.

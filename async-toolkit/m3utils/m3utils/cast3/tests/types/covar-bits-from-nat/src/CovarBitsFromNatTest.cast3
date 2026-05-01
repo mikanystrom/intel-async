@@ -1,0 +1,14 @@
+interface CovarBitsFromNatTest;
+  type T <: process ();
+end CovarBitsFromNatTest.
+
+module CovarBitsFromNatTest;
+  import CovarBitsFromNat;
+
+  reveal T = process () =
+  subcells {
+    var p := new(CovarBitsFromNat.T);
+  }
+  end;
+begin
+end CovarBitsFromNatTest.

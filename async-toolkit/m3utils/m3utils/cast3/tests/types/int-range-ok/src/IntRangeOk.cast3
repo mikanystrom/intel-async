@@ -1,0 +1,21 @@
+(* int[-128..127] checked range — within range *)
+interface IntRangeOk;
+  type T <: process ();
+end IntRangeOk.
+
+module IntRangeOk;
+  reveal T = process
+    chp {
+      var x : int[-128..127];
+      begin
+        x := -128;
+        print(x);
+        x := 127;
+        print(x);
+        x := 0;
+        print(x)
+      end
+    }
+  end;
+begin
+end IntRangeOk.

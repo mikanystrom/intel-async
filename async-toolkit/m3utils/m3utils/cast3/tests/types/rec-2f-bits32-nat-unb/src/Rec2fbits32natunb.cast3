@@ -1,0 +1,20 @@
+(* Record: bits[32] + nat *)
+interface Rec2fbits32natunb;
+  type R = record F1 : bits[32]; F2 : nat; end;
+  type T <: process ();
+end Rec2fbits32natunb.
+
+module Rec2fbits32natunb;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F1 := 3000000000;
+        r.F2 := 999999;
+        print(r.F1);
+        print(r.F2)
+      end
+    }
+  end;
+begin
+end Rec2fbits32natunb.

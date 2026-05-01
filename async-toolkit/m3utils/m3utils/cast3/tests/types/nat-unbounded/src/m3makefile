@@ -1,0 +1,9 @@
+% m3makefile — nat-unbounded type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NatUnbounded")
+cast3_topology("NatUnboundedTest")
+cast3_simulation("test")

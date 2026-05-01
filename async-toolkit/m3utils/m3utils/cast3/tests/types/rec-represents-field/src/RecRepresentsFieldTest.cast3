@@ -1,0 +1,14 @@
+interface RecRepresentsFieldTest;
+  type T <: process ();
+end RecRepresentsFieldTest.
+
+module RecRepresentsFieldTest;
+  import RecRepresentsField;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecRepresentsField.T);
+  }
+  end;
+begin
+end RecRepresentsFieldTest.

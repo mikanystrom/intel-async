@@ -1,0 +1,14 @@
+interface Rec2fnatrngsbits8Test;
+  type T <: process ();
+end Rec2fnatrngsbits8Test.
+
+module Rec2fnatrngsbits8Test;
+  import Rec2fnatrngsbits8;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec2fnatrngsbits8.T);
+  }
+  end;
+begin
+end Rec2fnatrngsbits8Test.

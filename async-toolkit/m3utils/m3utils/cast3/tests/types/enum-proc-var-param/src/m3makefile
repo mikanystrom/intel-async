@@ -1,0 +1,9 @@
+% m3makefile -- enum-proc-var-param
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumProcVarParam")
+cast3_topology("EnumProcVarParamTest")
+cast3_simulation("test")

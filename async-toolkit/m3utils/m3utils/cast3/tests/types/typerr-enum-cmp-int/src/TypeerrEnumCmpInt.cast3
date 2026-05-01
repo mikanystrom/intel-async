@@ -1,0 +1,18 @@
+(* ERROR: cannot compare enum with integer *)
+interface TypeerrEnumCmpInt;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrEnumCmpInt.
+
+module TypeerrEnumCmpInt;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := color.red;
+        [ c = 0 -> print(1) ]   (* ERROR: comparing enum with int *)
+      end
+    }
+  end;
+begin
+end TypeerrEnumCmpInt.

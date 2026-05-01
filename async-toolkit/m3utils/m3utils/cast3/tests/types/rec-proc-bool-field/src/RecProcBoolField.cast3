@@ -1,0 +1,24 @@
+(* Procedure reads boolean field from record — type must survive *)
+interface RecProcBoolField;
+  type result = record value : bits[8]; valid : bool; end;
+  procedure is_valid(-r : result) : bool;
+  type T <: process ();
+end RecProcBoolField.
+
+module RecProcBoolField;
+  procedure is_valid(-r : result) : bool =
+  begin
+    is_valid := r.valid
+  end is_valid;
+  reveal T = process
+    chp {
+      var r : result; var ok : bool;
+      begin
+        r.value := 42; r.valid := true;
+        ok := is_valid(r);
+        print(r.value); print(b2i(ok))
+      end
+    }
+  end;
+begin
+end RecProcBoolField.

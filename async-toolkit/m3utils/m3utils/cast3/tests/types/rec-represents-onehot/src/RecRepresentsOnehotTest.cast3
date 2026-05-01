@@ -1,0 +1,14 @@
+interface RecRepresentsOnehotTest;
+  type T <: process ();
+end RecRepresentsOnehotTest.
+
+module RecRepresentsOnehotTest;
+  import RecRepresentsOnehot;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecRepresentsOnehot.T);
+  }
+  end;
+begin
+end RecRepresentsOnehotTest.

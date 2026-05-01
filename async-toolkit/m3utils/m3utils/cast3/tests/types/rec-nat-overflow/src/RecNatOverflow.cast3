@@ -1,0 +1,18 @@
+(* nat field in record — overflow must abort *)
+interface RecNatOverflow;
+  type R = record x : nat[0..255]; end;
+  type T <: process ();
+end RecNatOverflow.
+
+module RecNatOverflow;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.x := 255;
+        r.x := r.x + 1
+      end
+    }
+  end;
+begin
+end RecNatOverflow.

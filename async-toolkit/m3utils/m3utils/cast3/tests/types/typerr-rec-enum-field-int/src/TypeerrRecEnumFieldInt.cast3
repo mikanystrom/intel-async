@@ -1,0 +1,19 @@
+(* ERROR: cannot assign integer to enum field in record *)
+interface TypeerrRecEnumFieldInt;
+  type color = { red, green, blue };
+  type item = record c : color; count : bits[8]; end;
+  type T <: process ();
+end TypeerrRecEnumFieldInt.
+
+module TypeerrRecEnumFieldInt;
+  reveal T = process
+    chp {
+      var it : item;
+      begin
+        it.c := 0;      (* ERROR: integer to enum field *)
+        it.count := 42
+      end
+    }
+  end;
+begin
+end TypeerrRecEnumFieldInt.

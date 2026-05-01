@@ -1,0 +1,9 @@
+% m3makefile -- enum-repr-custom
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumReprCustom")
+cast3_topology("EnumReprCustomTest")
+cast3_simulation("test")

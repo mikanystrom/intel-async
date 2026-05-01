@@ -1,0 +1,9 @@
+% m3makefile -- rec-string-field
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecStringField")
+cast3_topology("RecStringFieldTest")
+cast3_simulation("test")

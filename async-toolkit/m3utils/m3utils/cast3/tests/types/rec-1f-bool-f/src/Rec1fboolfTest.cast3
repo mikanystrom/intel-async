@@ -1,0 +1,14 @@
+interface Rec1fboolfTest;
+  type T <: process ();
+end Rec1fboolfTest.
+
+module Rec1fboolfTest;
+  import Rec1fboolf;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec1fboolf.T);
+  }
+  end;
+begin
+end Rec1fboolfTest.

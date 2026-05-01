@@ -1,0 +1,593 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Adapter Elimination Plan}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{Adapter Elimination}\\[6pt]
+       \large Making cast3fe Emit cspc-Format AST Directly\\[4pt]
+       Implementation Plan}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{May 1, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Motivation}
+
+The adapter (\file{cast3c-adapter.scm}, 1647~lines) translates
+CHP-3 parser AST to cspc pipeline AST.  CHP-3 and FCSP have
+the same expression semantics by design.  The adapter is 1647
+lines of translation that should not exist.
+
+Every bug fixed on April~30 (boolean conflation, record packing,
+type conversion, constant corruption) was an adapter bug---a
+mistake in translation that would not exist if there were no
+translation.
+
+The fix: make \fn{cast3fe} emit cspc-format AST directly,
+eliminating the adapter.
+
+%% ============================================================
+\section{What the Adapter Does Today}
+
+Based on a complete function inventory:
+
+\subsection{Breakdown by category}
+
+\begin{center}
+\begin{tabular}{lrrp{6cm}}
+\toprule
+Category & Functions & Lines & Description \\
+\midrule
+RENAME & 12 & 230 & Tag renaming: \fn{add}$\to$\fn{+},
+  \fn{ident}$\to$\fn{id}, \fn{seq}$\to$\fn{sequence} \\
+LOWER & 11 & 950 & CHP-3-specific lowering: types, enums,
+  sets, width evaluation \\
+FEATURE & 2 & 60 & Process wrapping, entry point \\
+DEAD & 2 & 7 & Polyfills, trivial helpers \\
+\midrule
+Total & 27 & 1647 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The RENAME category (230~lines, 14\%) is pure boilerplate that
+disappears if the parser emits cspc format.  The LOWER category
+(950~lines, 58\%) is genuine CHP-3 work that must survive
+somewhere.  The FEATURE category (60~lines) moves to the driver.
+
+\subsection{The three big conversion functions}
+
+\begin{itemize}[nosep]
+\item \fn{cast3c-convert-expr} (498~lines): expression conversion.
+  Most is renaming (\fn{add}$\to$\fn{+}, \fn{ident}$\to$\fn{id},
+  etc.).  CHP-3-specific: \fn{ord}, \fn{val}, \fn{succ}, \fn{pred},
+  \fn{first}, \fn{last}, \fn{rep}, \fn{abstract}, \fn{decode},
+  \fn{set-member}, \fn{bitsize}, \fn{bytesize}, enum constant
+  substitution.
+\item \fn{cast3c-convert-stmt} (368~lines): statement conversion.
+  Mostly renaming (\fn{seq}$\to$\fn{sequence}, \fn{par}$\to$\fn{parallel},
+  guard wrapping).  CHP-3-specific: ghost stripping, var-decl-init,
+  elaborate-if/loop expansion.
+\item \fn{cast3c-convert-type} (260~lines): type conversion.
+  All lowering: \fn{nat-sugar-type}$\to$\fn{(integer ...)},
+  \fn{bits-type}$\to$\fn{(integer ...)}, etc.
+\end{itemize}
+
+%% ============================================================
+\section{The Target: cspc AST Format}
+
+The FCSP parser (\file{cspparse}) emits S-expressions in cspc
+format.  The cspc pipeline consumes these directly.  Key
+conventions:
+
+\begin{center}
+\begin{longtable}{lll}
+\toprule
+Construct & cspc format & cast3fe current \\
+\midrule
+\multicolumn{3}{l}{\textbf{Expressions}} \\
+Addition & \fn{(+ e1 e2)} & \fn{(add e1 e2)} \\
+Subtraction & \fn{(- e1 e2)} & \fn{(sub e1 e2)} \\
+Multiply & \fn{(* e1 e2)} & \fn{(mul e1 e2)} \\
+Division & \fn{(/ e1 e2)} & \fn{(div e1 e2)} \\
+Modulo & \fn{(\% e1 e2)} & \fn{(mod e1 e2)} \\
+Bitwise AND & \fn{(\& e1 e2)} & \fn{(bit-and e1 e2)} \\
+Bitwise OR & \fn{(| e1 e2)} & \fn{(bit-or e1 e2)} \\
+Bitwise XOR & \fn{(\^{} e1 e2)} & \fn{(bit-xor e1 e2)} \\
+Bitwise NOT & \fn{(not e)} & \fn{(bit-not e)} \\
+Left shift & \fn{(<< e1 e2)} & \fn{(lshift e1 e2)} \\
+Right shift & \fn{(>> e1 e2)} & \fn{(rshift e1 e2)} \\
+Equal & \fn{(== e1 e2)} & \fn{(eq e1 e2)} \\
+Not equal & \fn{(!= e1 e2)} & \fn{(ne e1 e2)} \\
+Less than & \fn{(< e1 e2)} & \fn{(lt e1 e2)} \\
+Greater than & \fn{(> e1 e2)} & \fn{(gt e1 e2)} \\
+Less or equal & \fn{(<= e1 e2)} & \fn{(le e1 e2)} \\
+Greater or equal & \fn{(>= e1 e2)} & \fn{(ge e1 e2)} \\
+Identifier & \fn{(id x)} (symbol) & \fn{(ident "x")} (string) \\
+Integer literal & \fn{10\_42} (bare) & \fn{(int-lit 42)} (wrapped) \\
+Boolean true & \fn{\#t} & \fn{(bool-lit true)} \\
+Boolean false & \fn{\#f} & \fn{(bool-lit false)} \\
+Function call & \fn{(apply f args)} & \fn{(call f args)} \\
+Field access & \fn{(member-access e f)} & \fn{(field-access e "f")} \\
+Bit range & \fn{(bits e hi lo)} & \fn{(bit-range e hi lo)} \\
+\midrule
+\multicolumn{3}{l}{\textbf{Statements}} \\
+Sequence & \fn{(sequence s1 s2)} & \fn{(seq s1 s2)} \\
+Parallel & \fn{(parallel s1 s2)} & \fn{(par s1 s2)} \\
+Assignment & \fn{(assign lhs rhs)} & \fn{(assign lhs rhs)} \\
+Compound assign & \fn{(assign-operate + lhs rhs)} & \fn{(compound-assign "+" lhs rhs)} \\
+Send & \fn{(send ch e)} & \fn{(send ch e)} \\
+Receive & \fn{(recv ch lv)} & \fn{(recv ch lv)} \\
+Var decl & \fn{(var (decl (id x) type dir init))} & \fn{(var-decl "x" type)} \\
+\midrule
+\multicolumn{3}{l}{\textbf{Types}} \\
+Integer & \fn{(integer \#f \#f W ())} & \fn{(bits-type W)} \\
+Signed & \fn{(integer \#f \#t W ())} & \fn{(sbits-type W)} \\
+Boolean & \fn{(boolean \#f)} & \fn{(bool-type)} \\
+String & \fn{(string \#f)} & \fn{(string-type)} \\
+Structure & \fn{(structure \#f name)} & \fn{(record-type ...)} \\
+Array & \fn{(array (range lo hi) elem)} & \fn{(array-type lo hi elem)} \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+%% ============================================================
+\section{Implementation Strategy}
+
+\subsection{Where to change}
+
+The parser action code lives in \file{cast3ParseExt.m3}
+(6301~lines of Modula-3).  Each grammar production calls
+methods like \fn{MkBinop}, \fn{MkIdent}, \fn{MkIntLit} to
+build AST nodes.  These methods write S-expressions to
+the output.
+
+The change: modify the AST-building methods to emit cspc
+format instead of cast3fe format.  For example,
+\fn{MkBinop("add", a, b)} currently emits \fn{(add a b)}.
+Change it to emit \fn{(+ a b)}.
+
+This is a change to ~50 method bodies in \fn{cast3ParseExt.m3}.
+The grammar productions in \fn{cast3.y} do not change (they
+call the same methods).
+
+\subsection{What survives}
+
+After the parser emits cspc format, the adapter's RENAME
+functions are unnecessary.  What remains:
+
+\begin{enumerate}[nosep]
+\item \textbf{Type lowering} (~260 lines).
+  CHP-3 has types FCSP does not: \fn{nat[lo..hi]},
+  \fn{int[lo..hi]}, \fn{enum-type}, \fn{represents-type},
+  \fn{set-type}.  These must be lowered to \fn{(integer ...)}
+  or \fn{(boolean ...)}.  This can be done in the parser
+  action code (for simple types) or in a thin post-parse pass
+  (for types that require elaboration context, like
+  \fn{named-type} resolution).
+
+\item \textbf{Enum value resolution} (~100 lines).
+  Qualified enum access \fn{state.idle} $\to$ integer ordinal.
+  The parser can emit this directly for locally-defined enums.
+  For imported enums, the elaborator resolves it.
+
+\item \textbf{Type intrinsics} (~80 lines).
+  \fn{first(T)}, \fn{last(T)}, \fn{ord(x)}, \fn{val(n,T)},
+  \fn{succ(x)}, \fn{pred(x)}, \fn{number(T)},
+  \fn{bitsize(T)}, \fn{bytesize(T)}.
+  These are CHP-3-specific builtins.  They can be emitted as
+  \fn{(call-intrinsic first T)} and handled by the codegen,
+  or resolved at elaboration time for constant arguments.
+
+\item \textbf{Set operations} (~50 lines).
+  \fn{set-member} $\to$ bit test, \fn{set-literal} $\to$
+  bitmask.  Can be done in a post-parse lowering pass.
+
+\item \textbf{rep/abstract/decode} (~30 lines).
+  Encoding table lookups.  Can be done in the elaborator
+  or a post-parse pass.
+
+\item \textbf{Process wrapping} (~60 lines).
+  Building the cspc \fn{(csp ...)} block and cellinfo
+  structure from CHP-3 port declarations.  This is driver
+  code, not adapter code.  Already in \fn{cast3c-driver.scm}.
+
+\item \textbf{Record/enum registration} (~400 lines).
+  \fn{cast3c-records.scm} registers struct layouts and
+  enum encoding tables.  This stays.  It is feature code,
+  not translation code.
+
+\item \textbf{Ghost stripping} (~20 lines).
+  Remove ghost variables and ghost assignments from the
+  compiled code.  Trivial post-parse filter.
+\end{enumerate}
+
+Total surviving code: ~1000 lines, of which ~400 is record/enum
+registration (unchanged) and ~600 is genuine lowering that
+moves from the adapter to either the parser or a thin post-parse
+pass.
+
+\subsection{What is deleted}
+
+\begin{itemize}[nosep]
+\item All expression renaming (498 $\to$ ~100 lines of intrinsic handling)
+\item All statement renaming (368 $\to$ ~40 lines of ghost stripping)
+\item All type renaming (done in parser action code instead)
+\item \fn{cast3c-convert-bool-lits} --- already deleted
+\item \fn{cast3c-expand-pack-unpack} --- already deleted
+\item \fn{cast3c-fix-outer-guard} --- already deleted
+\item \fn{cast3c-normalize-booleans} --- already deleted
+\item All 4 copies of \fn{cast3c-type-bit-width} --- replaced
+  by \fn{get-type-width} from \file{structs.scm}
+\end{itemize}
+
+Net reduction: ~1000 lines of adapter deleted, ~50 methods
+changed in \fn{cast3ParseExt.m3}.
+
+%% ============================================================
+\section{Phased Implementation}
+
+\subsection{Phase 1: Parser emits cspc expressions}
+
+Change \fn{cast3ParseExt.m3} to emit cspc-format expressions:
+
+\begin{center}
+\begin{tabular}{llp{5cm}}
+\toprule
+Method & Current & Target \\
+\midrule
+\fn{MkBinop} & \fn{(add a b)} & \fn{(+ a b)} \\
+\fn{MkIdent} & \fn{(ident "x")} & \fn{(id x)} \\
+\fn{MkIntLit} & \fn{(int-lit N)} & bare \fn{N} \\
+\fn{MkHexLit} & \fn{(hex-lit N)} & bare \fn{N} \\
+\fn{MkBoolLit} & \fn{(bool-lit true)} & \fn{\#t} \\
+\fn{MkStringLit} & \fn{(string-lit "s")} & \fn{"s"} \\
+\fn{MkFieldAccess} & \fn{(field-access e "f")} & \fn{(member-access e f)} \\
+\fn{MkArrayAccess} & \fn{(array-access e i)} & unchanged \\
+\fn{MkBitRange} & \fn{(bit-range e hi lo)} & \fn{(bits e hi lo)} \\
+\fn{MkCall} & \fn{(call f args)} & \fn{(apply f args)} \\
+\fn{MkUnaryMinus} & \fn{(neg e)} & \fn{(- e)} \\
+\fn{MkBitNot} & \fn{(bit-not e)} & \fn{(not e)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Operator mapping for MkBinop:}
+\begin{lstlisting}
+add -> +      sub -> -      mul -> *
+div -> /      mod -> %      exp -> **
+lshift -> <<  rshift -> >>
+bit-and -> &  bit-or -> |   bit-xor -> ^
+eq -> ==      ne -> !=
+lt -> <       gt -> >       le -> <=    ge -> >=
+\end{lstlisting}
+
+After this phase: \fn{cast3c-convert-expr} becomes ~100 lines
+(just the CHP-3-specific intrinsics: \fn{ord}, \fn{val},
+\fn{succ}, \fn{pred}, \fn{first}, \fn{last}, \fn{rep},
+\fn{abstract}, \fn{decode}, \fn{set-member}, \fn{bitsize},
+\fn{bytesize}).
+
+\textbf{Test:} All 428 parse tests will need updated
+\fn{.expected.sexp} files.  Re-generate with the new parser.
+
+\subsection{Phase 2: Parser emits cspc types}
+
+Change type-building methods in \fn{cast3ParseExt.m3}:
+
+\begin{center}
+\begin{tabular}{llp{5cm}}
+\toprule
+Method & Current & Target \\
+\midrule
+\fn{MkBitsType} & \fn{(bits-type W)} & \fn{(integer \#f \#f W ())} \\
+\fn{MkSBitsType} & \fn{(sbits-type W)} & \fn{(integer \#f \#t W ())} \\
+\fn{MkNatSugar} & \fn{(nat-sugar-type N)} & \fn{(integer \#f \#f N (0 $2^N-1$))} \\
+\fn{MkIntSugar} & \fn{(int-sugar-type N)} & \fn{(integer \#f \#t N ($-2^{N-1}$ $2^{N-1}-1$))} \\
+\fn{MkNatRange} & \fn{(nat-type lo hi)} & \fn{(integer \#f \#f W (lo hi))} \\
+\fn{MkIntRange} & \fn{(int-type lo hi)} & \fn{(integer \#f \#t W (lo hi))} \\
+\fn{MkBoolType} & \fn{(bool-type)} & \fn{(boolean \#f)} \\
+\fn{MkStringType} & \fn{(string-type)} & \fn{(string \#f)} \\
+\fn{MkNatUnbounded} & \fn{(nat-unbounded)} & \fn{(integer \#f \#f () ())} \\
+\fn{MkIntUnbounded} & \fn{(int-unbounded)} & \fn{(integer \#f \#t () ())} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For \fn{nat-sugar-type} and \fn{int-sugar-type}, the parser
+must compute the ranges (requiring $2^N$ arithmetic in
+Modula-3).  This is straightforward with \fn{Word.Shift}.
+
+For \fn{nat-type} and \fn{int-type}, the parser must compute
+$W$ from the range bounds.  This requires
+\fn{ceiling-log2(hi+1)} for unsigned.  If the bounds are
+not constant at parse time (generic parameters), emit the
+width as an expression and let the elaborator resolve it.
+
+After this phase: \fn{cast3c-convert-type} is eliminated.
+
+\textbf{Remaining types not in FCSP:}
+\begin{itemize}[nosep]
+\item \fn{enum-type}: kept as \fn{(enum-type "a" "b" "c")} in
+  the parser output.  \textbf{Must survive through the
+  elaborator} for semantic checking (enum type safety:
+  no implicit conversion to/from integer, no cross-type
+  assignment, no arithmetic).  Lowered to \fn{(integer ...)}
+  \textbf{after} elaboration, before the pipeline.
+\item \fn{represents-type}: kept as \fn{(represents-type ...)}
+  through elaboration.  Distinct from base enum and from
+  integers.  Lowered after elaboration.
+\item \fn{set-type}: kept as \fn{(set-type T)} through
+  elaboration.  Lowered after elaboration.
+\item \fn{named-type}: kept as-is.  Resolved by the
+  elaborator or driver.
+\item \fn{record-type}: converted to \fn{(structure \#f name)}
+  by the post-parse pass after field layout computation.
+\end{itemize}
+
+\textbf{Critical: enums are distinct types.}  They are not
+integers.  \fn{c + 1} where \fn{c : color} is a type error.
+\fn{n := c} where \fn{n : bits[8]} is a type error (use
+\fn{ord()}).  \fn{c := 1} is a type error (use \fn{val()}).
+The semantic checker enforces this.  Lowering to integers
+happens only after semantic checking is complete.
+
+\subsection{Phase 3: Parser emits cspc statements}
+
+Change statement-building methods:
+
+\begin{center}
+\begin{tabular}{llp{5cm}}
+\toprule
+Method & Current & Target \\
+\midrule
+\fn{MkSeq} & \fn{(seq s1 s2)} & \fn{(sequence s1 s2)} \\
+\fn{MkPar} & \fn{(par s1 s2)} & \fn{(parallel s1 s2)} \\
+\fn{MkVarDecl} & \fn{(var-decl "x" type)} & \fn{(var (decl (id x) type none ()))} \\
+\fn{MkVarDeclInit} & \fn{(var-decl-init "x" type e)} & \fn{(var (decl (id x) type none e))} \\
+\fn{MkCompoundAssign} & \fn{(compound-assign op lhs rhs)} & \fn{(assign-operate op lhs rhs)} \\
+\fn{MkFormal} & \fn{(formal "x" dir type)} & \fn{(decl (id x) type dir ())} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\fn{assign}, \fn{send}, \fn{recv}, \fn{skip} are already the
+same.  Selection, repetition, and guards may need adjustments
+to match cspc's guard format exactly.
+
+After this phase: \fn{cast3c-convert-stmt} is eliminated except
+for ~40 lines of ghost stripping.
+
+\subsection{Phase 4: Post-parse lowering pass}
+
+A thin Scheme function (~200 lines) that walks the
+cspc-format AST and lowers CHP-3-specific constructs:
+
+\begin{enumerate}[nosep]
+\item \textbf{Enum types}: \fn{(enum-type "a" "b" "c")}
+  $\to$ register in \fn{*cast3c-enum-types*}, replace with
+  \fn{(integer \#f \#f W (0 N-1))}.
+\item \textbf{Record types}: \fn{(record-type (field ...))}
+  $\to$ register layout in \fn{*cast3c-record-types*},
+  replace with \fn{(structure \#f name)}.
+\item \textbf{Represents types}: register encoding table,
+  replace with \fn{(integer \#f \#f W ())}.
+\item \textbf{Set types}: replace with
+  \fn{(integer \#f \#f $|T|$ ())}.
+\item \textbf{Enum value access}: \fn{(member-access (id state) idle)}
+  $\to$ integer ordinal (if locally resolvable).
+\item \textbf{Type intrinsics}: \fn{(apply (id first) (id T))}
+  $\to$ \fn{0} (if T is a known enum).
+\item \textbf{Ghost stripping}: remove ghost-var, ghost-assign nodes.
+\item \textbf{Named type resolution}: \fn{(id word)}
+  $\to$ \fn{(integer \#f \#f 32 ())} (if word is a type alias).
+\end{enumerate}
+
+This pass runs once, before the code enters the cspc pipeline.
+
+\subsection{Phase 5: Delete the adapter}
+
+Delete \fn{cast3c-adapter.scm}.  Delete all references to
+\fn{cast3c-convert-expr}, \fn{cast3c-convert-stmt},
+\fn{cast3c-convert-type} from \fn{cast3c-driver.scm}.
+
+Replace with: call the post-parse lowering pass on the
+parser's cspc-format output.
+
+\subsection{Phase 6: Consolidate type-bit-width}
+
+Delete all 4 copies of \fn{cast3c-type-bit-width}.
+Replace callers with
+\fn{(get-type-width type)} from \file{structs.scm},
+which handles arrays, records, and nested types correctly.
+The parser now emits cspc types, so the input is already
+in the right format.
+
+%% ============================================================
+\section{Migration of Expected Output Files}
+
+All 428 parse tests have \fn{.expected.sexp} files in the
+current cast3fe format.  After Phase~1--3, these all change.
+
+\textbf{Approach:} Regenerate all expected outputs by running
+the new parser on each test file.  Script:
+
+\begin{lstlisting}
+for f in tests/*.cast3; do
+  cast3fe "$f" > "${f%.cast3}.expected.sexp"
+done
+\end{lstlisting}
+
+Then verify that the cspc pipeline accepts the new format by
+running the compilation tests.
+
+%% ============================================================
+\section{Testing Strategy}
+
+\begin{enumerate}[nosep]
+\item \textbf{After Phase 1 (expressions):} Regenerate all
+  expected outputs.  Run parse tests.  Compile a simple
+  process through cast3c to verify the pipeline accepts the
+  new expression format.
+\item \textbf{After Phase 2 (types):} Same.  Verify type
+  inference and codegen work with the new type format.
+\item \textbf{After Phase 3 (statements):} Same.  Full
+  pipeline test.
+\item \textbf{After Phase 4 (post-parse pass):} Run minimips
+  21/21.  Run FCSP regression.  Run record/enum/scope tests.
+\item \textbf{After Phase 5 (delete adapter):} Same.  Verify
+  no references to deleted functions.
+\item \textbf{After Phase 6 (type-bit-width):} Same.
+\end{enumerate}
+
+At every phase: the FCSP pipeline must accept the output.
+The cspc pipeline does not change.  Only the input format
+changes.
+
+%% ============================================================
+\section{Risks}
+
+\begin{enumerate}
+\item \textbf{cast3ParseExt.m3 is 6301 lines of Modula-3.}
+  Changing ~50 methods is nontrivial.  The methods use
+  string concatenation to build S-expressions; the
+  identifier format change (quoted string $\to$ bare symbol)
+  requires careful handling of quoting.
+
+\item \textbf{Expected output regeneration.}
+  428 files change.  If any test's expected output is wrong,
+  the test silently passes with incorrect expected behavior.
+  Mitigation: after regeneration, manually verify a sample
+  of 10--20 files.
+
+\item \textbf{Multi-file compilation.}
+  The multi-file driver (\fn{cast3c-compile-design!}) merges
+  parsed files.  The merge logic may depend on the current
+  AST format.
+\end{enumerate}
+
+\subsection{Elaborator and interpreter: same sweep}
+
+The elaborator (\file{elab-resolve.scm}, \file{elab-const.scm},
+\file{elab-typecheck.scm}) and the interpreter
+(\file{interp.scm}) both consume cast3fe-format AST.  They
+pattern-match on \fn{(ident "x")}, \fn{(add a b)},
+\fn{(int-lit N)}, \fn{(bool-lit true)}, etc.
+
+\textbf{These must be changed in the same sweep.}  No dual
+implementations, no compatibility layers, no ``accept both
+formats'' checks.  One format everywhere.
+
+The elaborator and interpreter changes are mechanical: the
+same tag renames that apply to the parser apply here.
+\fn{(ident "x")} $\to$ \fn{(id x)},
+\fn{(add a b)} $\to$ \fn{(+ a b)}, etc.  Each file is
+grep-and-replace with verification.
+
+\textbf{Files to change:}
+\begin{itemize}[nosep]
+\item \file{elaborate/src/elab-resolve.scm} --- expression
+  and statement pattern matching
+\item \file{elaborate/src/elab-const.scm} --- constant
+  evaluation, type intrinsics
+\item \file{elaborate/src/elab-typecheck.scm} --- type
+  checking, semantic analysis
+\item \file{elaborate/src/types.scm} --- type constructors
+  and predicates
+\item \file{elaborate/src/interp.scm} --- interpreter
+  expression/statement evaluation
+\item \file{cast3c/src/cast3c-driver.scm} --- all AST
+  pattern matching in the driver
+\item \file{cast3c/src/cast3c-records.scm} --- type
+  definition extraction
+\end{itemize}
+
+The change is: everywhere these files match on a cast3fe tag,
+change to the cspc tag.  No intermediate state where some
+files use one format and others use another.
+
+%% ============================================================
+\section{What Does Not Change}
+
+\begin{itemize}[nosep]
+\item \textbf{The grammar} (\file{cast3.y}): productions
+  are unchanged.  Only the action code (method calls) changes.
+\item \textbf{The cspc pipeline}: no changes.  It already
+  accepts cspc-format AST from FCSP.
+\item \textbf{\fn{cast3c-records.scm}}: record layout and
+  enum registration stay.  They operate on type definitions,
+  not on expression/statement AST.
+\item \textbf{The codegen} (\file{codegen-m3.scm}): no changes.
+  It consumes cspc-format AST, which is what we're now
+  producing.
+\item \textbf{FCSP programs}: completely unaffected.
+\end{itemize}
+
+%% ============================================================
+\section{Summary}
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+& Before & After \\
+\midrule
+\fn{cast3c-adapter.scm} & 1647 lines & \textbf{deleted} \\
+Post-parse lowering pass & 0 & ~200 lines \\
+\fn{cast3ParseExt.m3} changes & 0 & ~50 methods \\
+\fn{cast3c-type-bit-width} copies & 4 (120 lines) & \textbf{deleted} \\
+\fn{cast3c-records.scm} & 850 lines & ~850 lines (unchanged) \\
+\midrule
+Net reduction & & ~1500 lines \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The adapter elimination removes ~1500 lines of code and an
+entire class of bugs (translation errors).  New CHP-3 features
+require only parser action code + post-parse lowering, not a
+third AST format.
+
+\end{document}

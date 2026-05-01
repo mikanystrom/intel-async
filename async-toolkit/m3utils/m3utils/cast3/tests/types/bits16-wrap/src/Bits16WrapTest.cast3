@@ -1,0 +1,14 @@
+interface Bits16WrapTest;
+  type T <: process ();
+end Bits16WrapTest.
+
+module Bits16WrapTest;
+  import Bits16Wrap;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Bits16Wrap.T);
+  }
+  end;
+begin
+end Bits16WrapTest.

@@ -1,0 +1,18 @@
+(* ERROR: cannot assign bool to integer *)
+interface TypeerrIntFromBool;
+  type T <: process ();
+end TypeerrIntFromBool.
+
+module TypeerrIntFromBool;
+  reveal T = process
+    chp {
+      var b : bool;
+      var n : bits[8];
+      begin
+        b := true;
+        n := b   (* ERROR: must use b2i(b) *)
+      end
+    }
+  end;
+begin
+end TypeerrIntFromBool.

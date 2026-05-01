@@ -1,0 +1,17 @@
+(* ERROR: array of bits[8] is not array of nat[8] *)
+interface TypeerrArrayElemType;
+  type T <: process ();
+end TypeerrArrayElemType.
+
+module TypeerrArrayElemType;
+  reveal T = process
+    chp {
+      var a : array[0..3] of bits[8];
+      var b : array[0..3] of nat[8];
+      begin
+        a := b   (* ERROR: different element types *)
+      end
+    }
+  end;
+begin
+end TypeerrArrayElemType.

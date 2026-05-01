@@ -1,0 +1,18 @@
+(* Record with single sbits[16] field *)
+interface Rec1fsbits16;
+  type R = record F : sbits[16]; end;
+  type T <: process ();
+end Rec1fsbits16.
+
+module Rec1fsbits16;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F := -30000;
+        print(r.F)
+      end
+    }
+  end;
+begin
+end Rec1fsbits16.

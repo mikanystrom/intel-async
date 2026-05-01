@@ -1,0 +1,17 @@
+(* nat[0..255] checked range — 255+1 must abort *)
+interface NatRangeOverflow;
+  type T <: process ();
+end NatRangeOverflow.
+
+module NatRangeOverflow;
+  reveal T = process
+    chp {
+      var x : nat[0..255];
+      begin
+        x := 255;
+        x := x + 1
+      end
+    }
+  end;
+begin
+end NatRangeOverflow.

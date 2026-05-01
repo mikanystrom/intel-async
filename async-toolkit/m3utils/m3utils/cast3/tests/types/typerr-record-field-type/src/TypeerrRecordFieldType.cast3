@@ -1,0 +1,19 @@
+(* ERROR: records with different field types *)
+interface TypeerrRecordFieldType;
+  type r1 = record x : bits[8]; y : bits[8]; end;
+  type r2 = record x : bits[16]; y : bits[8]; end;
+  type T <: process ();
+end TypeerrRecordFieldType.
+
+module TypeerrRecordFieldType;
+  reveal T = process
+    chp {
+      var a : r1;
+      var b : r2;
+      begin
+        a := b   (* ERROR: field x is different width *)
+      end
+    }
+  end;
+begin
+end TypeerrRecordFieldType.

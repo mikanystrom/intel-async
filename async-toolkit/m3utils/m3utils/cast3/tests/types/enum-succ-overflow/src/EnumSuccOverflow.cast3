@@ -1,0 +1,18 @@
+(* succ(last(T)) must abort — out of range *)
+interface EnumSuccOverflow;
+  type tiny = { only, two };
+  type T <: process ();
+end EnumSuccOverflow.
+
+module EnumSuccOverflow;
+  reveal T = process
+    chp {
+      var t : tiny;
+      begin
+        t := last(tiny);
+        t := succ(t)
+      end
+    }
+  end;
+begin
+end EnumSuccOverflow.

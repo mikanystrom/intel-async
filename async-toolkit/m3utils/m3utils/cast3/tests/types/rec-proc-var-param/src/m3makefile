@@ -1,0 +1,9 @@
+% m3makefile -- rec-proc-var-param
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecProcVarParam")
+cast3_topology("RecProcVarParamTest")
+cast3_simulation("test")

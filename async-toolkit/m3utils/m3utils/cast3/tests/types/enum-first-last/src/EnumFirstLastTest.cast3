@@ -1,0 +1,14 @@
+interface EnumFirstLastTest;
+  type T <: process ();
+end EnumFirstLastTest.
+
+module EnumFirstLastTest;
+  import EnumFirstLast;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumFirstLast.T);
+  }
+  end;
+begin
+end EnumFirstLastTest.

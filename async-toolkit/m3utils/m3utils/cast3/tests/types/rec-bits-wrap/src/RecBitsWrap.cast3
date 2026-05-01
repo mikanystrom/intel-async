@@ -1,0 +1,19 @@
+(* bits field wraps *)
+interface RecBitsWrap;
+  type R = record cnt : bits[8]; end;
+  type T <: process ();
+end RecBitsWrap.
+
+module RecBitsWrap;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.cnt := 255;
+        r.cnt := r.cnt + 1;
+        print(r.cnt)
+      end
+    }
+  end;
+begin
+end RecBitsWrap.

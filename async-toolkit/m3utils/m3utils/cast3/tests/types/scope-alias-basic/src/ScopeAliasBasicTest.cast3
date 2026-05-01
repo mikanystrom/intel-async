@@ -1,0 +1,14 @@
+interface ScopeAliasBasicTest;
+  type T <: process ();
+end ScopeAliasBasicTest.
+
+module ScopeAliasBasicTest;
+  import ScopeAliasBasic;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ScopeAliasBasic.T);
+  }
+  end;
+begin
+end ScopeAliasBasicTest.

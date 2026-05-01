@@ -1,0 +1,25 @@
+(* Shadow a record type alias with a different record *)
+interface ScopeShadowRecord;
+  type pair = record x : bits[8]; y : bits[8]; end;
+  type T <: process ();
+end ScopeShadowRecord.
+
+module ScopeShadowRecord;
+  reveal T = process
+    chp {
+      var p1 : pair;
+      begin
+        p1.x := 10; p1.y := 20;
+        print(p1.x); print(p1.y);
+        var
+          type pair = record a : bits[16]; b : bits[16]; end;
+          p2 : pair;  (* different record! *)
+        begin
+          p2.a := 1000; p2.b := 2000;
+          print(p2.a); print(p2.b)
+        end
+      end
+    }
+  end;
+begin
+end ScopeShadowRecord.

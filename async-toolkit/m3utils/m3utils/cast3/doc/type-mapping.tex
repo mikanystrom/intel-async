@@ -1,0 +1,454 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{CHP-3 to cspc Type Mapping}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{CHP-3 to cspc Type Mapping}\\[6pt]
+       \large How CHP-3 Types Map to the FCSP Pipeline}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{May 1, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Overview}
+
+The cspc pipeline operates on five type tags:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Pipeline type & M3 runtime \\
+\midrule
+\fn{(integer CONST SIGNED WIDTH RANGES)} & UIntN.T / SIntN.T / DynamicInt.T \\
+\fn{(boolean CONST)} & CspBoolean.T (= M3 BOOLEAN) \\
+\fn{(string)} & TEXT \\
+\fn{(structure CONST NAME)} & M3 RECORD \\
+\fn{(array EXTENT ELEM-TYPE)} & M3 ARRAY \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+FCSP types map directly to these tags.  CHP-3 types must be
+lowered to the same tags before entering the pipeline.  This
+document defines every mapping.
+
+%% ============================================================
+\section{The Integer Type Tuple}
+
+\fn{(integer CONST SIGNED WIDTH RANGES)}
+
+\begin{itemize}[nosep]
+\item \fn{CONST}: \fn{\#f} or \fn{\#t} --- whether the
+  variable is a compile-time constant.  Set by
+  \fn{constantify-constant-vars} in pass~4.  Initially \fn{\#f}.
+\item \fn{SIGNED}: \fn{\#f} (unsigned) or \fn{\#t} (signed).
+  Must be a Scheme boolean, never \fn{0}/\fn{1}.
+\item \fn{WIDTH}: a non-negative integer (bit width), or
+  \fn{()} for unbounded.
+\item \fn{RANGES}: \fn{()} for unchecked/wrapping types, or
+  \fn{(lo hi)} for checked types with explicit bounds.
+\end{itemize}
+
+\subsection{Ranges slot semantics}
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+Ranges & Meaning \\
+\midrule
+\fn{()} & Unchecked.  Assignment truncates (\fn{bits}/\fn{sbits})
+  or is unbounded (\fn{int}).  No runtime check. \\
+\fn{(lo hi)} & Checked.  Assignment outside $[\fn{lo}, \fn{hi}]$
+  is a fatal runtime error. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Unbounded \fn{nat} has \fn{SIGNED = \#f} and \fn{WIDTH = ()}.
+The non-negativity check ($\ge 0$) comes from the unsigned flag,
+not from the ranges slot.
+
+\subsection{M3 runtime classification}
+
+\begin{center}
+\begin{tabular}{llp{6cm}}
+\toprule
+Classification & Criterion & M3 type \\
+\midrule
+Native & unsigned $\le 63$ bits, signed $\le 64$ bits &
+  UIntN.T = \fn{[$0$..$2^N-1$]}, or SIntN.T \\
+Wide & $> 63$ unsigned, $> 64$ signed & DynamicInt.T
+  (Mpz) with mask \\
+Dynamic & \fn{WIDTH = ()} & DynamicInt.T (Mpz), no mask \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% ============================================================
+\section{Scalar Type Mappings}
+
+\subsection{Truncating unsigned: \fn{bits[W]}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{bits[W]} \\
+Parser AST & \fn{(bits-type W)} \\
+Pipeline & \fn{(integer \#f \#f W ())} \\
+M3 & UIntW.T (native) or DynamicInt.T (wide) \\
+Assignment & Truncate: \fn{Word.And(value, Mask)} \\
+\end{tabular}
+\end{center}
+
+\subsection{Truncating signed: \fn{sbits[W]}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{sbits[W]} \\
+Parser AST & \fn{(sbits-type W)} \\
+Pipeline & \fn{(integer \#f \#t W ())} \\
+M3 & SIntW.T (native) or DynamicInt.T (wide) \\
+Assignment & Truncate + sign-extend \\
+\end{tabular}
+\end{center}
+
+\subsection{Checked unsigned: \fn{nat[lo..hi]}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{nat[lo..hi]} \\
+Parser AST & \fn{(nat-type lo hi)} \\
+Pipeline & \fn{(integer \#f \#f $\lceil\log_2(\fn{hi}+1)\rceil$ (lo hi))} \\
+M3 & UIntW.T \\
+Assignment & Range check: abort if $\notin [\fn{lo}, \fn{hi}]$ \\
+\end{tabular}
+\end{center}
+
+\subsection{Checked unsigned sugar: \fn{nat[N]}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{nat[N]} = \fn{nat[0..$2^N-1$]} \\
+Parser AST & \fn{(nat-sugar-type N)} \\
+Pipeline & \fn{(integer \#f \#f N (0 $2^N-1$))} \\
+M3 & UIntN.T \\
+Assignment & Range check: abort if $\notin [0, 2^N-1]$ \\
+\end{tabular}
+\end{center}
+
+\subsection{Checked signed: \fn{int[lo..hi]}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{int[lo..hi]} \\
+Parser AST & \fn{(int-type lo hi)} \\
+Pipeline & \fn{(integer \#f \#t W (lo hi))} \\
+M3 & SIntW.T \\
+Assignment & Range check: abort if $\notin [\fn{lo}, \fn{hi}]$ \\
+\end{tabular}
+\end{center}
+
+\subsection{Checked signed sugar: \fn{int[N]}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{int[N]} = \fn{int[$-2^{N-1}$..$2^{N-1}-1$]} \\
+Parser AST & \fn{(int-sugar-type N)} \\
+Pipeline & \fn{(integer \#f \#t N ($-2^{N-1}$ $2^{N-1}-1$))} \\
+M3 & SIntN.T \\
+Assignment & Range check \\
+\end{tabular}
+\end{center}
+
+\subsection{Unbounded unsigned: \fn{nat}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{nat} \\
+Parser AST & \fn{(nat-unbounded)} \\
+Pipeline & \fn{(integer \#f \#f () ())} \\
+M3 & DynamicInt.T \\
+Assignment & Check $\ge 0$ (from SIGNED = \fn{\#f}) \\
+Channel & RefChannel (pass by reference) \\
+\end{tabular}
+\end{center}
+
+\subsection{Unbounded signed: \fn{int}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{int} \\
+Parser AST & \fn{(int-unbounded)} \\
+Pipeline & \fn{(integer \#f \#t () ())} \\
+M3 & DynamicInt.T \\
+Assignment & No check \\
+Channel & RefChannel (pass by reference) \\
+\end{tabular}
+\end{center}
+
+\subsection{Boolean: \fn{bool}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{bool} \\
+Parser AST & \fn{(bool-type)} \\
+Pipeline & \fn{(boolean \#f)} \\
+M3 & CspBoolean.T (= M3 BOOLEAN) \\
+Values & \fn{true}, \fn{false} \\
+Ops & \fn{\&} (and), \fn{|} (or), \fn{\^{}} (xor), \fn{\~{}} (not) \\
+Conversion & \fn{b2i()}, \fn{i2b()} --- explicit only \\
+\end{tabular}
+\end{center}
+
+\textbf{Booleans are not integers.}  No silent coercion.
+The pipeline type tag is \fn{boolean}, not \fn{integer}.
+The codegen dispatches on \fn{boolean-type?} for assignment,
+comparison, and guard emission.
+
+\subsection{String: \fn{string}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{string} \\
+Parser AST & \fn{(string-type)} \\
+Pipeline & \fn{(string)} \\
+M3 & TEXT \\
+Fixed-width & No (not synthesizable) \\
+\end{tabular}
+\end{center}
+
+\subsection{Nil: \fn{nil}}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{nil} \\
+Parser AST & \fn{(nil-type)} \\
+Pipeline & N/A (synchronization-only channels) \\
+M3 & No data type (channel carries no payload) \\
+\end{tabular}
+\end{center}
+
+%% ============================================================
+\section{Compound Type Mappings}
+
+\subsection{Record}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{record f1 : T1; f2 : T2; end} \\
+Parser AST & \fn{(record-type (field "f1" T1) (field "f2" T2))} \\
+Pipeline & \fn{(structure \#f Name)} \\
+M3 & M3 RECORD type + pack/unpack procedures \\
+\end{tabular}
+\end{center}
+
+Records keep their \fn{(structure ...)} type throughout the
+pipeline.  The codegen generates M3 RECORD declarations,
+field access (\fn{s.f}), struct assignment
+(\fn{struct\_assign}), and pack/unpack procedures for
+channel transmission.
+
+Field types recurse: a record field can be any CHP-3 type
+(integer, boolean, enum, array, another record, even
+unbounded nat).
+
+\textbf{Do not pack records into integers.}  cspc handles
+structs natively.  The adapter must not convert
+\fn{(structure ...)} to \fn{(integer ...)}.
+
+\subsection{Array}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{array[lo..hi] of T} \\
+Parser AST & \fn{(array-type (range lo hi) T)} \\
+Pipeline & \fn{(array (range lo hi) \textit{elem-pipeline-type})} \\
+M3 & \fn{ARRAY [lo..hi] OF \textit{elem-M3-type}} \\
+\end{tabular}
+\end{center}
+
+Element types recurse through the same mapping.
+
+\subsection{Enumeration}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{\{ idle, fetch, execute, writeback \}} \\
+Parser AST & \fn{(enum-type "idle" "fetch" "execute" "writeback")} \\
+Pipeline & \fn{(integer \#f \#f $\lceil\log_2 N\rceil$ (0 $N-1$))} \\
+M3 & UIntW.T (width = $\lceil\log_2 N\rceil$) \\
+Values & Ordinals: 0, 1, 2, \ldots, $N-1$ \\
+Access & Qualified: \fn{state.idle} (not bare \fn{idle}) \\
+\end{tabular}
+\end{center}
+
+Enumerations lower to checked unsigned integers.  The ranges
+slot \fn{(0 $N-1$)} enables bounds checking for \fn{val()},
+\fn{succ()}, \fn{pred()}.
+
+The enum value names and their ordinal mapping are stored in
+\fn{*cast3c-enum-types*} (a side table), not in the pipeline
+type.
+
+\subsection{Representation type (\fn{represents})}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{represents state as \textit{encoding}} \\
+Parser AST & \fn{(represents-type (enum-type ...) (encoding-\textit{scheme}))} \\
+Pipeline & \fn{(integer \#f \#f W ())} \\
+M3 & UIntW.T (width from encoding scheme) \\
+\end{tabular}
+\end{center}
+
+Width depends on encoding:
+\begin{itemize}[nosep]
+\item \fn{ord}: $\lceil\log_2 N\rceil$
+\item \fn{onehot}: $N$
+\item \fn{gray}: $\lceil\log_2 N\rceil$
+\item custom: $\lceil\log_2(\max(\text{values})+1)\rceil$
+\end{itemize}
+
+Represents types are \textbf{unchecked} (wrapping) in the
+pipeline --- the ranges slot is \fn{()}.  The bit pattern is
+the encoding, not the ordinal.  Conversion between abstract
+and representation uses \fn{rep()}, \fn{abstract()},
+\fn{decode()}.
+
+The encoding table is stored in \fn{*cast3c-enum-types*}.
+
+\subsection{Set type}
+
+\begin{center}
+\begin{tabular}{ll}
+CHP-3 & \fn{set of T} \\
+Parser AST & \fn{(set-type T)} \\
+Pipeline & \fn{(integer \#f \#f $|T|$ ())} \\
+M3 & UIntN.T (width = number of values in $T$) \\
+Representation & Bit vector: bit $i$ = element with ordinal $i$ \\
+\end{tabular}
+\end{center}
+
+Set operations map to bitwise integer operations:
+\fn{in} = bit test,
+\fn{+} = OR,
+\fn{*} = AND,
+\fn{-} = AND NOT,
+\fn{=} = \fn{==},
+\fn{\#} = \fn{!=},
+\fn{<=} (subset) = \fn{a \& \~{}b == 0}.
+
+%% ============================================================
+\section{Type Boundaries}
+
+At procedure and task call sites, the actual's type must match
+the formal's declared type.  The pipeline may narrow types
+internally, but at boundaries the declared type is the contract.
+
+\subsection{VALUE parameters (\fn{-})}
+
+A temporary with the formal's declared type is inserted before
+the call.  The assignment \fn{tmp := actual} performs the
+type conversion (truncation, range check, or widening).
+
+\subsection{VAR parameters (\fn{+}, \fn{+-})}
+
+The actual's type must exactly match the formal's declared type
+(M3 VAR semantics).  The \fn{gen-decls} CHP-3 branch ensures
+Frame fields for VAR-parameter variables use the declared type.
+
+\subsection{Return values}
+
+The return variable is declared with the procedure's declared
+return type, not the pipeline's proposed type.  The assignment
+to the return variable converts from the internal narrowed type.
+
+\subsection{Channels}
+
+For bounded types, the channel width comes from the type's bit
+width.  The channel generic instantiation (UIntNChan) matches
+the type width.
+
+For unbounded types (\fn{nat}, \fn{int}), the channel uses
+RefChannel (pass by reference via DynamicInt.T).
+
+%% ============================================================
+\section{What the Adapter Does}
+
+The adapter (\file{cast3c-adapter.scm}) converts CHP-3 parser
+AST to cspc pipeline AST.  For types, it calls
+\fn{cast3c-convert-type} which maps each CHP-3 type to the
+corresponding pipeline type per the tables above.
+
+\textbf{The adapter should be as thin as possible.}  CHP-3 and
+FCSP have the same expression semantics.  The adapter should
+rename nodes (\fn{add} $\to$ \fn{+}, \fn{ident} $\to$ \fn{id})
+and convert types, nothing more.  Feature-specific lowering
+(enums to integers, sets to bitmasks, represents encoding
+lookups) belongs in the adapter.  Reimplementing pipeline
+functionality (pack/unpack, type inference, constant folding)
+does not.
+
+\textbf{Do not use \fn{cast3c-type-bit-width}.}  Use
+\fn{get-type-width} from \file{structs.scm} (applied to the
+converted pipeline type).  It handles arrays, records, and
+nested types correctly.
+
+%% ============================================================
+\section{What the Adapter Must Not Do}
+
+\begin{itemize}[nosep]
+\item Convert booleans to integers.
+\item Pack records into integers.
+\item Reimplements pack/unpack (cspc has this).
+\item Default unknown types to 32 bits.
+\item Convert \fn{\#t}/\fn{\#f} to \fn{1}/\fn{0} in type
+  descriptors.
+\end{itemize}
+
+All of these have been bugs.  All have been fixed by deleting
+the offending code and using cspc's existing infrastructure.
+
+\end{document}

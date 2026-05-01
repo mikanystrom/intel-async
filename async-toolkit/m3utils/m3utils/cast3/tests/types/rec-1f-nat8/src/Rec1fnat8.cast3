@@ -1,0 +1,18 @@
+(* Record with single nat[8] field *)
+interface Rec1fnat8;
+  type R = record F : nat[8]; end;
+  type T <: process ();
+end Rec1fnat8.
+
+module Rec1fnat8;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F := 200;
+        print(r.F)
+      end
+    }
+  end;
+begin
+end Rec1fnat8.

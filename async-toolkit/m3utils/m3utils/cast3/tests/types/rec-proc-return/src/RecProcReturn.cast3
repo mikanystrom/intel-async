@@ -1,0 +1,23 @@
+(* Procedure returning a record *)
+interface RecProcReturn;
+  type pair = record x : bits[16]; y : bits[16]; end;
+  procedure make_pair(-a : bits[16]; -b : bits[16]) : pair;
+  type T <: process ();
+end RecProcReturn.
+
+module RecProcReturn;
+  procedure make_pair(-a : bits[16]; -b : bits[16]) : pair =
+  begin
+    make_pair.x := a; make_pair.y := b
+  end make_pair;
+  reveal T = process
+    chp {
+      var p : pair;
+      begin
+        p := make_pair(42, 99);
+        print(p.x); print(p.y)
+      end
+    }
+  end;
+begin
+end RecProcReturn.

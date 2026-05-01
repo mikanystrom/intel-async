@@ -1,0 +1,24 @@
+(* bool — true/false, b2i/i2b *)
+interface BoolBasic;
+  type T <: process ();
+end BoolBasic.
+
+module BoolBasic;
+  reveal T = process
+    chp {
+      var b : bool;
+      var x : bits[8];
+      begin
+        b := true;
+        x := b2i(b);
+        print(x);
+        b := false;
+        x := b2i(b);
+        print(x);
+        b := true;
+        print(b2i(b))
+      end
+    }
+  end;
+begin
+end BoolBasic.

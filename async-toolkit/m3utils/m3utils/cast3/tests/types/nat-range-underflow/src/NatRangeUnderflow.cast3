@@ -1,0 +1,17 @@
+(* nat[0..255] checked range — 0-1 must abort *)
+interface NatRangeUnderflow;
+  type T <: process ();
+end NatRangeUnderflow.
+
+module NatRangeUnderflow;
+  reveal T = process
+    chp {
+      var x : nat[0..255];
+      begin
+        x := 0;
+        x := x - 1
+      end
+    }
+  end;
+begin
+end NatRangeUnderflow.

@@ -1,0 +1,14 @@
+interface RecProcBoolFieldTest;
+  type T <: process ();
+end RecProcBoolFieldTest.
+
+module RecProcBoolFieldTest;
+  import RecProcBoolField;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecProcBoolField.T);
+  }
+  end;
+begin
+end RecProcBoolFieldTest.

@@ -1,0 +1,824 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Integer Subranges, Enumerations, Representations, and Sets}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{Integer Subranges, Enumerations,\\Representations, and Sets}\\[6pt]
+       \large Implementation Design for the cast3c Compiler}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 30, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Introduction}
+
+CHP-3's type system extends FCSP with checked integer
+subranges, enumerations, representation types
+(\fn{represents}), and set types.  FCSP has none of these.
+The parser and elaborator handle all four; the adapter and
+codegen have partial or missing support.  This document
+designs the complete implementation.
+
+The problems are related.  Integer subranges, enumerations,
+and sets all require \textbf{range information} to flow
+through the compilation pipeline:
+
+\begin{itemize}[nosep]
+\item \fn{nat[5..20]}: the adapter computes
+  \fn{width = ceiling-log2(21) = 5}, producing
+  \fn{UInt5.T = [0..31]}.  The bounds 5 and 20 are
+  \textbf{lost}.  Values 0--4 and 21--31 are silently
+  accepted when they should abort.
+\item \fn{nat[0..100]}: produces \fn{UInt7.T = [0..127]}.
+  Values 101--127 silently accepted.
+\item Enumerations with $N$ values: ordinals are 0 to $N-1$,
+  but the width accommodates $2^{\lceil\log_2 N\rceil} - 1$.
+  \fn{val(n, T)} and \fn{decode(bits, T)} must reject
+  values outside $[0, N-1]$.
+\item Sets: the base type's value count determines the bit
+  width, and the base type's bounds determine valid
+  membership.
+\end{itemize}
+
+The central architectural decision: \textbf{all lowering
+happens in the adapter layer.}  The cspc pipeline does not
+need awareness of subranges, enums, represents, or sets.
+Everything lowers to integers (with range metadata for
+checked types).  No shared pipeline files are modified.
+
+This follows the FCSP pattern: the pipeline sees only
+integers, booleans, strings, structs, and arrays.
+
+%% ============================================================
+\section{The Ranges Slot}
+
+The cspc pipeline's internal type representation is:
+
+\begin{lstlisting}
+(integer CONST SIGNED WIDTH RANGES)
+\end{lstlisting}
+
+The \fn{RANGES} slot (5th element) is currently always
+\fn{()} (empty).  It was designed to carry range information
+but has never been populated or consumed.
+
+\textbf{This document defines the ranges slot} as the
+carrier of checked-type bounds:
+
+\begin{center}
+\begin{longtable}{lll}
+\toprule
+CHP-3 type & Pipeline type & Meaning \\
+\midrule
+\fn{bits[8]} & \fn{(integer \#f \#f 8 ())} & wrapping, no bounds \\
+\fn{sbits[8]} & \fn{(integer \#f \#t 8 ())} & wrapping signed \\
+\fn{nat[0..255]} & \fn{(integer \#f \#f 8 (0 255))} & checked [0,255] \\
+\fn{nat[5..20]} & \fn{(integer \#f \#f 5 (5 20))} & checked [5,20] \\
+\fn{nat[8]} & \fn{(integer \#f \#f 8 (0 255))} & sugar, checked \\
+\fn{int[-3..7]} & \fn{(integer \#f \#t 4 (-3 7))} & checked signed \\
+\fn{nat} (unbounded) & \fn{(integer \#f \#f () ())} & unsigned $\Rightarrow$ check $\ge 0$ \\
+\fn{int} (unbounded) & \fn{(integer \#f \#t () ())} & truly unbounded \\
+\fn{enum \{a,b,c\}} & \fn{(integer \#f \#f 2 (0 2))} & checked [0,2] \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+The ranges slot semantics:
+\begin{itemize}[nosep]
+\item \fn{()}: unchecked (wrapping for bounded types,
+  no check for unbounded).  Used by \fn{bits[N]},
+  \fn{sbits[N]}, unbounded \fn{int}, and unbounded
+  \fn{nat}.
+\item \fn{(lo hi)}: checked.  Assignment outside
+  $[\fn{lo}, \fn{hi}]$ is a fatal runtime error.
+  Used by \fn{nat[lo..hi]}, \fn{int[lo..hi]},
+  \fn{nat[N]} sugar, and enumerations.
+\end{itemize}
+
+For unbounded \fn{nat}: ranges slot is \fn{()},
+same as unbounded \fn{int}.  The non-negativity
+check comes from the \fn{SIGNED} flag: unsigned
+(\fn{\#f}) + unbounded (\fn{WIDTH = ()}) implies
+non-negative.  The codegen emits a $\ge 0$ check
+for this combination.
+
+The pipeline's interval analysis (\file{interval.scm})
+already uses declared ranges to seed and constrain its
+type inference.  The function \fn{get-type-range} (line~383)
+computes the declared range from width and signedness:
+\fn{[0, $2^W - 1$]} for unsigned, \fn{[$-2^{W-1}$, $2^{W-1}-1$]}
+for signed.  This discards the actual \fn{[lo, hi]} bounds.
+
+\textbf{The fix:} modify \fn{get-type-range} to read the
+ranges slot.  If non-empty, use the declared bounds directly
+instead of computing from width.  This tightens the entire
+type inference: \fn{seed-integer-ranges!} seeds tighter
+initial ranges, \fn{update-id-range!} intersects with
+tighter declared ranges, and \fn{close-integer-ranges!}
+converges to tighter proposed types.
+
+This is a shared pipeline change (\file{interval.scm}), but
+it is backward-compatible: FCSP types always have \fn{()}
+in the ranges slot, so their behavior is unchanged.  Only
+CHP-3 types with populated ranges slots are affected.
+
+The codegen also uses the ranges slot to decide whether to
+emit \fn{ForceRange} (masking) or a range check (abort).
+
+\subsection{Unsigned widening}
+
+The interval analysis uses \fn{*range-complete*} =
+\fn{(-inf, +inf)} as the default range for unbounded types.
+This is correct for \fn{int} (truly unbounded) but wrong for
+\fn{nat} (non-negative).
+
+When a temporary's range cannot be fully determined, the
+analysis falls back to \fn{*range-complete*}.  If the
+temporary was computed from \fn{nat} variables, the
+non-negativity is lost: \fn{[0, 255] + (-inf, +inf)}
+produces \fn{(-inf, +inf)}, even though the result must
+be non-negative.
+
+The fix: \fn{get-type-range} returns \fn{(make-range 0 +inf)}
+for unsigned unbounded types instead of \fn{*range-complete*}.
+The interval arithmetic's per-operation functions (\fn{range-+},
+\fn{range-*}, etc.) already handle \fn{+inf} correctly via
+\fn{xnum-min}/\fn{xnum-max}.  So \fn{[0, 255] + [0, +inf)}
+correctly produces \fn{[0, +inf)} --- still non-negative.
+
+This matters for the type inferencer's proposed types.  If
+a temporary is known non-negative, the inferencer proposes
+an unsigned type (\fn{UIntN.T}), avoiding unnecessary signed
+types and wider representations.
+
+\textbf{FCSP impact:} None.  FCSP's \fn{int(W)} always has
+a finite width, so \fn{get-type-range} returns a finite range
+and never hits the unbounded path.  Only CHP-3's unbounded
+\fn{nat} reaches this code (the \fn{(null? bitsiz)} branch
+at line~395).
+
+\subsection{Where ranges are populated}
+
+The adapter (\file{cast3c-adapter.scm}) populates the
+ranges slot when converting CHP-3 types to pipeline types.
+Currently the adapter emits \fn{()} for all types.
+The change is to emit \fn{(lo hi)} for checked types.
+
+\subsection{Where ranges are consumed}
+
+The codegen (\file{codegen-m3.scm}) reads the ranges slot
+in \fn{m3-mask-native-assign} to decide:
+
+\begin{itemize}[nosep]
+\item Ranges empty $\Rightarrow$ emit \fn{Word.And(value, Mask)}
+  (truncation).
+\item Ranges present $\Rightarrow$ emit range check:
+  if value $\notin [\fn{lo}, \fn{hi}]$ then
+  \fn{Process.Halt("range check error")}.
+\end{itemize}
+
+For the M3 type declaration (\fn{gen-decls}), the ranges
+slot determines the \fn{UIntN.T} subrange bounds.
+Currently \fn{UInt7.T = [0..127]} for \fn{nat[0..100]}.
+With ranges, the M3 subrange can be tightened to
+\fn{[0..100]}, and M3's own runtime check enforces the
+upper bound.  But for non-power-of-2 lower bounds
+(\fn{nat[5..20]}), the M3 subrange \fn{[0..31]} is still
+too wide; the codegen must emit an explicit lower-bound
+check.
+
+%% ============================================================
+\section{Current State}
+
+\subsection{What works}
+
+\begin{itemize}[nosep]
+\item Parser handles all three types (grammar productions,
+  parse tests pass).
+\item Elaborator resolves type definitions, constant
+  expressions, and some type checking.
+\item Adapter: \fn{ord(x)} and \fn{val(n,T)} are identity
+  (enums are already integers).  \fn{succ(x)} emits \fn{x+1},
+  \fn{pred(x)} emits \fn{x-1}.
+\item Adapter: \fn{set-member} (the \fn{in} operator) works
+  for simple cases using bitmask tests.
+\item Records: \fn{cast3c-register-enum-type!} stores
+  encoding tables in \fn{*cast3c-enum-types*} for ord,
+  onehot, gray, and custom encodings.
+\item Interpreter: treats \fn{rep}/\fn{abstract}/\fn{decode}
+  as identity.  Maintains a \fn{*repr-registry*} for
+  encoding tables but does not actively use it.
+\end{itemize}
+
+\subsection{What does not work}
+
+\begin{itemize}[nosep]
+\item \fn{rep(value, RepType)}: identity in adapter.
+  Should map ordinal to bit pattern using the encoding table.
+\item \fn{abstract(encoded)}: identity in adapter.  Should
+  reverse-map bit pattern to ordinal.
+\item \fn{decode(bits, Type)}: identity in adapter.  Should
+  reverse-map with runtime error for invalid patterns.
+\item \fn{set-literal}: ``unknown expression node'' error.
+\item Set operations beyond \fn{in}: union (\fn{+}),
+  intersection (\fn{*}), difference (\fn{-}), equality,
+  subset, superset---none handled.
+\item Enum bounds checking: \fn{succ(last(T))} does not
+  abort.  \fn{pred(first(T))} does not abort.
+\item \fn{number(T)}: not handled for enum types.
+\end{itemize}
+
+%% ============================================================
+\section{FCSP Comparison}
+
+FCSP has no enumerations, no \fn{represents}, and no set
+types.  The cspc pipeline's type system knows only:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Type tag & Runtime \\
+\midrule
+\fn{(integer const signed width ranges)} & UIntN.T / DynamicInt.T \\
+\fn{(boolean const)} & CspBoolean.T \\
+\fn{(string)} & TEXT \\
+\fn{(structure const name)} & M3 RECORD \\
+\fn{(array extent elem-type)} & M3 ARRAY \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+CHP-3 enums, sets, and represents values all lower to
+\fn{(integer ...)} before reaching the pipeline.  No
+pipeline extension is needed.
+
+%% ============================================================
+\section{LRM Semantics (Authority)}
+
+\subsection{Enumerations}
+
+An enumeration is an ordered set of named values with
+contiguous ordinals starting at~0.  The type is distinct
+from integers---no silent coercion.
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+Operation & Semantics \\
+\midrule
+\fn{first(T)} & First value (ordinal 0) \\
+\fn{last(T)} & Last value (ordinal $|T|-1$) \\
+\fn{succ(e)} & Successor.  \textbf{Abort} if $e = \fn{last(T)}$ \\
+\fn{pred(e)} & Predecessor.  \textbf{Abort} if $e = \fn{first(T)}$ \\
+\fn{ord(e)} & Ordinal (0-based integer) \\
+\fn{val(n,T)} & Integer to enum.  \textbf{Abort} if $n \notin [0, |T|-1]$ \\
+\fn{number(T)} & Number of values \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Representation types}
+
+A \fn{represents} type maps an abstract enumeration to a
+concrete bit encoding.  It is a \textbf{separate type} with
+explicit conversion functions.  Multiple representations of
+the same abstract type coexist.
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+Operation & Semantics \\
+\midrule
+\fn{rep(e, T)} & Abstract $\to$ representation.
+  Total (always succeeds). \\
+\fn{abstract(r)} & Representation $\to$ abstract.
+  Partial (\textbf{abort} if bit pattern has no preimage). \\
+\fn{decode(bits, T)} & Raw bits $\to$ abstract.
+  Partial (\textbf{abort} if invalid). \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Encoding schemes: \fn{ord} (sequential), \fn{onehot}
+(one-hot), \fn{gray} (Gray code), custom (explicit
+mapping).  Injectivity is enforced statically.
+
+Ordinals and representations are independent: \fn{ord(idle)}
+is always~0 regardless of the encoding.  \fn{first},
+\fn{last}, \fn{succ}, \fn{pred} operate on ordinals.
+
+\subsection{Set types}
+
+A set is a subset of an ordinal type (enumeration or integer
+subrange), represented as a bit vector with one bit per
+element.  Element~$e$ corresponds to bit~$\fn{ord}(e)$.
+
+\begin{center}
+\begin{tabular}{llp{6cm}}
+\toprule
+Syntax & Operation & Implementation \\
+\midrule
+\fn{e in S} & membership & bit test \\
+\fn{S + T} & union & bitwise OR \\
+\fn{S - T} & difference & AND NOT \\
+\fn{S * T} & intersection & bitwise AND \\
+\fn{S = T} & equality & \fn{==} \\
+\fn{S \# T} & inequality & \fn{!=} \\
+\fn{S <= T} & subset & \fn{S \& \~T == 0} \\
+\fn{S >= T} & superset & \fn{T \& \~S == 0} \\
+\fn{\{\}} & empty set & 0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All operations compile to constant-time bitwise operations.
+
+\textbf{Set bit positions use ordinals}, not encoding values.
+For an enum with ordinal encoding, ordinal = encoding, so
+there is no distinction.  For non-ordinal encodings (onehot,
+gray, custom), the set bit position is the abstract ordinal
+(0, 1, 2, \ldots), not the concrete encoding value.
+
+%% ============================================================
+\section{Architecture}
+
+\subsection{Design principle}
+
+All enum/represents/set lowering happens in the adapter
+(\file{cast3c-adapter.scm}) before the code reaches the
+cspc pipeline.  The pipeline sees only integers and bitmasks.
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+CHP-3 type & Pipeline type & M3 type \\
+\midrule
+\fn{enum \{a,b,c\}} & \fn{(integer \#f \#f 2 ())} & UInt2.T \\
+\fn{represents E as onehot} & \fn{(integer \#f \#f 3 ())} & UInt3.T \\
+\fn{set of E} & \fn{(integer \#f \#f 3 ())} & UInt3.T \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The encoding tables in \fn{*cast3c-enum-types*} provide the
+information needed for \fn{rep}/\fn{abstract}/\fn{decode}
+lowering.
+
+\subsection{No pipeline changes}
+
+The cspc pipeline operates on integers throughout.  Enum
+values are integers.  Set values are integers (bitmasks).
+Represents values are integers (bit patterns).  The pipeline's
+fold-constants, range analysis, type inference, and codegen
+all work on these integers without modification.
+
+\subsection{No interpreter changes}
+
+The interpreter already handles \fn{rep}/\fn{abstract}/\fn{decode}
+as identity, which is correct: at interpretation time, enum
+values are stored as their encoding values (for ordinal
+encoding, ordinal = encoding).  The interpreter is the
+reference implementation and its behavior is correct.
+
+%% ============================================================
+\section{Implementation Plan}
+
+\subsection{Phase 0: Ranges slot infrastructure}
+
+\textbf{Files:} \file{cast3c-adapter.scm},
+\file{codegen-m3.scm}
+
+This phase is the foundation for all checked types.
+
+\textbf{Adapter changes:}
+\begin{enumerate}[nosep]
+\item \fn{nat[lo..hi]}: emit \fn{(integer \#f \#f W (lo hi))}
+  instead of \fn{(integer \#f \#f W ())}.
+\item \fn{int[lo..hi]}: emit \fn{(integer \#f \#t W (lo hi))}.
+\item \fn{nat[N]} sugar: emit \fn{(integer \#f \#f N (0 $2^N-1$))}.
+\item \fn{nat} unbounded: emit \fn{(integer \#f \#f () (0))}.
+\item Enum types: emit \fn{(integer \#f \#f W (0 $N-1$))}
+  where $N$ is the value count.
+\end{enumerate}
+
+\textbf{Codegen changes:}
+\begin{enumerate}[nosep]
+\item \fn{m3-mask-native-assign}: check the ranges slot.
+  If non-empty, emit a range check instead of a mask.
+  For M3 subrange types, assignment directly to the
+  subrange variable triggers M3's own runtime check
+  for the upper bound.  For the lower bound (if
+  $\fn{lo} > 0$), emit an explicit check.
+\item \fn{gen-decls}: when the ranges slot is present,
+  use the declared type (with bounds) instead of the
+  pipeline's proposed type.  This ensures the M3
+  \fn{TYPE T = [lo..hi]} matches the source declaration.
+\end{enumerate}
+
+\textbf{Pipeline change:} \file{interval.scm},
+\fn{get-type-range} (line~383).  Two changes:
+
+\begin{enumerate}[nosep]
+\item Read the ranges slot: if non-empty, return
+  \fn{(make-range lo hi)} instead of computing from width.
+\item For unsigned unbounded types (\fn{SIGNED = \#f},
+  \fn{WIDTH = ()}), return \fn{(make-range 0 +inf)} instead
+  of \fn{*range-complete*} = \fn{(-inf, +inf)}.  This
+  preserves the non-negativity of \fn{nat} variables through
+  the interval analysis.
+\end{enumerate}
+
+Both changes are backward-compatible.  FCSP types have
+empty ranges slots and finite widths, so neither case
+is reached for FCSP programs.
+
+\textbf{Tests:} \fn{nat-range-ok}, \fn{nat-range-overflow},
+\fn{nat-range-underflow}, \fn{nat8-overflow},
+\fn{int-range-ok}, \fn{int-range-overflow}.
+All currently FAIL (expected).
+
+\subsection{Phase 1: rep/abstract/decode}
+
+\textbf{File:} \file{cast3c-adapter.scm} (lines 476--495)
+
+Currently:
+\begin{lstlisting}
+((eq? (car expr) 'rep) (cast3c-convert-expr (cadr expr)))
+((eq? (car expr) 'abstract) (cast3c-convert-expr (cadr expr)))
+((eq? (car expr) 'decode) (cast3c-convert-expr (cadr expr)))
+\end{lstlisting}
+
+\textbf{rep(value, Type):}  The value is an abstract enum
+ordinal.  The second argument names a represents type.  Look
+up the encoding table in \fn{*cast3c-enum-types*} using the
+type name.  Index by ordinal to get the bit pattern.
+\begin{itemize}[nosep]
+\item Constant input: resolve at compile time (emit literal).
+\item Runtime input: emit conditional chain mapping each
+  ordinal to its encoding.
+\end{itemize}
+
+\textbf{abstract(encoded):}  Reverse lookup.  The argument
+is a bit pattern; return the ordinal.  The type must be
+inferred from context (the adapter can look up the variable's
+declared type via \fn{*cast3c-var-types*}).
+\begin{itemize}[nosep]
+\item For ordinal encoding: identity.
+\item For non-ordinal: emit conditional chain.
+\item Invalid pattern: emit runtime abort.
+\end{itemize}
+
+\textbf{decode(bits, Type):}  Same as \fn{abstract} but with
+an explicit type argument.  Emit conditional chain with
+runtime abort for invalid patterns.
+
+\textbf{File:} \file{cast3c-records.scm}
+
+Add helper functions:
+\begin{itemize}[nosep]
+\item \fn{cast3c-enum-ordinal-to-encoding}: given encoding
+  table and ordinal, return encoded value.
+\item \fn{cast3c-enum-encoding-to-ordinal}: given encoding
+  table and encoded value, return ordinal (or \fn{\#f}).
+\item \fn{cast3c-enum-is-ordinal-encoding?}: check if
+  encoding is sequential 0, 1, 2, \ldots{} (identity case).
+\end{itemize}
+
+\subsection{Phase 2: set-literal}
+
+\textbf{File:} \file{cast3c-adapter.scm}
+
+Add case for \fn{(set-literal type member1 member2 \ldots)}.
+Compute bitmask: for each member, resolve to its ordinal
+value~$n$ and set bit~$n$.  Result is
+$\sum 2^{\fn{ord}(m_i)}$.
+
+For the ``set of opfield'' pattern used in the MiniMIPS
+design, members are already resolved to integer constants
+by \fn{cast3c-substitute-constants}.  Emit the bitmask
+as a literal.
+
+\subsection{Phase 3: set operations}
+
+\textbf{File:} \file{cast3c-adapter.scm}
+
+Map each set operation to the corresponding bitwise integer
+operation.  The parser/elaborator emits set-specific nodes
+(\fn{set-union}, \fn{set-intersect}, etc.) or overloaded
+operators.  Check which form the parser produces and add
+the appropriate cases.
+
+\subsection{Phase 4: set-type width}
+
+\textbf{File:} \file{cast3c-adapter.scm} (type conversion)
+
+Currently \fn{set-type} maps to unbounded integer.  Change
+to: \fn{(integer \#f \#f W ())} where $W$ is the number of
+values in the base type.  For \fn{set of color} with 4
+colors, $W = 4$.
+
+Add helper \fn{cast3c-enum-value-count} to compute~$W$
+from a type expression.
+
+\subsection{Phase 5: enum bounds checking}
+
+\textbf{File:} \file{cast3c-adapter.scm},
+\file{cast3c-rangecheck.scm}
+
+\fn{succ(x)} and \fn{pred(x)} must check bounds when~$x$
+is an enum-typed variable.  Options:
+
+\begin{enumerate}[nosep]
+\item Emit a conditional: if $x = \fn{last(T)}$ then abort,
+  else $x + 1$.  The adapter knows the enum's value count
+  from \fn{*cast3c-enum-types*}.
+\item Use the existing range-check infrastructure from
+  \fn{cast3c-rangecheck.scm}: treat enum variables as
+  \fn{nat[0..count-1]} for bounds purposes.
+\end{enumerate}
+
+Option~2 is cleaner---it reuses existing infrastructure.
+Extend \fn{cast3c-checked-type?} to recognize enum types.
+
+\subsection{Phase 6: number(T) intrinsic}
+
+\textbf{File:} \file{cast3c-adapter.scm}
+
+Add a case for \fn{number} applied to an enum type or
+named type.  Return the count of values.  This is a
+compile-time constant.
+
+%% ============================================================
+\section{Phase Dependencies}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Phase & Depends on & Can parallelize with \\
+\midrule
+0 (ranges slot) & nothing & --- \\
+1 (rep/abstract/decode) & nothing & 2, 6 \\
+2 (set-literal) & nothing & 1, 6 \\
+3 (set operations) & Phase 2 & --- \\
+4 (set-type width) & Phase 2, 3 & --- \\
+5 (bounds checking) & Phase 0 & --- \\
+6 (number intrinsic) & nothing & 1, 2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Phase~0 is the foundation: once the ranges slot is populated
+and consumed, phases~1--6 build on top.  Phase~5 (bounds
+checking) directly uses the ranges slot for succ/pred/val
+overflow detection.
+
+%% ============================================================
+\section{Open Design Questions}
+
+\begin{enumerate}
+\item \textbf{Non-zero lower bounds.}  For \fn{nat[5..20]},
+  the M3 subrange is \fn{UInt5.T = [0..31]}.  M3's runtime
+  check catches values $> 31$ but not values $< 5$.  The
+  codegen must emit an explicit lower-bound check.  For the
+  common case (\fn{nat[0..N]}), the lower bound is 0 and
+  no extra check is needed.  For \fn{nat[N]} sugar
+  ($\fn{lo} = 0$, $\fn{hi} = 2^N - 1$), the M3 subrange
+  is exact and M3's own check suffices.
+
+\item \textbf{gen-decls with ranges.}  When the ranges slot
+  is present, \fn{gen-decls} should use the declared type
+  (not the pipeline's proposed type) for checked variables.
+  This was attempted earlier (the ``use-decl'' CHP-3 branch)
+  but was too broad---it applied to pipeline temporaries.
+  The ranges slot provides a precise criterion: if the
+  declared type has a non-empty ranges slot, use the declared
+  type.
+
+\item \textbf{abstract without type argument.}  The
+  \fn{abstract} expression has one argument (the value),
+  no explicit type.  The adapter must infer the represents
+  type.  Options: (a)~search all encoding tables
+  (fragile if encodings overlap), (b)~look up the
+  variable's declared type via \fn{*cast3c-var-types*}
+  (more precise).  Recommend option~(b).
+
+\item \textbf{Set bit positions with non-ordinal encodings.}
+  For a custom-encoded enum where \fn{idle=0, run=5, halt=7},
+  does the set \fn{\{idle, halt\}} use bits 0 and 2 (ordinal
+  positions) or bits 0 and 7 (encoding values)?  The LRM says
+  bit position = \fn{ord(e)}, which is the ordinal (0, 2),
+  not the encoding (0, 7).  The interpreter may disagree---
+  need to verify.  If the interpreter uses encoding values,
+  we must match it for consistency, then file an interpreter
+  bug.
+
+\item \textbf{Runtime rep/abstract for large enums.}
+  A conditional chain for a 32-value enum is 32 branches.
+  For the common case (ordinal encoding), rep/abstract are
+  identity and no chain is needed.  For onehot, rep is
+  \fn{1 << ord} and abstract is a bit-scan.  Only custom
+  encoding with irregular values requires a full conditional
+  chain.  Should we optimize the onehot/gray cases with
+  direct arithmetic?
+
+\item \textbf{Interpreter correctness.}  The interpreter
+  treats rep/abstract/decode as identity.  For ordinal
+  encoding this is correct.  For non-ordinal encodings
+  it is wrong: \fn{rep(run, state\_enc)} should produce~5
+  (the encoding), not~1 (the ordinal).  The interpreter
+  should be updated to use the \fn{*repr-registry*} for
+  non-ordinal encodings.  This is an interpreter bug.
+\end{enumerate}
+
+%% ============================================================
+\section{Testing Plan}
+
+\subsection{Existing tests (19 enum tests)}
+
+All 19 tests in \file{cast3/tests/types/enum-*} must pass.
+These cover: basic declaration, guards, ord/val, first/last,
+succ/pred, procedure params, represents (ord/custom/onehot/gray),
+sets (membership, operations), loops, comparisons, wide enums,
+enum in record, and overflow (succ/pred abort).
+
+\subsection{New tests for rep/abstract/decode}
+
+\begin{longtable}{lp{8cm}}
+\toprule
+Test & What it verifies \\
+\midrule
+\fn{enum-rep-identity} & \fn{rep} with ordinal encoding
+  is identity \\
+\fn{enum-rep-onehot-vals} & \fn{rep} with onehot produces
+  $1, 2, 4, 8, \ldots$ \\
+\fn{enum-rep-gray-vals} & \fn{rep} with gray produces
+  gray code \\
+\fn{enum-rep-custom-vals} & \fn{rep} with custom produces
+  specified values \\
+\fn{enum-abstract-ord} & \fn{abstract} with ordinal is
+  identity \\
+\fn{enum-abstract-custom} & \fn{abstract} reverses custom
+  encoding \\
+\fn{enum-decode-valid} & \fn{decode} for valid bit pattern \\
+\fn{enum-decode-invalid} & \fn{decode} for invalid bit pattern
+  aborts \\
+\fn{enum-rep-proc} & \fn{rep} through procedure boundary \\
+\fn{enum-abstract-proc} & \fn{abstract} through procedure \\
+\bottomrule
+\end{longtable}
+
+\subsection{New tests for set operations}
+
+\begin{longtable}{lp{8cm}}
+\toprule
+Test & What it verifies \\
+\midrule
+\fn{set-literal-basic} & Set literal compiles and has correct
+  members \\
+\fn{set-union} & \fn{S + T} is bitwise OR \\
+\fn{set-intersect} & \fn{S * T} is bitwise AND \\
+\fn{set-diff} & \fn{S - T} is AND NOT \\
+\fn{set-subset} & \fn{S <= T} subset check \\
+\fn{set-superset} & \fn{S >= T} superset check \\
+\fn{set-eq-ne} & \fn{S = T} and \fn{S \# T} \\
+\fn{set-empty} & Empty set operations \\
+\fn{set-in-record} & Set as record field \\
+\fn{set-in-array} & Array of sets \\
+\fn{set-proc-param} & Set as procedure parameter \\
+\fn{set-of-range} & \fn{set of nat[0..7]} (integer
+  subrange base) \\
+\bottomrule
+\end{longtable}
+
+\subsection{Nested type tests}
+
+\begin{longtable}{lp{8cm}}
+\toprule
+Test & What it verifies \\
+\midrule
+\fn{rec-enum-represents} & Record with represents-encoded
+  field \\
+\fn{rec-set-enum} & Record with set-of-enum field \\
+\fn{rec-nested-enum} & Nested record with enum fields \\
+\fn{arr-of-enum} & Array of enum values \\
+\fn{arr-of-set} & Array of sets \\
+\fn{rec-arr-set} & Record containing array of sets \\
+\bottomrule
+\end{longtable}
+
+\subsection{Bounds checking tests}
+
+\begin{longtable}{lp{8cm}}
+\toprule
+Test & Expected \\
+\midrule
+\fn{enum-succ-overflow} & ABORT \\
+\fn{enum-pred-underflow} & ABORT \\
+\fn{enum-val-overflow} & ABORT \\
+\fn{decode-invalid} & ABORT \\
+\bottomrule
+\end{longtable}
+
+%% ============================================================
+\section{Files Modified}
+
+\begin{longtable}{lp{8cm}}
+\toprule
+File & Changes \\
+\midrule
+\file{cast3c-adapter.scm} &
+  rep/abstract/decode lowering.
+  set-literal to bitmask.
+  set operations to bitwise ops.
+  set-type width.
+  number(T) for enums.
+  succ/pred bounds check. \\
+\file{cast3c-records.scm} &
+  Reverse-lookup helpers for encoding tables. \\
+\file{cast3c-rangecheck.scm} &
+  Extend checked-type? for enum types. \\
+\file{interval.scm} &
+  \fn{get-type-range}: read ranges slot for tighter
+  initial ranges in type inference.  Backward-compatible
+  (FCSP types have empty ranges slot). \\
+\file{codegen-m3.scm} &
+  \fn{m3-mask-native-assign}: emit range check instead
+  of mask when ranges slot is non-empty. \\
+\bottomrule
+\end{longtable}
+
+\textbf{Not modified:} \file{vars.scm},
+\file{fold-constants.scm}, \file{codegen.scm}.
+No interpreter files.
+
+%% ============================================================
+\section{Risks}
+
+\begin{enumerate}
+\item \textbf{abstract type inference.}  The \fn{abstract}
+  expression has no explicit type argument.  If the adapter
+  cannot determine the represents type from context, the
+  lowering will produce incorrect code.  Mitigation: use
+  the variable's declared type from \fn{*cast3c-var-types*}.
+
+\item \textbf{Set bit position semantics.}  Must verify that
+  the interpreter and the compiler agree on whether set bit
+  positions use ordinals or encoding values for non-ordinal
+  encodings.
+
+\item \textbf{Conditional chain size.}  A 32-value custom
+  encoding produces a 32-branch conditional for
+  \fn{abstract}/\fn{decode}.  This is correct but may
+  produce large M3 code.  For ordinal encoding (the common
+  case), no conditional is needed.
+\end{enumerate}
+
+\end{document}

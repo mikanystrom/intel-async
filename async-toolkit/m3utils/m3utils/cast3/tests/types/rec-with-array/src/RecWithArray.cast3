@@ -1,0 +1,22 @@
+(* Record containing an array field *)
+interface RecWithArray;
+  type block = record tag : bits[8]; data : array[0..3] of bits[8]; end;
+  type T <: process ();
+end RecWithArray.
+
+module RecWithArray;
+  reveal T = process
+    chp {
+      var b : block;
+      begin
+        b.tag := 99;
+        b.data[0] := 10; b.data[1] := 20;
+        b.data[2] := 30; b.data[3] := 40;
+        print(b.tag);
+        print(b.data[0]);
+        print(b.data[3])
+      end
+    }
+  end;
+begin
+end RecWithArray.

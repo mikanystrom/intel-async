@@ -1,0 +1,14 @@
+interface ScopeProcLocalTypeTest;
+  type T <: process ();
+end ScopeProcLocalTypeTest.
+
+module ScopeProcLocalTypeTest;
+  import ScopeProcLocalType;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ScopeProcLocalType.T);
+  }
+  end;
+begin
+end ScopeProcLocalTypeTest.

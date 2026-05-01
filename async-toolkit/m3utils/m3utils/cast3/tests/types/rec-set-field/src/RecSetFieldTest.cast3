@@ -1,0 +1,14 @@
+interface RecSetFieldTest;
+  type T <: process ();
+end RecSetFieldTest.
+
+module RecSetFieldTest;
+  import RecSetField;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecSetField.T);
+  }
+  end;
+begin
+end RecSetFieldTest.

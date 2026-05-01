@@ -1,0 +1,14 @@
+interface EnumLoopTest;
+  type T <: process ();
+end EnumLoopTest.
+
+module EnumLoopTest;
+  import EnumLoop;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumLoop.T);
+  }
+  end;
+begin
+end EnumLoopTest.

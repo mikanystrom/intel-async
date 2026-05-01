@@ -1,0 +1,25 @@
+(* Array of records filled in a loop *)
+interface RecArrayLoop;
+  type pair = record a : bits[8]; b : bits[8]; end;
+  type T <: process ();
+end RecArrayLoop.
+
+module RecArrayLoop;
+  reveal T = process
+    chp {
+      var arr : array[0..7] of pair;
+      var i : bits[8];
+      begin
+        i := 0;
+        *[ i < 8 ->
+          arr[i].a := i;
+          arr[i].b := i * 10;
+          i := i + 1
+        ];
+        print(arr[0].a); print(arr[0].b);
+        print(arr[7].a); print(arr[7].b)
+      end
+    }
+  end;
+begin
+end RecArrayLoop.

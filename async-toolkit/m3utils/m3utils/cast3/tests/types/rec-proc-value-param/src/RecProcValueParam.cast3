@@ -1,0 +1,24 @@
+(* Record as value (-) procedure parameter *)
+interface RecProcValueParam;
+  type pair = record x : bits[16]; y : bits[16]; end;
+  procedure sum(-p : pair) : bits[16];
+  type T <: process ();
+end RecProcValueParam.
+
+module RecProcValueParam;
+  procedure sum(-p : pair) : bits[16] =
+  begin
+    sum := p.x + p.y
+  end sum;
+  reveal T = process
+    chp {
+      var p : pair; var s : bits[16];
+      begin
+        p.x := 100; p.y := 200;
+        s := sum(p);
+        print(s)
+      end
+    }
+  end;
+begin
+end RecProcValueParam.

@@ -1,0 +1,17 @@
+(* ERROR: cannot assign integer to enum *)
+interface TypeerrEnumFromInt;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrEnumFromInt.
+
+module TypeerrEnumFromInt;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := 1   (* ERROR: integer to enum *)
+      end
+    }
+  end;
+begin
+end TypeerrEnumFromInt.

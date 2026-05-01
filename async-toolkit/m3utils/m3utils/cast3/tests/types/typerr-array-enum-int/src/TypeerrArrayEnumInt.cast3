@@ -1,0 +1,17 @@
+(* ERROR: cannot assign integer to array-of-enum element *)
+interface TypeerrArrayEnumInt;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrArrayEnumInt.
+
+module TypeerrArrayEnumInt;
+  reveal T = process
+    chp {
+      var arr : array[0..3] of color;
+      begin
+        arr[0] := 1   (* ERROR: integer to enum element *)
+      end
+    }
+  end;
+begin
+end TypeerrArrayEnumInt.

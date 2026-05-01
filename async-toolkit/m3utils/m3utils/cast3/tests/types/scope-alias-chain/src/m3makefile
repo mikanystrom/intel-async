@@ -1,0 +1,9 @@
+% m3makefile -- scope-alias-chain
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ScopeAliasChain")
+cast3_topology("ScopeAliasChainTest")
+cast3_simulation("test")

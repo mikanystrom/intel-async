@@ -1,0 +1,9 @@
+% m3makefile -- rec-1f-bool-f
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Rec1fboolf")
+cast3_topology("Rec1fboolfTest")
+cast3_simulation("test")

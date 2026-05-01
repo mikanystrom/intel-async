@@ -1,0 +1,21 @@
+(* sbits[8] wraps on overflow, signed *)
+interface Sbits8Wrap;
+  type T <: process ();
+end Sbits8Wrap.
+
+module Sbits8Wrap;
+  reveal T = process
+    chp {
+      var x : sbits[8];
+      begin
+        x := 127;
+        x := x + 1;
+        print(x);
+        x := -128;
+        x := x - 1;
+        print(x)
+      end
+    }
+  end;
+begin
+end Sbits8Wrap.

@@ -1,0 +1,24 @@
+(* Three-level record nesting *)
+interface RecNest3;
+  type L1 = record x : bits[8]; end;
+  type L2 = record a : L1; y : sbits[8]; end;
+  type L3 = record data : L2; tag : bits[4]; end;
+  type T <: process ();
+end RecNest3.
+
+module RecNest3;
+  reveal T = process
+    chp {
+      var r : L3;
+      begin
+        r.tag := 5;
+        r.data.y := -42;
+        r.data.a.x := 99;
+        print(r.tag);
+        print(r.data.y);
+        print(r.data.a.x)
+      end
+    }
+  end;
+begin
+end RecNest3.

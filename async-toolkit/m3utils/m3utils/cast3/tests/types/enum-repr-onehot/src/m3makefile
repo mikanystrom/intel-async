@@ -1,0 +1,9 @@
+% m3makefile -- enum-repr-onehot
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumReprOnehot")
+cast3_topology("EnumReprOnehotTest")
+cast3_simulation("test")

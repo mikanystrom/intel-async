@@ -1,0 +1,20 @@
+(* Record: int[-50..50] + bool *)
+interface Rec2fintrngboolt;
+  type R = record F1 : int[-50..50]; F2 : bool; end;
+  type T <: process ();
+end Rec2fintrngboolt.
+
+module Rec2fintrngboolt;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F1 := -25;
+        r.F2 := true;
+        print(r.F1);
+        print(b2i(r.F2))
+      end
+    }
+  end;
+begin
+end Rec2fintrngboolt.

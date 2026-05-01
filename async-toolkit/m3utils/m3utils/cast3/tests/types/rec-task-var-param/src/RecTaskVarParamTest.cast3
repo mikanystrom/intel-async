@@ -1,0 +1,14 @@
+interface RecTaskVarParamTest;
+  type T <: process ();
+end RecTaskVarParamTest.
+
+module RecTaskVarParamTest;
+  import RecTaskVarParam;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecTaskVarParam.T);
+  }
+  end;
+begin
+end RecTaskVarParamTest.

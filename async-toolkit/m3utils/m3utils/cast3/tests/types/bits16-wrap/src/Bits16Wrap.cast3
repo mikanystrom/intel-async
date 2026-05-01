@@ -1,0 +1,21 @@
+(* bits[16] wraps on overflow *)
+interface Bits16Wrap;
+  type T <: process ();
+end Bits16Wrap.
+
+module Bits16Wrap;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      begin
+        x := 65535;
+        x := x + 1;
+        print(x);
+        x := 0;
+        x := x - 1;
+        print(x)
+      end
+    }
+  end;
+begin
+end Bits16Wrap.

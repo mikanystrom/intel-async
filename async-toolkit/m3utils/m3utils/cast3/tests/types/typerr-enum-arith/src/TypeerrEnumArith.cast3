@@ -1,0 +1,19 @@
+(* ERROR: cannot do arithmetic on enums *)
+interface TypeerrEnumArith;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrEnumArith.
+
+module TypeerrEnumArith;
+  reveal T = process
+    chp {
+      var c : color;
+      var n : bits[8];
+      begin
+        c := color.red;
+        n := c + 1   (* ERROR: arithmetic on enum *)
+      end
+    }
+  end;
+begin
+end TypeerrEnumArith.

@@ -1,0 +1,21 @@
+(* Record copy with bits/nat fields — covariant *)
+interface CovarRecordMixed;
+  type r1 = record x : bits[8]; y : bits[8]; end;
+  type r2 = record x : nat[8]; y : nat[8]; end;
+  type T <: process ();
+end CovarRecordMixed.
+
+module CovarRecordMixed;
+  reveal T = process
+    chp {
+      var a : r1;
+      var b : r2;
+      begin
+        a.x := 10; a.y := 20;
+        b := a;
+        print(b.x); print(b.y)
+      end
+    }
+  end;
+begin
+end CovarRecordMixed.

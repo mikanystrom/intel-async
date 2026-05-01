@@ -1,0 +1,9 @@
+% m3makefile -- rec-array-basic
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecArrayBasic")
+cast3_topology("RecArrayBasicTest")
+cast3_simulation("test")

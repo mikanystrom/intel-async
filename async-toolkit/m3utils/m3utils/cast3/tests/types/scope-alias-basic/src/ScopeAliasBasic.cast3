@@ -1,0 +1,19 @@
+(* Module-level type alias *)
+interface ScopeAliasBasic;
+  type word = bits[32];
+  type T <: process ();
+end ScopeAliasBasic.
+
+module ScopeAliasBasic;
+  reveal T = process
+    chp {
+      var x : word;
+      begin
+        x := 4294967295;
+        x := x + 1;
+        print(x)
+      end
+    }
+  end;
+begin
+end ScopeAliasBasic.

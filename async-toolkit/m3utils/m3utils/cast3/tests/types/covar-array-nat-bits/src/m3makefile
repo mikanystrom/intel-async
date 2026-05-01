@@ -1,0 +1,9 @@
+% m3makefile -- covar-array-nat-bits
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("CovarArrayNatBits")
+cast3_topology("CovarArrayNatBitsTest")
+cast3_simulation("test")

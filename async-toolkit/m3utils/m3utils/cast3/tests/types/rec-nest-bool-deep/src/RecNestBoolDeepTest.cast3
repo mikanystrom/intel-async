@@ -1,0 +1,14 @@
+interface RecNestBoolDeepTest;
+  type T <: process ();
+end RecNestBoolDeepTest.
+
+module RecNestBoolDeepTest;
+  import RecNestBoolDeep;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecNestBoolDeep.T);
+  }
+  end;
+begin
+end RecNestBoolDeepTest.

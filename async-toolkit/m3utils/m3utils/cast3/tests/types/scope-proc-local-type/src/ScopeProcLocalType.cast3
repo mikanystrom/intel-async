@@ -1,0 +1,26 @@
+(* Type defined inside a procedure *)
+interface ScopeProcLocalType;
+  procedure compute(-x : bits[8]) : bits[8];
+  type T <: process ();
+end ScopeProcLocalType.
+
+module ScopeProcLocalType;
+  procedure compute(-x : bits[8]) : bits[8] =
+  type narrow = bits[4];
+  var lo : narrow;
+  begin
+    lo := x & 15;
+    compute := lo
+  end compute;
+
+  reveal T = process
+    chp {
+      var r : bits[8];
+      begin
+        r := compute(171);
+        print(r)
+      end
+    }
+  end;
+begin
+end ScopeProcLocalType.

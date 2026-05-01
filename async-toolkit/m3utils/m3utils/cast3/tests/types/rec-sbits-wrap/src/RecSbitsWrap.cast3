@@ -1,0 +1,18 @@
+(* sbits field wraps *)
+interface RecSbitsWrap;
+  type R = record x : sbits[8]; end;
+  type T <: process ();
+end RecSbitsWrap.
+
+module RecSbitsWrap;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.x := 127; r.x := r.x + 1;
+        print(r.x)
+      end
+    }
+  end;
+begin
+end RecSbitsWrap.

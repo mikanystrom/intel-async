@@ -1,0 +1,14 @@
+interface EnumProcVarParamTest;
+  type T <: process ();
+end EnumProcVarParamTest.
+
+module EnumProcVarParamTest;
+  import EnumProcVarParam;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumProcVarParam.T);
+  }
+  end;
+begin
+end EnumProcVarParamTest.

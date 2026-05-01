@@ -1,0 +1,14 @@
+interface RecNestUnboundedTest;
+  type T <: process ();
+end RecNestUnboundedTest.
+
+module RecNestUnboundedTest;
+  import RecNestUnbounded;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecNestUnbounded.T);
+  }
+  end;
+begin
+end RecNestUnboundedTest.

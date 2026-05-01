@@ -1,0 +1,14 @@
+interface Rec2fintrngbooltTest;
+  type T <: process ();
+end Rec2fintrngbooltTest.
+
+module Rec2fintrngbooltTest;
+  import Rec2fintrngboolt;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec2fintrngboolt.T);
+  }
+  end;
+begin
+end Rec2fintrngbooltTest.

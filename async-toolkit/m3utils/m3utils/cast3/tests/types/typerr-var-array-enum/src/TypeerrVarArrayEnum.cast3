@@ -1,0 +1,25 @@
+(* ERROR: VAR param array of enum — different enum types *)
+interface TypeerrVarArrayEnum;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  procedure process_colors(+-arr : array[0..2] of color);
+  type T <: process ();
+end TypeerrVarArrayEnum.
+
+module TypeerrVarArrayEnum;
+  procedure process_colors(+-arr : array[0..2] of color) =
+  begin
+    arr[0] := color.red
+  end process_colors;
+
+  reveal T = process
+    chp {
+      var fruits : array[0..2] of fruit;
+      begin
+        fruits[0] := fruit.apple;
+        process_colors(fruits)   (* ERROR: array of fruit for array of color *)
+      end
+    }
+  end;
+begin
+end TypeerrVarArrayEnum.

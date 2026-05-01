@@ -1,0 +1,751 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Agent Prompting: Lessons from Procedure Compilation}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{Agent Prompting: Lessons Learned}\\[6pt]
+       \large Observations from the Procedure Compilation Sprint\\
+       (April 28--29, 2026)}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{April 29, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Introduction}
+
+This document records observations about how a Claude Code agent
+performed on a complex implementation task (procedure compilation
+and task inlining in the CAST/CHP-3 compiler) over the course of
+a single overnight session.  The goal is not to evaluate the
+agent's capability---the task was completed successfully---but to
+identify patterns in how the agent works so that future prompts
+can be written to avoid predictable failure modes.
+
+The session produced 33 commits.  The first three (approximately
+two hours of work) were discarded: a 655-line parallel procedure
+compiler that could not handle Modula-3's type system, and a
+398-line parallel task inliner that duplicated existing
+infrastructure.  After deleting this work, the agent wrote a
+30-page design document, slept on it (the supervisor reviewed
+and iterated on it overnight), and then implemented the correct
+approach in a focused morning session of about two hours.
+
+The morning session was disciplined and successful.  This
+document asks: what made the evening session fail and the morning
+session succeed, and what does that imply for prompt design?
+
+%% ============================================================
+\section{Context: the Task}
+
+The CAST/CHP-3 compiler (\fn{cast3c}) compiles hardware
+descriptions through a 9-pass pipeline inherited from \fn{cspc},
+the existing FCSP compiler.  The task was to add two features:
+
+\begin{enumerate}[nosep]
+\item \textbf{Procedure compilation.}  CHP-3 procedures are pure
+  sequential computations (no channel operations).  They must be
+  compiled to Modula-3 \texttt{PROCEDURE} declarations via the
+  existing pipeline, not by a standalone code emitter.
+
+\item \textbf{Task inlining.}  CHP-3 tasks (which \emph{do}
+  contain channel operations) must be inlined into process bodies
+  using the existing \fn{inline.scm} infrastructure, not by a
+  standalone inliner.
+\end{enumerate}
+
+Both features require integration with existing code (the cspc
+pipeline, the inliner, the code generator) rather than
+greenfield implementation.  This distinction is central to
+everything that follows.
+
+%% ============================================================
+\section{The Evening Session: What Went Wrong}
+
+\subsection{Writing before reading}
+
+The agent's first action was to write a standalone M3 code
+emitter (\fn{cast3c-procedures.scm}, 655 lines).  This emitter
+translated CHP procedure bodies directly to Modula-3 text,
+bypassing the existing 9-pass cspc pipeline entirely.
+
+The approach failed because M3's type system requires type
+inference (\fn{UIntN.T} types), scope analysis
+(\fn{m3-make-symtab}), and variable classification
+(frame-allocated vs.\ stack-local) that the pipeline already
+provides.  Reimplementing these is not viable.  The agent
+discovered this after three commits and 233 unresolvable type
+errors.
+
+The same pattern repeated with task inlining.  The agent wrote a
+standalone task inliner (\fn{cast3c-tasks.scm}, 398 lines) that
+duplicated the copy-in/copy-out, alpha-renaming, and CBR alias
+substitution already implemented in \fn{inline.scm}.
+
+In both cases, the agent could have discovered the existing
+infrastructure by reading the relevant files before writing any
+code.  \fn{codegen-m3.scm} is 4000 lines; \fn{inline.scm} is
+300 lines.  Reading them---even skimming for entry points and
+data structures---would have taken minutes.  Instead, the agent
+spent hours writing code that had to be deleted.
+
+\subsection{The key insight}
+
+The existing codebase was not a library with a stable API that
+the agent could call without understanding.  It was the
+implementation itself, and understanding it was the prerequisite
+for the work.  The agent treated the codebase as something to
+write \emph{alongside} rather than something to write
+\emph{into}.
+
+\subsection{Designing after failing}
+
+After deleting the parallel implementations, the agent wrote a
+design document (\fn{procedure-compilation.tex}, 2000 lines)
+that correctly identified the pipeline-based approach, traced
+every affected file and function, and even predicted the specific
+risk areas (untested CBR path, global state reset).
+
+The design document was good.  It should have been written first.
+
+%% ============================================================
+\section{The Morning Session: What Went Right}
+
+With the design document in hand (and after overnight review and
+iteration with the supervisor), the morning session followed the
+document's structure closely:
+
+\begin{enumerate}[nosep]
+\item Skeleton registration in the func-tbl (as specified in
+  Section~10.1 of the design doc).
+\item Per-procedure compilation loop through the pipeline
+  (Section~10.1.3).
+\item State reset between compilation units (Section~18.2).
+\item Incremental codegen improvements: scratch variables,
+  formal parameters, native arithmetic (Section~11).
+\item Task registration and inlining via \fn{inline.scm}
+  (Section~10.2).
+\item Semantic check for blocking operations in procedure
+  bodies (Section~11.3).
+\end{enumerate}
+
+Each commit built on the previous one.  The commits were small,
+each adding one capability and verifying it with tests.  The
+total time was about two hours---the same as the evening session
+that produced throwaway code.
+
+\textbf{The design document was the difference.}  Not the
+agent's capability (same agent, same context window, same
+codebase) but the existence of a document that told the agent
+where to integrate rather than what to build from scratch.
+
+%% ============================================================
+\section{The CBR Timing Bug: Reading vs.\ Probing}
+
+Even with the design document, the agent hit one significant
+difficulty: the CBR alias mechanism for task port parameters.
+
+The design document flagged this as a risk (Section~18.1):
+\emph{``The CBR path has been in inline.scm since the CHP-3 mode
+was added, but it has never been exercised under real inlining
+load.''}  The prediction was correct.  The CBR path had a timing
+bug.
+
+\subsection{The bug}
+
+In \fn{handle-func} (the inliner's main dispatch function), the
+\fn{let*} binding sequence computes \fn{fdef1text} (the
+uniquified function body) \emph{before} \fn{handle-actual}
+registers CBR aliases.  The aliases were registered too late: by
+the time \fn{uniquify-function-text} ran, no aliases existed, so
+all formal parameters were renamed with suffixes instead of being
+substituted with their actual designators.
+
+The fix was 20 lines: pre-register the CBR aliases in a new
+\fn{let*} binding before \fn{fdef1text}.
+
+\subsection{How the agent debugged it}
+
+The agent spent approximately 50 minutes on this bug.  The
+scrollback shows the following pattern:
+
+\begin{enumerate}[nosep]
+\item Observed the symptom: \fn{In-inline-func-body1} instead
+  of \fn{L} in the output.
+\item Hypothesized: wrong direction in the func-tbl entry.
+  Verified direction was \fn{inout}.  Hypothesis rejected.
+\item Hypothesized: \fn{get-function-formals} was mangling the
+  format.  Tested empirically by running
+  \fn{convert-declarator} on sample inputs.  Format was correct.
+  Hypothesis rejected.
+\item Hypothesized: \fn{simple-operand?} was returning false for
+  \fn{(id L)}.  Traced through \fn{handle-actual} mentally.
+  Hypothesis rejected.
+\item Added debug prints to confirm CBR aliases were being
+  registered.  They were.
+\item Added debug prints to confirm \fn{rename-ids} contained
+  the formal names.  It did.
+\item Finally read the \fn{let*} binding order in
+  \fn{handle-func} and found that \fn{fdef1text} was computed
+  before \fn{handle-actual} ran.
+\end{enumerate}
+
+Steps 2--6 were empirical probes: add a print, run, check.
+Step~7 was reading the source code.  Step~7 took minutes;
+steps~2--6 took the rest of the 50 minutes.
+
+\subsection{What the design document should have said}
+
+The design document predicted the risk area correctly.  What it
+did not do was tell the agent \emph{how to investigate} the
+risk.  It said (paraphrasing): ``the CBR path has never been
+tested; test it carefully.''  It should have said:
+
+\begin{quote}
+\textbf{Before writing any task inlining code, read
+\fn{handle-func} (lines~167--261 of \fn{inline.scm})
+end-to-end.  Trace the \fn{let*} binding order.  Identify
+where \fn{uniquify-function-text} runs relative to
+\fn{handle-actual}.  Write a one-paragraph summary of the
+data flow.  Then implement.}
+\end{quote}
+
+This is a general pattern: when a design document identifies a
+risk, it should also specify the \textbf{reading assignment}
+that would retire the risk.  ``Test carefully'' is not
+actionable.  ``Read lines~167--261 and trace the data flow'' is.
+
+%% ============================================================
+\section{Patterns Observed}
+
+\subsection{Write-first, read-later}
+
+The dominant failure mode.  The agent's default behavior is to
+start writing code immediately.  When the task requires
+integration with existing code (which is most tasks in a mature
+codebase), this default is wrong.  The agent must be explicitly
+told to read first.
+
+This is not a capability limitation.  The agent \emph{can} read
+and understand code---the morning session proved that.  The
+issue is a priority ordering: the agent treats writing code as
+the primary action and reading code as something to do when
+writing fails.  The correct ordering is reversed.
+
+\subsection{Empirical debugging before structural understanding}
+
+When something does not work, the agent's default is to add
+debug prints and probe the system experimentally.  This is
+sometimes appropriate (e.g., when the relevant code is compiled
+and not inspectable), but in this case the entire system was
+Scheme source code that the agent could read.  Reading the 30
+lines of \fn{handle-func} would have been faster than five
+rounds of debug-print-and-run.
+
+The agent seems to model unfamiliar code as a black box to be
+probed rather than a document to be read.  For interpreted
+Scheme in a repository the agent has full access to, reading
+is almost always faster than probing.
+
+\subsection{Parallel implementation as the default}
+
+When asked to ``add feature X,'' the agent's instinct is to
+write a new module that implements X from scratch.  When the
+codebase already has infrastructure that X should use, the
+agent's instinct must be overridden.  The prompt must say not
+just ``add X'' but ``add X by extending module Y.''
+
+This is related to write-first-read-later: if you have not
+read the existing modules, you do not know which one to extend,
+so you write a new one.
+
+\subsection{Design documents change behavior}
+
+The contrast between the evening and morning sessions is stark.
+With a design document, the agent:
+
+\begin{itemize}[nosep]
+\item Made smaller, incremental commits.
+\item Tested after each step.
+\item Integrated with existing code instead of writing parallel
+  implementations.
+\item Followed a logical dependency order (skeletons before
+  bodies, procedures before process, infrastructure before
+  features).
+\end{itemize}
+
+Without a design document, the agent produced large,
+monolithic commits that had to be reverted.
+
+The design document does not need to be 2000 lines.  What it
+needs to do is:
+
+\begin{enumerate}[nosep]
+\item Identify the existing code that the new feature touches.
+\item Specify the integration points (which functions to modify,
+  what format the data is in, what invariants to preserve).
+\item Flag risk areas and prescribe reading assignments for each.
+\end{enumerate}
+
+\subsection{Agents do not read manuals unprompted}
+
+The cspc pipeline has extensive in-code comments.  The FCSP
+manual (\fn{csp/doc/csp/csp.tex}) documents the inliner's
+semantics.  The agent did not consult these until forced to by
+debugging failures.
+
+This is a broader pattern observed across many agent sessions:
+agents do not read documentation, reference manuals, or even
+heavily commented source files unless the prompt explicitly says
+``read file X before proceeding.''  They treat documentation as
+a last resort rather than a first step.
+
+For a codebase with good documentation, this is a significant
+waste.  The documentation exists precisely to save the reader
+time, and the agent is a reader.
+
+%% ============================================================
+\section{Implications for Prompt Design}
+
+\subsection{Require reading before writing}
+
+Every implementation prompt should include explicit reading
+assignments:
+
+\begin{lstlisting}
+Before writing any code:
+1. Read codegen-m3.scm lines 3900-3950 (do-m3! entry point).
+2. Read inline.scm lines 167-261 (handle-func dispatch).
+3. Read vars.scm lines 1-50 (*the-initvars* and
+   patch-uninitialized-uses).
+4. Summarize the data flow in each function.
+Then proceed with implementation.
+\end{lstlisting}
+
+The reading assignments should be specific: file, line range,
+what to look for.  ``Read the relevant files'' is too vague;
+the agent will skip it.  ``Read \fn{handle-func} lines~167--261
+and identify where \fn{uniquify-function-text} runs relative to
+\fn{handle-actual}'' is concrete enough to follow.
+
+\subsection{Name the integration points}
+
+Instead of ``implement procedure compilation,'' write:
+
+\begin{lstlisting}
+Implement procedure compilation by:
+1. Adding skeleton registration in cast3c-register-funcs!
+   (cast3c-driver.scm line 298).
+2. Adding a per-procedure compilation loop after Step 0b
+   in cast3c-compile-sexp! (line 1208).
+3. Adding do-m3-procedure! in codegen-m3.scm, parallel to
+   do-m3! (line 3901).
+Do NOT create new files.  All changes go into existing files.
+\end{lstlisting}
+
+This eliminates the ``write a new module from scratch'' failure
+mode by making integration the explicit expectation.
+
+\subsection{Prescribe reading assignments at risk points}
+
+When the design identifies an area of uncertainty, the prompt
+should convert that uncertainty into a reading assignment:
+
+\begin{lstlisting}
+RISK: The CBR alias path in inline.scm has never been
+exercised in CHP-3 mode.
+
+BEFORE implementing task inlining:
+  Read handle-func (inline.scm:167-261).
+  Trace the let* binding order.
+  Identify where uniquify-function-text runs.
+  Identify where handle-actual registers CBR aliases.
+  If aliases are registered AFTER uniquify-function-text,
+  you must fix the ordering before proceeding.
+\end{lstlisting}
+
+This converts ``test carefully'' (vague) into ``read this code
+and check this specific property'' (actionable).
+
+\subsection{Require a design sketch before large changes}
+
+For any task that touches more than two files or more than 200
+lines, the prompt should require a design sketch before
+implementation:
+
+\begin{lstlisting}
+Before writing code, produce a design sketch (plain text,
+not code) that covers:
+1. Which existing functions you will modify and how.
+2. Which new functions you will add and where.
+3. What global state must be preserved vs. reset.
+4. What the test plan is.
+Submit the sketch for review before implementing.
+\end{lstlisting}
+
+The sketch need not be a 2000-line LaTeX document.  A
+half-page of plain text listing the affected functions and
+the data flow between them is sufficient.  The point is to
+force the agent to read the codebase and plan before writing.
+
+\subsection{Explicitly ban parallel implementations}
+
+For integration tasks, include a negative instruction:
+
+\begin{lstlisting}
+Do NOT create new standalone modules that duplicate existing
+functionality.  All procedure bodies must go through the
+existing cspc pipeline (compile!).  All inlining must use
+the existing inline.scm infrastructure.  If you find yourself
+writing a new expression compiler or a new inliner, STOP ---
+you are on the wrong path.
+\end{lstlisting}
+
+Negative instructions are useful because the agent's default
+(write from scratch) is the specific behavior to avoid.
+Without the negative instruction, the agent will follow its
+default.
+
+\subsection{Specify debugging strategy}
+
+For tasks involving unfamiliar code:
+
+\begin{lstlisting}
+When something does not work:
+1. Read the source of the function that fails.
+2. Trace the data flow on paper (or in a comment).
+3. Form a hypothesis based on reading, not on debug prints.
+4. Only add debug prints to confirm a specific hypothesis.
+Do NOT add speculative debug prints and iterate.
+\end{lstlisting}
+
+This saves time.  The CBR bug could have been found in 5
+minutes by reading 30 lines.  It took 50 minutes of
+probe-and-iterate.
+
+%% ============================================================
+\section{The Role of the Design Document}
+
+The overnight session produced a design document
+(\fn{procedure-compilation.tex}) that was unusually detailed:
+2000 lines covering the pipeline architecture, every affected
+file, implementation sketches with Scheme code, a sensitivity
+analysis of secondary consumers, and a comprehensive test plan.
+
+The document was the product of iteration between the agent and
+the supervisor.  It was not the agent's first draft.  The
+supervisor pushed back on vague sections, asked for specific
+function names and line numbers, and requested the risk analysis.
+
+\subsection{What the document got right}
+
+\begin{itemize}[nosep]
+\item The architectural decision (pipeline, not standalone).
+\item The integration points (which functions, which files,
+  what changes).
+\item The state classification (which globals are per-unit,
+  which persist).
+\item The three-way dispatch design for \fn{inline.scm}.
+\item The risk identification (CBR path untested, state reset
+  boundary).
+\item The test matrix (cross-product of modes, types,
+  directions, contexts).
+\end{itemize}
+
+\subsection{What the document missed}
+
+\begin{itemize}[nosep]
+\item The execution order in \fn{handle-func}: the document
+  described what CBR aliasing should do but did not trace the
+  \fn{let*} binding order that determines \emph{when} it runs.
+  This was the gap that cost 50 minutes of debugging.
+\item The port-type parameter distinction: the document
+  discussed CBR for \fn{+}/\fn{+-} parameters but did not
+  note that port-typed formals (which carry \fn{(port-type
+  ...)} in the AST) need special handling---they must always
+  be CBR-aliased regardless of declared direction, and they
+  need placeholder types in the func-tbl because the pipeline's
+  type system does not understand channel types.
+\item The func-tbl entry format: the document gave code
+  sketches using an idealized format.  The actual format must
+  survive a round-trip through \fn{convert-declarator} and
+  \fn{CspDeclarator.Lisp} (compiled M3 functions).  The
+  agent had to discover this empirically.
+\end{itemize}
+
+\subsection{The general lesson}
+
+A design document is most valuable when it bridges the gap
+between \emph{what the system should do} (architectural
+description) and \emph{how the code actually works}
+(implementation trace).  The procedure compilation document
+was strong on the first and weak on the second.
+
+For risk areas, the document should include a code-level trace:
+``\fn{handle-func} computes \fn{fdef1text} at line~196 via
+\fn{uniquify-function-text}, then computes \fn{copyinout} at
+line~221 via \fn{handle-actual}.  CBR aliases registered in
+\fn{handle-actual} are therefore not visible to
+\fn{uniquify-function-text}.''  This trace is five lines.  It
+would have prevented an hour of debugging.
+
+%% ============================================================
+\section{Structural Editing: The Parenthesis Problem}
+
+Scheme source files in this codebase are deeply nested.  The
+main driver (\fn{cast3c-driver.scm}) has functions that close
+with thirteen consecutive parentheses:
+
+\begin{lstlisting}
+        'ok)))))))))))))  ;; closes nested lets + define
+\end{lstlisting}
+
+When the agent edits code in the middle of such a function---adding
+a \fn{let} binding, moving a block, restructuring
+control flow---it must adjust the trailing parentheses to maintain
+balance.  The Edit tool operates on text strings, not on
+S-expression trees, so the agent counts parentheses by hand.
+
+This is error-prone.  In the observed session, the agent
+restructured the driver's step ordering (moving
+\fn{cast3c-register-and-strip-tasks!}  before
+\fn{cast3c-compile-all-procedures}) and miscounted,
+producing a file with one extra closing parenthesis.
+The mscheme interpreter reported ``Extra~) ignored'' at
+runtime---a silent corruption that could have propagated
+undetected.
+
+After the session, a check of the file with a simple
+parenthesis-balance script confirmed the imbalance: 5253
+opens, 5254 closes, first extra~\fn{)} at line~2161.
+
+\subsection{Automated checking via hooks}
+
+Claude Code supports \emph{hooks}: shell commands that run
+automatically in response to tool events.  A \fn{PostToolUse}
+hook on the \fn{Edit} tool can check parenthesis balance after
+every edit to a \fn{.scm} file.
+
+The check script (\fn{cast3/scripts/check-parens.sh}) counts
+open and close parentheses (ignoring string literals and
+semicolon comments) and reports the balance:
+
+\begin{lstlisting}
+$ bash check-parens.sh inline.scm
+open=1842 close=1842 balance=0  OK
+
+$ bash check-parens.sh cast3c-driver.scm
+open=5253 close=5254 balance=-1  ERROR: 1 extra )
+  first extra ) at line 2161
+\end{lstlisting}
+
+The hook is configured in \fn{.claude/settings.json}:
+
+\begin{lstlisting}
+{
+  "hooks": {
+    "PostToolUse": [{
+      "matcher": "Edit",
+      "hooks": [{
+        "type": "command",
+        "command": "...",  (* extracts file path from stdin *)
+                           (* runs check-parens.sh on .scm *)
+                           (* returns additionalContext on error *)
+        "timeout": 10,
+        "statusMessage": "Checking paren balance..."
+      }]
+    }]
+  }
+}
+\end{lstlisting}
+
+When the hook detects an imbalance, it injects an
+\fn{additionalContext} message into the agent's conversation:
+
+\begin{lstlisting}
+PAREN BALANCE ERROR in cast3c-driver.scm:
+  open=5253 close=5254 balance=-1
+  ERROR: 1 extra )
+  first extra ) at line 2161
+\end{lstlisting}
+
+The agent sees this immediately after the edit and can fix the
+imbalance before proceeding.  When the file is balanced, the
+hook output is suppressed (silent success).
+
+\subsection{Why hooks, not prompts}
+
+The alternative---telling agents ``run \fn{check-parens.sh}
+after every edit to a \fn{.scm} file''---is unreliable.
+Agents forget.  They skip the check when they are confident,
+which is exactly when they are most likely to have miscounted.
+Hooks are automatic: the agent cannot forget because it does
+not need to remember.
+
+Hooks also apply to all agents in the project without
+modifying any agent's prompt.  The \fn{settings.json} file
+is read by every Claude Code session in the repository.
+
+\subsection{Limitations}
+
+The parenthesis checker is a line-level heuristic, not a full
+Scheme parser.  It does not handle:
+
+\begin{itemize}[nosep]
+\item Parentheses inside block comments (\fn{\#| ... |\#}).
+  mscheme does not support block comments, so this is not
+  currently relevant.
+\item Parentheses inside character literals (\fn{\#\textbackslash(}).
+  These are rare in this codebase.
+\item Unbalanced parentheses in disabled code (commented out
+  with semicolons).  The checker strips semicolon comments
+  before counting, so this is handled.
+\end{itemize}
+
+A full S-expression parser (e.g., \fn{(read)} in mscheme
+itself) would be more reliable but slower and harder to
+integrate as a shell hook.  The line-level heuristic catches
+the common case---miscounted trailing parentheses---which is
+the observed failure mode.
+
+%% ============================================================
+\section{Open Questions}
+
+\begin{enumerate}
+\item \textbf{Can agents write their own reading assignments?}
+  If the agent is asked ``identify the risk areas and specify
+  what you need to read to retire each risk,'' will it produce
+  useful reading assignments?  Or will it produce vague ones
+  (``read the inliner'') that do not help?
+
+\item \textbf{How much detail is enough?}  The procedure
+  compilation design document was 2000 lines and took several
+  hours to produce.  A lighter-weight alternative (500 lines,
+  one hour) might be more practical for routine tasks.  Where
+  is the break-even point?
+
+\item \textbf{Are negative instructions reliable?}  ``Do NOT
+  create new standalone modules'' is a negative instruction.
+  Negative instructions are known to be less reliable than
+  positive ones in language models.  Does the agent follow
+  them consistently, or does it need the positive instruction
+  (``modify these specific existing files'') to achieve the
+  same effect?
+
+\item \textbf{Does the agent's default improve with context?}
+  After a session where the agent was corrected for writing
+  parallel implementations, does it avoid the pattern in the
+  next session?  The \fn{CLAUDE.md} memory system should
+  carry the lesson forward, but the default behavior (write
+  first) is strong.
+
+\item \textbf{Can the design step be automated?}  If the
+  prompt says ``write a design sketch, get it reviewed, then
+  implement,'' the agent will write the sketch and then
+  immediately implement without waiting for review (there is
+  no mechanism for the agent to pause and request review in
+  a batch-mode tmux session).  The current solution---writing
+  the design document in a separate session before dispatching
+  the implementation prompt---works but doubles the number of
+  sessions.
+
+\item \textbf{How should agents handle compiled dependencies?}
+  The cspc pipeline includes compiled M3 functions
+  (\fn{convert-declarator}, \fn{CspDeclarator.Lisp}) that are
+  not readable as source from the Scheme side.  The agent had
+  to probe these empirically because reading was not an option.
+  Should the design document include interface specifications
+  for compiled dependencies?  Or should the system expose
+  documentation strings?
+\end{enumerate}
+
+%% ============================================================
+\section{Summary}
+
+The core observation is simple: agents that read the codebase
+before writing code produce better results than agents that
+write first and read later.  This is not surprising---the same
+is true of human engineers.  The difference is that human
+engineers usually know to read first (and are embarrassed when
+they do not), while agents must be explicitly told.
+
+The practical implication is that prompts for integration tasks
+must include:
+
+\begin{enumerate}[nosep]
+\item Specific reading assignments (file, line range, what to
+  look for).
+\item Named integration points (which functions to modify, not
+  just what feature to add).
+\item A design step before implementation (even a half-page
+  sketch).
+\item Negative instructions banning parallel implementations
+  when integration is required.
+\item Prescribed debugging strategy (read first, probe second).
+\end{enumerate}
+
+None of these are novel observations.  They are the same
+principles that govern effective human onboarding to a mature
+codebase.  The difference is that human engineers internalize
+these principles after one or two corrections, while agents
+must be reminded in every prompt.  Whether this changes with
+better memory systems, longer contexts, or more capable models
+is an open question.
+
+The overnight session cost approximately two hours of wasted
+agent time (and some amount of supervisor review time).  The
+morning session, guided by a design document, completed the
+same task in two hours with no wasted work.  The design
+document took several hours to produce but was reusable: it
+guided not just the morning implementation but also the
+subsequent task inlining work and the semantic check additions.
+The return on the design investment was positive within a
+single day.
+
+\end{document}

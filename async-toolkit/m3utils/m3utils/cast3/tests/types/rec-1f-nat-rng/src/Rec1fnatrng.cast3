@@ -1,0 +1,18 @@
+(* Record with single nat[0..100] field *)
+interface Rec1fnatrng;
+  type R = record F : nat[0..100]; end;
+  type T <: process ();
+end Rec1fnatrng.
+
+module Rec1fnatrng;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F := 50;
+        print(r.F)
+      end
+    }
+  end;
+begin
+end Rec1fnatrng.

@@ -1,0 +1,19 @@
+(* array of nat[8] := array of bits[8] — covariant copy *)
+interface CovarArrayNatBits;
+  type T <: process ();
+end CovarArrayNatBits.
+
+module CovarArrayNatBits;
+  reveal T = process
+    chp {
+      var a : array[0..3] of bits[8];
+      var b : array[0..3] of nat[8];
+      begin
+        a[0] := 10; a[1] := 20; a[2] := 30; a[3] := 40;
+        b := a;
+        print(b[0]); print(b[3])
+      end
+    }
+  end;
+begin
+end CovarArrayNatBits.

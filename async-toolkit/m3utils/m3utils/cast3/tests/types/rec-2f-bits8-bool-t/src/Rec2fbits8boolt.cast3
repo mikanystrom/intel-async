@@ -1,0 +1,20 @@
+(* Record: bits[8] + bool *)
+interface Rec2fbits8boolt;
+  type R = record F1 : bits[8]; F2 : bool; end;
+  type T <: process ();
+end Rec2fbits8boolt.
+
+module Rec2fbits8boolt;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F1 := 200;
+        r.F2 := true;
+        print(r.F1);
+        print(b2i(r.F2))
+      end
+    }
+  end;
+begin
+end Rec2fbits8boolt.

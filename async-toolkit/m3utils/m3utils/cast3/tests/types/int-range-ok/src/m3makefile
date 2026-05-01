@@ -1,0 +1,9 @@
+% m3makefile — int-range-ok type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("IntRangeOk")
+cast3_topology("IntRangeOkTest")
+cast3_simulation("test")

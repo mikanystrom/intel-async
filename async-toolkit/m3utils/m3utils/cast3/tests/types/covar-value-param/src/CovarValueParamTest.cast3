@@ -1,0 +1,14 @@
+interface CovarValueParamTest;
+  type T <: process ();
+end CovarValueParamTest.
+
+module CovarValueParamTest;
+  import CovarValueParam;
+
+  reveal T = process () =
+  subcells {
+    var p := new(CovarValueParam.T);
+  }
+  end;
+begin
+end CovarValueParamTest.

@@ -1,0 +1,9 @@
+% m3makefile -- scope-shadow-record
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ScopeShadowRecord")
+cast3_topology("ScopeShadowRecordTest")
+cast3_simulation("test")

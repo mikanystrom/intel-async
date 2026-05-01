@@ -1,0 +1,14 @@
+interface RecNatOverflowTest;
+  type T <: process ();
+end RecNatOverflowTest.
+
+module RecNatOverflowTest;
+  import RecNatOverflow;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecNatOverflow.T);
+  }
+  end;
+begin
+end RecNatOverflowTest.

@@ -1,0 +1,20 @@
+(* ERROR: cannot compare different enum types *)
+interface TypeerrEnumCmpCross;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  type T <: process ();
+end TypeerrEnumCmpCross.
+
+module TypeerrEnumCmpCross;
+  reveal T = process
+    chp {
+      var c : color;
+      var f : fruit;
+      begin
+        c := color.red; f := fruit.apple;
+        [ c = f -> print(1) ]   (* ERROR: color vs fruit *)
+      end
+    }
+  end;
+begin
+end TypeerrEnumCmpCross.

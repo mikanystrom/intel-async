@@ -1,0 +1,9 @@
+% m3makefile -- rec-1f-sbits16
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Rec1fsbits16")
+cast3_topology("Rec1fsbits16Test")
+cast3_simulation("test")

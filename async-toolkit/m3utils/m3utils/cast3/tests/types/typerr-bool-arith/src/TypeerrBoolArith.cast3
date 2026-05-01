@@ -1,0 +1,18 @@
+(* ERROR: boolean in arithmetic *)
+interface TypeerrBoolArith;
+  type T <: process ();
+end TypeerrBoolArith.
+
+module TypeerrBoolArith;
+  reveal T = process
+    chp {
+      var b : bool;
+      var n : bits[8];
+      begin
+        b := true;
+        n := b + 1   (* ERROR: bool in arithmetic *)
+      end
+    }
+  end;
+begin
+end TypeerrBoolArith.

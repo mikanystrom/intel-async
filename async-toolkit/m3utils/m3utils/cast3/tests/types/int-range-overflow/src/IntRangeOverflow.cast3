@@ -1,0 +1,17 @@
+(* int[-128..127] checked range — 127+1 must abort *)
+interface IntRangeOverflow;
+  type T <: process ();
+end IntRangeOverflow.
+
+module IntRangeOverflow;
+  reveal T = process
+    chp {
+      var x : int[-128..127];
+      begin
+        x := 127;
+        x := x + 1
+      end
+    }
+  end;
+begin
+end IntRangeOverflow.

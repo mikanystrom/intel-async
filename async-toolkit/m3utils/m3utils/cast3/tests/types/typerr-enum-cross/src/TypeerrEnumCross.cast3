@@ -1,0 +1,20 @@
+(* ERROR: cannot assign between different enum types *)
+interface TypeerrEnumCross;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  type T <: process ();
+end TypeerrEnumCross.
+
+module TypeerrEnumCross;
+  reveal T = process
+    chp {
+      var c : color;
+      var f : fruit;
+      begin
+        c := color.red;
+        f := c   (* ERROR: color to fruit *)
+      end
+    }
+  end;
+begin
+end TypeerrEnumCross.

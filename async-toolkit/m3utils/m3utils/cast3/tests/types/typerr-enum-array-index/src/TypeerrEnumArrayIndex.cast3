@@ -1,0 +1,19 @@
+(* ERROR: enum as array index without ord() *)
+interface TypeerrEnumArrayIndex;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrEnumArrayIndex.
+
+module TypeerrEnumArrayIndex;
+  reveal T = process
+    chp {
+      var arr : array[0..2] of bits[8];
+      var c : color;
+      begin
+        c := color.green;
+        arr[c] := 42   (* ERROR: enum index, use arr[ord(c)] *)
+      end
+    }
+  end;
+begin
+end TypeerrEnumArrayIndex.

@@ -1,0 +1,20 @@
+(* Record: bool + nat *)
+interface Rec2fbooltnatunb;
+  type R = record F1 : bool; F2 : nat; end;
+  type T <: process ();
+end Rec2fbooltnatunb.
+
+module Rec2fbooltnatunb;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F1 := true;
+        r.F2 := 999999;
+        print(b2i(r.F1));
+        print(r.F2)
+      end
+    }
+  end;
+begin
+end Rec2fbooltnatunb.

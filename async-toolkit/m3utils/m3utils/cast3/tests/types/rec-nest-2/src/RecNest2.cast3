@@ -1,0 +1,23 @@
+(* Two-level record nesting *)
+interface RecNest2;
+  type inner = record a : bits[8]; b : bool; end;
+  type outer = record tag : bits[4]; data : inner; end;
+  type T <: process ();
+end RecNest2.
+
+module RecNest2;
+  reveal T = process
+    chp {
+      var o : outer;
+      begin
+        o.tag := 9;
+        o.data.a := 42;
+        o.data.b := true;
+        print(o.tag);
+        print(o.data.a);
+        print(b2i(o.data.b))
+      end
+    }
+  end;
+begin
+end RecNest2.

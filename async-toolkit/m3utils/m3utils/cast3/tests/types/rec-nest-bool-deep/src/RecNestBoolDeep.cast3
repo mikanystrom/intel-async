@@ -1,0 +1,22 @@
+(* Boolean survives 3 levels of nesting *)
+interface RecNestBoolDeep;
+  type L1 = record flag : bool; end;
+  type L2 = record inner : L1; end;
+  type L3 = record deep : L2; end;
+  type T <: process ();
+end RecNestBoolDeep.
+
+module RecNestBoolDeep;
+  reveal T = process
+    chp {
+      var r : L3;
+      begin
+        r.deep.inner.flag := true;
+        print(b2i(r.deep.inner.flag));
+        r.deep.inner.flag := false;
+        print(b2i(r.deep.inner.flag))
+      end
+    }
+  end;
+begin
+end RecNestBoolDeep.

@@ -1,0 +1,9 @@
+% m3makefile -- enum-ord-val
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumOrdVal")
+cast3_topology("EnumOrdValTest")
+cast3_simulation("test")

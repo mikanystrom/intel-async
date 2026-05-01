@@ -1,0 +1,18 @@
+(* ERROR: cannot assign integer to set *)
+interface TypeerrSetFromInt;
+  type color = { red, green, blue };
+  type colorset = set of color;
+  type T <: process ();
+end TypeerrSetFromInt.
+
+module TypeerrSetFromInt;
+  reveal T = process
+    chp {
+      var s : colorset;
+      begin
+        s := 5   (* ERROR: integer to set *)
+      end
+    }
+  end;
+begin
+end TypeerrSetFromInt.

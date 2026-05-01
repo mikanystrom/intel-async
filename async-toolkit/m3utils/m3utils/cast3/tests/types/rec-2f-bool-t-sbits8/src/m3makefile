@@ -1,0 +1,9 @@
+% m3makefile -- rec-2f-bool-t-sbits8
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Rec2fbooltsbits8")
+cast3_topology("Rec2fbooltsbits8Test")
+cast3_simulation("test")

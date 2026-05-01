@@ -1,0 +1,14 @@
+interface ScopeBlockTypeTest;
+  type T <: process ();
+end ScopeBlockTypeTest.
+
+module ScopeBlockTypeTest;
+  import ScopeBlockType;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ScopeBlockType.T);
+  }
+  end;
+begin
+end ScopeBlockTypeTest.

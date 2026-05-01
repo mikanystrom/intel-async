@@ -1,0 +1,14 @@
+interface ScopeAliasProcTest;
+  type T <: process ();
+end ScopeAliasProcTest.
+
+module ScopeAliasProcTest;
+  import ScopeAliasProc;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ScopeAliasProc.T);
+  }
+  end;
+begin
+end ScopeAliasProcTest.

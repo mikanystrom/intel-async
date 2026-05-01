@@ -1,0 +1,25 @@
+(* Record as VAR (+-) procedure parameter *)
+interface RecProcVarParam;
+  type pair = record x : bits[16]; y : bits[16]; end;
+  procedure swap(+-p : pair);
+  type T <: process ();
+end RecProcVarParam.
+
+module RecProcVarParam;
+  procedure swap(+-p : pair) =
+  var tmp : bits[16];
+  begin
+    tmp := p.x; p.x := p.y; p.y := tmp
+  end swap;
+  reveal T = process
+    chp {
+      var p : pair;
+      begin
+        p.x := 111; p.y := 222;
+        swap(p);
+        print(p.x); print(p.y)
+      end
+    }
+  end;
+begin
+end RecProcVarParam.

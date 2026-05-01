@@ -1,0 +1,14 @@
+interface BoolBasicTest;
+  type T <: process ();
+end BoolBasicTest.
+
+module BoolBasicTest;
+  import BoolBasic;
+
+  reveal T = process () =
+  subcells {
+    var p := new(BoolBasic.T);
+  }
+  end;
+begin
+end BoolBasicTest.

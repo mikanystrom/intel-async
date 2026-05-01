@@ -1,0 +1,25 @@
+(* Type used before its definition in same scope *)
+interface ScopeForwardType;
+  procedure make(-x : bits[8]) : pair;
+  type pair = record a : bits[8]; b : bits[8]; end;
+  type T <: process ();
+end ScopeForwardType.
+
+module ScopeForwardType;
+  procedure make(-x : bits[8]) : pair =
+  begin
+    make.a := x;
+    make.b := x + 1
+  end make;
+
+  reveal T = process
+    chp {
+      var p : pair;
+      begin
+        p := make(10);
+        print(p.a); print(p.b)
+      end
+    }
+  end;
+begin
+end ScopeForwardType.

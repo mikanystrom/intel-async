@@ -1,0 +1,19 @@
+(* ERROR: bit range on enum *)
+interface TypeerrBitrangeEnum;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrBitrangeEnum.
+
+module TypeerrBitrangeEnum;
+  reveal T = process
+    chp {
+      var c : color;
+      var n : bits[8];
+      begin
+        c := color.red;
+        n := c{1:0}   (* ERROR: bit range on enum *)
+      end
+    }
+  end;
+begin
+end TypeerrBitrangeEnum.

@@ -1,0 +1,18 @@
+(* ERROR: bit range on boolean *)
+interface TypeerrBitrangeBool;
+  type T <: process ();
+end TypeerrBitrangeBool.
+
+module TypeerrBitrangeBool;
+  reveal T = process
+    chp {
+      var b : bool;
+      var n : bits[8];
+      begin
+        b := true;
+        n := b{3:0}   (* ERROR: bit range on bool *)
+      end
+    }
+  end;
+begin
+end TypeerrBitrangeBool.

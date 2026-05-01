@@ -1,0 +1,14 @@
+interface RecNest2Test;
+  type T <: process ();
+end RecNest2Test.
+
+module RecNest2Test;
+  import RecNest2;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecNest2.T);
+  }
+  end;
+begin
+end RecNest2Test.

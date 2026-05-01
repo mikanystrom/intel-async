@@ -1,0 +1,21 @@
+(* nat[0..255] checked range — within range succeeds *)
+interface NatRangeOk;
+  type T <: process ();
+end NatRangeOk.
+
+module NatRangeOk;
+  reveal T = process
+    chp {
+      var x : nat[0..255];
+      begin
+        x := 0;
+        print(x);
+        x := 255;
+        print(x);
+        x := 128;
+        print(x)
+      end
+    }
+  end;
+begin
+end NatRangeOk.

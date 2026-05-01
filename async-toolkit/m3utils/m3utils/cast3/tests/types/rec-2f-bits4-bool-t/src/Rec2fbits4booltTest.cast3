@@ -1,0 +1,14 @@
+interface Rec2fbits4booltTest;
+  type T <: process ();
+end Rec2fbits4booltTest.
+
+module Rec2fbits4booltTest;
+  import Rec2fbits4boolt;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec2fbits4boolt.T);
+  }
+  end;
+begin
+end Rec2fbits4booltTest.

@@ -1,0 +1,22 @@
+(* Array of records *)
+interface RecArrayBasic;
+  type entry = record key : bits[8]; value : bits[16]; end;
+  type T <: process ();
+end RecArrayBasic.
+
+module RecArrayBasic;
+  reveal T = process
+    chp {
+      var tbl : array[0..3] of entry;
+      begin
+        tbl[0].key := 1; tbl[0].value := 100;
+        tbl[1].key := 2; tbl[1].value := 200;
+        tbl[2].key := 3; tbl[2].value := 300;
+        tbl[3].key := 4; tbl[3].value := 400;
+        print(tbl[2].key);
+        print(tbl[2].value)
+      end
+    }
+  end;
+begin
+end RecArrayBasic.

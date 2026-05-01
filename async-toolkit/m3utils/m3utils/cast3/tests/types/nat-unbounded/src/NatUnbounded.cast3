@@ -1,0 +1,20 @@
+(* nat (unbounded) — grows without limit *)
+interface NatUnbounded;
+  type T <: process ();
+end NatUnbounded.
+
+module NatUnbounded;
+  reveal T = process
+    chp {
+      var x : nat;
+      begin
+        x := 1;
+        x := x << 100;
+        print(x);
+        x := x * x;
+        print(x)
+      end
+    }
+  end;
+begin
+end NatUnbounded.

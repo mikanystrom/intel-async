@@ -1,0 +1,14 @@
+interface CovarArrayNatBitsTest;
+  type T <: process ();
+end CovarArrayNatBitsTest.
+
+module CovarArrayNatBitsTest;
+  import CovarArrayNatBits;
+
+  reveal T = process () =
+  subcells {
+    var p := new(CovarArrayNatBits.T);
+  }
+  end;
+begin
+end CovarArrayNatBitsTest.

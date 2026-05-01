@@ -1,0 +1,9 @@
+% m3makefile -- scope-alias-basic
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ScopeAliasBasic")
+cast3_topology("ScopeAliasBasicTest")
+cast3_simulation("test")

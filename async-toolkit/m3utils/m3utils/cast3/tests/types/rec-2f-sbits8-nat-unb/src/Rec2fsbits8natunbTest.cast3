@@ -1,0 +1,14 @@
+interface Rec2fsbits8natunbTest;
+  type T <: process ();
+end Rec2fsbits8natunbTest.
+
+module Rec2fsbits8natunbTest;
+  import Rec2fsbits8natunb;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec2fsbits8natunb.T);
+  }
+  end;
+begin
+end Rec2fsbits8natunbTest.

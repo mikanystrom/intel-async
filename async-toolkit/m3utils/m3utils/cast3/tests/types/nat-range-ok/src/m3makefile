@@ -1,0 +1,9 @@
+% m3makefile — nat-range-ok type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NatRangeOk")
+cast3_topology("NatRangeOkTest")
+cast3_simulation("test")

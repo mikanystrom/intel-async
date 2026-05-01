@@ -1,0 +1,9 @@
+% m3makefile -- rec-sbits-wrap
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecSbitsWrap")
+cast3_topology("RecSbitsWrapTest")
+cast3_simulation("test")

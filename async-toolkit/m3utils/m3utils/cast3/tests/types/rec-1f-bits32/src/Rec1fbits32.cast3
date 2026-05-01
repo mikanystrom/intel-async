@@ -1,0 +1,18 @@
+(* Record with single bits[32] field *)
+interface Rec1fbits32;
+  type R = record F : bits[32]; end;
+  type T <: process ();
+end Rec1fbits32.
+
+module Rec1fbits32;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F := 3000000000;
+        print(r.F)
+      end
+    }
+  end;
+begin
+end Rec1fbits32.

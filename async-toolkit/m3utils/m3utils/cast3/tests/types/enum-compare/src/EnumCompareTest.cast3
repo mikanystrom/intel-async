@@ -1,0 +1,14 @@
+interface EnumCompareTest;
+  type T <: process ();
+end EnumCompareTest.
+
+module EnumCompareTest;
+  import EnumCompare;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumCompare.T);
+  }
+  end;
+begin
+end EnumCompareTest.

@@ -1,0 +1,24 @@
+(* VAR param with exact type match — OK *)
+interface InvarVarParamOk;
+  procedure inc(+-x : nat[8]);
+  type T <: process ();
+end InvarVarParamOk.
+
+module InvarVarParamOk;
+  procedure inc(+-x : nat[8]) =
+  begin
+    x := x + 1
+  end inc;
+
+  reveal T = process
+    chp {
+      var n : nat[8];
+      begin
+        n := 42;
+        inc(n);
+        print(n)
+      end
+    }
+  end;
+begin
+end InvarVarParamOk.

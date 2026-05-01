@@ -1,0 +1,22 @@
+(* Record as VAR task parameter *)
+interface RecTaskVarParam;
+  type pair = record x : bits[8]; y : bits[8]; end;
+  type T <: process ();
+end RecTaskVarParam.
+
+module RecTaskVarParam;
+  reveal T = process
+    chp {
+      task fill(+-p : pair; -a : bits[8]; -b : bits[8]) =
+      begin
+        p.x := a; p.y := b
+      end fill;
+      var r : pair;
+      begin
+        fill(r, 11, 22);
+        print(r.x); print(r.y)
+      end
+    }
+  end;
+begin
+end RecTaskVarParam.

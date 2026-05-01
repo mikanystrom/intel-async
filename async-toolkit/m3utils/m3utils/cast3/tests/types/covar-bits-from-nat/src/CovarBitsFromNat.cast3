@@ -1,0 +1,19 @@
+(* bits[8] := nat[8] is legal — truncated at assignment *)
+interface CovarBitsFromNat;
+  type T <: process ();
+end CovarBitsFromNat.
+
+module CovarBitsFromNat;
+  reveal T = process
+    chp {
+      var n : nat[8];
+      var b : bits[8];
+      begin
+        n := 200;
+        b := n;
+        print(b)
+      end
+    }
+  end;
+begin
+end CovarBitsFromNat.

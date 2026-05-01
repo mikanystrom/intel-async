@@ -1,0 +1,22 @@
+(* ERROR: testing membership of wrong type in set *)
+interface TypeerrSetMemberType;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  type colorset = set of color;
+  type T <: process ();
+end TypeerrSetMemberType.
+
+module TypeerrSetMemberType;
+  reveal T = process
+    chp {
+      var cs : colorset;
+      var f : fruit;
+      begin
+        cs := set of color { color.red };
+        f := fruit.apple;
+        [ f in cs -> print(1) ]   (* ERROR: fruit in set of color *)
+      end
+    }
+  end;
+begin
+end TypeerrSetMemberType.

@@ -1,0 +1,32 @@
+(* Three levels of type shadowing *)
+interface ScopeShadowDeep;
+  type val = bits[32];
+  type T <: process ();
+end ScopeShadowDeep.
+
+module ScopeShadowDeep;
+  reveal T = process
+    chp {
+      var a : val;  (* bits[32] *)
+      begin
+        a := 100000;
+        print(a);
+        var
+          type val = bits[16];  (* shadow to 16 *)
+          b : val;
+        begin
+          b := 50000;
+          print(b);
+          var
+            type val = bits[8];  (* shadow to 8 *)
+            c : val;
+          begin
+            c := 200;
+            print(c)
+          end
+        end
+      end
+    }
+  end;
+begin
+end ScopeShadowDeep.

@@ -1,0 +1,22 @@
+(* Multiple type aliases *)
+interface ScopeAliasMulti;
+  type byte = bits[8];
+  type half = bits[16];
+  type word = bits[32];
+  type T <: process ();
+end ScopeAliasMulti.
+
+module ScopeAliasMulti;
+  reveal T = process
+    chp {
+      var b : byte;
+      var h : half;
+      var w : word;
+      begin
+        b := 255; h := 1000; w := 100000;
+        print(b); print(h); print(w)
+      end
+    }
+  end;
+begin
+end ScopeAliasMulti.

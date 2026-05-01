@@ -1,0 +1,9 @@
+% m3makefile -- rec-2f-nat-rng-bits8
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Rec2fnatrngbits8")
+cast3_topology("Rec2fnatrngbits8Test")
+cast3_simulation("test")

@@ -1,0 +1,18 @@
+(* Record with single bits[1] field *)
+interface Rec1fbits1;
+  type R = record F : bits[1]; end;
+  type T <: process ();
+end Rec1fbits1.
+
+module Rec1fbits1;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F := 1;
+        print(r.F)
+      end
+    }
+  end;
+begin
+end Rec1fbits1.

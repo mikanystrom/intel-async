@@ -1,0 +1,9 @@
+% m3makefile -- enum-repr-gray
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumReprGray")
+cast3_topology("EnumReprGrayTest")
+cast3_simulation("test")

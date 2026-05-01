@@ -1,0 +1,23 @@
+(* Value param: nat[8] actual for bits[8] formal — covariant *)
+interface CovarValueParam;
+  procedure show(-x : bits[8]);
+  type T <: process ();
+end CovarValueParam.
+
+module CovarValueParam;
+  procedure show(-x : bits[8]) =
+  begin
+    print(x)
+  end show;
+
+  reveal T = process
+    chp {
+      var n : nat[8];
+      begin
+        n := 42;
+        show(n)
+      end
+    }
+  end;
+begin
+end CovarValueParam.

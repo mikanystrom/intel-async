@@ -1,0 +1,21 @@
+(* ERROR: cannot assign between different represents types *)
+interface TypeerrReprCross;
+  type state = { idle, run, halt };
+  type enc_a = represents state as ord;
+  type enc_b = represents state as onehot;
+  type T <: process ();
+end TypeerrReprCross.
+
+module TypeerrReprCross;
+  reveal T = process
+    chp {
+      var a : enc_a;
+      var b : enc_b;
+      begin
+        a := rep(state.idle, enc_a);
+        b := a   (* ERROR: different represents types *)
+      end
+    }
+  end;
+begin
+end TypeerrReprCross.

@@ -1,0 +1,14 @@
+interface EnumSetOpsTest;
+  type T <: process ();
+end EnumSetOpsTest.
+
+module EnumSetOpsTest;
+  import EnumSetOps;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumSetOps.T);
+  }
+  end;
+begin
+end EnumSetOpsTest.

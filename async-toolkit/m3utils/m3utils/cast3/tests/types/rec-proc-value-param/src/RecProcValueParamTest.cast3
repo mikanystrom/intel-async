@@ -1,0 +1,14 @@
+interface RecProcValueParamTest;
+  type T <: process ();
+end RecProcValueParamTest.
+
+module RecProcValueParamTest;
+  import RecProcValueParam;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecProcValueParam.T);
+  }
+  end;
+begin
+end RecProcValueParamTest.

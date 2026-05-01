@@ -1,0 +1,9 @@
+% m3makefile -- rec-array-nested
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecArrayNested")
+cast3_topology("RecArrayNestedTest")
+cast3_simulation("test")

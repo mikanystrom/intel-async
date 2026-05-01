@@ -1,0 +1,9 @@
+% m3makefile — bits16-wrap type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Bits16Wrap")
+cast3_topology("Bits16WrapTest")
+cast3_simulation("test")

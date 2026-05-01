@@ -1,0 +1,9 @@
+% m3makefile -- rec-2f-bits4-nat-unb
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Rec2fbits4natunb")
+cast3_topology("Rec2fbits4natunbTest")
+cast3_simulation("test")

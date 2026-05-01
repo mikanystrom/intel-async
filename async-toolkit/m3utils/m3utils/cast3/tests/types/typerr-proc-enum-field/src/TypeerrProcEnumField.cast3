@@ -1,0 +1,24 @@
+(* ERROR: procedure returns integer, assigned to enum field *)
+interface TypeerrProcEnumField;
+  type color = { red, green, blue };
+  type item = record c : color; end;
+  procedure get_num() : bits[8];
+  type T <: process ();
+end TypeerrProcEnumField.
+
+module TypeerrProcEnumField;
+  procedure get_num() : bits[8] =
+  begin
+    get_num := 1
+  end get_num;
+
+  reveal T = process
+    chp {
+      var it : item;
+      begin
+        it.c := get_num()   (* ERROR: bits[8] to color *)
+      end
+    }
+  end;
+begin
+end TypeerrProcEnumField.

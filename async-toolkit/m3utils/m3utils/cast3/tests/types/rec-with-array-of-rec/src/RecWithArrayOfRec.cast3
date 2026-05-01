@@ -1,0 +1,23 @@
+(* Record containing array of records *)
+interface RecWithArrayOfRec;
+  type entry = record key : bits[8]; value : bits[8]; end;
+  type table = record count : bits[8]; entries : array[0..3] of entry; end;
+  type T <: process ();
+end RecWithArrayOfRec.
+
+module RecWithArrayOfRec;
+  reveal T = process
+    chp {
+      var t : table;
+      begin
+        t.count := 2;
+        t.entries[0].key := 10; t.entries[0].value := 100;
+        t.entries[1].key := 20; t.entries[1].value := 200;
+        print(t.count);
+        print(t.entries[0].key);
+        print(t.entries[1].value)
+      end
+    }
+  end;
+begin
+end RecWithArrayOfRec.

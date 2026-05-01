@@ -1,0 +1,14 @@
+interface Rec1fintrngTest;
+  type T <: process ();
+end Rec1fintrngTest.
+
+module Rec1fintrngTest;
+  import Rec1fintrng;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec1fintrng.T);
+  }
+  end;
+begin
+end Rec1fintrngTest.

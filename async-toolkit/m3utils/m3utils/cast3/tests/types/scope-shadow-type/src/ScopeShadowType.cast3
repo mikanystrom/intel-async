@@ -1,0 +1,26 @@
+(* Inner scope shadows outer type alias *)
+interface ScopeShadowType;
+  type word = bits[32];
+  type T <: process ();
+end ScopeShadowType.
+
+module ScopeShadowType;
+  reveal T = process
+    chp {
+      var outer : word;  (* bits[32] *)
+      begin
+        outer := 4294967295;
+        print(outer);
+        var
+          type word = bits[8];  (* shadow! *)
+          inner : word;  (* now bits[8] *)
+        begin
+          inner := 255;
+          inner := inner + 1;
+          print(inner)
+        end
+      end
+    }
+  end;
+begin
+end ScopeShadowType.

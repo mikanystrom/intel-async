@@ -1,0 +1,9 @@
+% m3makefile -- rec-1f-nat-rng
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Rec1fnatrng")
+cast3_topology("Rec1fnatrngTest")
+cast3_simulation("test")

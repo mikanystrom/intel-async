@@ -1,0 +1,18 @@
+(* ERROR: cannot assign integer to represents *)
+interface TypeerrReprFromInt;
+  type state = { idle, run, halt };
+  type state_enc = represents state as ord;
+  type T <: process ();
+end TypeerrReprFromInt.
+
+module TypeerrReprFromInt;
+  reveal T = process
+    chp {
+      var e : state_enc;
+      begin
+        e := 0   (* ERROR: integer to represents *)
+      end
+    }
+  end;
+begin
+end TypeerrReprFromInt.

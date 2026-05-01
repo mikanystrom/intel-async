@@ -1,0 +1,20 @@
+(* ERROR: cannot assign enum to represents directly *)
+interface TypeerrReprFromEnum;
+  type state = { idle, run, halt };
+  type state_enc = represents state as { state.idle = 0, state.run = 5, state.halt = 7 };
+  type T <: process ();
+end TypeerrReprFromEnum.
+
+module TypeerrReprFromEnum;
+  reveal T = process
+    chp {
+      var s : state;
+      var e : state_enc;
+      begin
+        s := state.idle;
+        e := s   (* ERROR: must use rep(s, state_enc) *)
+      end
+    }
+  end;
+begin
+end TypeerrReprFromEnum.

@@ -1,0 +1,18 @@
+(* Record with single int[-50..50] field *)
+interface Rec1fintrng;
+  type R = record F : int[-50..50]; end;
+  type T <: process ();
+end Rec1fintrng.
+
+module Rec1fintrng;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F := -25;
+        print(r.F)
+      end
+    }
+  end;
+begin
+end Rec1fintrng.

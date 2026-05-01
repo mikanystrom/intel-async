@@ -1,0 +1,14 @@
+interface RecEnumFieldTest;
+  type T <: process ();
+end RecEnumFieldTest.
+
+module RecEnumFieldTest;
+  import RecEnumField;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecEnumField.T);
+  }
+  end;
+begin
+end RecEnumFieldTest.

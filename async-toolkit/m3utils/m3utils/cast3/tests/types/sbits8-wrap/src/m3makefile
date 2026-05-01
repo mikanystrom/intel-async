@@ -1,0 +1,9 @@
+% m3makefile — sbits8-wrap type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Sbits8Wrap")
+cast3_topology("Sbits8WrapTest")
+cast3_simulation("test")

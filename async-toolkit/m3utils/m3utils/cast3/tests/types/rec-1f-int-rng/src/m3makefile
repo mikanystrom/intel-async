@@ -1,0 +1,9 @@
+% m3makefile -- rec-1f-int-rng
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Rec1fintrng")
+cast3_topology("Rec1fintrngTest")
+cast3_simulation("test")

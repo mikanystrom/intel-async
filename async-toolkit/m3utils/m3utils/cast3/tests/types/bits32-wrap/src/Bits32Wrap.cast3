@@ -1,0 +1,21 @@
+(* bits[32] wraps on overflow *)
+interface Bits32Wrap;
+  type T <: process ();
+end Bits32Wrap.
+
+module Bits32Wrap;
+  reveal T = process
+    chp {
+      var x : bits[32];
+      begin
+        x := 4294967295;
+        x := x + 1;
+        print(x);
+        x := 0;
+        x := x - 1;
+        print(x)
+      end
+    }
+  end;
+begin
+end Bits32Wrap.

@@ -1,0 +1,18 @@
+(* Record with single int[8] field *)
+interface Rec1fint8;
+  type R = record F : int[8]; end;
+  type T <: process ();
+end Rec1fint8.
+
+module Rec1fint8;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F := -100;
+        print(r.F)
+      end
+    }
+  end;
+begin
+end Rec1fint8.

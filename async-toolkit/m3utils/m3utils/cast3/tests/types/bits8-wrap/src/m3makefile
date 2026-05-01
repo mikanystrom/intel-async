@@ -1,0 +1,9 @@
+% m3makefile — bits[8] wrapping test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Bits8Wrap")
+cast3_topology("Bits8WrapTest")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- enum-wide
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumWide")
+cast3_topology("EnumWideTest")
+cast3_simulation("test")

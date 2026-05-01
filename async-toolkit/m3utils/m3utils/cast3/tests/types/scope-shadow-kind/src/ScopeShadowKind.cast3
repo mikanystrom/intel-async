@@ -1,0 +1,25 @@
+(* Shadow type alias with different type kind *)
+interface ScopeShadowKind;
+  type num = bits[8];  (* wrapping *)
+  type T <: process ();
+end ScopeShadowKind.
+
+module ScopeShadowKind;
+  reveal T = process
+    chp {
+      var x : num;  (* bits[8], wraps *)
+      begin
+        x := 200;
+        print(x);
+        var
+          type num = nat[0..100];  (* shadow with checked! *)
+          y : num;
+        begin
+          y := 50;
+          print(y)
+        end
+      end
+    }
+  end;
+begin
+end ScopeShadowKind.

@@ -1,0 +1,9 @@
+% m3makefile -- rec-nest-bool-deep
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecNestBoolDeep")
+cast3_topology("RecNestBoolDeepTest")
+cast3_simulation("test")

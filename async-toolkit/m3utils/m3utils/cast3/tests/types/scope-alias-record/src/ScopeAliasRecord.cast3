@@ -1,0 +1,26 @@
+(* Type alias used in record field *)
+interface ScopeAliasRecord;
+  type word = bits[32];
+  type regidx = bits[5];
+  type instr = record
+    op   : bits[6];
+    dest : regidx;
+    imm  : word;
+  end;
+  type T <: process ();
+end ScopeAliasRecord.
+
+module ScopeAliasRecord;
+  reveal T = process
+    chp {
+      var i : instr;
+      begin
+        i.op := 7;
+        i.dest := 31;
+        i.imm := 12345;
+        print(i.op); print(i.dest); print(i.imm)
+      end
+    }
+  end;
+begin
+end ScopeAliasRecord.

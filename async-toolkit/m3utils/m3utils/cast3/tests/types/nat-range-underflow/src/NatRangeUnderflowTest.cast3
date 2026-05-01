@@ -1,0 +1,14 @@
+interface NatRangeUnderflowTest;
+  type T <: process ();
+end NatRangeUnderflowTest.
+
+module NatRangeUnderflowTest;
+  import NatRangeUnderflow;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NatRangeUnderflow.T);
+  }
+  end;
+begin
+end NatRangeUnderflowTest.

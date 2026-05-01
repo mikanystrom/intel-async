@@ -1,0 +1,14 @@
+interface RecArrayLoopTest;
+  type T <: process ();
+end RecArrayLoopTest.
+
+module RecArrayLoopTest;
+  import RecArrayLoop;
+
+  reveal T = process () =
+  subcells {
+    var p := new(RecArrayLoop.T);
+  }
+  end;
+begin
+end RecArrayLoopTest.

@@ -1,0 +1,22 @@
+(* ERROR: cannot assign between sets of different base types *)
+interface TypeerrSetCross;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  type colorset = set of color;
+  type fruitset = set of fruit;
+  type T <: process ();
+end TypeerrSetCross.
+
+module TypeerrSetCross;
+  reveal T = process
+    chp {
+      var cs : colorset;
+      var fs : fruitset;
+      begin
+        cs := set of color { color.red };
+        fs := cs   (* ERROR: set of color vs set of fruit *)
+      end
+    }
+  end;
+begin
+end TypeerrSetCross.

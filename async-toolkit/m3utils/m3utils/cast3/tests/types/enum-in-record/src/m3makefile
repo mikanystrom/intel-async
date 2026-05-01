@@ -1,0 +1,9 @@
+% m3makefile -- enum-in-record
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumInRecord")
+cast3_topology("EnumInRecordTest")
+cast3_simulation("test")

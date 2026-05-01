@@ -1,0 +1,14 @@
+interface EnumWideTest;
+  type T <: process ();
+end EnumWideTest.
+
+module EnumWideTest;
+  import EnumWide;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumWide.T);
+  }
+  end;
+begin
+end EnumWideTest.

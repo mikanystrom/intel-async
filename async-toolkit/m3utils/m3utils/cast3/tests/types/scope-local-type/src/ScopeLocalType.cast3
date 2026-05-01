@@ -1,0 +1,19 @@
+(* Type defined inside chp body *)
+interface ScopeLocalType;
+  type T <: process ();
+end ScopeLocalType.
+
+module ScopeLocalType;
+  reveal T = process
+    chp {
+      type counter = bits[16];
+      var c : counter;
+      begin
+        c := 1000;
+        c := c + 1;
+        print(c)
+      end
+    }
+  end;
+begin
+end ScopeLocalType.

@@ -1,0 +1,14 @@
+interface Rec1fbits32Test;
+  type T <: process ();
+end Rec1fbits32Test.
+
+module Rec1fbits32Test;
+  import Rec1fbits32;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Rec1fbits32.T);
+  }
+  end;
+begin
+end Rec1fbits32Test.

@@ -1,0 +1,14 @@
+interface EnumOrdValTest;
+  type T <: process ();
+end EnumOrdValTest.
+
+module EnumOrdValTest;
+  import EnumOrdVal;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumOrdVal.T);
+  }
+  end;
+begin
+end EnumOrdValTest.

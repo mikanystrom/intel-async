@@ -1,0 +1,14 @@
+interface EnumSuccOverflowTest;
+  type T <: process ();
+end EnumSuccOverflowTest.
+
+module EnumSuccOverflowTest;
+  import EnumSuccOverflow;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumSuccOverflow.T);
+  }
+  end;
+begin
+end EnumSuccOverflowTest.

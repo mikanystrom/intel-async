@@ -1,0 +1,23 @@
+(* ERROR: VAR param requires exact type match *)
+interface TypeerrVarParamMismatch;
+  procedure inc(+-x : nat[8]);
+  type T <: process ();
+end TypeerrVarParamMismatch.
+
+module TypeerrVarParamMismatch;
+  procedure inc(+-x : nat[8]) =
+  begin
+    x := x + 1
+  end inc;
+
+  reveal T = process
+    chp {
+      var b : bits[8];
+      begin
+        b := 42;
+        inc(b)   (* ERROR: bits[8] != nat[8] for VAR *)
+      end
+    }
+  end;
+begin
+end TypeerrVarParamMismatch.

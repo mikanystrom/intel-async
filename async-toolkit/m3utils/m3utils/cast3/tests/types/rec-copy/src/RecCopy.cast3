@@ -1,0 +1,19 @@
+(* Whole record assignment *)
+interface RecCopy;
+  type triple = record a : bits[8]; b : bits[8]; c : bits[8]; end;
+  type T <: process ();
+end RecCopy.
+
+module RecCopy;
+  reveal T = process
+    chp {
+      var x : triple; var y : triple;
+      begin
+        x.a := 1; x.b := 2; x.c := 3;
+        y := x;
+        print(y.a); print(y.b); print(y.c)
+      end
+    }
+  end;
+begin
+end RecCopy.

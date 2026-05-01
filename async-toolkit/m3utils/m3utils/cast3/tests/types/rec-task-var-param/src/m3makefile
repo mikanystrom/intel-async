@@ -1,0 +1,9 @@
+% m3makefile -- rec-task-var-param
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("RecTaskVarParam")
+cast3_topology("RecTaskVarParamTest")
+cast3_simulation("test")

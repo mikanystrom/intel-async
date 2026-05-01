@@ -1,0 +1,14 @@
+interface Bits32WrapTest;
+  type T <: process ();
+end Bits32WrapTest.
+
+module Bits32WrapTest;
+  import Bits32Wrap;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Bits32Wrap.T);
+  }
+  end;
+begin
+end Bits32WrapTest.

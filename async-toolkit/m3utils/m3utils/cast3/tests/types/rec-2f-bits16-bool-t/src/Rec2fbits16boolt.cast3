@@ -1,0 +1,20 @@
+(* Record: bits[16] + bool *)
+interface Rec2fbits16boolt;
+  type R = record F1 : bits[16]; F2 : bool; end;
+  type T <: process ();
+end Rec2fbits16boolt.
+
+module Rec2fbits16boolt;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.F1 := 50000;
+        r.F2 := true;
+        print(r.F1);
+        print(b2i(r.F2))
+      end
+    }
+  end;
+begin
+end Rec2fbits16boolt.

@@ -1,0 +1,9 @@
+% m3makefile -- enum-set-ops
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumSetOps")
+cast3_topology("EnumSetOpsTest")
+cast3_simulation("test")

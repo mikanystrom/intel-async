@@ -1,0 +1,20 @@
+(* first() and last() *)
+interface EnumFirstLast;
+  type dir = { north, south, east, west };
+  type T <: process ();
+end EnumFirstLast.
+
+module EnumFirstLast;
+  reveal T = process
+    chp {
+      var d : dir;
+      begin
+        d := first(dir);
+        print(ord(d));
+        d := last(dir);
+        print(ord(d))
+      end
+    }
+  end;
+begin
+end EnumFirstLast.

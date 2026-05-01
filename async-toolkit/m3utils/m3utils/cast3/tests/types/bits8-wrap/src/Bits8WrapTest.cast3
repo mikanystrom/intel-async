@@ -1,0 +1,14 @@
+interface Bits8WrapTest;
+  type T <: process ();
+end Bits8WrapTest.
+
+module Bits8WrapTest;
+  import Bits8Wrap;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Bits8Wrap.T);
+  }
+  end;
+begin
+end Bits8WrapTest.

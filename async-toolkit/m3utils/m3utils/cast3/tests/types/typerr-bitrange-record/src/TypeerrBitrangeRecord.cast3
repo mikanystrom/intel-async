@@ -1,0 +1,19 @@
+(* ERROR: bit range on record *)
+interface TypeerrBitrangeRecord;
+  type pair = record x : bits[8]; y : bits[8]; end;
+  type T <: process ();
+end TypeerrBitrangeRecord.
+
+module TypeerrBitrangeRecord;
+  reveal T = process
+    chp {
+      var p : pair;
+      var n : bits[8];
+      begin
+        p.x := 42; p.y := 99;
+        n := p{7:0}   (* ERROR: bit range on record *)
+      end
+    }
+  end;
+begin
+end TypeerrBitrangeRecord.

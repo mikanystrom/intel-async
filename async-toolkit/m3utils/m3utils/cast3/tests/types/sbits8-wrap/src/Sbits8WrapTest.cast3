@@ -1,0 +1,14 @@
+interface Sbits8WrapTest;
+  type T <: process ();
+end Sbits8WrapTest.
+
+module Sbits8WrapTest;
+  import Sbits8Wrap;
+
+  reveal T = process () =
+  subcells {
+    var p := new(Sbits8Wrap.T);
+  }
+  end;
+begin
+end Sbits8WrapTest.
