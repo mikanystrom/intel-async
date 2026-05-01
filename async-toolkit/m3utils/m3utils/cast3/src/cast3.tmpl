@@ -62,9 +62,12 @@ end
 % Helper: run a command with M3UTILS set, checking the return code.
 if not defined("_cast3_exec")
   readonly proc _cast3_exec(cmd) is
-    % Prepend env M3UTILS=... to the command
+    % Prepend env M3UTILS=... MSCHEME_INTERPRETED=1 to the command
+    % MSCHEME_INTERPRETED=1 bypasses compiled scheme modules,
+    % loading from source instead.  Required after the codegen-m3.scm
+    % paren fix (commit 757cbee5f) until cspclib is rebuilt.
     if not equal(_CAST3_M3UTILS, "")
-      local full = ["env", "M3UTILS=" & _CAST3_M3UTILS]
+      local full = ["env", "M3UTILS=" & _CAST3_M3UTILS, "MSCHEME_INTERPRETED=1"]
       foreach arg in cmd
         full += arg
       end
