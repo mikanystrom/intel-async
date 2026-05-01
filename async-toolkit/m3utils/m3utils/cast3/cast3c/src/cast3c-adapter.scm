@@ -546,19 +546,28 @@
                              '()  ;; unresolved named set — empty
                              (cdr resolved-set))))  ;; fallback
             ;; Members may be strings (enum names) — resolve via enum
-            ;; table since the substitution pass runs on (ident ...) nodes
-            ;; but set-literal has bare strings.
+            ;; table.  Qualified names ("T.value") are split on the dot
+            ;; and looked up via cast3c-enum-lookup.  Bare names fall
+            ;; back to scanning all enums.
             (eqs (map (lambda (m)
                         (let ((m-val
                                (cond
                                  ((string? m)
-                                  ;; Look up enum value
-                                  (let eloop ((enums *cast3c-enum-types*))
-                                    (cond
-                                      ((null? enums) (list 'id (string->symbol m)))
-                                      ((assoc m (cdr (car enums)))
-                                       => (lambda (entry) (cdr entry)))
-                                      (else (eloop (cdr enums))))))
+                                  ;; Try qualified name (T.value)
+                                  (let ((dot-pos (cast3c-string-index-of m #\.)))
+                                    (if dot-pos
+                                        (let* ((type-name (substring m 0 dot-pos))
+                                               (val-name (substring m (+ dot-pos 1)
+                                                                    (string-length m)))
+                                               (v (cast3c-enum-lookup type-name val-name)))
+                                          (if v v (list 'id (string->symbol m))))
+                                        ;; Bare name: scan all enums
+                                        (let eloop ((enums *cast3c-enum-types*))
+                                          (cond
+                                            ((null? enums) (list 'id (string->symbol m)))
+                                            ((assoc m (cdr (car enums)))
+                                             => (lambda (entry) (cdr entry)))
+                                            (else (eloop (cdr enums))))))))
                                  (else (cast3c-convert-expr m)))))
                           (list '== test-expr m-val)))
                       members)))
@@ -719,6 +728,14 @@
            (b (cast3c-lit-value (caddr x) #f)))
        (if (and a b) (+ a b) default)))
     (else default)))
+
+;; Find the index of character ch in string s.  Returns #f if not found.
+(define (cast3c-string-index-of s ch)
+  (let loop ((i 0))
+    (cond
+      ((>= i (string-length s)) #f)
+      ((char=? (string-ref s i) ch) i)
+      (else (loop (+ i 1))))))
 
 ;; Substitute all occurrences of (ident "name") with (int-lit value)
 ;; in an S-expression tree.  Used for unrolling replicated selections.

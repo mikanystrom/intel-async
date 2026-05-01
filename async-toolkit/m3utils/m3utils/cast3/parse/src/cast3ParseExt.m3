@@ -544,7 +544,7 @@ REVEAL
     cons_port_port_list := Proc_cons_port_port_list;
     tilde_prs_items := Proc_tilde_prs_items;
     formal_output_formal_direction := Proc_formal_output_formal_direction;
-    x_enum_binding := Proc_x_enum_binding;
+    int_val_enum_binding := Proc_int_val_enum_binding;
     cons_field_list := Proc_cons_field_list;
     intf_inst_top_level := Proc_intf_inst_top_level;
     arrow_prs_items := Proc_arrow_prs_items;
@@ -4208,7 +4208,7 @@ PROCEDURE Proc_cons_enum_binding_list(self: T;
     p0 := result;
   END Proc_cons_enum_binding_list;
 
-PROCEDURE Proc_x_enum_binding(self: T;
+PROCEDURE Proc_int_val_enum_binding(self: T;
  VAR p0: Original_enum_binding; p1: Original_T_IDENT; p2: Original_T_INTEGER) =
   VAR
     result: enum_binding;
@@ -4219,13 +4219,13 @@ PROCEDURE Proc_x_enum_binding(self: T;
       p0 := NewPT(self.allocate_enum_binding, TYPECODE(enum_binding));
     END;
     result := NARROW(p0, enum_binding);
-    cast3Parse.T.x_enum_binding(self, p0, p1, p2);
+    cast3Parse.T.int_val_enum_binding(self, p0, p1, p2);
     result := NARROW(p0, enum_binding);
     BEGIN (* user code *)
-       result.val := "(" & Q(n1.val) & " " & n2.val & ")" 
+       result.val := "(" & Q(n1.val) & " " & n2.val & ")"
     END;
     p0 := result;
-  END Proc_x_enum_binding;
+  END Proc_int_val_enum_binding;
 
 PROCEDURE Proc_empty_chp_body(self: T;
  VAR p0: Original_chp_body) =

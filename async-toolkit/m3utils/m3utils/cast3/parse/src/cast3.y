@@ -263,6 +263,8 @@ field_decl:
 enum_list:
   single                   T_IDENT
   cons                     enum_list ',' T_IDENT
+  q_single                 T_IDENT '.' T_IDENT
+  q_cons                   enum_list ',' T_IDENT '.' T_IDENT
 
 encoding:
   named                    T_IDENT
@@ -276,6 +278,9 @@ enum_binding:
   int_val                  T_IDENT '=' T_INTEGER
   hex_val                  T_IDENT '=' T_HEX_LIT
   based_val                T_IDENT '=' T_BASED_LIT
+  q_int_val                T_IDENT '.' T_IDENT '=' T_INTEGER
+  q_hex_val                T_IDENT '.' T_IDENT '=' T_HEX_LIT
+  q_based_val              T_IDENT '.' T_IDENT '=' T_BASED_LIT
 
 chp_top_decls:
   empty

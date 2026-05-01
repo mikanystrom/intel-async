@@ -33,6 +33,14 @@
         (list (cadr ty) (caddr ty) (cadddr ty)))))
 
 
+;; Find the last index of '.' in a string.  Returns the index or #f.
+(define (cast3c-string-rindex s)
+  (let loop ((i (- (string-length s) 1)))
+    (cond
+      ((< i 0) #f)
+      ((char=? (string-ref s i) #\.) i)
+      (else (loop (- i 1))))))
+
 ;; ===================================================================
 ;; 1. Record type registry
 ;; ===================================================================
@@ -729,8 +737,17 @@
                        ((and (pair? enc-node)
                              (eq? (car enc-node) 'encoding-explicit))
                         ;; Explicit: (encoding-explicit ("V1" 0) ("V2" 5) ...)
+                        ;; Keys may be qualified ("T.V1") — strip the prefix
+                        ;; so the value-map uses bare names for lookup.
                         (map (lambda (pair)
-                               (cons (car pair) (cadr pair)))
+                               (let* ((key (car pair))
+                                      (bare-key
+                                       (let ((dot (cast3c-string-rindex key)))
+                                         (if dot
+                                             (substring key (+ dot 1)
+                                                        (string-length key))
+                                             key))))
+                                 (cons bare-key (cadr pair))))
                              (cdr enc-node)))
                        (else 'ord))))
                 (if (not (null? values))

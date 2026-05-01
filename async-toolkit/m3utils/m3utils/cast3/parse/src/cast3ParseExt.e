@@ -657,8 +657,10 @@ field_decl: { val : TEXT; }
   init  { $$.val := ExpandFieldInit($1, $2, $3) }
 
 enum_list: { val : TEXT; }
-  single { $$.val := Q($1) }
-  cons   { $$.val := $1 & " " & Q($2) }
+  single   { $$.val := Q($1) }
+  cons     { $$.val := $1 & " " & Q($2) }
+  q_single { $$.val := Q($1 & "." & $2) }
+  q_cons   { $$.val := $1 & " " & Q($2 & "." & $3) }
 
 encoding: { val : TEXT; }
   named    { $$.val := "(encoding-named " & Q($1) & ")" }
@@ -669,9 +671,12 @@ enum_binding_list: { val : TEXT; }
   cons   { $$.val := $1 & " " & $2 }
 
 enum_binding: { val : TEXT; }
-  int_val   { $$.val := "(" & Q($1) & " " & $2 & ")" }
-  hex_val   { $$.val := "(" & Q($1) & " " & $2 & ")" }
-  based_val { $$.val := "(" & Q($1) & " " & $2 & ")" }
+  int_val     { $$.val := "(" & Q($1) & " " & $2 & ")" }
+  hex_val     { $$.val := "(" & Q($1) & " " & $2 & ")" }
+  based_val   { $$.val := "(" & Q($1) & " " & $2 & ")" }
+  q_int_val   { $$.val := "(" & Q($1 & "." & $2) & " " & $3 & ")" }
+  q_hex_val   { $$.val := "(" & Q($1 & "." & $2) & " " & $3 & ")" }
+  q_based_val { $$.val := "(" & Q($1 & "." & $2) & " " & $3 & ")" }
 
 chp_top_decls: { val : TEXT; }
   empty { $$.val := "" }
