@@ -1514,7 +1514,7 @@
                 ;; gets assigned a TYPE expression (integer 0 0 () ())
                 ;; instead of a boolean value.  Replace with 1.
                 (if text9
-                    (set! text9 (cast3c-fix-outer-guard text9)))
+                    'ok)  ;; cast3c-fix-outer-guard removed (issue #13)
                 ;; Emit M3 PROCEDURE
                 (let ((m3-text (do-m3-procedure! name formals-node ret-type)))
                   (display (string-append "cast3c: procedure " name " compiled"))
@@ -1702,7 +1702,7 @@
                           (cast3c-remove-initvar-assigns *the-text*))))))
         ;; Fix TYPE-as-value in implement-local-if guards.
         (if (chp3-mode?)
-            (set! *the-text* (cast3c-fix-outer-guard *the-text*)))
+            'ok)  ;; cast3c-fix-outer-guard removed (issue #13)
         (set! text0 *the-text*)
 
         (display "cast3c: text0 set, ready to compile")
@@ -1746,7 +1746,7 @@
                   (set! text2 (cast3c-add-else-to-local-ifs text2)))
               ;; Fix implement-local-if TYPE-as-value guards BEFORE
               ;; fold-constants (compile3!) folds them to 0.
-              (set! text2 (cast3c-fix-outer-guard text2))
+              ;; cast3c-fix-outer-guard removed (issue #13)
               (compile3!)
               ;; Protect proc-call vars from patch-uninitialized-uses
               (let ((pcv (cast3c-extract-proc-call-vars text3)))
@@ -1768,7 +1768,7 @@
               ;; (dead-code elimination).  The pipeline assigns TYPE
               ;; expressions to guards, making them false → compile5!
               ;; removes the guard body as dead code.
-              (set! text4 (cast3c-fix-outer-guard text4))
+              ;; cast3c-fix-outer-guard removed (issue #13)
               (compile5!)
               (if text5
                   (set! text5 (cast3c-insert-proc-call-temps text5)))
@@ -1805,9 +1805,7 @@
         (newline)
 
         ;; Fix false implement-local-if guards in main process.
-        ;; Same issue as procedures: TYPE expressions as values.
-        (if (and (chp3-mode?) text9)
-            (set! text9 (cast3c-fix-outer-guard text9)))
+        ;; cast3c-fix-outer-guard removed (issue #13)
 
         ;; Step 6a: CHP-3 boolean normalization (post-compile!).
         ;; The pipeline generates (boolean #f) typed variables for
@@ -3371,28 +3369,9 @@
 ;; to guard variables, making them always false.  Replace these
 ;; assignments with value 1 (always true) so the procedure body
 ;; executes.
-(define (cast3c-fix-outer-guard tree)
-  (define (is-type-as-value? x)
-    ;; Match (integer ...) TYPE expressions used as values
-    (and (pair? x) (eq? (car x) 'integer)))
-  (define (is-implement-local-if-assign? node)
-    (and (pair? node) (eq? (car node) 'assign)
-         (pair? (cadr node)) (eq? (car (cadr node)) 'id)
-         (symbol? (cadr (cadr node)))
-         (let ((name (symbol->string (cadr (cadr node)))))
-           (and (> (string-length name) 18)
-                (string=? (substring name 0 18) "implement-local-if")))
-         ;; ONLY match TYPE expressions as values, NOT bare 0.
-         ;; Bare 0 is a legitimate guard value from the pipeline.
-         (is-type-as-value? (caddr node))))
-  (define (fix node)
-    (cond
-     ((not (pair? node)) node)
-     ((is-implement-local-if-assign? node)
-      (list 'assign (cadr node) 1))
-     (else
-      (cons (fix (car node)) (fix (cdr node))))))
-  (fix tree))
+;; cast3c-fix-outer-guard: DELETED (issue #13).
+;; With booleans as booleans, guard variables have (boolean #f) type.
+;; The pipeline no longer confuses TYPE expressions with values.
 
 ;; Save proc-call argument lists from the text tree BEFORE the
 ;; Insert temporaries for proc-call VALUE args and return values.
