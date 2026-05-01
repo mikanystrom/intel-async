@@ -6,7 +6,7 @@ end T10RepresentsOrd.
 
 module T10RepresentsOrd;
   reveal T = process
-    chp { var s : state; s := idle; R!ord(s) }
+    chp { var s : state; s := state.idle; R!ord(s) }
   end;
 begin
 end T10RepresentsOrd.

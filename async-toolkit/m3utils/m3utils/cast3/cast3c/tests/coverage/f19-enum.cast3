@@ -8,7 +8,7 @@ module F19Enum;
   reveal T = process
     chp {
       var c : color;
-      c := green;
+      c := color.green;
       R!ord(c)
     }
   end;

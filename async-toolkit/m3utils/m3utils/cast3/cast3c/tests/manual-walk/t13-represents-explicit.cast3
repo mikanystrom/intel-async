@@ -1,12 +1,12 @@
 interface T13RepresentsExplicit;
   type state = { idle, busy, done };
-  type s_cust = represents state as { idle = 0, busy = 1, done = 3 };
+  type s_cust = represents state as { state.idle = 0, state.busy = 1, state.done = 3 };
   type T <: process (+R : port nat[8]);
 end T13RepresentsExplicit.
 
 module T13RepresentsExplicit;
   reveal T = process
-    chp { var s : state; s := idle; R!ord(s) }
+    chp { var s : state; s := state.idle; R!ord(s) }
   end;
 begin
 end T13RepresentsExplicit.
