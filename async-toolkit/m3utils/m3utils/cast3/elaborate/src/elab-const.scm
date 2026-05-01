@@ -108,6 +108,11 @@
                   (eval-const (caddr member) env))
                  ((and member (number? member)) member)
                  ((and member (boolean? member)) member)
+                 ;; Type-def: return the type-def itself so chained
+                 ;; access (Intf.EnumType.Value) can resolve it.
+                 ((and member (pair? member)
+                       (memq (car member) '(type-def type-opaque)))
+                  member)
                  (else expr))))
             ;; Enum type: T.value — return the ordinal of value in T
             ((and ir (pair? ir) (eq? (car ir) 'type-def)
@@ -123,6 +128,24 @@
                    0)
                   ((string=? (car vs) field) idx)
                   (else (find (cdr vs) (+ idx 1)))))))
+            ;; Chained access: base is not a simple ident (e.g.,
+            ;; MipsTypes.opcode.OP_SUB).  Evaluate the base first;
+            ;; if it resolves to an enum-type, look up the field.
+            ((not base-name)
+             (let* ((base-val (eval-const base env))
+                    ;; Unwrap type-def to get the inner type
+                    (inner (if (and (pair? base-val)
+                                    (eq? (car base-val) 'type-def)
+                                    (>= (length base-val) 3))
+                               (caddr base-val)
+                               base-val)))
+               (if (and (pair? inner) (eq? (car inner) 'enum-type))
+                   (let find ((vs (cdr inner)) (idx 0))
+                     (cond
+                      ((null? vs) expr)
+                      ((string=? (car vs) field) idx)
+                      (else (find (cdr vs) (+ idx 1)))))
+                   expr)))
             (else expr))))
 
         ((add)

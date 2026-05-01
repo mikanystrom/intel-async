@@ -676,6 +676,19 @@
                    `(int-lit 0))
                   ((string=? (car vs) field) `(int-lit ,idx))
                   (else (find (cdr vs) (+ idx 1)))))))
+            ;; Chained access: base is not a simple ident (e.g.,
+            ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
+            ;; if it resolves to an enum-type, look up the field.
+            ((not base-name)
+             (let ((base-val (resolve-expr base env)))
+               (if (and (pair? base-val) (eq? (car base-val) 'enum-type))
+                   (let find ((vs (cdr base-val)) (idx 0))
+                     (cond
+                      ((null? vs)
+                       `(field-access ,base-val ,field))
+                      ((string=? (car vs) field) `(int-lit ,idx))
+                      (else (find (cdr vs) (+ idx 1)))))
+                   `(field-access ,base-val ,field))))
             ;; Not an interface or enum — runtime record field access
             (else
              `(field-access ,(resolve-expr base env) ,field)))))
