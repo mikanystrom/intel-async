@@ -325,23 +325,23 @@ module MipsExecute;
   var r : alu_result;
   begin
     r.reg_write := true;
-    r.exc_code := EXC_NONE;
+    r.exc_code := exception_enum.EXC_NONE;
     r.dest := instr.rd;
-    [ instr.fn = FN_ADDU ->
+    [ instr.fn = funct_enum.FN_ADDU ->
         r.value := (rs_val + rt_val) & MipsArith.MASK
-    [] instr.fn = FN_ADD ->
+    [] instr.fn = funct_enum.FN_ADD ->
         r.value := (rs_val + rt_val) & MipsArith.MASK;
         [ MipsArith.add_overflows(rs_val, rt_val) ->
-            r.exc_code := EXC_OVF; r.reg_write := false
+            r.exc_code := exception_enum.EXC_OVF; r.reg_write := false
         [] else -> skip
         ]
-    [] instr.fn = FN_SLT ->
+    [] instr.fn = funct_enum.FN_SLT ->
         r.value := b2i(MipsArith.signed_lt(rs_val, rt_val) = 1)
-    [] instr.fn = FN_SLL ->
+    [] instr.fn = funct_enum.FN_SLL ->
         r.value := (rt_val << instr.sa) & MipsArith.MASK
     (* ... remaining R-type instructions ... *)
     [] else ->
-        r.exc_code := EXC_RI; r.reg_write := false
+        r.exc_code := exception_enum.EXC_RI; r.reg_write := false
     ];
     exec_rtype := r
   end exec_rtype;
@@ -457,8 +457,8 @@ module MipsSeq;
              sent something, read it and take the interrupt.
              This is the ONE nondeterministic selection in the design:
              the environment decides when interrupts arrive. *)
-          exc_code := EXC_NONE;
-          [ #Interrupt -> Interrupt?; exc_code := EXC_INT
+          exc_code := exception_enum.EXC_NONE;
+          [ #Interrupt -> Interrupt?; exc_code := exception_enum.EXC_INT
           :  else -> skip
           ];
 
@@ -476,7 +476,7 @@ module MipsSeq;
              and performs writeback from the returned result record.
              No arm touches pc — control flow is handled below.
              Arms that detect exceptions set exc_code. *)
-          [ exc_code # EXC_NONE ->
+          [ exc_code # exception_enum.EXC_NONE ->
               skip   (* interrupt detected — skip execute *)
 
           [] op in MipsTypes.rtype_ops ->
@@ -486,7 +486,7 @@ module MipsSeq;
                 ri := unpack(instr, MipsTypes.rtype_fields);
                 ar := MipsExecute.exec_rtype(ri, reg[ri.rs], reg[ri.rt]);
                 exc_code := ar.exc_code;
-                [ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
+                [ ar.reg_write & (ar.dest # 0) & (exc_code = exception_enum.EXC_NONE) ->
                     reg[ar.dest] := ar.value
                 [] else -> skip
                 ]
@@ -550,12 +550,12 @@ module MipsSeq;
               end
 
           [] else ->
-              exc_code := EXC_RI
+              exc_code := exception_enum.EXC_RI
           ];
 
           (* Exception handling: save state to CP0, redirect to vector.
              Cancels any pending branch — exception takes priority. *)
-          [ exc_code # EXC_NONE ->
+          [ exc_code # exception_enum.EXC_NONE ->
               MipsExecute.handle_exception(
                 exc_code, pc, in_delay_slot, cp0,
                 branch_pending, branch_target)

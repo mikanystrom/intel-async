@@ -4,7 +4,7 @@
 
 interface MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
-                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL,
+                        exception_enum, IMEM_SIZE, HALT_SENTINEL,
                         SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
 
   type T <: process (
@@ -14,7 +14,7 @@ end MipsSeq.
 
 module MipsSeq;
   from MipsTypes import word, addr, regfile_t, dmem_t, cp0_t,
-                        exception_enum, EXC_NONE, IMEM_SIZE, HALT_SENTINEL,
+                        exception_enum, IMEM_SIZE, HALT_SENTINEL,
                         SC_PRINT_INT, SC_PRINT_CHAR, SC_HALT;
   import MipsExecute;
   import MipsArith;
@@ -45,7 +45,7 @@ module MipsSeq;
       pc := 0;
       branch_pending := false;
       in_delay_slot := false;
-      exc_code := EXC_NONE;
+      exc_code := exception_enum.EXC_NONE;
       syscall_pending := false;
       reg[0] := 0;
 
@@ -72,7 +72,7 @@ module MipsSeq;
         ];
 
         // Exception handling
-        #[ exc_code # EXC_NONE ->
+        #[ exc_code # exception_enum.EXC_NONE ->
             MipsExecute.handle_exception(
               exc_code, pc, in_delay_slot, cp0,
               branch_pending, branch_target)

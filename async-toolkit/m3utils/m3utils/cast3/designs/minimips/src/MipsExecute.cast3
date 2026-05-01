@@ -6,6 +6,7 @@ interface MipsExecute;
   from MipsTypes import word, addr, regidx, opfield,
                         rtype_fields, itype_fields, jtype_fields,
                         regfile_t, dmem_t, cp0_t, wordsize,
+                        opcode_enum, funct_enum, exception_enum,
                         IMEM_SIZE, HALT_SENTINEL,
                         CP0_EPC, CP0_CAUSE, CP0_STATUS,
                         CAUSE_EXC_LO, CAUSE_BD, STATUS_EXL,
@@ -129,6 +130,7 @@ module MipsExecute;
   from MipsTypes import word, addr, regidx, opfield,
                         rtype_fields, itype_fields, jtype_fields,
                         regfile_t, dmem_t, cp0_t, wordsize,
+                        opcode_enum, funct_enum, exception_enum,
                         IMEM_SIZE, HALT_SENTINEL,
                         rtype_ops, itype_ops, branch_ops,
                         jump_ops, load_ops, store_ops,
@@ -158,59 +160,59 @@ module MipsExecute;
   var r : alu_result;
   begin
     r.reg_write := true;
-    r.exc_code := EXC_NONE;
+    r.exc_code := exception_enum.EXC_NONE;
     r.dest := instr.rd;
     syscall_pending := false;
-    [ instr.fn = FN_ADDU ->
+    [ instr.fn = funct_enum.FN_ADDU ->
         r.value := (rs_val + rt_val) & MipsArith.MASK
-    [] instr.fn = FN_ADD ->
+    [] instr.fn = funct_enum.FN_ADD ->
         r.value := (rs_val + rt_val) & MipsArith.MASK;
         [ MipsArith.add_overflows(rs_val, rt_val) ->
-            r.exc_code := EXC_OVF; r.reg_write := false
+            r.exc_code := exception_enum.EXC_OVF; r.reg_write := false
         [] else -> skip
         ]
-    [] instr.fn = FN_SUBU ->
+    [] instr.fn = funct_enum.FN_SUBU ->
         r.value := (rs_val - rt_val) & MipsArith.MASK
-    [] instr.fn = FN_SUB ->
+    [] instr.fn = funct_enum.FN_SUB ->
         r.value := (rs_val - rt_val) & MipsArith.MASK;
         [ MipsArith.sub_overflows(rs_val, rt_val) ->
-            r.exc_code := EXC_OVF; r.reg_write := false
+            r.exc_code := exception_enum.EXC_OVF; r.reg_write := false
         [] else -> skip
         ]
-    [] instr.fn = FN_AND ->
+    [] instr.fn = funct_enum.FN_AND ->
         r.value := rs_val & rt_val
-    [] instr.fn = FN_OR ->
+    [] instr.fn = funct_enum.FN_OR ->
         r.value := rs_val | rt_val
-    [] instr.fn = FN_XOR ->
+    [] instr.fn = funct_enum.FN_XOR ->
         r.value := rs_val ^ rt_val
-    [] instr.fn = FN_NOR ->
+    [] instr.fn = funct_enum.FN_NOR ->
         r.value := MipsArith.MASK ^ (rs_val | rt_val)
-    [] instr.fn = FN_SLT ->
+    [] instr.fn = funct_enum.FN_SLT ->
         r.value := MipsArith.signed_lt(rs_val, rt_val)
-    [] instr.fn = FN_SLTU ->
+    [] instr.fn = funct_enum.FN_SLTU ->
         r.value := b2i(rs_val < rt_val)
-    [] instr.fn = FN_SLL ->
+    [] instr.fn = funct_enum.FN_SLL ->
         r.value := (rt_val << instr.sa) & MipsArith.MASK
-    [] instr.fn = FN_SRL ->
+    [] instr.fn = funct_enum.FN_SRL ->
         r.value := rt_val >> instr.sa
-    [] instr.fn = FN_SRA ->
+    [] instr.fn = funct_enum.FN_SRA ->
         r.value := MipsArith.arith_shr(rt_val, instr.sa)
-    [] instr.fn = FN_SLLV ->
+    [] instr.fn = funct_enum.FN_SLLV ->
         r.value := (rt_val << (rs_val & 31)) & MipsArith.MASK
-    [] instr.fn = FN_SRLV ->
+    [] instr.fn = funct_enum.FN_SRLV ->
         r.value := rt_val >> (rs_val & 31)
-    [] instr.fn = FN_SRAV ->
+    [] instr.fn = funct_enum.FN_SRAV ->
         r.value := MipsArith.arith_shr(rt_val, rs_val & 31)
-    [] instr.fn = FN_JR ->
+    [] instr.fn = funct_enum.FN_JR ->
         branch_pending := true;
         branch_target := rs_val;
         r.reg_write := false
-    [] instr.fn = FN_JALR ->
+    [] instr.fn = funct_enum.FN_JALR ->
         branch_pending := true;
         branch_target := rs_val;
         r.dest := instr.rd;
         r.value := (pc + 8) & MipsArith.MASK
-    [] instr.fn = FN_MULT ->
+    [] instr.fn = funct_enum.FN_MULT ->
         // Signed multiply: compute |a|*|b|, then negate if signs differ.
         var prod  : bits[64];
             a_neg : bool := rs_val >= MipsArith.SIGN_BIT;
@@ -245,7 +247,7 @@ module MipsExecute;
           ]
         end;
         r.reg_write := false
-    [] instr.fn = FN_MULTU ->
+    [] instr.fn = funct_enum.FN_MULTU ->
         var prod : bits[64];
         begin
           prod := rs_val * rt_val;
@@ -253,7 +255,7 @@ module MipsExecute;
           hi := (prod >> 32) & MipsArith.MASK
         end;
         r.reg_write := false
-    [] instr.fn = FN_DIV ->
+    [] instr.fn = funct_enum.FN_DIV ->
         [ rt_val # 0 ->
             var a_neg : bool := rs_val >= MipsArith.SIGN_BIT;
                 b_neg : bool := rt_val >= MipsArith.SIGN_BIT;
@@ -280,23 +282,23 @@ module MipsExecute;
         [] else -> skip
         ];
         r.reg_write := false
-    [] instr.fn = FN_DIVU ->
+    [] instr.fn = funct_enum.FN_DIVU ->
         [ rt_val # 0 ->
             lo := rs_val / rt_val;
             hi := rs_val % rt_val
         [] else -> skip
         ];
         r.reg_write := false
-    [] instr.fn = FN_MFHI ->
+    [] instr.fn = funct_enum.FN_MFHI ->
         r.value := hi
-    [] instr.fn = FN_MFLO ->
+    [] instr.fn = funct_enum.FN_MFLO ->
         r.value := lo
-    [] instr.fn = FN_SYSCALL ->
+    [] instr.fn = funct_enum.FN_SYSCALL ->
         syscall_pending := true;
         // syscall_num set by caller (decode_and_execute) from reg[2]
         r.reg_write := false
     [] else ->
-        r.exc_code := EXC_RI; r.reg_write := false
+        r.exc_code := exception_enum.EXC_RI; r.reg_write := false
     ];
     exec_rtype := r
   end exec_rtype;
@@ -312,27 +314,27 @@ module MipsExecute;
       imm : word;
   begin
     r.reg_write := true;
-    r.exc_code := EXC_NONE;
+    r.exc_code := exception_enum.EXC_NONE;
     r.dest := instr.rt;
     imm := MipsArith.sign_ext(instr.imm, 16);
-    [ instr.op = OP_ADDI ->
+    [ instr.op = opcode_enum.OP_ADDI ->
         r.value := (rs_val + imm) & MipsArith.MASK
-    [] instr.op = OP_ADDIU ->
+    [] instr.op = opcode_enum.OP_ADDIU ->
         r.value := (rs_val + imm) & MipsArith.MASK
-    [] instr.op = OP_SLTI ->
+    [] instr.op = opcode_enum.OP_SLTI ->
         r.value := MipsArith.signed_lt(rs_val, imm)
-    [] instr.op = OP_SLTIU ->
+    [] instr.op = opcode_enum.OP_SLTIU ->
         r.value := b2i(rs_val < imm)
-    [] instr.op = OP_ANDI ->
+    [] instr.op = opcode_enum.OP_ANDI ->
         r.value := rs_val & (instr.imm & 16_FFFF)
-    [] instr.op = OP_ORI ->
+    [] instr.op = opcode_enum.OP_ORI ->
         r.value := rs_val | (instr.imm & 16_FFFF)
-    [] instr.op = OP_XORI ->
+    [] instr.op = opcode_enum.OP_XORI ->
         r.value := rs_val ^ (instr.imm & 16_FFFF)
-    [] instr.op = OP_LUI ->
+    [] instr.op = opcode_enum.OP_LUI ->
         r.value := (instr.imm & 16_FFFF) << 16
     [] else ->
-        r.exc_code := EXC_RI; r.reg_write := false
+        r.exc_code := exception_enum.EXC_RI; r.reg_write := false
     ];
     exec_itype := r
   end exec_itype;
@@ -355,15 +357,15 @@ module MipsExecute;
   begin
     off := MipsArith.sign_ext(instr.imm, 16) << 2;
     taken := false;
-    [ instr.op = OP_BEQ ->
+    [ instr.op = opcode_enum.OP_BEQ ->
         taken := rs_val = rt_val
-    [] instr.op = OP_BNE ->
+    [] instr.op = opcode_enum.OP_BNE ->
         taken := rs_val # rt_val
-    [] instr.op = OP_BLEZ ->
+    [] instr.op = opcode_enum.OP_BLEZ ->
         taken := (rs_val = 0) | (rs_val >= MipsArith.SIGN_BIT)
-    [] instr.op = OP_BGTZ ->
+    [] instr.op = opcode_enum.OP_BGTZ ->
         taken := (rs_val # 0) & (rs_val < MipsArith.SIGN_BIT)
-    [] instr.op = OP_REGIMM ->
+    [] instr.op = opcode_enum.OP_REGIMM ->
         // REGIMM: branch type encoded in rt field
         [ instr.rt = RT_BLTZ ->
             taken := rs_val >= MipsArith.SIGN_BIT
@@ -398,9 +400,9 @@ module MipsExecute;
   ) =
   begin
     branch_pending := true;
-    [ instr.op = OP_J ->
+    [ instr.op = opcode_enum.OP_J ->
         branch_target := ((pc + 4) & 16_F0000000) | (instr.target << 2)
-    [] instr.op = OP_JAL ->
+    [] instr.op = opcode_enum.OP_JAL ->
         branch_target := ((pc + 4) & 16_F0000000) | (instr.target << 2);
         reg[31] := (pc + 8) & MipsArith.MASK
     [] else -> skip
@@ -420,16 +422,16 @@ module MipsExecute;
       value : word;
   begin
     base := (rs_val + MipsArith.sign_ext(instr.imm, 16)) & MipsArith.MASK;
-    [ instr.op = OP_LW ->
+    [ instr.op = opcode_enum.OP_LW ->
         value := (mem[base] << 24) | (mem[base + 1] << 16) |
                  (mem[base + 2] << 8) | mem[base + 3]
-    [] instr.op = OP_LH ->
+    [] instr.op = opcode_enum.OP_LH ->
         value := MipsArith.sign_ext((mem[base] << 8) | mem[base + 1], 16)
-    [] instr.op = OP_LHU ->
+    [] instr.op = opcode_enum.OP_LHU ->
         value := (mem[base] << 8) | mem[base + 1]
-    [] instr.op = OP_LB ->
+    [] instr.op = opcode_enum.OP_LB ->
         value := MipsArith.sign_ext(mem[base], 8)
-    [] instr.op = OP_LBU ->
+    [] instr.op = opcode_enum.OP_LBU ->
         value := mem[base]
     [] else -> skip
     ];
@@ -450,15 +452,15 @@ module MipsExecute;
   var base : word;
   begin
     base := (rs_val + MipsArith.sign_ext(instr.imm, 16)) & MipsArith.MASK;
-    [ instr.op = OP_SW ->
+    [ instr.op = opcode_enum.OP_SW ->
         mem[base]     := (rt_val >> 24) & 16_FF;
         mem[base + 1] := (rt_val >> 16) & 16_FF;
         mem[base + 2] := (rt_val >> 8) & 16_FF;
         mem[base + 3] := rt_val & 16_FF
-    [] instr.op = OP_SH ->
+    [] instr.op = opcode_enum.OP_SH ->
         mem[base]     := (rt_val >> 8) & 16_FF;
         mem[base + 1] := rt_val & 16_FF
-    [] instr.op = OP_SB ->
+    [] instr.op = opcode_enum.OP_SB ->
         mem[base] := rt_val & 16_FF
     [] else -> skip
     ]
@@ -539,7 +541,7 @@ module MipsExecute;
     // Delay slot bookkeeping
     in_delay_slot := branch_pending;
     #[ branch_pending -> branch_pending := false ];
-    exc_code := EXC_NONE;
+    exc_code := exception_enum.EXC_NONE;
     syscall_pending := false;
     ri := unpack(instr, rtype_fields);
     op := ri.op;
@@ -551,7 +553,7 @@ module MipsExecute;
                            branch_pending, branch_target,
                            hi, lo, syscall_pending, syscall_num);
           exc_code := ar.exc_code;
-          #[ ar.reg_write & (ar.dest # 0) & (exc_code = EXC_NONE) ->
+          #[ ar.reg_write & (ar.dest # 0) & (exc_code = exception_enum.EXC_NONE) ->
               reg[ar.dest] := ar.value
           ];
           // SYSCALL: set syscall_num from $v0 (reg[2])
@@ -594,10 +596,10 @@ module MipsExecute;
               reg[ar.dest] := ar.value
           ]
         end
-    [] op = OP_COP0 ->
+    [] op = opcode_enum.OP_COP0 ->
         exec_cop0(ri, reg, cp0)
     [] else ->
-        exc_code := EXC_RI
+        exc_code := exception_enum.EXC_RI
     ];
 
     // Ensure $0 stays zero
