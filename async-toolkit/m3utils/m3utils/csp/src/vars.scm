@@ -211,10 +211,57 @@
   (dis "constantify-constant-vars" dnl)
   (let* ((the-asses         (make-asses prog))
          (the-constant-syms (find-constant-symbols the-asses))
-         (the-new-prog      (mark-decls-constant prog the-constant-syms)))
-    the-new-prog
+         (the-new-prog      (mark-decls-constant prog the-constant-syms))
+         ;; Mask constant assignment values to their declared width.
+         ;; Without this, fold-constants propagates unmasked values
+         ;; (e.g., 70823 instead of 5287 for a 16-bit variable).
+         (the-masked-prog   (mask-constant-assignments
+                             the-new-prog the-constant-syms)))
+    the-masked-prog
     )
   )
+
+;; Walk the program, collect declared widths from var1 nodes for
+;; constant variables, and mask their assignment RHS values.
+(define (mask-constant-assignments prog constant-ids)
+  (if (null? constant-ids)
+      prog
+      (let ((width-map '()))  ;; ((id . width) ...)
+        ;; First pass: collect declared widths from var1 nodes.
+        (define (collect-widths s)
+          (if (eq? 'var1 (get-stmt-type s))
+              (let ((id (get-var1-id s))
+                    (ty (get-var1-type s)))
+                (if (and (member id constant-ids)
+                         (pair? ty) (integer-type? ty))
+                    (let ((w (cadddr ty)))
+                      ;; Strip the const flag: constant-type has #t as cadr
+                      ;; (integer #t signed width attrs) — width is cadddr
+                      (if (and (number? w) (> w 0))
+                          (set! width-map
+                                (cons (cons id w) width-map))))))))
+        (visit-stmt prog collect-widths identity identity)
+
+        ;; Second pass: mask assignment RHS for constant variables.
+        (if (null? width-map)
+            prog
+            (let ()
+              (define (mask-visitor s)
+                (if (eq? 'assign (get-stmt-type s))
+                    (let* ((lhs (get-assign-lhs s))
+                           (rhs (get-assign-rhs s)))
+                      (if (and (ident? lhs)
+                               (bigint? rhs))
+                          (let ((entry (assoc (cadr lhs) width-map)))
+                            (if entry
+                                (let* ((w (cdr entry))
+                                       (mask (- (expt 2 w) 1))
+                                       (masked (big& rhs mask)))
+                                  (list 'assign lhs masked))
+                                s))
+                          s))
+                    s))
+              (visit-stmt prog mask-visitor identity identity))))))
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;    
