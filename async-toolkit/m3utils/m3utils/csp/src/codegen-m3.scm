@@ -2755,18 +2755,11 @@
                   (args (cddr rhs))
                   (proc-name (if (string? name) (m3-ident (string->symbol name))
                                  (m3-ident name)))
-                  ;; Use m3-force-type for integer args; pass arrays,
-                  ;; booleans, and structs directly as designators.
+                  ;; Pass args as designators.  Type conversion is handled
+                  ;; by cast3c-insert-proc-call-temps which inserts typed
+                  ;; temporaries before the call.
                   (m3-args (map (lambda (a)
-                                 (if (and (designator? a)
-                                          (let ((t (declared-type pc a)))
-                                            (and (pair? t)
-                                                 (or (eq? (car t) 'array)
-                                                     (boolean-type? t)
-                                                     (struct-type? t)))))
-                                     (m3-format-designator pc a)
-                                     (m3-force-type pc 'native
-                                       (sa (m3-scratch-prefix) "a") a)))
+                                 (m3-format-designator pc a))
                                 args)))
              (sa (m3-format-designator pc lhs) " := "
                  proc-name "("
@@ -3010,18 +3003,9 @@
                (args (cddr expr))
                (proc-name (if (string? name) (m3-ident (string->symbol name))
                               (m3-ident name)))
-               ;; Use m3-force-type for integer args; pass arrays,
-               ;; booleans, and structs directly as designators.
+               ;; Pass args as designators.
                (m3-args (map (lambda (a)
-                               (if (and (designator? a)
-                                        (let ((t (declared-type pc a)))
-                                          (and (pair? t)
-                                               (or (eq? (car t) 'array)
-                                                   (boolean-type? t)
-                                                   (struct-type? t)))))
-                                   (m3-format-designator pc a)
-                                   (m3-force-type pc 'native
-                                     (sa (m3-scratch-prefix) "a") a)))
+                               (m3-format-designator pc a))
                              args)))
           (sa proc-name "("
               (let loop ((as m3-args) (acc ""))
@@ -4232,7 +4216,8 @@
                (ret-proposed (if *proposed-types*
                                  (*proposed-types* 'retrieve ret-sym)
                                  '*hash-table-search-failed*))
-               (ret-cspc (if (and (pair? proc-ret-type) (not is-unbounded))
+               ;; Always compute declared return type — it's the contract.
+               (ret-cspc (if (pair? proc-ret-type)
                              (cast3c-convert-type proc-ret-type)
                              #f))
                (ret-m3 (cond
@@ -4248,7 +4233,11 @@
                         ((and ret-cspc (pair? ret-cspc)
                               (boolean-type? ret-cspc))
                          "CspBoolean.T")
-                        ;; Use pipeline proposed type
+                        ;; Integer return (bounded or unbounded): declared type
+                        ((and ret-cspc (pair? ret-cspc)
+                              (integer-type? ret-cspc))
+                         (m3-type ret-cspc))
+                        ;; Fallback: pipeline proposed
                         ((not (eq? ret-proposed '*hash-table-search-failed*))
                          (m3-type ret-proposed))
                         ;; Fallback: declared type

@@ -92,9 +92,17 @@
                                                  (> (cadddr decl-type) 0))
                                             (boolean-type? decl-type)
                                             (array-type? decl-type))))
-                                  (type (if use-decl
-                                            decl-type
-                                            (smush-type decl-type prop-type))))
+                                  ;; CHP-3: unbounded integer types must stay
+                                  ;; unbounded — the pipeline can't narrow them.
+                                  (use-unbounded
+                                   (and (chp3-mode?)
+                                        (pair? decl-type)
+                                        (integer-type? decl-type)
+                                        (not (number? (cadddr decl-type)))))
+                                  (type (cond (use-decl decl-type)
+                                              (use-unbounded decl-type)
+                                              (else (smush-type decl-type
+                                                                prop-type)))))
                              (make-var1-decl id type)))
                              
                           (have-prop

@@ -1502,6 +1502,8 @@
                   ;; division via Scheme's /; interval analysis can't
                   ;; handle these.  Truncate to integer.
                   (set! text5 (cast3c-truncate-floats text5))
+                  (if text5
+                      (set! text5 (cast3c-insert-proc-call-temps text5)))
                   (compile6!)
                   (compile7!)
                   (compile8!)
@@ -1768,6 +1770,8 @@
               ;; removes the guard body as dead code.
               (set! text4 (cast3c-fix-outer-guard text4))
               (compile5!)
+              (if text5
+                  (set! text5 (cast3c-insert-proc-call-temps text5)))
               (compile6!)
               (compile7!)
               (compile8!)
@@ -3389,6 +3393,139 @@
      (else
       (cons (fix (car node)) (fix (cdr node))))))
   (fix tree))
+
+;; Save proc-call argument lists from the text tree BEFORE the
+;; Insert temporaries for proc-call VALUE args and return values.
+;; For each VALUE arg, create a temp with the formal's declared type.
+;; For return values where the declared return type is unbounded,
+;; create a return temp.  The pipeline compiles the assignments and
+;; handles type conversion (mask, native→dynamic, etc.).
+(define *cast3c-pct-counter* 0)
+
+(define (cast3c-insert-proc-call-temps tree)
+  (define (lookup-func name)
+    (if (not *the-func-tbl*) #f
+        (let* ((sym (if (string? name) (string->symbol name) name))
+               (entry (*the-func-tbl* 'retrieve sym)))
+          (if (and (pair? entry)
+                   (not (eq? entry '*hash-table-search-failed*))
+                   (eq? (car entry) 'function)
+                   (>= (length entry) 4))
+              entry #f))))
+
+  (define (get-formals name)
+    (let ((sk (lookup-func name)))
+      (if sk
+          (let ((fn (caddr sk)))
+            (if (and (pair? fn) (eq? (car fn) 'formals))
+                (cdr fn) '()))
+          '())))
+
+  (define (get-return-type name)
+    (let ((sk (lookup-func name)))
+      (if sk
+          (let ((rt (cadddr sk)))
+            (if (and (pair? rt) (not (eq? (car rt) 'void-type)))
+                (cast3c-convert-type rt) #f))
+          #f)))
+
+  (define (formal-is-value? f)
+    (let ((rest (cddr f)))
+      (or (null? rest)
+          (not (memq (car rest) '(+ +-))))))
+
+  (define (formal-declared-type f)
+    (if (< (length f) 3) #f
+        (let ((rest (cddr f)))
+          (cond ((null? rest) #f)
+                ((memq (car rest) '(- + +-))
+                 (if (pair? (cdr rest))
+                     (let ((ty (cadr rest)))
+                       (if (pair? ty) (cast3c-convert-type ty) #f))
+                     #f))
+                (else
+                 (let ((ty (car rest)))
+                   (if (pair? ty) (cast3c-convert-type ty) #f)))))))
+
+  (define (make-tmp)
+    (let ((tmp (string->symbol
+                (string-append "_pct"
+                  (number->string *cast3c-pct-counter*)))))
+      (set! *cast3c-pct-counter* (+ *cast3c-pct-counter* 1))
+      tmp))
+
+  (define (transform-pc pc-node)
+    ;; Returns (new-proc-call . pre-stmts)
+    (let* ((name (cadr pc-node))
+           (args (cddr pc-node))
+           (formals (get-formals name)))
+      (if (null? formals)
+          (cons pc-node '())
+          (let loop ((as args) (fs formals) (new-args '()) (pre '()))
+            (if (null? as)
+                (cons (cons 'proc-call (cons name (reverse new-args)))
+                      (reverse pre))
+                (let* ((a (car as))
+                       (f (if (pair? fs) (car fs) #f))
+                       (is-val (and f (formal-is-value? f)))
+                       (ftype (and is-val f (formal-declared-type f))))
+                  (if (and ftype (pair? ftype)
+                           (or (integer-type? ftype) (boolean-type? ftype)))
+                      (let ((tmp (make-tmp)))
+                        (loop (cdr as)
+                              (if (pair? fs) (cdr fs) '())
+                              (cons (list 'id tmp) new-args)
+                              (append pre
+                                (list (list 'var1 (list 'decl1
+                                        (list 'id tmp) ftype 'none))
+                                      (list 'assign (list 'id tmp) a)))))
+                      (loop (cdr as)
+                            (if (pair? fs) (cdr fs) '())
+                            (cons a new-args) pre))))))))
+
+  (define (walk node)
+    (cond
+     ((not (pair? node)) node)
+     ;; (assign lhs (proc-call ...))
+     ((and (eq? (car node) 'assign)
+           (pair? (caddr node))
+           (eq? (car (caddr node)) 'proc-call))
+      (let* ((result (transform-pc (caddr node)))
+             (new-pc (car result))
+             (pre (cdr result))
+             (pc-name (cadr (caddr node)))
+             (ret-type (get-return-type pc-name))
+             (need-ret (and ret-type (pair? ret-type)
+                            (integer-type? ret-type)
+                            (not (number? (cadddr ret-type))))))
+        (if (and (null? pre) (not need-ret))
+            node
+            (if need-ret
+                (let ((rtmp (make-tmp)))
+                  (cons 'sequence
+                        (append pre
+                          (list (list 'var1 (list 'decl1
+                                  (list 'id rtmp) ret-type 'none))
+                                (list 'assign (list 'id rtmp) new-pc)
+                                (list 'assign (cadr node) (list 'id rtmp))))))
+                (cons 'sequence
+                      (append pre
+                        (list (list 'assign (cadr node) new-pc))))))))
+     ;; (eval (proc-call ...))
+     ((and (eq? (car node) 'eval)
+           (pair? (cadr node))
+           (eq? (car (cadr node)) 'proc-call))
+      (let* ((result (transform-pc (cadr node)))
+             (new-pc (car result))
+             (pre (cdr result)))
+        (if (null? pre)
+            node
+            (cons 'sequence
+                  (append pre (list (list 'eval new-pc)))))))
+     ;; Recurse
+     (else (map walk node))))
+
+  (walk tree))
 
 ;; Save proc-call argument lists from the text tree BEFORE the
 ;; pipeline runs.  Returns an alist: ((name . (arg1 arg2 ...)) ...)

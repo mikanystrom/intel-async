@@ -824,23 +824,11 @@
     ((eq? (car ty) 'shared-type)
      (cast3c-convert-type (cadr ty)))
 
-    ;; Unbounded nat/int → native integer sized to fit in M3 INTEGER.
-    ;; CHP-3 semantics: nat and int are mathematically unbounded.
-    ;; But all hardware targets have finite widths, and GMP overhead
-    ;; for unbounded arithmetic is ~17x slower than native M3 INTEGER.
-    ;;
-    ;; cspc's native threshold (codegen-m3.scm):
-    ;;   unsigned: width ≤ target-word-size - 1 = 63  (on 64-bit)
-    ;;   signed:   width ≤ target-word-size     = 64  (on 64-bit)
-    ;; cspc adds 1 bit to unsigned widths for overflow headroom,
-    ;; so we declare 32 bits here; cspc will widen to 33 = UInt33.T
-    ;; which fits comfortably in native M3 INTEGER.
-    ;; Unbounded nat/int: use width 32 (fits in native INTEGER).
-    ;; The pipeline's range analysis narrows further if needed.
+    ;; Unbounded nat/int: truly unbounded (DynamicInt / GMP).
     ((eq? (car ty) 'nat-unbounded)
-     '(integer #f #f 32 ()))
+     '(integer #f #f () ()))
     ((eq? (car ty) 'int-unbounded)
-     '(integer #f #t 33 ()))
+     '(integer #f #t () ()))
 
     ;; Named type: (named-type "X") → pass through for now
     ;; The elaborator should have resolved these, but if not,
