@@ -4202,17 +4202,19 @@
                                (number? (cadr entry)))
                           (interp-constant-set! (car entry) (cadr entry))))
                     (cdr enc)))))
-            ;; type-def with enum-type: register names by position
+            ;; type-def with enum-type: register qualified names (T.value)
             ((and (eq? (car node) 'type-def)
                   (>= (length node) 3)
                   (pair? (caddr node))
                   (eq? (car (caddr node)) 'enum-type))
-             (let eloop ((names (cdr (caddr node))) (idx 0))
-               (if (not (null? names))
-                   (begin
-                     (if (string? (car names))
-                         (interp-constant-set! (car names) idx))
-                     (eloop (cdr names) (+ idx 1))))))
+             (let ((type-name (cadr node)))
+               (let eloop ((names (cdr (caddr node))) (idx 0))
+                 (if (not (null? names))
+                     (begin
+                       (if (string? (car names))
+                           (interp-constant-set!
+                            (string-append type-name "." (car names)) idx))
+                       (eloop (cdr names) (+ idx 1)))))))
             (else #f))
           ;; Recurse into children
           (for-each (lambda (child) (walk child)) (cdr node)))))
@@ -4243,14 +4245,15 @@
                         (if (and (pair? texpr)
                                  (eq? (car texpr) 'record-type))
                             (register-record-from-type-def name texpr))
-                        ;; enum-type: register member names as constants
+                        ;; enum-type: register qualified names (T.value)
                         (if (and (pair? texpr)
                                  (eq? (car texpr) 'enum-type))
                             (let eloop ((names (cdr texpr)) (idx 0))
                               (if (not (null? names))
                                   (begin
                                     (if (string? (car names))
-                                        (interp-constant-set! (car names) idx))
+                                        (interp-constant-set!
+                                         (string-append name "." (car names)) idx))
                                     (eloop (cdr names) (+ idx 1))))))
                         ;; represents-type with encoding-explicit
                         (if (and (pair? texpr)
