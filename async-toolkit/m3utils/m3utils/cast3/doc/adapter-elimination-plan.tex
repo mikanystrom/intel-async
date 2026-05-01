@@ -129,47 +129,139 @@ conventions:
 Construct & cspc format & cast3fe current \\
 \midrule
 \multicolumn{3}{l}{\textbf{Expressions}} \\
+%% --- Arithmetic ---
 Addition & \fn{(+ e1 e2)} & \fn{(add e1 e2)} \\
 Subtraction & \fn{(- e1 e2)} & \fn{(sub e1 e2)} \\
 Multiply & \fn{(* e1 e2)} & \fn{(mul e1 e2)} \\
-Division & \fn{(/ e1 e2)} & \fn{(div e1 e2)} \\
-Modulo & \fn{(\% e1 e2)} & \fn{(mod e1 e2)} \\
+Trunc division & \fn{(/ e1 e2)} & \fn{(div e1 e2)} \\
+Trunc modulo & \fn{(\% e1 e2)} & \fn{(mod e1 e2)} \\
+Floored div & \fn{(floordiv e1 e2)} & \fn{(floored-div e1 e2)} \\
+Floored mod & \fn{(floormod e1 e2)} & \fn{(floored-mod e1 e2)} \\
+Exponentiation & \fn{(** e1 e2)} & \fn{(exp e1 e2)} \\
+Unary minus & \fn{(- e)} & \fn{(neg e)} \\
+%% --- Bitwise ---
 Bitwise AND & \fn{(\& e1 e2)} & \fn{(bit-and e1 e2)} \\
 Bitwise OR & \fn{(| e1 e2)} & \fn{(bit-or e1 e2)} \\
 Bitwise XOR & \fn{(\^{} e1 e2)} & \fn{(bit-xor e1 e2)} \\
 Bitwise NOT & \fn{(not e)} & \fn{(bit-not e)} \\
 Left shift & \fn{(<< e1 e2)} & \fn{(lshift e1 e2)} \\
 Right shift & \fn{(>> e1 e2)} & \fn{(rshift e1 e2)} \\
+%% --- Comparison ---
 Equal & \fn{(== e1 e2)} & \fn{(eq e1 e2)} \\
 Not equal & \fn{(!= e1 e2)} & \fn{(ne e1 e2)} \\
 Less than & \fn{(< e1 e2)} & \fn{(lt e1 e2)} \\
 Greater than & \fn{(> e1 e2)} & \fn{(gt e1 e2)} \\
 Less or equal & \fn{(<= e1 e2)} & \fn{(le e1 e2)} \\
 Greater or equal & \fn{(>= e1 e2)} & \fn{(ge e1 e2)} \\
+%% --- Logical ---
+Short-circuit AND & \fn{(\&\& e1 e2)} & \fn{(\&\& e1 e2)} \\
+Short-circuit OR & \fn{(|| e1 e2)} & \fn{(|| e1 e2)} \\
+Set membership & \fn{(in e set)} & \fn{(set-member e set)} \\
+%% --- Literals ---
 Identifier & \fn{(id x)} (symbol) & \fn{(ident "x")} (string) \\
-Integer literal & \fn{10\_42} (bare) & \fn{(int-lit 42)} (wrapped) \\
+Integer literal & bare number & \fn{(int-lit 42)} (wrapped) \\
 Boolean true & \fn{\#t} & \fn{(bool-lit true)} \\
 Boolean false & \fn{\#f} & \fn{(bool-lit false)} \\
+String literal & \fn{"text"} (bare) & \fn{(string-lit "text")} \\
+%% --- Access ---
 Function call & \fn{(apply f args)} & \fn{(call f args)} \\
 Field access & \fn{(member-access e f)} & \fn{(field-access e "f")} \\
+Array access & \fn{(array-access e i)} & \fn{(array-access e i)} \\
 Bit range & \fn{(bits e hi lo)} & \fn{(bit-range e hi lo)} \\
+%% --- CHP-specific expressions ---
+Conditional & \fn{(choose g e1 e2)} & \fn{(if-expr g e1 e2)} \\
+Recv expression & \fn{(recv-expression ch)} & \fn{(recv-expression ch)} \\
+Peek & \fn{(peek ch)} & \fn{(peek ch)} \\
+Probe & \fn{(probe ch)} & \fn{(probe ch)} \\
+Reduce (sum) & \fn{(loop-expression i rng + e)} & \fn{(reduce-add i rng e)} \\
+\midrule
+%% --- Builtins (CHP-3 intrinsics, handled by post-parse) ---
+\multicolumn{3}{l}{\textbf{Builtins (post-parse lowering)}} \\
+\fn{ord(e)} & \fn{(apply (id ord) e)} & \fn{(ord e)} \\
+\fn{val(n,T)} & \fn{(apply (id val) n T)} & \fn{(val n T)} \\
+\fn{succ(e)} & \fn{(apply (id succ) e)} & \fn{(succ e)} \\
+\fn{pred(e)} & \fn{(apply (id pred) e)} & \fn{(pred e)} \\
+\fn{first(T)} & \fn{(apply (id first) T)} & \fn{(first T)} \\
+\fn{last(T)} & \fn{(apply (id last) T)} & \fn{(last T)} \\
+\fn{number(T)} & \fn{(apply (id number) T)} & \fn{(number T)} \\
+\fn{bitsize(T)} & \fn{(apply (id bitsize) T)} & \fn{(bitsize T)} \\
+\fn{bytesize(T)} & \fn{(apply (id bytesize) T)} & \fn{(bytesize T)} \\
+\fn{b2i(e)} & \fn{(apply (id b2i) e)} & \fn{(b2i e)} \\
+\fn{i2b(e)} & \fn{(apply (id i2b) e)} & \fn{(i2b e)} \\
+\fn{rep(e,T)} & \fn{(apply (id rep) e T)} & \fn{(rep e T)} \\
+\fn{abstract(e)} & \fn{(apply (id abstract) e)} & \fn{(abstract e)} \\
+\fn{decode(e,T)} & \fn{(apply (id decode) e T)} & \fn{(decode e T)} \\
+\fn{pack(e)} & \fn{(apply (id pack) e)} & \fn{(pack e)} \\
+\fn{unpack(e,T)} & \fn{(apply (id unpack) e T)} & \fn{(unpack e T)} \\
+\fn{log2(e)} & \fn{(apply (id log2) e)} & \fn{(log2 e)} \\
+\fn{min(a,b)} & \fn{(apply (id min) a b)} & \fn{(min a b)} \\
+\fn{max(a,b)} & \fn{(apply (id max) a b)} & \fn{(max a b)} \\
+\fn{abs(e)} & \fn{(apply (id abs) e)} & \fn{(abs e)} \\
 \midrule
 \multicolumn{3}{l}{\textbf{Statements}} \\
 Sequence & \fn{(sequence s1 s2)} & \fn{(seq s1 s2)} \\
 Parallel & \fn{(parallel s1 s2)} & \fn{(par s1 s2)} \\
 Assignment & \fn{(assign lhs rhs)} & \fn{(assign lhs rhs)} \\
+Discard assign & \fn{(assign \_ rhs)} & \fn{(discard-assign rhs)} \\
 Compound assign & \fn{(assign-operate + lhs rhs)} & \fn{(compound-assign "+" lhs rhs)} \\
+Incr/decr & \fn{(assign-operate + lhs 1)} & \fn{(post-inc lhs)} \\
 Send & \fn{(send ch e)} & \fn{(send ch e)} \\
 Receive & \fn{(recv ch lv)} & \fn{(recv ch lv)} \\
+Skip & \fn{skip} & \fn{(skip)} \\
+Assert & \fn{(eval (apply (id assert) e))} & \fn{(assert e)} \\
+Print & \fn{(eval (apply (id print) e))} & \fn{(print e)} \\
+Abort & \fn{(eval (apply (id abort)))} & \fn{(abort)} \\
+Wait & \fn{(waitfor e)} & \fn{(wait e)} \\
 Var decl & \fn{(var (decl (id x) type dir init))} & \fn{(var-decl "x" type)} \\
+Var decl + init & \fn{(var (decl (id x) type dir e))} & \fn{(var-decl-init "x" type e)} \\
+Const decl & \fn{(const (id x) e)} & \fn{(const-def "x" e)} \\
+Ghost assign & stripped & \fn{(ghost-assign lhs rhs)} \\
+%% --- Control flow ---
+Det.\ selection & \fn{(if (g1 body1) (g2 body2))} & \fn{(sel (guard g1 body1) ...)} \\
+Nondet.\ selection & \fn{(nondet-if (g1 b1) (g2 b2))} & \fn{(nondet-sel ...)} \\
+Simple-if & \fn{(if (g body))} & \fn{(simple-if g body)} \\
+Else guard & \fn{(else body)} & \fn{(else-guard body)} \\
+Det.\ repetition & \fn{(do (g1 body1) (g2 body2))} & \fn{(loop (guard g1 body1) ...)} \\
+Nondet.\ repetition & \fn{(nondet-do ...)} & \fn{(nondet-loop ...)} \\
+Infinite loop & \fn{(do (body))} & \fn{(loop body)} \\
+Counted loop & \fn{(sequential-loop i rng body)} & \fn{(elab-loop "i" rng body)} \\
+Parallel loop & \fn{(parallel-loop i rng body)} & \fn{(elab-par-loop "i" rng body)} \\
+Repl.\ selection & \fn{(repl-if i rng guard body)} & \fn{(repl-det-guard ...)} \\
+Block & \fn{var...begin...end} & \fn{(chp-var-block decls body)} \\
+Type decl (block) & \fn{(type-def name type)} & \fn{(type-def "name" type)} \\
+\midrule
+\multicolumn{3}{l}{\textbf{Expressions (constructors)}} \\
+Array ctor & \fn{(array-constructor e0 e1 ...)} & \fn{(array-ctor ...)} \\
+Record ctor & \fn{(record-constructor (f1 e1) ...)} & \fn{(record-ctor ...)} \\
+\midrule
+\multicolumn{3}{l}{\textbf{Enum access (all forms)}} \\
+Local & \fn{(member-access (id state) idle)} & \fn{(field-access (ident "state") "idle")} \\
+Qualified & \fn{(member-access (member-access (id Mod) T) v)} & \fn{(call-qualified "Mod" "T.v")} \\
+Generic & \fn{via elaborator} & \fn{Fp(32).flag.overflow} \\
 \midrule
 \multicolumn{3}{l}{\textbf{Types}} \\
-Integer & \fn{(integer \#f \#f W ())} & \fn{(bits-type W)} \\
-Signed & \fn{(integer \#f \#t W ())} & \fn{(sbits-type W)} \\
-Boolean & \fn{(boolean \#f)} & \fn{(bool-type)} \\
-String & \fn{(string \#f)} & \fn{(string-type)} \\
-Structure & \fn{(structure \#f name)} & \fn{(record-type ...)} \\
+\fn{bits[W]} & \fn{(integer \#f \#f W ())} & \fn{(bits-type W)} \\
+\fn{sbits[W]} & \fn{(integer \#f \#t W ())} & \fn{(sbits-type W)} \\
+\fn{nat[lo..hi]} & \fn{(integer \#f \#f W (lo hi))} & \fn{(nat-type lo hi)} \\
+\fn{nat[N]} & \fn{(integer \#f \#f N (0 $2^N{-}1$))} & \fn{(nat-sugar-type N)} \\
+\fn{int[lo..hi]} & \fn{(integer \#f \#t W (lo hi))} & \fn{(int-type lo hi)} \\
+\fn{int[N]} & \fn{(integer \#f \#t N (...))} & \fn{(int-sugar-type N)} \\
+\fn{nat} & \fn{(integer \#f \#f () ())} & \fn{(nat-unbounded)} \\
+\fn{int} & \fn{(integer \#f \#t () ())} & \fn{(int-unbounded)} \\
+\fn{bool} & \fn{(boolean \#f)} & \fn{(bool-type)} \\
+\fn{string} & \fn{(string \#f)} & \fn{(string-type)} \\
+\fn{nil} & sync-only channel & \fn{(nil-type)} \\
+Record & \fn{(structure \#f name)} & \fn{(record-type ...)} \\
 Array & \fn{(array (range lo hi) elem)} & \fn{(array-type lo hi elem)} \\
+Enum & \fn{(enum-type ...)} $\to$ elab & \fn{(enum-type ...)} \\
+Represents & \fn{(represents-type ...)} $\to$ elab & \fn{(represents-type ...)} \\
+Set & \fn{(set-type T)} $\to$ elab & \fn{(set-type T)} \\
+Channel & \fn{channel(N)} & \fn{(channel-type N)} \\
+Process & \fn{(process-type ports)} & \fn{(process-type ports)} \\
+Ghost seq & stripped & \fn{(ghost-seq-type T)} \\
+Ghost set & stripped & \fn{(ghost-set-type T)} \\
+Ghost map & stripped & \fn{(ghost-map-type K V)} \\
+Ghost option & stripped & \fn{(ghost-option-type T)} \\
 \bottomrule
 \end{longtable}
 \end{center}
@@ -297,12 +389,14 @@ Method & Current & Target \\
 
 \textbf{Operator mapping for MkBinop:}
 \begin{lstlisting}
-add -> +      sub -> -      mul -> *
-div -> /      mod -> %      exp -> **
+add -> +      sub -> -        mul -> *
+div -> /      mod -> %        exp -> **
+floored-div -> floordiv       floored-mod -> floormod
 lshift -> <<  rshift -> >>
-bit-and -> &  bit-or -> |   bit-xor -> ^
+bit-and -> &  bit-or -> |     bit-xor -> ^
 eq -> ==      ne -> !=
-lt -> <       gt -> >       le -> <=    ge -> >=
+lt -> <       gt -> >         le -> <=    ge -> >=
+&& -> &&      || -> ||
 \end{lstlisting}
 
 After this phase: \fn{cast3c-convert-expr} becomes ~100 lines
@@ -368,6 +462,18 @@ After this phase: \fn{cast3c-convert-type} is eliminated.
   by the post-parse pass after field layout computation.
 \end{itemize}
 
+\subsection{Boolean semantics: b2i}
+
+FCSP defines \fn{b2i(true) = -1}.  CHP-3 defines
+\fn{b2i(true) = 1} (LRM~S11.8, intentional departure).
+If cspc internally assumes FCSP's convention, the \fn{b2i}
+implementation must check \fn{(chp3-mode?)} and return~1
+instead of~$-1$.
+
+Currently \fn{codegen-m3.scm} handles this via
+\fn{m3-compile-value} for boolean-in-integer contexts.
+Verify this is correct after the adapter is removed.
+
 \textbf{Critical: enums are distinct types.}  They are not
 integers.  \fn{c + 1} where \fn{c : color} is a type error.
 \fn{n := c} where \fn{n : bits[8]} is a type error (use
@@ -390,13 +496,47 @@ Method & Current & Target \\
 \fn{MkVarDeclInit} & \fn{(var-decl-init "x" type e)} & \fn{(var (decl (id x) type none e))} \\
 \fn{MkCompoundAssign} & \fn{(compound-assign op lhs rhs)} & \fn{(assign-operate op lhs rhs)} \\
 \fn{MkFormal} & \fn{(formal "x" dir type)} & \fn{(decl (id x) type dir ())} \\
+\fn{MkDetSel} & \fn{(sel (guard g b) ...)} & \fn{(if (g b) ...)} \\
+\fn{MkNondetSel} & \fn{(nondet-sel ...)} & \fn{(nondet-if ...)} \\
+\fn{MkSimpleIf} & \fn{(simple-if g b)} & \fn{(if (g b))} \\
+\fn{MkElseGuard} & \fn{(else-guard b)} & \fn{(else b)} \\
+\fn{MkDetLoop} & \fn{(loop (guard g b) ...)} & \fn{(do (g b) ...)} \\
+\fn{MkNondetLoop} & \fn{(nondet-loop ...)} & \fn{(nondet-do ...)} \\
+\fn{MkInfLoop} & \fn{(loop b)} & \fn{(do (b))} \\
+\fn{MkCountedLoop} & \fn{(elab-loop i rng b)} & \fn{(sequential-loop i rng b)} \\
+\fn{MkParLoop} & \fn{(elab-par-loop i rng b)} & \fn{(parallel-loop i rng b)} \\
+\fn{MkReplGuard} & \fn{(repl-det-guard ...)} & \fn{(repl-if i rng g b)} \\
+\fn{MkConstDecl} & \fn{(const-def "x" e)} & \fn{(const (id x) e)} \\
+\fn{MkTypeDecl} & \fn{(type-def "x" type)} & \fn{(type-def (id x) type)} \\
+\fn{MkSkip} & \fn{(skip)} & \fn{skip} \\
+\fn{MkAbort} & \fn{(abort)} & \fn{(eval (apply (id abort)))} \\
+\fn{MkAssert} & \fn{(assert e)} & \fn{(eval (apply (id assert) e))} \\
+\fn{MkPrint} & \fn{(print e)} & \fn{(eval (apply (id print) e))} \\
+\fn{MkWait} & \fn{(wait e)} & \fn{(waitfor e)} \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\fn{assign}, \fn{send}, \fn{recv}, \fn{skip} are already the
-same.  Selection, repetition, and guards may need adjustments
-to match cspc's guard format exactly.
+\fn{assign}, \fn{send}, \fn{recv} are already the same in
+both formats.
+
+\textbf{Selection and repetition:}  cspc uses \fn{if}/\fn{nondet-if}
+for selection and \fn{do}/\fn{nondet-do} for repetition.
+CHP-3 uses \fn{sel}/\fn{nondet-sel} and \fn{loop}/\fn{nondet-loop}.
+The guard format is the same: \fn{(guard-expr body)}.
+
+Key distinctions:
+\begin{itemize}[nosep]
+\item Deterministic (\fn{[]}) vs nondeterministic (\fn{:})
+  separator: the parser already distinguishes these via
+  separate grammar productions.  Map to \fn{if}/\fn{nondet-if}
+  and \fn{do}/\fn{nondet-do}.
+\item Simple-if \fn{\#[ g -> S ]}: maps to \fn{(if (g body))}
+  with a single guard (no else).
+\item Else guard: maps to \fn{(else body)}.
+\item Infinite loop \fn{*[ S ]}: maps to \fn{(do (body))} with
+  no guard.
+\end{itemize}
 
 After this phase: \fn{cast3c-convert-stmt} is eliminated except
 for ~40 lines of ghost stripping.
@@ -548,6 +688,141 @@ grep-and-replace with verification.
 The change is: everywhere these files match on a cast3fe tag,
 change to the cspc tag.  No intermediate state where some
 files use one format and others use another.
+
+%% ============================================================
+\section{Pipeline Enhancements Beyond the Type System}
+
+CHP-3 extends FCSP with features that require cspc pipeline
+changes, not just adapter-level lowering.  This section
+inventories each and its implementation status.
+
+\subsection{Procedures (proc-call)}
+\textbf{Status: implemented.}
+The inliner (\file{inline.scm}) emits \fn{proc-call} nodes
+for procedures (three-way dispatch: procedure $\to$
+\fn{proc-call}, task $\to$ inline, intrinsic $\to$
+\fn{call-intrinsic}).  The codegen (\file{codegen-m3.scm}
+lines~2752--2787, 3000--3019) handles \fn{proc-call} in
+assignment RHS and eval statement contexts.
+\fn{do-m3-procedure!} emits M3 \fn{PROCEDURE} declarations.
+VALUE parameter temps are inserted after compile6!.
+
+\subsection{Tasks with port-typed parameters (CBR aliasing)}
+\textbf{Status: implemented.}
+\file{inline.scm} lines~13--30 maintain a CBR alias table.
+Pre-registration of aliases for OUT/INOUT port params before
+\fn{uniquify-function-text} ensures the alias substitution
+fires.
+
+\subsection{Replicated selection with runtime bound}
+\textbf{Status: partially implemented.}
+Static replication (compile-time bound) is fully supported
+via \file{selection.scm} and \file{loops.scm}.  Sequential
+loops generate native \fn{FOR} loops or dynamic Mpz loops
+in the codegen.
+
+\textbf{Open:} Replicated \emph{selection guards} with a
+\emph{runtime} iteration count:
+\begin{lstlisting}
+[] i : N : guard(i) -> body(i)
+\end{lstlisting}
+where \fn{N} is a runtime variable, not a constant.  This
+requires the codegen to emit a loop that evaluates guards
+dynamically.  Both deterministic (\fn{[]}) and
+nondeterministic (\fn{:}) variants are needed.  The
+blocking/scheduling framework must handle the case where
+multiple dynamically-generated guards are true.
+
+\textbf{Nondeterministic replication} (\fn{: i : N :}) is
+handled by the \fn{nondet-if} dispatch in
+\file{selection.scm}.
+
+\subsection{Unbounded channels (RefChannel)}
+\textbf{Status: infrastructure exists, codegen not wired.}
+\file{cspsimlib/src/RefChannel.ig} and \file{RefChannel.mg}
+define channel generics for \fn{DynamicInt.T} (pass by
+reference).  The codegen (\file{codegen-m3.scm}) currently
+only generates \fn{UIntNChan} (fixed-width channels).  It
+does not use \fn{RefChannel} for unbounded port types.
+Issue~\#31.
+
+\subsection{Checked overflow (ranges slot)}
+\textbf{Status: not implemented.}
+\fn{ForceRange} in generated \fn{UIntN.m3} uses
+\fn{Word.And(src, Mask)} --- truncation, not range checking.
+Both native and dynamic paths truncate.  CHP-3 requires
+abort on out-of-range for \fn{nat[lo..hi]} and
+\fn{int[lo..hi]}.
+
+The ranges slot \fn{(lo hi)} in the type tuple carries the
+bounds.  The codegen must check: if ranges is non-empty,
+emit a range check (abort) instead of a mask (truncate).
+The interval analysis (\file{interval.scm},
+\fn{get-type-range}) should read the ranges slot for tighter
+initial ranges.  Issue~\#2.
+
+\subsection{Boolean as distinct type}
+\textbf{Status: implemented.}
+\fn{boolean-type?} predicate dispatches in the codegen.
+Booleans use \fn{CspBoolean.T} (= M3 \fn{BOOLEAN}).
+Guard variables use \fn{(boolean \#f)} type.  No implicit
+coercion with integers.
+
+\subsection{Signed types (SInt)}
+\textbf{Status: implemented.}
+\fn{SInt} interface generation works.  \fn{m3-sint-type?}
+predicate, signed flag checks, sign-extension in
+\fn{ForceRange}.
+
+\subsection{String type}
+\textbf{Status: implemented (simulation only).}
+\fn{string-type?} dispatches to \fn{TEXT} in M3.
+String concatenation, conversion, and printing work.
+Not synthesizable by design.
+
+\subsection{Conditional expression}
+\textbf{Status: implemented (desugared).}
+\fn{choose.scm} desugars \fn{(? g -> e1 : e2)} to a
+sequence of temp assignments and a local-if.
+
+\subsection{Discard assignment (\_ := expr)}
+\textbf{Status: implemented in adapter.}
+The adapter (\file{cast3c-adapter.scm}) converts
+\fn{(\_ := expr)} to \fn{(eval expr)}.  The pipeline
+sees an \fn{eval} statement.  No pipeline changes needed.
+
+\subsection{Elaboration-time evaluation of procedures}
+\textbf{Status: not a pipeline concern.}
+Module-level procedures are evaluated by the elaborator,
+not by the cspc pipeline.  The pipeline compiles them as
+runtime M3 \fn{PROCEDURE}s.
+
+\subsection{Summary}
+
+\begin{center}
+\begin{tabular}{llp{5cm}}
+\toprule
+Feature & Status & Action \\
+\midrule
+Procedures & Implemented & None \\
+Task CBR & Implemented & None \\
+Repl.\ selection (static) & Implemented & None \\
+Repl.\ selection (runtime) & Partial & Codegen: dynamic guard loop \\
+Unbounded channels & Infra exists & Codegen: wire RefChannel \\
+Checked overflow & Not impl. & Codegen: range check \\
+Boolean distinct & Implemented & None \\
+Signed types & Implemented & None \\
+String type & Implemented & None \\
+Conditional expr & Implemented & None (desugared) \\
+Discard assign & Implemented & None (adapter) \\
+Elab-time eval & N/A & None \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Three items need pipeline work: runtime replicated selection
+(codegen), unbounded channels (codegen), and checked overflow
+(codegen + interval analysis).
 
 %% ============================================================
 \section{What Does Not Change}
