@@ -1059,10 +1059,12 @@
     ;; Recurse
     (else (map cast3c-substitute-constants sexp))))
 
-;; Substitute (ident "NAME") with enum value where NAME is a member of a
-;; known enum (registered via cast3c-process-type-defs!).  This is what
-;; lets MIPS specs use OP_SPECIAL etc. as bare names in the body rather
-;; than as raw const declarations.  Run AFTER type-defs are registered.
+;; Substitute enum value references with integer literals.
+;; Handles two forms:
+;;   (field-access (ident "T") "value") — qualified enum access (T.value)
+;;   (ident "NAME") — bare enum name (legacy, pre-scoped-enum code)
+;; The elaborator now enforces qualified access (T.value), but bare names
+;; may still appear in legacy designs.  Run AFTER type-defs are registered.
 ;;
 ;; The lookup uses cast3c-lookup-enum-constant which prefers the LAST
 ;; registered enum (so represents-types win over the bare enum-type they
@@ -1070,6 +1072,20 @@
 (define (cast3c-substitute-enum-refs sexp)
   (cond
     ((not (pair? sexp)) sexp)
+    ;; Qualified enum access: (field-access (ident "T") "value")
+    ((and (eq? (car sexp) 'field-access)
+          (pair? (cadr sexp))
+          (eq? (car (cadr sexp)) 'ident)
+          (string? (cadr (cadr sexp)))
+          (string? (caddr sexp)))
+     (let* ((type-name (cadr (cadr sexp)))
+            (value-name (caddr sexp))
+            (val (cast3c-enum-lookup type-name value-name)))
+       (if val
+           (list 'int-lit val)
+           ;; Not an enum — recurse normally
+           (map cast3c-substitute-enum-refs sexp))))
+    ;; Bare enum name: (ident "NAME") — legacy support
     ((and (eq? (car sexp) 'ident)
           (string? (cadr sexp)))
      (let ((hit (cast3c-lookup-enum-constant (cadr sexp))))

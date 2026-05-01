@@ -250,32 +250,43 @@
        (list 'bits base lo hi)))
 
     ;; Field access: (field-access expr "name")
-    ;; If it's a qualified constant (Intf.CONST), resolve to the value.
-    ;; Otherwise emit (member-access expr name) for struct field access.
+    ;; Resolution order:
+    ;;   1. Qualified enum value (T.value) — look up in *cast3c-enum-types*
+    ;;   2. Qualified constant (Intf.CONST) — look up in *cast3c-iface-constants*
+    ;;   3. Top-level constant by bare name
+    ;;   4. Struct field access (runtime)
     ((eq? (car expr) 'field-access)
      (let* ((base-raw (cadr expr))
             (field-str (caddr expr))
-            ;; Check if base is (ident "IntfName") — qualified constant ref
-            (intf-name (if (and (pair? base-raw) (eq? (car base-raw) 'ident))
+            ;; Check if base is (ident "Name") — qualified ref
+            (base-name (if (and (pair? base-raw) (eq? (car base-raw) 'ident))
                           (cadr base-raw) #f))
-            (iface-entry (if intf-name
-                             (assoc intf-name *cast3c-iface-constants*)
-                             #f))
-            (const-val (or (if iface-entry
-                              (let ((cv (assoc field-str (cdr iface-entry))))
-                                (if cv (cdr cv) #f))
-                              #f)
-                           ;; Also check top-level constants by bare name
-                           (let ((cv (assoc field-str *cast3c-constants*)))
-                             (if cv (cdr cv) #f)))))
-       (if const-val
-           ;; Resolved to a constant value
-           (if (number? const-val) const-val
-               (cast3c-convert-expr const-val))
-           ;; Not a qualified constant — struct field access
-           (let ((base (cast3c-convert-expr base-raw))
-                 (field (string->symbol field-str)))
-             (list 'member-access base field)))))
+            ;; 1. Enum type qualified access: T.value
+            (enum-val (if base-name
+                          (cast3c-enum-lookup base-name field-str)
+                          #f)))
+       (if enum-val
+           ;; Resolved to an enum value (integer)
+           enum-val
+           ;; 2-3. Interface constants or top-level constants
+           (let* ((iface-entry (if base-name
+                                   (assoc base-name *cast3c-iface-constants*)
+                                   #f))
+                  (const-val (or (if iface-entry
+                                    (let ((cv (assoc field-str (cdr iface-entry))))
+                                      (if cv (cdr cv) #f))
+                                    #f)
+                                 ;; Also check top-level constants by bare name
+                                 (let ((cv (assoc field-str *cast3c-constants*)))
+                                   (if cv (cdr cv) #f)))))
+             (if const-val
+                 ;; Resolved to a constant value
+                 (if (number? const-val) const-val
+                     (cast3c-convert-expr const-val))
+                 ;; 4. Not a qualified constant — struct field access
+                 (let ((base (cast3c-convert-expr base-raw))
+                       (field (string->symbol field-str)))
+                   (list 'member-access base field)))))))
 
     ;; Array access: (array-access expr idx) → (array-access expr idx)
     ((eq? (car expr) 'array-access)
