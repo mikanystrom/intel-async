@@ -1,0 +1,33 @@
+(* Set operations: union, intersection, difference *)
+interface EnumSetOps;
+  type flag = { a, b, c, d };
+  type flagset = set of flag;
+  type T <: process ();
+end EnumSetOps.
+
+module EnumSetOps;
+  reveal T = process
+    chp {
+      var s1 : flagset;
+      var s2 : flagset;
+      var s3 : flagset;
+      begin
+        s1 := set of flag { flag.a, flag.b };
+        s2 := set of flag { flag.b, flag.c };
+        s3 := s1 + s2;
+        print(b2i(flag.a in s3));
+        print(b2i(flag.b in s3));
+        print(b2i(flag.c in s3));
+        print(b2i(flag.d in s3));
+        s3 := s1 * s2;
+        print(b2i(flag.a in s3));
+        print(b2i(flag.b in s3));
+        print(b2i(flag.c in s3));
+        s3 := s1 - s2;
+        print(b2i(flag.a in s3));
+        print(b2i(flag.b in s3))
+      end
+    }
+  end;
+begin
+end EnumSetOps.

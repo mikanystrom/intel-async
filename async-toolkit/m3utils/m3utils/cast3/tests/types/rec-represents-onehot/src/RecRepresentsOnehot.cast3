@@ -1,0 +1,22 @@
+(* Record with onehot-encoded enum *)
+interface RecRepresentsOnehot;
+  type phase = { fetch, dec, execute, writeback };
+  type phase_oh = represents phase as onehot;
+  type R = record p : phase_oh; valid : bool; end;
+  type T <: process ();
+end RecRepresentsOnehot.
+
+module RecRepresentsOnehot;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.p := rep(phase.execute, phase_oh);
+        r.valid := true;
+        print(ord(abstract(r.p)));
+        print(b2i(r.valid))
+      end
+    }
+  end;
+begin
+end RecRepresentsOnehot.

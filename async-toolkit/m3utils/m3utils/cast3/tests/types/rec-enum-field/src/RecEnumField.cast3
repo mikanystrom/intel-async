@@ -1,0 +1,21 @@
+(* Record with enum field *)
+interface RecEnumField;
+  type color = { red, green, blue };
+  type R = record c : color; x : bits[8]; end;
+  type T <: process ();
+end RecEnumField.
+
+module RecEnumField;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.c := color.green;
+        r.x := 42;
+        print(ord(r.c));
+        print(r.x)
+      end
+    }
+  end;
+begin
+end RecEnumField.

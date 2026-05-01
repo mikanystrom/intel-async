@@ -1,0 +1,21 @@
+(* Represents with onehot encoding *)
+interface EnumReprOnehot;
+  type ch = { a, b, c, d };
+  type ch_oh = represents ch as onehot;
+  type T <: process ();
+end EnumReprOnehot.
+
+module EnumReprOnehot;
+  reveal T = process
+    chp {
+      var x : ch_oh;
+      begin
+        x := rep(ch.a, ch_oh);
+        print(ord(abstract(x)));
+        x := rep(ch.c, ch_oh);
+        print(ord(abstract(x)))
+      end
+    }
+  end;
+begin
+end EnumReprOnehot.

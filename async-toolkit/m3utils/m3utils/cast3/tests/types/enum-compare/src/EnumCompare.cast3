@@ -1,0 +1,21 @@
+(* Enum equality and inequality *)
+interface EnumCompare;
+  type mode = { off, standby, active };
+  type T <: process ();
+end EnumCompare.
+
+module EnumCompare;
+  reveal T = process
+    chp {
+      var m : mode;
+      begin
+        m := mode.standby;
+        print(b2i(m = mode.standby));
+        print(b2i(m # mode.standby));
+        print(b2i(m = mode.off));
+        print(b2i(m # mode.off))
+      end
+    }
+  end;
+begin
+end EnumCompare.

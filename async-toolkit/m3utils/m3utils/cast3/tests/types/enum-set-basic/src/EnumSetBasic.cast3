@@ -1,0 +1,22 @@
+(* Set of enum: membership, union, intersection *)
+interface EnumSetBasic;
+  type color = { red, green, blue, yellow };
+  type colorset = set of color;
+  type T <: process ();
+end EnumSetBasic.
+
+module EnumSetBasic;
+  reveal T = process
+    chp {
+      var s : colorset;
+      begin
+        s := set of color { color.red, color.blue };
+        print(b2i(color.red in s));
+        print(b2i(color.green in s));
+        print(b2i(color.blue in s));
+        print(b2i(color.yellow in s))
+      end
+    }
+  end;
+begin
+end EnumSetBasic.

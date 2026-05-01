@@ -1,0 +1,22 @@
+(* Record with represents-encoded enum field *)
+interface RecRepresentsField;
+  type state = { idle, run, halt };
+  type state_enc = represents state as { state.idle = 0, state.run = 5, state.halt = 7 };
+  type R = record mode : state_enc; data : bits[8]; end;
+  type T <: process ();
+end RecRepresentsField.
+
+module RecRepresentsField;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.mode := rep(state.run, state_enc);
+        r.data := 99;
+        print(ord(abstract(r.mode)));
+        print(r.data)
+      end
+    }
+  end;
+begin
+end RecRepresentsField.

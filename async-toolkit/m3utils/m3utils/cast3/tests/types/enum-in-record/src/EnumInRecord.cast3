@@ -1,0 +1,26 @@
+(* Enum as record field *)
+interface EnumInRecord;
+  type opcode = { add, sub, mul, halt };
+  type instr = record op : opcode; imm : bits[8]; end;
+  type T <: process ();
+end EnumInRecord.
+
+module EnumInRecord;
+  reveal T = process
+    chp {
+      var i : instr;
+      begin
+        i.op := opcode.mul;
+        i.imm := 42;
+        print(ord(i.op));
+        print(i.imm);
+        [ i.op = opcode.add -> print(0)
+        [] i.op = opcode.sub -> print(1)
+        [] i.op = opcode.mul -> print(2)
+        [] i.op = opcode.halt -> print(3)
+        ]
+      end
+    }
+  end;
+begin
+end EnumInRecord.

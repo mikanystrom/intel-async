@@ -1,0 +1,30 @@
+(* Enum as VAR procedure parameter *)
+interface EnumProcVarParam;
+  type state = { off, on };
+  procedure toggle(+-s : state);
+  type T <: process ();
+end EnumProcVarParam.
+
+module EnumProcVarParam;
+  procedure toggle(+-s : state) =
+  begin
+    [ s = state.off -> s := state.on
+    [] s = state.on -> s := state.off
+    ]
+  end toggle;
+
+  reveal T = process
+    chp {
+      var s : state;
+      begin
+        s := state.off;
+        print(ord(s));
+        toggle(s);
+        print(ord(s));
+        toggle(s);
+        print(ord(s))
+      end
+    }
+  end;
+begin
+end EnumProcVarParam.

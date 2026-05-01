@@ -1,0 +1,21 @@
+(* Represents with custom encoding *)
+interface EnumReprCustom;
+  type cmd = { nop, read, write, reset };
+  type cmd_enc = represents cmd as { cmd.nop = 0, cmd.read = 1, cmd.write = 2, cmd.reset = 7 };
+  type T <: process ();
+end EnumReprCustom.
+
+module EnumReprCustom;
+  reveal T = process
+    chp {
+      var c : cmd_enc;
+      begin
+        c := rep(cmd.write, cmd_enc);
+        print(ord(abstract(c)));
+        c := rep(cmd.reset, cmd_enc);
+        print(ord(abstract(c)))
+      end
+    }
+  end;
+begin
+end EnumReprCustom.

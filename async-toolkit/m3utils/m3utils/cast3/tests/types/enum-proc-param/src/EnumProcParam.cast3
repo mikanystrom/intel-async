@@ -1,0 +1,32 @@
+(* Enum as procedure parameter *)
+interface EnumProcParam;
+  type color = { red, green, blue };
+  procedure next_color(-c : color) : color;
+  type T <: process ();
+end EnumProcParam.
+
+module EnumProcParam;
+  procedure next_color(-c : color) : color =
+  begin
+    [ c = color.red -> next_color := color.green
+    [] c = color.green -> next_color := color.blue
+    [] c = color.blue -> next_color := color.red
+    ]
+  end next_color;
+
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := color.red;
+        c := next_color(c);
+        print(ord(c));
+        c := next_color(c);
+        print(ord(c));
+        c := next_color(c);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end EnumProcParam.

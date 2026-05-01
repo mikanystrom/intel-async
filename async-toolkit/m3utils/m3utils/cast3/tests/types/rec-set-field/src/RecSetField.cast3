@@ -1,0 +1,24 @@
+(* Record with set field *)
+interface RecSetField;
+  type color = { red, green, blue };
+  type colorset = set of color;
+  type R = record flags : colorset; tag : bits[8]; end;
+  type T <: process ();
+end RecSetField.
+
+module RecSetField;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.flags := set of color { color.red, color.blue };
+        r.tag := 7;
+        print(b2i(color.red in r.flags));
+        print(b2i(color.green in r.flags));
+        print(b2i(color.blue in r.flags));
+        print(r.tag)
+      end
+    }
+  end;
+begin
+end RecSetField.

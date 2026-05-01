@@ -1,0 +1,24 @@
+(* Represents with ordinal encoding *)
+interface EnumReprOrd;
+  type state = { idle, run, halt };
+  type state_enc = represents state as ord;
+  type T <: process ();
+end EnumReprOrd.
+
+module EnumReprOrd;
+  reveal T = process
+    chp {
+      var s : state_enc;
+      var n : bits[8];
+      begin
+        s := rep(state.idle, state_enc);
+        n := ord(abstract(s));
+        print(n);
+        s := rep(state.halt, state_enc);
+        n := ord(abstract(s));
+        print(n)
+      end
+    }
+  end;
+begin
+end EnumReprOrd.

@@ -1,0 +1,26 @@
+(* Enum in selection guards *)
+interface EnumGuard;
+  type state = { idle, running, done };
+  type T <: process ();
+end EnumGuard.
+
+module EnumGuard;
+  reveal T = process
+    chp {
+      var s : state;
+      begin
+        s := state.idle;
+        [ s = state.idle -> print(0)
+        [] s = state.running -> print(1)
+        [] s = state.done -> print(2)
+        ];
+        s := state.done;
+        [ s = state.idle -> print(0)
+        [] s = state.running -> print(1)
+        [] s = state.done -> print(2)
+        ]
+      end
+    }
+  end;
+begin
+end EnumGuard.

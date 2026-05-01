@@ -1,0 +1,21 @@
+(* Represents with gray encoding *)
+interface EnumReprGray;
+  type level = { low, mid, high };
+  type level_g = represents level as gray;
+  type T <: process ();
+end EnumReprGray.
+
+module EnumReprGray;
+  reveal T = process
+    chp {
+      var x : level_g;
+      begin
+        x := rep(level.low, level_g);
+        print(ord(abstract(x)));
+        x := rep(level.high, level_g);
+        print(ord(abstract(x)))
+      end
+    }
+  end;
+begin
+end EnumReprGray.

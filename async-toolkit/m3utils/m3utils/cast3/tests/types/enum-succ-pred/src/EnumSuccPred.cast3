@@ -1,0 +1,23 @@
+(* succ() and pred() *)
+interface EnumSuccPred;
+  type phase = { fetch, exec, store };
+  type T <: process ();
+end EnumSuccPred.
+
+module EnumSuccPred;
+  reveal T = process
+    chp {
+      var p : phase;
+      begin
+        p := phase.fetch;
+        p := succ(p);
+        print(ord(p));
+        p := succ(p);
+        print(ord(p));
+        p := pred(p);
+        print(ord(p))
+      end
+    }
+  end;
+begin
+end EnumSuccPred.

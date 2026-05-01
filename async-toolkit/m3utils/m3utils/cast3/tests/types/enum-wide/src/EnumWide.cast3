@@ -1,0 +1,23 @@
+(* Enum with 16 values — needs 4 bits *)
+interface EnumWide;
+  type hex = { h0, h1, h2, h3, h4, h5, h6, h7,
+               h8, h9, hA, hB, hC, hD, hE, hF };
+  type T <: process ();
+end EnumWide.
+
+module EnumWide;
+  reveal T = process
+    chp {
+      var h : hex;
+      begin
+        h := hex.h0;
+        print(ord(h));
+        h := hex.hF;
+        print(ord(h));
+        h := hex.h8;
+        print(ord(h))
+      end
+    }
+  end;
+begin
+end EnumWide.

@@ -1,0 +1,22 @@
+(* Basic enum: declare, assign, compare *)
+interface EnumBasic;
+  type color = { red, green, blue };
+  type T <: process ();
+end EnumBasic.
+
+module EnumBasic;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := color.red;
+        print(ord(c));
+        c := color.green;
+        print(ord(c));
+        c := color.blue;
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end EnumBasic.

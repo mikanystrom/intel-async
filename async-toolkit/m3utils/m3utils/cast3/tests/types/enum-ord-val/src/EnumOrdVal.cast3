@@ -1,0 +1,24 @@
+(* ord() and val() conversions *)
+interface EnumOrdVal;
+  type fruit = { apple, banana, cherry, date };
+  type T <: process ();
+end EnumOrdVal.
+
+module EnumOrdVal;
+  reveal T = process
+    chp {
+      var f : fruit;
+      var n : bits[8];
+      begin
+        f := fruit.cherry;
+        n := ord(f);
+        print(n);
+        f := val(0, fruit);
+        print(ord(f));
+        f := val(3, fruit);
+        print(ord(f))
+      end
+    }
+  end;
+begin
+end EnumOrdVal.
