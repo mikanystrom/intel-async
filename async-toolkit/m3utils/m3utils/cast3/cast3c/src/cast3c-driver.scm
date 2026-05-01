@@ -1140,7 +1140,17 @@
           (string? (caddr sexp)))
      (let* ((type-name (cadr (cadr sexp)))
             (value-name (caddr sexp))
-            (val (cast3c-enum-lookup type-name value-name)))
+            ;; Prefer _repr encoding over _enum ordinal
+            (repr-name (let ((len (string-length type-name)))
+                         (if (and (> len 5)
+                                  (string=? (substring type-name (- len 5) len)
+                                            "_enum"))
+                             (string-append (substring type-name 0 (- len 5))
+                                            "_repr")
+                             #f)))
+            (repr-val (and repr-name
+                           (cast3c-enum-lookup repr-name value-name)))
+            (val (or repr-val (cast3c-enum-lookup type-name value-name))))
        (if val
            (list 'int-lit val)
            (map cast3c-substitute-enum-refs sexp))))
@@ -1152,9 +1162,21 @@
           (symbol? (caddr sexp)))
      (let* ((type-name (symbol->string (cadr (cadr sexp))))
             (value-name (symbol->string (caddr sexp)))
-            (val (cast3c-enum-lookup type-name value-name)))
+            ;; If this is a T_enum type and there's a T_repr with
+            ;; explicit encoding, use the repr's encoding value
+            ;; (the hardware value) rather than the ordinal.
+            (repr-name (let ((len (string-length type-name)))
+                         (if (and (> len 5)
+                                  (string=? (substring type-name (- len 5) len)
+                                            "_enum"))
+                             (string-append (substring type-name 0 (- len 5))
+                                            "_repr")
+                             #f)))
+            (repr-val (and repr-name
+                           (cast3c-enum-lookup repr-name value-name)))
+            (val (or repr-val (cast3c-enum-lookup type-name value-name))))
        (if val
-           val  ;; bare number in new format
+           val
            (map cast3c-substitute-enum-refs sexp))))
     ;; Old format: Bare enum name: (ident "NAME") — legacy support
     ((and (eq? (car sexp) 'ident)

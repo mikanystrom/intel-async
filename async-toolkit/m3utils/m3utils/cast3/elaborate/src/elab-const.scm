@@ -114,20 +114,66 @@
                        (memq (car member) '(type-def type-opaque)))
                   member)
                  (else expr))))
-            ;; Enum type: T.value — return the ordinal of value in T
+            ;; Enum type: T.value — return the ordinal of value in T,
+            ;; OR the represents encoding if a _repr type exists.
+            ;; When the enum has a represents type with explicit encoding,
+            ;; the encoding value is the hardware value (e.g., opcode 32
+            ;; for OP_LB), not the ordinal position (17).
             ((and ir (pair? ir) (eq? (car ir) 'type-def)
                   (pair? (caddr ir)) (eq? (car (caddr ir)) 'enum-type))
              (let* ((enum-ty (caddr ir))
-                    (vals (cdr enum-ty)))
-               (let find ((vs vals) (idx 0))
-                 (cond
-                  ((null? vs)
-                   (elab-error (string-append
-                    "Semantic error: '" field "' is not a value of enum type '"
-                    base-name "'."))
-                   0)
-                  ((string=? (car vs) field) idx)
-                  (else (find (cdr vs) (+ idx 1)))))))
+                    (vals (cdr enum-ty))
+                    ;; Check for a _repr represents type
+                    (repr-name (let ((len (string-length base-name)))
+                                 (if (and (> len 5)
+                                          (string=? (substring base-name (- len 5) len)
+                                                    "_enum"))
+                                     (string-append (substring base-name 0 (- len 5))
+                                                    "_repr")
+                                     #f)))
+                    (repr-def (and repr-name (env-lookup env repr-name)))
+                    (repr-ty (and repr-def (pair? repr-def)
+                                  (eq? (car repr-def) 'type-def)
+                                  (pair? (caddr repr-def))
+                                  (eq? (car (caddr repr-def)) 'represents-type)
+                                  (caddr repr-def)))
+                    (repr-enc (and repr-ty (>= (length repr-ty) 3)
+                                   (caddr repr-ty)))
+                    (explicit-pairs
+                     (and repr-enc (pair? repr-enc)
+                          (eq? (car repr-enc) 'encoding-explicit)
+                          (cdr repr-enc))))
+               ;; Look up the field in the encoding table if available
+               (if explicit-pairs
+                   ;; Use the explicit encoding value
+                   (let find-enc ((pairs explicit-pairs))
+                     (cond
+                      ((null? pairs)
+                       ;; Encoding not found — fall back to ordinal
+                       (let find ((vs vals) (idx 0))
+                         (cond ((null? vs) 0)
+                               ((string=? (car vs) field) idx)
+                               (else (find (cdr vs) (+ idx 1))))))
+                      ((string=? (let ((k (car (car pairs))))
+                                   ;; Strip qualified prefix: "T.value" → "value"
+                                   (let ((dot (let scan ((i (- (string-length k) 1)))
+                                               (cond ((< i 0) #f)
+                                                     ((char=? (string-ref k i) #\.) i)
+                                                     (else (scan (- i 1)))))))
+                                     (if dot (substring k (+ dot 1) (string-length k)) k)))
+                                 field)
+                       (cadr (car pairs)))  ;; encoding value
+                      (else (find-enc (cdr pairs)))))
+                   ;; No represents type — use ordinal
+                   (let find ((vs vals) (idx 0))
+                     (cond
+                      ((null? vs)
+                       (elab-error (string-append
+                        "Semantic error: '" field "' is not a value of enum type '"
+                        base-name "'."))
+                       0)
+                      ((string=? (car vs) field) idx)
+                      (else (find (cdr vs) (+ idx 1))))))))
             ;; Chained access: base is not a simple ident (e.g.,
             ;; MipsTypes.opcode.OP_SUB).  Evaluate the base first;
             ;; if it resolves to an enum-type, look up the field.

@@ -622,7 +622,15 @@
                                         (let* ((type-name (substring m 0 dot-pos))
                                                (val-name (substring m (+ dot-pos 1)
                                                                     (string-length m)))
-                                               (v (cast3c-enum-lookup type-name val-name)))
+                                               ;; Prefer _repr encoding over _enum ordinal
+                                               (repr-name
+                                                (let ((len (string-length type-name)))
+                                                  (if (and (> len 5)
+                                                           (string=? (substring type-name (- len 5) len) "_enum"))
+                                                      (string-append (substring type-name 0 (- len 5)) "_repr")
+                                                      #f)))
+                                               (repr-val (and repr-name (cast3c-enum-lookup repr-name val-name)))
+                                               (v (or repr-val (cast3c-enum-lookup type-name val-name))))
                                           (if v v (list 'id (string->symbol m))))
                                         ;; Bare name: scan all enums
                                         (let eloop ((enums *cast3c-enum-types*))
