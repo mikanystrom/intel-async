@@ -542,7 +542,7 @@
                     (memq (car (car resolved-body))
                           '(det-sel sel ndet-sel if nondet-if)))
                `(,(car expr) ,(car resolved-body))
-               `(,(car expr) (det-sel (guard #t ,@resolved-body))))))
+               `(,(car expr) (if (guard #t ,@resolved-body))))))
 
         ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
         ;; <i:N:body> — N evaluated once at entry, i scoped to body.
