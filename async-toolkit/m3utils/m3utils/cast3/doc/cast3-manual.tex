@@ -1115,7 +1115,26 @@ type state = { idle, fetch, execute, writeback };
 \end{lstlisting}
 
 An ordered set of named values.  Empty enumerations (\texttt{\{\}})
-are legal.  Built-in operations:
+are legal.
+
+\paragraph{Accessing enumeration values.}
+\leavevmode
+
+Enumeration values are accessed by qualifying the value name
+with a type expression: \texttt{\textit{T}.\textit{id}}, where
+\textit{T} is any type expression that evaluates to an
+enumeration type.  The value names are scoped to the type; they
+are not injected into the enclosing scope (following
+M3, SRC-RR-52~\cite{srcrr52}~\S2).
+
+\begin{lstlisting}
+state.idle               (* type name *)
+MipsTypes.opcode_enum.OP_SPECIAL
+                         (* qualified through interface *)
+Fp(32).flag.overflow     (* through generic instantiation *)
+\end{lstlisting}
+
+Built-in operations:
 
 \begin{center}
 \begin{tabular}{ll}
