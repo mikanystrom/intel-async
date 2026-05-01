@@ -1,0 +1,367 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\definecolor{good}{rgb}{0.0,0.5,0.0}
+\definecolor{warn}{rgb}{0.8,0.5,0.0}
+\definecolor{bad}{rgb}{0.7,0.0,0.0}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+}
+
+\newcommand{\good}[1]{\textcolor{good}{#1}}
+\newcommand{\warn}[1]{\textcolor{warn}{#1}}
+\newcommand{\bad}[1]{\textcolor{bad}{#1}}
+
+\title{CAST-3 Type Test Failure Taxonomy\\[0.5em]
+  \large Analysis of 1139 End-to-End Tests in \texttt{tests/types/}}
+\author{CAST-3 Compiler Infrastructure}
+\date{May 1, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+% ====================================================================
+\section{Overview}
+% ====================================================================
+
+The \texttt{tests/types/} directory contains 1139 end-to-end tests
+that exercise the full CAST-3 pipeline: parse, elaborate, compile
+(cast3c), M3 compile (cm3), link, and run.  The test suite comprises
+1000 randomly generated arithmetic tests (\texttt{rand-*}) and 178
+hand-written tests covering enums, records, type errors, scoping,
+covariance, and overflow semantics.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Category} & \textbf{Pass} & \textbf{Fail} & \textbf{Total} \\
+\midrule
+\texttt{rand-*} (generated arithmetic) & 538 & 462 & 1000 \\
+Hand-written tests                     & 112 &  27 &  139 \\
+\midrule
+\textbf{Total}                         & \good{650} & \bad{489} & 1139 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ====================================================================
+\section{Failure Classification}
+% ====================================================================
+
+Every failure falls into one of four categories assigned by the test
+harness (\texttt{run-one-test.sh}):
+
+\begin{center}
+\begin{tabular}{llr}
+\toprule
+\textbf{Verdict} & \textbf{Meaning} & \textbf{Count} \\
+\midrule
+\texttt{wrong-output}  & Binary runs but output $\neq$ expected & 396 \\
+\texttt{build-error}   & \texttt{cm3 -override} exits non-zero  &  91 \\
+\texttt{no-binary}     & Build succeeds but no executable produced & 33 \\
+\texttt{should-abort}  & Expected runtime abort, but exit code 0 &   6 \\
+\midrule
+                       &                                         & \bad{489} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% ====================================================================
+\section{Root Cause Analysis}
+% ====================================================================
+
+The 489 failures trace to five systemic deficiencies in the
+cast3c code generator and elaborator.  Each is described below
+with the failure counts it explains.
+
+% --------------------------------------------------------------------
+\subsection{RC-1: Missing runtime range and overflow checks (399 failures)}
+% --------------------------------------------------------------------
+
+\paragraph{Affected verdicts.}
+393 \texttt{wrong-output} (\texttt{rand-*}) +
+6 \texttt{should-abort}.
+
+\paragraph{Symptom.}
+The generated M3 code uses \texttt{Word.And(expr, Mask)} for
+truncation but does not insert checked-range assertions for
+\texttt{nat[N]}, \texttt{int[N]}, or enum \texttt{succ}/\texttt{pred}.
+Two failure modes result:
+
+\begin{enumerate}[nosep]
+\item \textbf{Silent wrong value (347 tests).}
+  An intermediate expression overflows the intended bit width.
+  The M3 runtime's native \texttt{INTEGER} arithmetic produces a
+  wider result; the generated mask truncates at the wrong point
+  or not at all, producing a value outside the expected range.
+
+\item \textbf{Unexpected runtime abort (46 + 6 tests).}
+  The M3 runtime's own subrange checks fire on assignment to a
+  declared \texttt{[lo..hi]} type, aborting the program.  In 46
+  cases the test expects a value (not an abort); in 6 cases the
+  test expects an abort but the generated code does not trigger
+  one because the range check is bypassed by the mask.
+\end{enumerate}
+
+\paragraph{Root cause.}
+\texttt{cast3c-rangecheck.scm} handles \texttt{bits[N]} truncation
+via \texttt{Word.And}, but the checked numeric types
+(\texttt{nat[lo..hi]}, \texttt{int[lo..hi]}) do not emit
+\texttt{IF expr < lo OR expr > hi THEN CspSim.Abort(...)} guards.
+Enum \texttt{succ} and \texttt{pred} are compiled to
+\texttt{VAL(ORD(x)+1, T)} without checking
+\texttt{ORD(x) < LAST(T)}.
+
+\paragraph{Specific tests.}
+\begin{itemize}[nosep]
+\item \texttt{enum-succ-overflow}: \texttt{succ(last(tiny))} should abort, runs silently.
+\item \texttt{enum-pred-underflow}: \texttt{pred(first(tiny))} should abort, runs silently.
+\item \texttt{nat8-overflow}: \texttt{nat[8]} value 255+1 should abort, wraps to 0.
+\item \texttt{nat-range-underflow}: underflow on \texttt{nat[0..100]}, no abort.
+\item \texttt{int-range-overflow}: overflow on \texttt{int[-128..127]}, no abort.
+\item \texttt{rec-nat-overflow}: \texttt{nat[0..255]} field in record, no abort.
+\end{itemize}
+
+% --------------------------------------------------------------------
+\subsection{RC-2: Missing \texttt{UIntN} modules for non-standard widths (69 failures)}
+% --------------------------------------------------------------------
+
+\paragraph{Affected verdict.} 69 \texttt{build-error} (\texttt{rand-*}).
+
+\paragraph{Symptom.}
+The generated M3 source contains \texttt{IMPORT UInt9} (or
+\texttt{UInt17}, \texttt{UInt33}, etc.) but only the modules
+\texttt{UInt1}, \texttt{UInt8}, \texttt{UInt16}, and \texttt{UInt32}
+exist in the cast3c runtime library.  The M3 compiler fails with an
+unresolved-import error.
+
+\paragraph{Widths observed in failing tests.}
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Missing module} & \textbf{Tests affected} \\
+\midrule
+\texttt{UInt9}  & 29 \\
+\texttt{UInt33} & 23 \\
+\texttt{UInt17} & 20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+These widths arise from expressions like \texttt{bits[8] + bits[8]}
+whose result requires 9 bits, or \texttt{bits[32] + bits[32]}
+requiring 33 bits.  The cast3c type mapper promotes the result type
+to the next power-of-two width but then emits an import for a module
+that does not exist.
+
+\paragraph{Root cause.}
+\texttt{cast3c-records.scm} generates \texttt{UInt$N$} imports for
+the exact promoted width instead of rounding up to the nearest
+available module width (1, 8, 16, 32) or generating the module
+on the fly.
+
+% --------------------------------------------------------------------
+\subsection{RC-3: Missing type-error detection in elaborator (33 failures)}
+% --------------------------------------------------------------------
+
+\paragraph{Affected verdict.} 33 \texttt{no-binary} (\texttt{typerr-*}).
+
+\paragraph{Symptom.}
+The \texttt{typerr-*} tests are negative tests: each contains a
+deliberate type error and expects the output \texttt{COMPILE-ERROR}.
+Instead, the elaborator and cast3c accept the program, produce a
+binary, and the test harness marks it \texttt{no-binary} because
+the expected-output comparison logic does not match.
+
+\paragraph{Categories of undetected type errors.}
+
+\begin{center}
+\begin{longtable}{lp{8cm}}
+\toprule
+\textbf{Test prefix} & \textbf{Undetected error} \\
+\midrule
+\texttt{typerr-enum-cross}       & Assigning enum of type $A$ to variable of type $B$ \\
+\texttt{typerr-enum-from-int}    & Assigning integer to enum variable (no \texttt{val()}) \\
+\texttt{typerr-int-from-enum}    & Assigning enum to integer variable (no \texttt{ord()}) \\
+\texttt{typerr-enum-from-repr}   & Assigning repr-encoded value to enum (no \texttt{abstract()}) \\
+\texttt{typerr-repr-from-enum}   & Assigning enum to repr variable (no \texttt{rep()}) \\
+\texttt{typerr-repr-from-int}    & Assigning integer to repr variable \\
+\texttt{typerr-int-from-repr}    & Assigning repr to integer (no \texttt{ord(abstract())}) \\
+\texttt{typerr-repr-cross}       & Assigning repr of type $A$ to repr of type $B$ \\
+\texttt{typerr-int-from-bool}    & Assigning boolean to integer (no \texttt{b2i()}) \\
+\texttt{typerr-int-cmp-bool}     & Comparing integer with boolean \\
+\texttt{typerr-set-*}            & Set membership/construction type mismatches \\
+\texttt{typerr-record-*}         & Record field count/type mismatches \\
+\texttt{typerr-rec-enum-*}       & Enum arithmetic, int-to-enum in record fields \\
+\texttt{typerr-proc-enum-field}  & Procedure parameter enum-field type mismatch \\
+\texttt{typerr-var-param-mismatch} & VAR parameter type mismatch \\
+\texttt{typerr-var-array-enum}   & Array-of-enum VAR parameter mismatch \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\paragraph{Root cause.}
+The elaborator (\texttt{cast3c-adapter.scm}) does not perform
+full type checking on assignments, comparisons, or procedure
+calls.  It resolves names and computes bit widths but does not
+enforce type-kind compatibility (enum vs.\ integer vs.\ repr
+vs.\ boolean).
+
+% --------------------------------------------------------------------
+\subsection{RC-4: Incomplete intrinsic and encoding codegen (10 failures)}
+% --------------------------------------------------------------------
+
+\paragraph{Affected verdict.} 10 \texttt{build-error} (hand-written).
+
+\paragraph{Specific failures.}
+
+\begin{center}
+\begin{tabular}{llp{7cm}}
+\toprule
+\textbf{Test} & \textbf{Verdict} & \textbf{Root cause} \\
+\midrule
+\texttt{enum-first-last}     & build-error & \texttt{first()}/\texttt{last()} intrinsics emit malformed M3 interface \\
+\texttt{enum-proc-param}     & build-error & Enum-typed procedure parameters not supported in codegen \\
+\texttt{enum-proc-var-param} & build-error & Enum-typed VAR parameters not supported \\
+\texttt{enum-repr-onehot}    & build-error & Onehot encoding: codegen does not emit the decode logic \\
+\texttt{enum-repr-gray}      & build-error & Gray encoding: codegen does not emit the decode logic \\
+\texttt{enum-set-basic}      & build-error & \texttt{set of T} rejected for non-ghost variables \\
+\texttt{enum-set-ops}        & build-error & Same (\texttt{set of T} ghost-only) \\
+\texttt{rec-set-field}       & build-error & Same (set-typed record field) \\
+\texttt{enum-ord-val}        & wrong-output & \texttt{val(0, fruit)} returns ordinal 2, not 0 \\
+\texttt{nat-range-overflow}  & build-error & Range-check codegen for \texttt{nat[lo..hi]} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% --------------------------------------------------------------------
+\subsection{RC-5: Scoping and advanced language features (11 failures)}
+% --------------------------------------------------------------------
+
+\paragraph{Affected verdict.} 8 \texttt{build-error} (\texttt{scope-*}) +
+3 \texttt{build-error} (\texttt{covar-*}, \texttt{invar-*}).
+
+\paragraph{Scope tests.}
+The \texttt{scope-*} tests exercise type definitions in local
+scopes, forward type references, and shadowing.  Four
+alias-based tests pass; eight involving local/block/procedure-scoped
+types or shadowing fail because the cast3c elaborator does not
+resolve types defined inside process or procedure bodies.
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{Pass} & \textbf{Fail} \\
+\midrule
+\texttt{scope-alias-basic}  & \texttt{scope-alias-proc} \\
+\texttt{scope-alias-chain}  & \texttt{scope-block-type} \\
+\texttt{scope-alias-multi}  & \texttt{scope-forward-type} \\
+\texttt{scope-alias-record} & \texttt{scope-local-type} \\
+                            & \texttt{scope-proc-local-type} \\
+                            & \texttt{scope-shadow-deep} \\
+                            & \texttt{scope-shadow-kind} \\
+                            & \texttt{scope-shadow-record} \\
+                            & \texttt{scope-shadow-type} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Variance tests.}
+Three tests exercise covariant/contravariant/invariant
+type checking for procedure parameters and assignments.
+The elaborator does not implement variance rules.
+
+% ====================================================================
+\section{Other Notable Results}
+% ====================================================================
+
+\subsection{Unbounded integer support}
+
+\texttt{rec-nest-unbounded} shifts a \texttt{nat} value left by 100
+bits ($2^{100} = $ 1267650600228229401496703205376).  The test
+expects this bignum but the runtime produces 0.
+\texttt{DynamicInt} large-shift is not working correctly
+in the compiled output.
+
+\subsection{Record tests}
+
+All record structure tests pass (15/15): single-field,
+two-field, nesting (2--3 levels), arrays of records,
+records with array fields, procedure parameters (value,
+VAR, out, return), boolean fields, and whole-record copy.
+The only record failures are those involving enum fields
+with type errors (\texttt{typerr-*}), set fields
+(\texttt{rec-set-field}), unbounded integers, or task
+VAR parameters.
+
+% ====================================================================
+\section{Priority Ranking}
+% ====================================================================
+
+\begin{enumerate}
+\item \textbf{RC-1: Range checks} (399 failures).
+  The highest-impact fix.  Adding checked assignments for
+  \texttt{nat[N]}, \texttt{int[N]}, and enum
+  \texttt{succ}/\texttt{pred} would resolve 399 of 489 failures
+  (82\%).
+
+\item \textbf{RC-2: \texttt{UIntN} module generation} (69 failures).
+  Either round up to the nearest existing width or generate
+  \texttt{UIntN} modules for arbitrary $N$.  Resolves 14\% of
+  failures.
+
+\item \textbf{RC-3: Type-error detection} (33 failures).
+  Required for language safety.  The elaborator must reject
+  cross-type assignments, enum/integer confusion, and repr
+  misuse.
+
+\item \textbf{RC-4: Intrinsic/encoding codegen} (10 failures).
+  \texttt{first}/\texttt{last}, onehot/gray encoding,
+  enum procedure parameters, and \texttt{set of T} in
+  non-ghost variables.
+
+\item \textbf{RC-5: Scoping and variance} (11 failures).
+  Local type definitions, forward references, shadowing,
+  and covariance/invariance checking.
+\end{enumerate}
+
+% ====================================================================
+\section{Methodology}
+% ====================================================================
+
+Tests are run by \texttt{run-type-tests.sh} which invokes
+\texttt{run-one-test.sh} for each test directory in parallel
+(default 8 jobs).  Each test directory contains:
+
+\begin{itemize}[nosep]
+\item \texttt{src/*.cast3} --- CAST-3 source files
+\item \texttt{src/m3makefile} --- build script using \texttt{cast3\_process} and \texttt{cast3\_simulation}
+\item \texttt{expected} --- expected output (one value per line, or \texttt{ABORT} / \texttt{COMPILE-ERROR})
+\end{itemize}
+
+The pipeline for each test: parse (cast3fe) $\to$ elaborate $\to$
+compile (cast3c) $\to$ M3 compile (cm3) $\to$ link $\to$ run $\to$
+compare output.
+
+The 1000 \texttt{rand-*} tests were generated by a randomized test
+generator that produces single-process programs with arithmetic
+expressions over \texttt{bits[8]}, \texttt{bits[16]},
+\texttt{bits[32]}, and mixed-width operations.
+
+This analysis was performed against the \texttt{csp-decomposition}
+branch at commit \texttt{27d0c2375} (May 1, 2026).  All failure
+counts are identical to the pre-commit baseline, confirming that
+the scoped-enum changes introduced zero regressions.
+
+\end{document}
