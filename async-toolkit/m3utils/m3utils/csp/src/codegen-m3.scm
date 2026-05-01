@@ -4206,7 +4206,7 @@
                 (w m3id " : " m3t)
                 (loop (cdr fs) #f)))))
     (w ")")
-    ;; Return type — declared type for bounded, pipeline for unbounded.
+    ;; Return type — always use declared type (the contract).
     (if (not (void-return-type? proc-ret-type))
         (let* ((is-unbounded (and (pair? proc-ret-type)
                                   (memq (car proc-ret-type)
@@ -4265,19 +4265,29 @@
       (w "    a, b, c : DynamicInt.T;" dnl)
       ;; Also exclude array-typed variables that are formal parameters
       ;; (they appear as VAR formals, not local VARs)
-      (let ((non-array-vars
-             (filter (lambda (v)
-                       (let ((ty (get-var1-type v)))
-                         (not (and (pair? ty) (eq? (car ty) 'array)
-                                   (member (get-var1-id v) param-ids)))))
-                     var-decls)))
+      (let* ((non-array-vars
+              (filter (lambda (v)
+                        (let ((ty (get-var1-type v)))
+                          (not (and (pair? ty) (eq? (car ty) 'array)
+                                    (member (get-var1-id v) param-ids)))))
+                      var-decls))
+             ;; Return variable must use declared return type, not pipeline.
+             ;; The procedure signature uses the declared type; RETURN must match.
+             (ret-sym (if (string? proc-name)
+                          (string->symbol proc-name) proc-name))
+             (ret-decl-type (if (and (not (void-return-type? proc-ret-type))
+                                     (pair? proc-ret-type))
+                                (cast3c-convert-type proc-ret-type)
+                                #f)))
         (for-each
          (lambda (v)
            (let* ((id (get-var1-id v))
                   (ty (get-var1-type v))
-                  (m3t (m3-type ty)))
+                  (m3t (if (and (eq? id ret-sym) ret-decl-type)
+                           (m3-type ret-decl-type)
+                           (m3-type ty))))
              (w "    " (m3-ident id) " : " m3t ";" dnl)))
-         non-array-vars)))
+         non-array-vars))))
 
     ;; BEGIN
     (w "  BEGIN" dnl)
