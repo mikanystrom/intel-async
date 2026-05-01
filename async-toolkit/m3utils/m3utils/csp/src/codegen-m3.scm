@@ -4294,19 +4294,26 @@
     (w "  BEGIN" dnl)
     ;; Initialize scratch variables
     (w "    a := Mpz.New(); b := Mpz.New(); c := Mpz.New();" dnl)
-    ;; Initialize all DynamicInt and wide-int local variables.
-    ;; Wide ints (width > 63 unsigned) map to UIntN.T = DynamicInt.T
-    ;; and must be initialized with Mpz.New() like dynamic ints.
-    (for-each
-     (lambda (v)
-       (if (pair? v)
-           (let ((id (get-var1-id v))
-                 (ty (get-var1-type v)))
-             (if (and (pair? ty) (not (null? ty))
-                      (or (m3-dynamic-int-type? ty)
-                          (m3-wide-int-type? ty)))
-                 (w "    " (m3-ident id) " := Mpz.New();" dnl)))))
-     v1s)
+    ;; Initialize DynamicInt and wide-int LOCAL variables.
+    ;; Skip formal parameters — they are initialized by the caller.
+    (let ((p-ids (if (and (pair? proc-formals)
+                          (eq? (car proc-formals) 'formals))
+                     (map (lambda (f)
+                            (let ((fn (cadr f)))
+                              (if (string? fn) (string->symbol fn) fn)))
+                          (cdr proc-formals))
+                     '())))
+      (for-each
+       (lambda (v)
+         (if (pair? v)
+             (let ((id (get-var1-id v))
+                   (ty (get-var1-type v)))
+               (if (and (pair? ty) (not (null? ty))
+                        (not (member id p-ids))
+                        (or (m3-dynamic-int-type? ty)
+                            (m3-wide-int-type? ty)))
+                   (w "    " (m3-ident id) " := Mpz.New();" dnl)))))
+       v1s))
 
     ;; Body statements
     (let ((writer (indent-writer (suffix-writer w "") "    ")))
