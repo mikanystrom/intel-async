@@ -2,7 +2,7 @@
 interface RepAbstractRoundtrip;
   type prio = { LOW, MED, HIGH, CRIT };
   type prio_enc = represents prio as {
-    LOW = 0, MED = 1, HIGH = 2, CRIT = 3
+    prio.LOW = 0, prio.MED = 1, prio.HIGH = 2, prio.CRIT = 3
   };
   type T <: process (+R : port nat);
 end RepAbstractRoundtrip.
@@ -11,10 +11,10 @@ module RepAbstractRoundtrip;
     chp {
       begin
         (* For each member: abstract(rep(x)) should equal the encoding *)
-        print(abstract(rep(LOW, prio_enc)));
-        print(abstract(rep(MED, prio_enc)));
-        print(abstract(rep(HIGH, prio_enc)));
-        print(abstract(rep(CRIT, prio_enc)));
+        print(abstract(rep(prio.LOW, prio_enc)));
+        print(abstract(rep(prio.MED, prio_enc)));
+        print(abstract(rep(prio.HIGH, prio_enc)));
+        print(abstract(rep(prio.CRIT, prio_enc)));
         R!0
       end
     }

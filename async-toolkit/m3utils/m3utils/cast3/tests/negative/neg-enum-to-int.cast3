@@ -5,6 +5,6 @@ interface NegEnumToInt;
 end NegEnumToInt.
 module NegEnumToInt;
   reveal T = process
-    chp { var c : Color; var x : nat; begin c := RED; x := c; print(x) end }
+    chp { var c : Color; var x : nat; begin c := Color.RED; x := c; print(x) end }
   end;
 begin end NegEnumToInt.

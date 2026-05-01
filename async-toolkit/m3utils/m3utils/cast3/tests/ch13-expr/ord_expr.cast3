@@ -9,7 +9,7 @@ module OrdExpr;
     chp {
       var c : color; var n : bits[8];
       begin
-        c := green;
+        c := color.green;
         n := ord(c);
         R!n
       end

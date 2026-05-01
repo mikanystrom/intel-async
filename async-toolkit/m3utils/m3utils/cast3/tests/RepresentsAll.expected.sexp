@@ -4,7 +4,7 @@
     (type-def "s_onehot" (represents-type (ident "state") (encoding-named "onehot")))
     (type-def "s_ord" (represents-type (ident "state") (encoding-named "ord")))
     (type-def "s_gray" (represents-type (ident "state") (encoding-named "gray")))
-    (type-def "s_custom" (represents-type (ident "state") (encoding-explicit ("idle" 0) ("fetch" 1) ("exec" 3) ("wb" 7))))
+    (type-def "s_custom" (represents-type (ident "state") (encoding-explicit ("state.idle" 0) ("state.fetch" 1) ("state.exec" 3) ("state.wb" 7))))
     (type-opaque "T" (process-type
         (port "S" - (ident "state"))
         (port "R" + (bits-type (int-lit 8))))))

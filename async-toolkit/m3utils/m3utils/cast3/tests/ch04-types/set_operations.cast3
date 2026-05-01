@@ -6,8 +6,8 @@ interface SetOperations;
 end SetOperations.
 
 module SetOperations;
-  const group_a = set of irq { timer, uart };
-  const group_b = set of irq { uart, dma };
+  const group_a = set of irq { irq.timer, irq.uart };
+  const group_b = set of irq { irq.uart, irq.dma };
   reveal T = process
     chp {
       var u : irq_set;

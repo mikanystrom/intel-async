@@ -2,6 +2,6 @@
 interface ReprCustom;
   type state = { idle, run, done };
   type s_cust = represents state as {
-    idle = 0, run = 1, done = 3
+    state.idle = 0, state.run = 1, state.done = 3
   };
 end ReprCustom.

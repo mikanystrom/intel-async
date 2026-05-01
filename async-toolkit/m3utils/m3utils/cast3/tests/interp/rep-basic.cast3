@@ -2,7 +2,7 @@
 interface RepBasic;
   type color = { red, green, blue, yellow };
   type color_enc = represents color as {
-    red = 10, green = 20, blue = 30, yellow = 40
+    color.red = 10, color.green = 20, color.blue = 30, color.yellow = 40
   };
   type T <: process (+R : port nat);
 end RepBasic.
@@ -10,10 +10,10 @@ module RepBasic;
   reveal T = process
     chp {
       begin
-        print(rep(red, color_enc));
-        print(rep(green, color_enc));
-        print(rep(blue, color_enc));
-        print(rep(yellow, color_enc));
+        print(rep(color.red, color_enc));
+        print(rep(color.green, color_enc));
+        print(rep(color.blue, color_enc));
+        print(rep(color.yellow, color_enc));
         R!0
       end
     }

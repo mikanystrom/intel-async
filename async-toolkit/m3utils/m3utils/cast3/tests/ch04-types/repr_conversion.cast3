@@ -12,7 +12,7 @@ module ReprConversion;
       var e : color_enc;
       var raw : bits[8];
       begin
-        c := green;
+        c := color.green;
         e := rep(c, color_enc);
         c := abstract(e);
         c := decode(raw, color);

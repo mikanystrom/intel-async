@@ -12,7 +12,7 @@ module EnumGuard;
       var s : state;
       var m : mode;
       begin
-        m := idle;
+        m := mode.idle;
         *[ S?s;
            [ s = m -> skip    (* ERROR: state # mode, even though both have 'idle' *)
            ]

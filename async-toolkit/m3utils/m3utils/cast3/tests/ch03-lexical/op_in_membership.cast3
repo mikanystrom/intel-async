@@ -3,7 +3,7 @@
 (* This test validates enum and set type declarations. *)
 interface OpInMembership;
   type op = { add, sub, mul };
-  const arith = set of op { add, sub };
+  const arith = set of op { op.add, op.sub };
   type T <: process (+R : port bool);
 end OpInMembership.
 
@@ -12,7 +12,7 @@ module OpInMembership;
     chp {
       var o : op;
       begin
-        o := add;
+        o := op.add;
         R!true
       end
     }

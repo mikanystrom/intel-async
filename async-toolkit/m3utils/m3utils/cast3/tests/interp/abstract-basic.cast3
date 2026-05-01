@@ -2,7 +2,7 @@
 interface AbstractBasic;
   type op = { ADD, SUB, MUL, DIV };
   type op_enc = represents op as {
-    ADD = 0, SUB = 1, MUL = 2, DIV = 3
+    op.ADD = 0, op.SUB = 1, op.MUL = 2, op.DIV = 3
   };
   type T <: process (+R : port nat);
 end AbstractBasic.

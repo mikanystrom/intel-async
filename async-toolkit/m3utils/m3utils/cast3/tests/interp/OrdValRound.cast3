@@ -1,7 +1,7 @@
 (* OrdValRound: ord and val round-trip on enums *)
 interface OrdValRound;
   type color = { RED, GREEN, BLUE };
-  type color_repr = represents color as { RED = 0, GREEN = 1, BLUE = 2 };
+  type color_repr = represents color as { color.RED = 0, color.GREEN = 1, color.BLUE = 2 };
   type T <: process (+R : port nat[8]);
 end OrdValRound.
 module OrdValRound;
@@ -10,7 +10,7 @@ module OrdValRound;
       var c : color;
           n : nat[8];
     begin
-      c := GREEN;
+      c := color.GREEN;
       n := ord(c);
       print(n);
       c := val(2, color);

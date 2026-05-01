@@ -2,7 +2,7 @@
 interface DecodeInvalid;
   type mode = { RUN, STOP };
   type mode_enc = represents mode as {
-    RUN = 0, STOP = 3
+    mode.RUN = 0, mode.STOP = 3
   };
   type T <: process (+R : port nat);
 end DecodeInvalid.

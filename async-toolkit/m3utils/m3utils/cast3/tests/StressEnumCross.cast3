@@ -9,7 +9,7 @@ module StressEnumCross;
       var c : color;
       var s : size;
     begin
-      c := red;
+      c := color.red;
       s := c;
       R!true
     end

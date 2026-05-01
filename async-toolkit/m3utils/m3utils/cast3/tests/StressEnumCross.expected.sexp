@@ -7,4 +7,4 @@
   (module "StressEnumCross" (exports "StressEnumCross")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "s" (ident "size")) (seq (assign (ident "c") (ident "red")) (assign (ident "s") (ident "c")) (send (ident "R") (bool-lit #t))))))))))
+        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "s" (ident "size")) (seq (assign (ident "c") (field-access (ident "color") "red")) (assign (ident "s") (ident "c")) (send (ident "R") (bool-lit #t))))))))))

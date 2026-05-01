@@ -6,4 +6,4 @@
   (module "AssignEnumSame" (exports "AssignEnumSame")
     (reveal (ident "T") (process
       (chp
-        (chp-block (seq (var-decl "a" (ident "color")) (var-decl "b" (ident "color")) (seq (assign (ident "a") (ident "green")) (assign (ident "b") (ident "a")) (send (ident "R") (call "ord" (ident "b")))))))))))
+        (chp-block (seq (var-decl "a" (ident "color")) (var-decl "b" (ident "color")) (seq (assign (ident "a") (field-access (ident "color") "green")) (assign (ident "b") (ident "a")) (send (ident "R") (call "ord" (ident "b")))))))))))

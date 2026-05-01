@@ -5,7 +5,7 @@ interface SetMembership;
 end SetMembership.
 
 module SetMembership;
-  const arith_ops = set of op { add, sub, mul };
+  const arith_ops = set of op { op.add, op.sub, op.mul };
   reveal T = process
     chp {
       var code : op;

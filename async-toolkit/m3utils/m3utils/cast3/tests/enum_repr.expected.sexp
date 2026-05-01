@@ -3,7 +3,7 @@
     (type-def "color" (enum-type "red" "green" "blue"))
     (type-def "color_onehot" (represents-type (ident "color") (encoding-named "onehot")))
     (type-def "color_ord" (represents-type (ident "color") (encoding-named "ord")))
-    (type-def "color_custom" (represents-type (ident "color") (encoding-explicit ("red" 1) ("green" 4) ("blue" 8))))
+    (type-def "color_custom" (represents-type (ident "color") (encoding-explicit ("color.red" 1) ("color.green" 4) ("color.blue" 8))))
     (type-opaque "T" (process-type
         (port "L" - (ident "color"))
         (port "R" + (ident "color_onehot")))))

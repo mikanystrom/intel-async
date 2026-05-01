@@ -11,7 +11,7 @@ module AssignEnumSame;
         a : color;
         b : color;
       begin
-        a := green;
+        a := color.green;
         b := a;
         R!(ord(b))
       end

@@ -2,7 +2,7 @@
 interface DecodeBasic;
   type state = { S0, S1, S2, S3 };
   type state_enc = represents state as {
-    S0 = 0, S1 = 5, S2 = 10, S3 = 15
+    state.S0 = 0, state.S1 = 5, state.S2 = 10, state.S3 = 15
   };
   type T <: process (+R : port nat);
 end DecodeBasic.

@@ -1,5 +1,5 @@
 (* ERROR: represents with duplicate values — non-injective encoding *)
 interface BadEncoding;
   type color = { red, green, blue };
-  type color_rep = represents color as { red = 1, green = 1, blue = 2 };
+  type color_rep = represents color as { color.red = 1, color.green = 1, color.blue = 2 };
 end BadEncoding.

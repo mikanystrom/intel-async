@@ -8,7 +8,7 @@ module StressEnumArith;
       var c : color;
       var x : nat[8];
     begin
-      c := red;
+      c := color.red;
       x := c + 1;
       R!x
     end

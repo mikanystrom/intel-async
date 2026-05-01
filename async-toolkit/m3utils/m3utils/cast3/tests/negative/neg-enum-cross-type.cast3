@@ -6,6 +6,6 @@ interface NegEnumCrossType;
 end NegEnumCrossType.
 module NegEnumCrossType;
   reveal T = process
-    chp { var s : Shape; var c : Color; begin s := CIRCLE; c := s; print(c) end }
+    chp { var s : Shape; var c : Color; begin s := Shape.CIRCLE; c := s; print(c) end }
   end;
 begin end NegEnumCrossType.
