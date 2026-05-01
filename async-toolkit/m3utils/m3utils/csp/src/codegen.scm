@@ -121,10 +121,15 @@
   ;; but with the base type decl
   (dis "smush-type : decl : " decl dnl)
   (dis "smush-type : prop : " prop dnl)
-  (if (array-type? decl)
-      (make-array-type (array-extent decl)
-                       (smush-type (array-elemtype decl) prop))
-      prop)
+  (cond ((array-type? decl)
+         (make-array-type (array-extent decl)
+                          (smush-type (array-elemtype decl) prop)))
+        ;; Struct and boolean types: keep declared type, not proposed.
+        ;; The pipeline proposes integer types for struct/boolean variables;
+        ;; the declared type carries the real M3 type information.
+        ((and (pair? decl) (struct-type? decl)) decl)
+        ((and (pair? decl) (boolean-type? decl)) decl)
+        (else prop))
   )
                     
 (define (visit-blocks blk-list v)

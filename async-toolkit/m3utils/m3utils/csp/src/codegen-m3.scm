@@ -243,6 +243,8 @@
                      
 (define (m3-type type)
   (set! *m3t* type)
+  (if (and (pair? type) (or (struct-type? type) (array-type? type)))
+      (begin (display (string-append "M3-TYPE: " (stringify type))) (newline)))
   (define (tag=? t s) (and (pair? t) (symbol? (car t))
                            (string=? (symbol->string (car t)) s)))
   (let ((decltype (m3-map-decltype type)))
@@ -250,7 +252,8 @@
           ((tag=? type "array")
            (let ((extent (cadr type))
                  (elem   (caddr type)))
-
+             (display (string-append "M3-TYPE-ARRAY: elem=" (stringify elem)
+                        " m3elem=" (m3-type elem))) (newline)
              (m3-make-array-decl
               (m3-native-literal (cadr extent))
               (m3-native-literal (caddr extent))

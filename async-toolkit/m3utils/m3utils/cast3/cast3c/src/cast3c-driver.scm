@@ -3530,4 +3530,19 @@
                 (set-union base *the-initvars*)
                 base)))))
 
+;; Override m3-write-shared-locals.
+;; The compiled version captures a stale m3-convert-vardecl that
+;; doesn't handle struct types correctly.  Re-define it here
+;; so it uses the current (runtime) m3-convert-vardecl and m3-type.
+(set! m3-write-shared-locals
+  (lambda (w the-blocks cell-info the-decls)
+    (let* ((shared-local-ids (m3-frame-variables the-blocks the-decls cell-info))
+           (v1s              (map (curry find-decl the-decls) shared-local-ids)))
+      (w "    (* shared locals list *)" dnl)
+      (map (lambda (dt) (w "    " dt dnl))
+           (map m3-convert-vardecl (filter identity v1s)))
+      (w dnl
+         "    (* dynamic scratchpad *)" dnl)
+      (w "    " (pad 40 "a, b, c") " : DynamicInt.T;" dnl))))
+
 (display "cast3c-driver.scm loaded.") (newline)
