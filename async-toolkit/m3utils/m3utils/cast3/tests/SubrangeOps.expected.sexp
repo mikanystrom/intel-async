@@ -1,19 +1,19 @@
 (cast3-file
   (interface "SubrangeOps"
-    (type-def "idx" (nat-type (int-lit 1) (int-lit 10)))
+    (type-def "idx" (integer #f #f 4 (1 10)))
     (type-opaque "T" (process-type
-        (port "L" - (ident "idx"))
-        (port "R" + (nat-sugar-type (int-lit 32))))))
+        (port "L" - (id idx))
+        (port "R" + (integer #f #f 32 (0 4294967295))))))
   (module "SubrangeOps" (exports "SubrangeOps")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "i" (ident "idx")) (var-decl "n" (ident "idx")) (var-decl "p" (ident "idx")) (seq (recv (ident "L") (ident "i")) (sel
-                (guard (lt (ident "i") (last (ident "idx")))
-                  (assign (ident "n") (call "succ" (ident "i"))))
-                (guard (eq (ident "i") (last (ident "idx")))
-                  (assign (ident "n") (first (ident "idx"))))) (sel
-                (guard (gt (ident "i") (first (ident "idx")))
-                  (assign (ident "p") (call "pred" (ident "i"))))
-                (guard (eq (ident "i") (first (ident "idx")))
-                  (assign (ident "p") (last (ident "idx"))))) (send (ident "R") (add (call "ord" (ident "n")) (call "ord" (ident "p")))))))))))))
+          (chp-block (seq (var-decl "i" (id idx)) (var-decl "n" (id idx)) (var-decl "p" (id idx)) (seq (recv (id L) (id i)) (sel
+                (guard (< (id i) (last (id idx)))
+                  (assign (id n) (apply (id succ) (id i))))
+                (guard (== (id i) (last (id idx)))
+                  (assign (id n) (first (id idx))))) (sel
+                (guard (> (id i) (first (id idx)))
+                  (assign (id p) (apply (id pred) (id i))))
+                (guard (== (id i) (first (id idx)))
+                  (assign (id p) (last (id idx))))) (send (id R) (+ (apply (id ord) (id n)) (apply (id ord) (id p)))))))))))))

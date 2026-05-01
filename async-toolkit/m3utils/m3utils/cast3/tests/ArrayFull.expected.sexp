@@ -1,13 +1,13 @@
 (cast3-file
   (interface "ArrayFull"
-    (const-def "N" (int-lit 4))
-    (type-def "word" (bits-type (int-lit 32)))
-    (type-def "schedule" (array-type (subrange-type (int-lit 0) (sub (ident "N") (int-lit 1))) (ident "word")))
-    (const-def "INIT0" (hex-lit 1779033703))
+    (const-def "N" 4)
+    (type-def "word" (integer #f #f 32 ()))
+    (type-def "schedule" (array-type (subrange-type 0 (- (id N) 1)) (id word)))
+    (const-def "INIT0" 1779033703)
     (type-opaque "T" (process-type
-        (port "In" - (ident "schedule"))
-        (port "Out" + (ident "word")))))
+        (port "In" - (id schedule))
+        (port "Out" + (id word)))))
   (module "ArrayFull" (exports "ArrayFull")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "w" (ident "schedule")) (var-decl "acc" (ident "word")) (seq (recv (ident "In") (ident "w")) (assign (ident "acc") (array-access (ident "w") (int-lit 0))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 1)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 2)))) (assign (ident "acc") (add (ident "acc") (array-access (ident "w") (int-lit 3)))) (send (ident "Out") (ident "acc"))))))))))
+        (chp-block (seq (var-decl "w" (id schedule)) (var-decl "acc" (id word)) (seq (recv (id In) (id w)) (assign (id acc) (array-access (id w) 0)) (assign (id acc) (+ (id acc) (array-access (id w) 1))) (assign (id acc) (+ (id acc) (array-access (id w) 2))) (assign (id acc) (+ (id acc) (array-access (id w) 3))) (send (id Out) (id acc))))))))))

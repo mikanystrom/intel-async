@@ -1,11 +1,11 @@
 (cast3-file
   (interface "ComplexExpr"
     (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 32)))
-        (port "B" - (bits-type (int-lit 32)))
-        (port "R" + (bits-type (int-lit 32))))))
+        (port "A" - (integer #f #f 32 ()))
+        (port "B" - (integer #f #f 32 ()))
+        (port "R" + (integer #f #f 32 ())))))
   (module "ComplexExpr" (exports "ComplexExpr")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 32))) (var-decl "b" (bits-type (int-lit 32))) (var-decl "r" (bits-type (int-lit 32))) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (assign (ident "r") (bit-or (bit-and (ident "a") (hex-lit 255)) (bit-xor (ident "b") (hex-lit 240)))) (assign (ident "r") (add (ident "a") (mul (ident "b") (int-lit 2)))) (assign (ident "r") (bit-or (bit-not (bit-and (ident "a") (ident "b"))) (bit-xor (ident "a") (ident "b")))) (assign (ident "r") (bit-or (lshift (ident "a") (int-lit 8)) (rshift (ident "b") (int-lit 24)))) (assign (ident "r") (exp (add (ident "a") (int-lit 1)) (int-lit 2))) (send (ident "R") (ident "r")))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 32 ())) (var-decl "b" (integer #f #f 32 ())) (var-decl "r" (integer #f #f 32 ())) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id r) (| (& (id a) 255) (^ (id b) 240))) (assign (id r) (+ (id a) (* (id b) 2))) (assign (id r) (| (not (& (id a) (id b))) (^ (id a) (id b)))) (assign (id r) (| (<< (id a) 8) (>> (id b) 24))) (assign (id r) (** (+ (id a) 1) 2)) (send (id R) (id r)))))))))))

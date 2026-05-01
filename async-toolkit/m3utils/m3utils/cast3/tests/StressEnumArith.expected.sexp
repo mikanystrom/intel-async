@@ -2,8 +2,8 @@
   (interface "StressEnumArith"
     (type-def "color" (enum-type "red" "green" "blue"))
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "StressEnumArith" (exports "StressEnumArith")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (assign (ident "c") (field-access (ident "color") "red")) (assign (ident "x") (add (ident "c") (int-lit 1))) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "c" (id color)) (var-decl "x" (integer #f #f 8 (0 255))) (seq (assign (id c) (member-access (id color) red)) (assign (id x) (+ (id c) 1)) (send (id R) (id x))))))))))

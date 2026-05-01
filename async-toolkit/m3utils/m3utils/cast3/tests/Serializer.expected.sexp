@@ -1,35 +1,35 @@
 (cast3-file
   (generic-interface "Serializer" (params (param-nat "W"))
     (type-opaque "T" (process-type
-        (port "Par" - (bits-type (ident "W")))
-        (port "Ser" + (bits-type (ident "W"))))))
+        (port "Par" - (integer #f #f (id W) ()))
+        (port "Ser" + (integer #f #f (id W) ())))))
   (module "Serializer" (exports "Serializer")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "d0" (bits-type (ident "W"))) (var-decl "d1" (bits-type (ident "W"))) (seq (recv (ident "Par") (ident "d0")) (recv (ident "Par") (ident "d1")) (send (ident "Ser") (ident "d0")) (send (ident "Ser") (ident "d1"))))))))))
+          (chp-block (seq (var-decl "d0" (integer #f #f (id W) ())) (var-decl "d1" (integer #f #f (id W) ())) (seq (recv (id Par) (id d0)) (recv (id Par) (id d1)) (send (id Ser) (id d0)) (send (id Ser) (id d1))))))))))
   (generic-interface "Deserializer" (params (param-nat "W"))
     (type-opaque "T" (process-type
-        (port "Ser" - (bits-type (ident "W")))
-        (port "Par" + (bits-type (ident "W"))))))
+        (port "Ser" - (integer #f #f (id W) ()))
+        (port "Par" + (integer #f #f (id W) ())))))
   (module "Deserializer" (exports "Deserializer")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "d0" (bits-type (ident "W"))) (var-decl "d1" (bits-type (ident "W"))) (seq (recv (ident "Ser") (ident "d0")) (recv (ident "Ser") (ident "d1")) (send (ident "Par") (ident "d0")) (send (ident "Par") (ident "d1"))))))))))
+          (chp-block (seq (var-decl "d0" (integer #f #f (id W) ())) (var-decl "d1" (integer #f #f (id W) ())) (seq (recv (id Ser) (id d0)) (recv (id Ser) (id d1)) (send (id Par) (id d0)) (send (id Par) (id d1))))))))))
   (interface "SerDesLink"
     (type-opaque "T" (process-type
-        (port "TxIn" - (bits-type (int-lit 8)))
-        (port "RxOut" + (bits-type (int-lit 8))))))
-  (interface-inst "Ser8" (instantiated-type (ident "Serializer") (actuals (int-lit 8)))
+        (port "TxIn" - (integer #f #f 8 ()))
+        (port "RxOut" + (integer #f #f 8 ())))))
+  (interface-inst "Ser8" (instantiated-type (id Serializer) (actuals 8))
 )
-  (interface-inst "Des8" (instantiated-type (ident "Deserializer") (actuals (int-lit 8)))
+  (interface-inst "Des8" (instantiated-type (id Deserializer) (actuals 8))
 )
   (module "SerDesLink" (exports "SerDesLink")
-    (import (ident "Ser8"))
-    (import (ident "Des8"))
-    (reveal (ident "T") (process
+    (import (id Ser8))
+    (import (id Des8))
+    (reveal (id T) (process
       (subcells
-        (chan-decl "link" (slack (int-lit 1)))
-        (instance "tx" (instantiated-type (field-access (ident "Ser8") "T") (actuals (ident "TxIn") (ident "link"))))
-        (instance "rx" (instantiated-type (field-access (ident "Des8") "T") (actuals (ident "link") (ident "RxOut")))))))))
+        (chan-decl "link" (slack 1))
+        (instance "tx" (instantiated-type (member-access (id Ser8) T) (actuals (id TxIn) (id link))))
+        (instance "rx" (instantiated-type (member-access (id Des8) T) (actuals (id link) (id RxOut)))))))))

@@ -1,16 +1,16 @@
 (cast3-file
   (interface "AllCHPOps"
     (type-opaque "T" (process-type
-        (port "In1" - (nat-sugar-type (int-lit 16)))
-        (port "In2" - (nat-sugar-type (int-lit 16)))
-        (port "Out1" + (nat-sugar-type (int-lit 16)))
-        (port "Out2" + (nat-sugar-type (int-lit 16)))
-        (port "Flag" + (bool-type)))))
+        (port "In1" - (integer #f #f 16 (0 65535)))
+        (port "In2" - (integer #f #f 16 (0 65535)))
+        (port "Out1" + (integer #f #f 16 (0 65535)))
+        (port "Out2" + (integer #f #f 16 (0 65535)))
+        (port "Flag" + (boolean #f)))))
   (module "AllCHPOps" (exports "AllCHPOps")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 16))) (var-decl "b" (nat-sugar-type (int-lit 16))) (var-decl "c" (nat-sugar-type (int-lit 16))) (var-decl "flag" (bool-type)) (seq (recv (ident "In1") (ident "a")) (recv (ident "In2") (ident "b")) (assign (ident "c") (add (ident "a") (ident "b"))) (assign (ident "c") (sub (ident "c") (int-lit 1))) (assign (ident "c") (mul (ident "a") (ident "b"))) (assign (ident "c") (div (ident "c") (int-lit 2))) (assign (ident "c") (mod (ident "c") (int-lit 100))) (assign (ident "flag") (lt (ident "a") (ident "b"))) (assign (ident "flag") (eq (ident "a") (ident "b"))) (assign (ident "c") (bit-and (ident "a") (ident "b"))) (assign (ident "c") (bit-or (ident "a") (ident "b"))) (assign (ident "c") (bit-xor (ident "a") (ident "b"))) (assign (ident "c") (bit-not (ident "a"))) (sel
-                (guard (gt (ident "a") (ident "b"))
-                  (assign (ident "c") (ident "a")))
-                (guard (le (ident "a") (ident "b"))
-                  (assign (ident "c") (ident "b")))) (send (ident "Out1") (ident "c")) (send (ident "Out2") (ident "a")) (send (ident "Flag") (ident "flag")) (skip) (print (string-lit "done"))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 16 (0 65535))) (var-decl "b" (integer #f #f 16 (0 65535))) (var-decl "c" (integer #f #f 16 (0 65535))) (var-decl "flag" (boolean #f)) (seq (recv (id In1) (id a)) (recv (id In2) (id b)) (assign (id c) (+ (id a) (id b))) (assign (id c) (- (id c) 1)) (assign (id c) (* (id a) (id b))) (assign (id c) (/ (id c) 2)) (assign (id c) (% (id c) 100)) (assign (id flag) (< (id a) (id b))) (assign (id flag) (== (id a) (id b))) (assign (id c) (& (id a) (id b))) (assign (id c) (| (id a) (id b))) (assign (id c) (^ (id a) (id b))) (assign (id c) (not (id a))) (sel
+                (guard (> (id a) (id b))
+                  (assign (id c) (id a)))
+                (guard (<= (id a) (id b))
+                  (assign (id c) (id b)))) (send (id Out1) (id c)) (send (id Out2) (id a)) (send (id Flag) (id flag)) (skip) (print "done")))))))))

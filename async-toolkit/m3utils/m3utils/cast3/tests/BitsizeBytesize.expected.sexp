@@ -1,19 +1,19 @@
 (cast3-file
   (interface "BitsizeBytesize"
     (type-def "pixel" (record-type
-        (field "r" (nat-sugar-type (int-lit 8)))
-        (field "g" (nat-sugar-type (int-lit 8)))
-        (field "b" (nat-sugar-type (int-lit 8)))
-        (field "a" (nat-sugar-type (int-lit 8)))))
-    (type-def "byte" (nat-sugar-type (int-lit 8)))
-    (const-def "PIXEL_BITS" (bitsize (ident "pixel")))
-    (const-def "PIXEL_BYTES" (bytesize (ident "pixel")))
-    (const-def "NAT8_BITS" (bitsize (ident "byte")))
+        (field "r" (integer #f #f 8 (0 255)))
+        (field "g" (integer #f #f 8 (0 255)))
+        (field "b" (integer #f #f 8 (0 255)))
+        (field "a" (integer #f #f 8 (0 255)))))
+    (type-def "byte" (integer #f #f 8 (0 255)))
+    (const-def "PIXEL_BITS" (bitsize (id pixel)))
+    (const-def "PIXEL_BYTES" (bytesize (id pixel)))
+    (const-def "NAT8_BITS" (bitsize (id byte)))
     (type-opaque "T" (process-type
-        (port "L" - (ident "pixel"))
-        (port "R" + (bits-type (ident "PIXEL_BITS"))))))
+        (port "L" - (id pixel))
+        (port "R" + (integer #f #f (id PIXEL_BITS) ())))))
   (module "BitsizeBytesize" (exports "BitsizeBytesize")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (ident "pixel")) (var-decl "raw" (bits-type (int-lit 32))) (loop
-          (seq (recv (ident "L") (ident "p")) (assign (ident "raw") (int-lit 0)) (send (ident "R") (ident "raw")))))))))))
+        (chp-block (seq (var-decl "p" (id pixel)) (var-decl "raw" (integer #f #f 32 ())) (loop
+          (seq (recv (id L) (id p)) (assign (id raw) 0) (send (id R) (id raw)))))))))))

@@ -1,18 +1,18 @@
 (cast3-file
   (interface "WordData"
-    (type-def "T" (bits-type (int-lit 32))))
+    (type-def "T" (integer #f #f 32 ())))
   (interface "ByteData"
-    (type-def "T" (nat-sugar-type (int-lit 8))))
+    (type-def "T" (integer #f #f 8 (0 255))))
   (generic-interface "FIFO" (params (param-interface "Elem"))
     (type-opaque "T" (process-type
-        (port "Enq" - (field-access (ident "Elem") "T"))
-        (port "Deq" + (field-access (ident "Elem") "T")))))
+        (port "Enq" - (member-access (id Elem) T))
+        (port "Deq" + (member-access (id Elem) T)))))
   (module "FIFO" (exports "FIFO")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (field-access (ident "Elem") "T")) (loop
-          (seq (recv (ident "Enq") (ident "x")) (send (ident "Deq") (ident "x"))))))))))
-  (interface-inst "WordFIFO" (instantiated-type (ident "FIFO") (actuals (ident "WordData")))
+        (chp-block (seq (var-decl "x" (member-access (id Elem) T)) (loop
+          (seq (recv (id Enq) (id x)) (send (id Deq) (id x))))))))))
+  (interface-inst "WordFIFO" (instantiated-type (id FIFO) (actuals (id WordData)))
 )
-  (interface-inst "ByteFIFO" (instantiated-type (ident "FIFO") (actuals (ident "ByteData")))
+  (interface-inst "ByteFIFO" (instantiated-type (id FIFO) (actuals (id ByteData)))
 ))

@@ -1,13 +1,13 @@
 (cast3-file
   (interface "Counter"
     (type-opaque "T" (process-type
-        (port "Count" + (nat-type (int-lit 0) (int-lit 99))))))
+        (port "Count" + (integer #f #f 7 (0 99))))))
   (module "Counter" (exports "Counter")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (nat-type (int-lit 0) (int-lit 99))) (seq (assign (ident "n") (int-lit 0)) (loop
-          (seq (send (ident "Count") (ident "n")) (sel
-                (guard (lt (ident "n") (int-lit 99))
-                  (assign (ident "n") (add (ident "n") (int-lit 1))))
-                (guard (eq (ident "n") (int-lit 99))
-                  (assign (ident "n") (int-lit 0))))))))))))))
+        (chp-block (seq (var-decl "n" (integer #f #f 7 (0 99))) (seq (assign (id n) 0) (loop
+          (seq (send (id Count) (id n)) (sel
+                (guard (< (id n) 99)
+                  (assign (id n) (+ (id n) 1)))
+                (guard (== (id n) 99)
+                  (assign (id n) 0)))))))))))))

@@ -1,10 +1,10 @@
 (cast3-file
   (interface "Narrow"
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (interface "Wide"
-    (import-as (ident "Narrow") "N")
+    (import-as (id Narrow) "N")
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 16)))
-        (port "R" + (bits-type (int-lit 16)))))))
+        (port "L" - (integer #f #f 16 ()))
+        (port "R" + (integer #f #f 16 ()))))))

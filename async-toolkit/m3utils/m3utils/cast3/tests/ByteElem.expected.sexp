@@ -1,24 +1,24 @@
 (cast3-file
   (interface "ByteElem"
-    (type-def "T" (nat-sugar-type (int-lit 8))))
+    (type-def "T" (integer #f #f 8 (0 255))))
   (interface "NibbleElem"
-    (type-def "T" (nat-sugar-type (int-lit 4))))
+    (type-def "T" (integer #f #f 4 (0 15))))
   (generic-interface "FIFO2" (params (param-nat "Depth") (param-interface "Elem"))
     (type-opaque "T" (process-type
-        (port "Enq" - (field-access (ident "Elem") "T"))
-        (port "Deq" + (field-access (ident "Elem") "T"))
-        (port "Full" + (bool-type))
-        (port "Empty" + (bool-type)))))
+        (port "Enq" - (member-access (id Elem) T))
+        (port "Deq" + (member-access (id Elem) T))
+        (port "Full" + (boolean #f))
+        (port "Empty" + (boolean #f)))))
   (module "FIFO2" (exports "FIFO2")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "buf" (array-type (subrange-type (int-lit 0) (sub (ident "Depth") (int-lit 1))) (field-access (ident "Elem") "T"))) (var-decl "head" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "tail" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "count" (nat-type (int-lit 0) (ident "Depth"))) (seq (assign (ident "head") (int-lit 0)) (assign (ident "tail") (int-lit 0)) (assign (ident "count") (int-lit 0)) (loop
-          (seq (par (send (ident "Full") (eq (ident "count") (ident "Depth"))) (send (ident "Empty") (eq (ident "count") (int-lit 0)))) (sel
-                (guard (bit-and (lt (ident "count") (ident "Depth")) (probe (ident "Enq")))
-                  (seq (recv (ident "Enq") (array-access (ident "buf") (ident "tail"))) (assign (ident "tail") (mod (add (ident "tail") (int-lit 1)) (ident "Depth"))) (assign (ident "count") (add (ident "count") (int-lit 1)))))
-                (guard (bit-and (gt (ident "count") (int-lit 0)) (probe (ident "Deq")))
-                  (seq (send (ident "Deq") (array-access (ident "buf") (ident "head"))) (assign (ident "head") (mod (add (ident "head") (int-lit 1)) (ident "Depth"))) (assign (ident "count") (sub (ident "count") (int-lit 1)))))))))))))))
-  (interface-inst "ByteFIFO" (instantiated-type (ident "FIFO2") (actuals (int-lit 4) (ident "ByteElem")))
+        (chp-block (seq (var-decl "buf" (array-type (subrange-type 0 (- (id Depth) 1)) (member-access (id Elem) T))) (var-decl "head" (integer #f #f () (0 (- (id Depth) 1)))) (var-decl "tail" (integer #f #f () (0 (- (id Depth) 1)))) (var-decl "count" (integer #f #f () (0 (id Depth)))) (seq (assign (id head) 0) (assign (id tail) 0) (assign (id count) 0) (loop
+          (seq (par (send (id Full) (== (id count) (id Depth))) (send (id Empty) (== (id count) 0))) (sel
+                (guard (& (< (id count) (id Depth)) (probe (id Enq)))
+                  (seq (recv (id Enq) (array-access (id buf) (id tail))) (assign (id tail) (% (+ (id tail) 1) (id Depth))) (assign (id count) (+ (id count) 1))))
+                (guard (& (> (id count) 0) (probe (id Deq)))
+                  (seq (send (id Deq) (array-access (id buf) (id head))) (assign (id head) (% (+ (id head) 1) (id Depth))) (assign (id count) (- (id count) 1))))))))))))))
+  (interface-inst "ByteFIFO" (instantiated-type (id FIFO2) (actuals 4 (id ByteElem)))
 )
-  (interface-inst "NibbleFIFO" (instantiated-type (ident "FIFO2") (actuals (int-lit 8) (ident "NibbleElem")))
+  (interface-inst "NibbleFIFO" (instantiated-type (id FIFO2) (actuals 8 (id NibbleElem)))
 ))

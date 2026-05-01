@@ -1,13 +1,13 @@
 (cast3-file
   (interface "LangFeatures"
-    (const-def "FDIV" (floored-div (int-lit 7) (int-lit 2)))
-    (const-def "FMOD" (floored-mod (int-lit 7) (int-lit 2)))
+    (const-def "FDIV" (floored-div 7 2))
+    (const-def "FMOD" (floored-mod 7 2))
     (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8)))
+        (port "L" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 (0 255)))
         (port "Interrupt" - (nil-type)))))
   (module "LangFeatures" (exports "LangFeatures")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (assign (ident "x") (peek (ident "L"))) (send (ident "R") (recv-expression (ident "L"))) (send (ident "R") (cond-expr (gt (ident "x") (int-lit 10)) (ident "x") (int-lit 0))) (send (ident "R") (call "b2i" (gt (ident "x") (int-lit 5)))))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
+          (seq (assign (id x) (peek (id L))) (send (id R) (recv-expression (id L))) (send (id R) (cond-expr (> (id x) 10) (id x) 0)) (send (id R) (apply (id b2i) (> (id x) 5))))))))))))

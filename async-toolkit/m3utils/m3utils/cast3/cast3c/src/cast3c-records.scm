@@ -116,13 +116,17 @@
       ((not (pair? (car rest))) (loop (cdr rest)))
       ((eq? (caar rest) 'position)
        (let ((n (cadar rest)))
-         (if (and (pair? n) (eq? (car n) 'int-lit))
-             (cadr n) n)))
+         (cond
+           ((number? n) n)
+           ((and (pair? n) (eq? (car n) 'int-lit)) (cadr n))
+           (else n))))
       ((eq? (caar rest) 'bits)
        ;; (bits HI LO) — LO is the LSB offset
        (let ((lo (caddar rest)))
-         (if (and (pair? lo) (eq? (car lo) 'int-lit))
-             (cadr lo) lo)))
+         (cond
+           ((number? lo) lo)
+           ((and (pair? lo) (eq? (car lo) 'int-lit)) (cadr lo))
+           (else lo))))
       (else (loop (cdr rest))))))
 
 ;; Compute field layout from a list of (field "name" type-expr ...) nodes.
@@ -243,13 +247,16 @@
     (if p (cdr p) #f)))
 
 ;; Evaluate a constant expression (for type widths).
-;; Handles int-lit, ident (from *cast3c-constants*), div, mul, add, sub, exp.
+;; Handles both old format (int-lit, ident, div, add, sub, mul, exp)
+;; and new format (bare numbers, (id sym), +, -, *, /, %, **).
 (define (cast3c-eval-const-expr expr)
   (cond
     ((number? expr) expr)
     ((not (pair? expr)) #f)
+    ;; Old format: (int-lit N), (hex-lit N)
     ((eq? (car expr) 'int-lit) (cadr expr))
     ((eq? (car expr) 'hex-lit) (cadr expr))
+    ;; Old format: (ident "name")
     ((eq? (car expr) 'ident)
      (let* ((name (if (symbol? (cadr expr))
                       (symbol->string (cadr expr))
@@ -259,16 +266,27 @@
            ;; Try type-width table
            (let ((w (assoc name *cast3c-type-widths*)))
              (if w (cdr w) #f)))))
-    ((memq (car expr) '(div add sub mul exp))
+    ;; New format: (id sym)
+    ((eq? (car expr) 'id)
+     (let* ((name (if (symbol? (cadr expr))
+                      (symbol->string (cadr expr))
+                      (cadr expr)))
+            (c (assoc name *cast3c-constants*)))
+       (if (and c (number? (cdr c))) (cdr c)
+           (let ((w (assoc name *cast3c-type-widths*)))
+             (if w (cdr w) #f)))))
+    ;; Both old and new format operators
+    ((memq (car expr) '(div add sub mul exp / + - * ** %))
      (let ((a (cast3c-eval-const-expr (cadr expr)))
            (b (cast3c-eval-const-expr (caddr expr))))
        (if (and (number? a) (number? b))
            (case (car expr)
-             ((div) (quotient a b))
-             ((add) (+ a b))
-             ((sub) (- a b))
-             ((mul) (* a b))
-             ((exp) (expt a b))
+             ((div /) (quotient a b))
+             ((add +) (+ a b))
+             ((sub -) (- a b))
+             ((mul *) (* a b))
+             ((exp **) (expt a b))
+             ((%) (remainder a b))
              (else #f))
            #f)))
     (else #f)))
@@ -278,6 +296,20 @@
 (define (cast3c-resolve-type-width ty)
   (cond
     ((not (pair? ty)) 32)
+
+    ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL)
+    ((eq? (car ty) 'integer)
+     (let ((width (cadddr ty)))
+       (cond ((number? width) width)
+             ((null? width) 32)  ;; unbounded
+             (else (let ((ev (cast3c-eval-const-expr width)))
+                     (if (number? ev) ev 32))))))
+
+    ;; New format: (boolean #f) → 1 bit
+    ((eq? (car ty) 'boolean) 1)
+
+    ;; New format: (string #f) → not fixed-width
+    ((eq? (car ty) 'string) -1)
 
     ;; bits[N]: (bits-type (int-lit N)) or (bits-type expr)
     ((eq? (car ty) 'bits-type)
@@ -329,20 +361,24 @@
     ((eq? (car ty) 'string-type) -1)
 
     ;; Named type: look up in the type-widths table
-    ;; Also handle (ident "name") — parser format for named types.
-    ((memq (car ty) '(named-type ident))
-     (let ((entry (assoc (cadr ty) *cast3c-type-widths*)))
-       (if entry
-           (cdr entry)
-           ;; Try looking up in type-defs for resolution
-           (let ((td (assoc (cadr ty) *cast3c-type-defs-table*)))
-             (if td
-                 (cast3c-resolve-type-width (cdr td))
-                 (begin
-                   (display (string-append "cast3c-records: warning — unknown type width for '"
-                                           (cadr ty) "', assuming 32"))
-                   (newline)
-                   32))))))
+    ;; Also handle (ident "name") and (id sym) — parser format for named types.
+    ((memq (car ty) '(named-type ident id))
+     (let* ((raw-name (cadr ty))
+            (name (cond ((symbol? raw-name) (symbol->string raw-name))
+                        ((string? raw-name) raw-name)
+                        (else (display "??") ""))))
+       (let ((entry (assoc name *cast3c-type-widths*)))
+         (if entry
+             (cdr entry)
+             ;; Try looking up in type-defs for resolution
+             (let ((td (assoc name *cast3c-type-defs-table*)))
+               (if td
+                   (cast3c-resolve-type-width (cdr td))
+                   (begin
+                     (display (string-append "cast3c-records: warning — unknown type width for '"
+                                             name "', assuming 32"))
+                     (newline)
+                     32)))))))
 
     ;; Enum type: width is ceiling-log2 of the number of values
     ((eq? (car ty) 'enum-type)
@@ -711,16 +747,19 @@
                        ((and (pair? base-type) (eq? (car base-type) 'enum-type))
                         (cdr base-type))
                        ((and (pair? base-type)
-                             (memq (car base-type) '(named-type ident)))
+                             (memq (car base-type) '(named-type ident id)))
                         ;; Look up the enum in the registry
-                        ;; Parser uses (ident "name"), elaborator uses (named-type "name")
-                        (let ((existing (assoc (cadr base-type) *cast3c-enum-types*)))
+                        ;; Parser uses (ident "name") or (id sym), elaborator uses (named-type "name")
+                        (let* ((raw-name (cadr base-type))
+                               (name (cond ((symbol? raw-name) (symbol->string raw-name))
+                                           (else raw-name)))
+                               (existing (assoc name *cast3c-enum-types*)))
                           (if existing
                               (map car (cdr existing))
                               (begin
                                 (display (string-append
                                           "cast3c-records: warning — represents references "
-                                          "unknown enum '" (cadr base-type) "'"))
+                                          "unknown enum '" name "'"))
                                 (newline)
                                 '()))))
                        (else '())))
@@ -795,9 +834,15 @@
   (let* ((base-m3 (cast3c-emit-m3-expr base-sexp))
          ;; Try to determine the record type from the base expression
          (rec-type (cond
-                     ;; (ident "x") — look up variable type
+                     ;; (ident "x") — look up variable type (old format)
                      ((and (pair? base-sexp) (eq? (car base-sexp) 'ident))
                       (cast3c-var-record-type (cadr base-sexp)))
+                     ;; (id sym) — new format
+                     ((and (pair? base-sexp) (eq? (car base-sexp) 'id))
+                      (cast3c-var-record-type
+                       (if (symbol? (cadr base-sexp))
+                           (symbol->string (cadr base-sexp))
+                           (cadr base-sexp))))
                      (else #f))))
     (if rec-type
         (cast3c-field-access-m3 base-m3 rec-type field-name)
@@ -811,8 +856,15 @@
   (let* ((base-m3 (cast3c-emit-m3-expr base-sexp))
          (value-m3 (cast3c-emit-m3-expr value-sexp))
          (rec-type (cond
+                     ;; Old format: (ident "x")
                      ((and (pair? base-sexp) (eq? (car base-sexp) 'ident))
                       (cast3c-var-record-type (cadr base-sexp)))
+                     ;; New format: (id sym)
+                     ((and (pair? base-sexp) (eq? (car base-sexp) 'id))
+                      (cast3c-var-record-type
+                       (if (symbol? (cadr base-sexp))
+                           (symbol->string (cadr base-sexp))
+                           (cadr base-sexp))))
                      (else #f))))
     (if rec-type
         (cast3c-field-assign-m3 base-m3 rec-type field-name value-m3)

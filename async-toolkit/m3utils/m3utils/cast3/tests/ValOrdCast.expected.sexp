@@ -1,12 +1,12 @@
 (cast3-file
   (interface "ValOrdCast"
-    (type-def "raw_addr" (nat-sugar-type (int-lit 32)))
-    (type-def "virt_addr" (nat-sugar-type (int-lit 32)))
+    (type-def "raw_addr" (integer #f #f 32 (0 4294967295)))
+    (type-def "virt_addr" (integer #f #f 32 (0 4294967295)))
     (type-opaque "T" (process-type
-        (port "R" - (ident "raw_addr"))
-        (port "V" + (ident "virt_addr")))))
+        (port "R" - (id raw_addr))
+        (port "V" + (id virt_addr)))))
   (module "ValOrdCast" (exports "ValOrdCast")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (ident "raw_addr")) (var-decl "v" (ident "virt_addr")) (loop
-          (seq (recv (ident "R") (ident "r")) (assign (ident "v") (val (call "ord" (ident "r")) (ident "virt_addr"))) (send (ident "V") (ident "v")))))))))))
+        (chp-block (seq (var-decl "r" (id raw_addr)) (var-decl "v" (id virt_addr)) (loop
+          (seq (recv (id R) (id r)) (assign (id v) (val (apply (id ord) (id r)) (id virt_addr))) (send (id V) (id v)))))))))))

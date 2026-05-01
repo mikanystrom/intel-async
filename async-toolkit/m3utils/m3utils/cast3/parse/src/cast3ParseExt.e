@@ -1,7 +1,7 @@
 %source cast3.t cast3.y
 %import cast3LexExt cast3Parse
 %module {
-IMPORT Text, Fmt;
+IMPORT Text, Fmt, Word;
 
 PROCEDURE Q(s : TEXT) : TEXT =
   BEGIN RETURN "\"" & s & "\"" END Q;
@@ -273,35 +273,100 @@ PROCEDURE OctToDec(s : TEXT) : TEXT =
     RETURN Fmt.Int(val)
   END OctToDec;
 
+PROCEDURE IntLit(src : TEXT) : TEXT =
+  VAR len := Text.Length(src);
+  BEGIN
+    IF len = 0 THEN RETURN "10_0" END;
+    IF len >= 2 AND Text.GetChar(src, 0) = '0' AND
+       (Text.GetChar(src, 1) = 'x' OR Text.GetChar(src, 1) = 'X') THEN
+      RETURN "16_" & Text.Sub(src, 2)
+    END;
+    IF len >= 2 AND Text.GetChar(src, 0) = '0' AND
+       (Text.GetChar(src, 1) = 'b' OR Text.GetChar(src, 1) = 'B') THEN
+      RETURN "10_" & BinToDec(src)
+    END;
+    IF len >= 2 AND Text.GetChar(src, 0) = '0' AND
+       (Text.GetChar(src, 1) = 'o' OR Text.GetChar(src, 1) = 'O') THEN
+      RETURN "10_" & OctToDec(src)
+    END;
+    RETURN "10_" & src
+  END IntLit;
+
+PROCEDURE TryParseInt(s : TEXT; VAR val : INTEGER) : BOOLEAN =
+  VAR len := Text.Length(s); i := 0; radix := 10; v := 0; c : CHAR; d : INTEGER;
+  BEGIN
+    IF len = 0 THEN RETURN FALSE END;
+    FOR j := 0 TO len - 1 DO
+      IF Text.GetChar(s, j) = '_' AND j > 0 THEN
+        radix := 0;
+        FOR k := 0 TO j - 1 DO
+          c := Text.GetChar(s, k);
+          IF c >= '0' AND c <= '9' THEN
+            radix := radix * 10 + ORD(c) - ORD('0')
+          ELSE RETURN FALSE END
+        END;
+        i := j + 1; EXIT
+      END;
+      IF NOT (Text.GetChar(s, j) >= '0' AND Text.GetChar(s, j) <= '9') THEN
+        RETURN FALSE
+      END
+    END;
+    WHILE i < len DO
+      c := Text.GetChar(s, i);
+      IF c >= '0' AND c <= '9' THEN d := ORD(c) - ORD('0')
+      ELSIF c >= 'A' AND c <= 'F' THEN d := ORD(c) - ORD('A') + 10
+      ELSIF c >= 'a' AND c <= 'f' THEN d := ORD(c) - ORD('a') + 10
+      ELSE RETURN FALSE END;
+      v := v * radix + d; INC(i)
+    END;
+    val := v; RETURN TRUE
+  END TryParseInt;
+
+PROCEDURE CeilingLog2(n : INTEGER) : INTEGER =
+  VAR k := 0; p := 1;
+  BEGIN
+    IF n <= 1 THEN RETURN 0 END;
+    WHILE p < n DO p := p * 2; INC(k) END;
+    RETURN k
+  END CeilingLog2;
+
+PROCEDURE SignedWidth(lo, hi : INTEGER) : INTEGER =
+  VAR bitsLo, bitsHi : INTEGER;
+  BEGIN
+    IF lo >= 0 THEN bitsLo := CeilingLog2(lo + 1) + 1
+    ELSIF lo = -1 THEN bitsLo := 1
+    ELSE bitsLo := CeilingLog2(-lo) + 1 END;
+    IF hi >= 0 THEN bitsHi := CeilingLog2(hi + 1) + 1
+    ELSIF hi = -1 THEN bitsHi := 1
+    ELSE bitsHi := CeilingLog2(-hi) + 1 END;
+    RETURN MAX(1, MAX(bitsLo, bitsHi))
+  END SignedWidth;
+
 PROCEDURE EmitCall(lvText, args : TEXT) : TEXT =
   VAR len := Text.Length(lvText); argTail : TEXT;
   BEGIN
     IF Text.Empty(args) THEN argTail := ""
     ELSE argTail := " " & args END;
-    IF len >= 11 AND Text.Equal(Text.Sub(lvText, 0, 8), "(ident \"")
-       AND Text.Equal(Text.Sub(lvText, len - 2, 2), "\")") THEN
-      RETURN "(call " & Text.Sub(lvText, 7, len - 8) & argTail & ")"
+    (* Match (id name) — simple function call *)
+    IF len >= 5 AND Text.Equal(Text.Sub(lvText, 0, 4), "(id ")
+       AND Text.GetChar(lvText, len - 1) = ')' THEN
+      RETURN "(apply " & lvText & argTail & ")"
     END;
-    IF len >= 26 AND Text.Equal(Text.Sub(lvText, 0, 22), "(field-access (ident \"") THEN
-      VAR i := 22;
+    (* Match (member-access (id I) N) — qualified call *)
+    IF len >= 20 AND Text.Equal(Text.Sub(lvText, 0, 19), "(member-access (id ") THEN
+      VAR i := 19;
       BEGIN
-        WHILE i < len AND Text.GetChar(lvText, i) # '"' DO INC(i) END;
-        IF i < len - 5 AND Text.Equal(Text.Sub(lvText, i, 4), "\") \"") THEN
-          VAR intf := Text.Sub(lvText, 22, i - 22);
-              j := i + 4;
+        WHILE i < len AND Text.GetChar(lvText, i) # ')' DO INC(i) END;
+        IF i < len - 2 THEN
+          VAR intf := Text.Sub(lvText, 19, i - 19);
+              meth := Text.Sub(lvText, i + 2, len - i - 3);
           BEGIN
-            WHILE j < len AND Text.GetChar(lvText, j) # '"' DO INC(j) END;
-            IF j < len AND Text.Equal(Text.Sub(lvText, j, 2), "\")") THEN
-              VAR meth := Text.Sub(lvText, i + 4, j - i - 4);
-              BEGIN
-                RETURN "(call-qualified " & Q(intf) & " " & Q(meth) & argTail & ")"
-              END
-            END
+            RETURN "(call-qualified " & Q(intf) & " " & Q(meth) & argTail & ")"
           END
         END
       END
     END;
-    RETURN "(call-lvalue " & lvText & argTail & ")"
+    RETURN "(apply " & lvText & argTail & ")"
   END EmitCall;
 
 (* Convert an lvalue S-expression to a type S-expression.
@@ -309,34 +374,28 @@ PROCEDURE EmitCall(lvText, args : TEXT) : TEXT =
      (field-access (ident "A") "B") -> (qualified-type "A" "B")
      anything else              -> pass through unchanged *)
 PROCEDURE LvalToType(s : TEXT) : TEXT =
-  CONST IdentPrefix = "(ident \"";
-        FAPrefix = "(field-access (ident \"";
+  CONST IdPrefix = "(id ";
+        MAPrefix = "(member-access (id ";
   VAR len, plen : INTEGER;
   BEGIN
     len := Text.Length(s);
-    plen := Text.Length(IdentPrefix);
-    IF len >= plen + 2
-       AND Text.Equal(Text.Sub(s, 0, plen), IdentPrefix)
-       AND Text.Equal(Text.Sub(s, len - 2, 2), "\")") THEN
-      RETURN "(named-type " & Text.Sub(s, 7, len - 8) & ")"
+    plen := Text.Length(IdPrefix);
+    IF len >= plen + 1
+       AND Text.Equal(Text.Sub(s, 0, plen), IdPrefix)
+       AND Text.GetChar(s, len - 1) = ')' THEN
+      VAR name := Text.Sub(s, plen, len - plen - 1);
+      BEGIN RETURN "(named-type " & Q(name) & ")" END
     END;
-    plen := Text.Length(FAPrefix);
-    IF len >= plen AND Text.Equal(Text.Sub(s, 0, plen), FAPrefix) THEN
-      (* Extract A from (field-access (ident "A") "B") *)
+    plen := Text.Length(MAPrefix);
+    IF len >= plen AND Text.Equal(Text.Sub(s, 0, plen), MAPrefix) THEN
       VAR i := plen;
       BEGIN
-        WHILE i < len AND Text.GetChar(s, i) # '"' DO INC(i) END;
-        IF i < len - 5 AND Text.Equal(Text.Sub(s, i, 4), "\") \"") THEN
+        WHILE i < len AND Text.GetChar(s, i) # ')' DO INC(i) END;
+        IF i < len - 2 THEN
           VAR a := Text.Sub(s, plen, i - plen);
-              j := i + 4;
+              b := Text.Sub(s, i + 2, len - i - 3);
           BEGIN
-            WHILE j < len AND Text.GetChar(s, j) # '"' DO INC(j) END;
-            IF j < len AND Text.Equal(Text.Sub(s, j, 2), "\")") THEN
-              VAR b := Text.Sub(s, i + 4, j - i - 4);
-              BEGIN
-                RETURN "(qualified-type " & Q(a) & " " & Q(b) & ")"
-              END
-            END
+            RETURN "(qualified-type " & Q(a) & " " & Q(b) & ")"
           END
         END
       END
@@ -571,22 +630,56 @@ actual: { val : TEXT; }
   mapped { $$.val := "(port-map " & Q($1) & " " & $2 & ")" }
 
 type_expr: { val : TEXT; }
-  nat_sugar  { $$.val := "(nat-sugar-type " & $1 & ")" }
-  nat_range  { $$.val := "(nat-type " & $1 & " " & $2 & ")" }
-  bits       { $$.val := "(bits-type " & $1 & ")" }
-  sbits      { $$.val := "(sbits-type " & $1 & ")" }
-  bool       { $$.val := "(bool-type)" }
-  int_unb    { $$.val := "(int-unbounded)" }
-  nat_unb    { $$.val := "(nat-unbounded)" }
-  int_sugar  { $$.val := "(int-sugar-type " & $1 & ")" }
-  int_range  { $$.val := "(int-type " & $1 & " " & $2 & ")" }
+  nat_sugar  {
+    VAR w : INTEGER; BEGIN
+      IF TryParseInt($1, w) AND w >= 1 AND w <= 62 THEN
+        $$.val := "(integer #f #f " & $1 & " (0 " & Fmt.Int(Word.Shift(1, w) - 1) & "))"
+      ELSE
+        $$.val := "(integer #f #f " & $1 & " ())"
+      END
+    END
+  }
+  nat_range  {
+    VAR loVal, hiVal : INTEGER; BEGIN
+      IF TryParseInt($1, loVal) AND TryParseInt($2, hiVal) THEN
+        $$.val := "(integer #f #f " & Fmt.Int(CeilingLog2(hiVal + 1)) & " (" & $1 & " " & $2 & "))"
+      ELSE
+        $$.val := "(integer #f #f () (" & $1 & " " & $2 & "))"
+      END
+    END
+  }
+  bits       { $$.val := "(integer #f #f " & $1 & " ())" }
+  sbits      { $$.val := "(integer #f #t " & $1 & " ())" }
+  bool       { $$.val := "(boolean #f)" }
+  int_unb    { $$.val := "(integer #f #t () ())" }
+  nat_unb    { $$.val := "(integer #f #f () ())" }
+  int_sugar  {
+    VAR w : INTEGER; BEGIN
+      IF TryParseInt($1, w) AND w >= 2 AND w <= 62 THEN
+        VAR half := Word.Shift(1, w - 1); BEGIN
+          $$.val := "(integer #f #t " & $1 & " (" & Fmt.Int(-half) & " " & Fmt.Int(half - 1) & "))"
+        END
+      ELSE
+        $$.val := "(integer #f #t " & $1 & " ())"
+      END
+    END
+  }
+  int_range  {
+    VAR loVal, hiVal : INTEGER; BEGIN
+      IF TryParseInt($1, loVal) AND TryParseInt($2, hiVal) THEN
+        $$.val := "(integer #f #t " & Fmt.Int(SignedWidth(loVal, hiVal)) & " (" & $1 & " " & $2 & "))"
+      ELSE
+        $$.val := "(integer #f #t () (" & $1 & " " & $2 & "))"
+      END
+    END
+  }
   process    { IF Text.Empty($1) THEN $$.val := "(process-type)" ELSE $$.val := "(process-type\n        " & $1 & ")" END }
   record_end   { $$.val := "(record-type\n        " & $1 & ")" }
   record_empty { $$.val := "(record-type)" }
   channel      { $$.val := "(channel-type " & $1 & ")" }
   enum       { $$.val := "(enum-type " & $1 & ")" }
   enum_empty { $$.val := "(enum-type)" }
-  string_type { $$.val := "(string-type)" }
+  string_type { $$.val := "(string #f)" }
   option     { $$.val := "(option-type " & $1 & ")" }
   map        { $$.val := "(map-type " & $1 & " " & $2 & ")" }
   seq        { $$.val := "(seq-type " & $1 & ")" }
@@ -714,16 +807,16 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
     | 3  => $$.val := "(recv " & $1 & " " & $2 & ")"
     | 4  => $$.val := "(post-inc " & $1 & ")"
     | 5  => $$.val := "(post-dec " & $1 & ")"
-    | 6  => $$.val := "(assign " & $1 & " (add "    & $1 & " " & $2 & "))"
-    | 7  => $$.val := "(assign " & $1 & " (sub "    & $1 & " " & $2 & "))"
-    | 8  => $$.val := "(assign " & $1 & " (mul "    & $1 & " " & $2 & "))"
-    | 9  => $$.val := "(assign " & $1 & " (div "    & $1 & " " & $2 & "))"
-    | 10 => $$.val := "(assign " & $1 & " (mod "    & $1 & " " & $2 & "))"
-    | 11 => $$.val := "(assign " & $1 & " (and "    & $1 & " " & $2 & "))"
-    | 12 => $$.val := "(assign " & $1 & " (or "     & $1 & " " & $2 & "))"
-    | 13 => $$.val := "(assign " & $1 & " (xor "    & $1 & " " & $2 & "))"
-    | 14 => $$.val := "(assign " & $1 & " (lshift " & $1 & " " & $2 & "))"
-    | 15 => $$.val := "(assign " & $1 & " (rshift " & $1 & " " & $2 & "))"
+    | 6  => $$.val := "(assign " & $1 & " (+ "  & $1 & " " & $2 & "))"
+    | 7  => $$.val := "(assign " & $1 & " (- "  & $1 & " " & $2 & "))"
+    | 8  => $$.val := "(assign " & $1 & " (* "  & $1 & " " & $2 & "))"
+    | 9  => $$.val := "(assign " & $1 & " (/ "  & $1 & " " & $2 & "))"
+    | 10 => $$.val := "(assign " & $1 & " (% "  & $1 & " " & $2 & "))"
+    | 11 => $$.val := "(assign " & $1 & " (& "  & $1 & " " & $2 & "))"
+    | 12 => $$.val := "(assign " & $1 & " (| "  & $1 & " " & $2 & "))"
+    | 13 => $$.val := "(assign " & $1 & " (^ "  & $1 & " " & $2 & "))"
+    | 14 => $$.val := "(assign " & $1 & " (<< " & $1 & " " & $2 & "))"
+    | 15 => $$.val := "(assign " & $1 & " (>> " & $1 & " " & $2 & "))"
     | 16 => $$.val := "(recv-discard " & $1 & ")"
     | 17 => $$.val := EmitCall($1, $2)
     ELSE <* ASSERT FALSE *> END;
@@ -812,72 +905,72 @@ land_expr: { val : TEXT; }
 
 or_expr: { val : TEXT; }
   single { $$.val := $1 }
-  or     { $$.val := "(bit-or " & $1 & " " & $2 & ")" }
+  or     { $$.val := "(| " & $1 & " " & $2 & ")" }
 
 xor_expr: { val : TEXT; }
   single { $$.val := $1 }
-  xor    { $$.val := "(bit-xor " & $1 & " " & $2 & ")" }
+  xor    { $$.val := "(^ " & $1 & " " & $2 & ")" }
 
 and_expr: { val : TEXT; }
   single { $$.val := $1 }
-  and    { $$.val := "(bit-and " & $1 & " " & $2 & ")" }
+  and    { $$.val := "(& " & $1 & " " & $2 & ")" }
 
 rel_expr: { val : TEXT; }
   single { $$.val := $1 }
-  eq     { $$.val := "(eq " & $1 & " " & $2 & ")" }
-  ne     { $$.val := "(ne " & $1 & " " & $2 & ")" }
-  lt     { $$.val := "(lt " & $1 & " " & $2 & ")" }
-  gt     { $$.val := "(gt " & $1 & " " & $2 & ")" }
-  le     { $$.val := "(le " & $1 & " " & $2 & ")" }
-  ge     { $$.val := "(ge " & $1 & " " & $2 & ")" }
+  eq     { $$.val := "(== " & $1 & " " & $2 & ")" }
+  ne     { $$.val := "(!= " & $1 & " " & $2 & ")" }
+  lt     { $$.val := "(< " & $1 & " " & $2 & ")" }
+  gt     { $$.val := "(> " & $1 & " " & $2 & ")" }
+  le     { $$.val := "(<= " & $1 & " " & $2 & ")" }
+  ge     { $$.val := "(>= " & $1 & " " & $2 & ")" }
   set_in { $$.val := "(set-member " & $1 & " " & $2 & ")" }
 
 shift_expr: { val : TEXT; }
   single { $$.val := $1 }
-  lshift { $$.val := "(lshift " & $1 & " " & $2 & ")" }
-  rshift { $$.val := "(rshift " & $1 & " " & $2 & ")" }
+  lshift { $$.val := "(<< " & $1 & " " & $2 & ")" }
+  rshift { $$.val := "(>> " & $1 & " " & $2 & ")" }
 
 add_expr: { val : TEXT; }
   single { $$.val := $1 }
-  add    { $$.val := "(add " & $1 & " " & $2 & ")" }
-  sub    { $$.val := "(sub " & $1 & " " & $2 & ")" }
+  add    { $$.val := "(+ " & $1 & " " & $2 & ")" }
+  sub    { $$.val := "(- " & $1 & " " & $2 & ")" }
 
 mul_expr: { val : TEXT; }
   single { $$.val := $1 }
-  mul    { $$.val := "(mul " & $1 & " " & $2 & ")" }
-  slash_div { $$.val := "(div " & $1 & " " & $2 & ")" }
-  pct_mod   { $$.val := "(mod " & $1 & " " & $2 & ")" }
+  mul    { $$.val := "(* " & $1 & " " & $2 & ")" }
+  slash_div { $$.val := "(/ " & $1 & " " & $2 & ")" }
+  pct_mod   { $$.val := "(% " & $1 & " " & $2 & ")" }
   div_kw    { $$.val := "(floored-div " & $1 & " " & $2 & ")" }
   mod_kw    { $$.val := "(floored-mod " & $1 & " " & $2 & ")" }
 
 unary_expr: { val : TEXT; }
   single { $$.val := $1 }
   pos    { $$.val := "(pos " & $1 & ")" }
-  neg    { $$.val := "(neg " & $1 & ")" }
-  not    { $$.val := "(bit-not " & $1 & ")" }
+  neg    { $$.val := "(- " & $1 & ")" }
+  not    { $$.val := "(not " & $1 & ")" }
 
 exp_expr: { val : TEXT; }
   single { $$.val := $1 }
-  exp    { $$.val := "(exp " & $1 & " " & $2 & ")" }
+  exp    { $$.val := "(** " & $1 & " " & $2 & ")" }
 
 postfix_expr: { val : TEXT; }
   single   { $$.val := $1 }
   lvalue   { $$.val := $1 }
   call     { $$.val := EmitCall($1, $2) }
-  call_field { $$.val := "(field-access " & EmitCall($1, $2) & " " & Q($3) & ")" }
+  call_field { $$.val := "(member-access " & EmitCall($1, $2) & " " & $3 & ")" }
   recv_expression { $$.val := "(recv-expression " & $1 & ")" }
   peek_expression { $$.val := "(peek " & $1 & ")" }
 
 primary_expr: { val : TEXT; }
-  integer    { $$.val := "(int-lit " & $1 & ")" }
-  hex        { $$.val := "(hex-lit " & HexToDec($1) & ")" }
-  bin_lit    { $$.val := "(int-lit " & BinToDec($1) & ")" }
-  oct_lit    { $$.val := "(int-lit " & OctToDec($1) & ")" }
-  based_lit  { $$.val := "(int-lit " & BasedToDec($1) & ")" }
+  integer    { $$.val := $1 }
+  hex        { $$.val := HexToDec($1) }
+  bin_lit    { $$.val := BinToDec($1) }
+  oct_lit    { $$.val := OctToDec($1) }
+  based_lit  { $$.val := BasedToDec($1) }
   nondet     { $$.val := "(nondet)" }
-  true       { $$.val := "(bool-lit #t)" }
-  false      { $$.val := "(bool-lit #f)" }
-  string_lit { $$.val := "(string-lit " & $1 & ")" }
+  true       { $$.val := "#t" }
+  false      { $$.val := "#f" }
+  string_lit { $$.val := $1 }
   probe      { $$.val := "(probe " & $1 & ")" }
   cond_expr  { $$.val := "(cond-expr " & $1 & " " & $2 & " " & $3 & ")" }
   paren      { $$.val := $1 }
@@ -913,15 +1006,15 @@ expr_list: { val : TEXT; }
   cons   { $$.val := $1 & " " & $2 }
 
 type_name: { val : TEXT; }
-  ident     { $$.val := "(ident " & Q($1) & ")" }
-  qualified { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
+  ident     { $$.val := "(id " & $1 & ")" }
+  qualified { $$.val := "(member-access " & $1 & " " & $2 & ")" }
 
 lvalue: { val : TEXT; }
-  ident    { $$.val := "(ident " & Q($1) & ")" }
-  field    { $$.val := "(field-access " & $1 & " " & Q($2) & ")" }
+  ident    { $$.val := "(id " & $1 & ")" }
+  field    { $$.val := "(member-access " & $1 & " " & $2 & ")" }
   array    { $$.val := "(array-access " & $1 & " " & $2 & ")" }
   range_slice { $$.val := "(array-slice " & $1 & " " & $2 & " " & $3 & ")" }
-  bitrange { $$.val := "(bit-range " & $1 & " " & $2 & " " & $3 & ")" }
+  bitrange { $$.val := "(bits " & $1 & " " & $2 & " " & $3 & ")" }
 
 pragma_arg_list: { val : TEXT; }
   single { $$.val := $1 }
@@ -929,4 +1022,4 @@ pragma_arg_list: { val : TEXT; }
 
 range: { val : TEXT; }
   range { $$.val := "(range " & $1 & " " & $2 & ")" }
-  sugar { $$.val := "(range (int-lit 0) (sub " & $1 & " (int-lit 1)))" }
+  sugar { $$.val := "(range 0 (- " & $1 & " 1))" }

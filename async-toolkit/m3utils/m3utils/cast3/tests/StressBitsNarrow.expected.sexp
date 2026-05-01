@@ -1,8 +1,8 @@
 (cast3-file
   (interface "StressBitsNarrow"
     (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 ())))))
   (module "StressBitsNarrow" (exports "StressBitsNarrow")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "wide" (bits-type (int-lit 16))) (var-decl "narrow" (bits-type (int-lit 8))) (seq (assign (ident "wide") (int-lit 1000)) (assign (ident "narrow") (ident "wide")) (send (ident "R") (ident "narrow"))))))))))
+        (chp-block (seq (var-decl "wide" (integer #f #f 16 ())) (var-decl "narrow" (integer #f #f 8 ())) (seq (assign (id wide) 1000) (assign (id narrow) (id wide)) (send (id R) (id narrow))))))))))

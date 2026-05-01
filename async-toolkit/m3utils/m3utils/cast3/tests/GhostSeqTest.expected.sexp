@@ -1,11 +1,11 @@
 (cast3-file
   (interface "GhostSeqTest"
     (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8)))))
-    (ghost-var "trace" (seq-type (nat-unbounded))))
+        (port "L" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 (0 255)))))
+    (ghost-var "trace" (seq-type (integer #f #f () ()))))
   (module "GhostSeqTest" (exports "GhostSeqTest")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-var-decl "t" (seq-type (nat-unbounded))) (chp-block (loop
-          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "t") (call "append" (ident "t") (ident "x"))) (send (ident "R") (ident "x")))))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (ghost-var-decl "t" (seq-type (integer #f #f () ()))) (chp-block (loop
+          (seq (recv (id L) (id x)) (ghost-assign (id t) (apply (id append) (id t) (id x))) (send (id R) (id x)))))))))))))

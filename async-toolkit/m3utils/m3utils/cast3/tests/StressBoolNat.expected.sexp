@@ -1,8 +1,8 @@
 (cast3-file
   (interface "StressBoolNat"
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "StressBoolNat" (exports "StressBoolNat")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "b" (bool-type)) (seq (assign (ident "b") (bool-lit #t)) (assign (ident "x") (ident "b")) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (var-decl "b" (boolean #f)) (seq (assign (id b) #t) (assign (id x) (id b)) (send (id R) (id x))))))))))

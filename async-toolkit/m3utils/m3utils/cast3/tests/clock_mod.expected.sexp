@@ -1,35 +1,35 @@
 (cast3-file
   (generic-interface "Ring" (params (param-nat "M"))
-    (type-def "T" (nat-type (int-lit 0) (sub (ident "M") (int-lit 1))))
+    (type-def "T" (integer #f #f () (0 (- (id M) 1))))
     (func-def "add"
-      (formals (formal "a" - (ident "T")) (formal "b" - (ident "T")))
-      (ident "T")
-      (assign (ident "add") (mod (add (ident "a") (ident "b")) (ident "M"))))
+      (formals (formal "a" - (id T)) (formal "b" - (id T)))
+      (id T)
+      (assign (id add) (% (+ (id a) (id b)) (id M))))
     (func-def "sub"
-      (formals (formal "a" - (ident "T")) (formal "b" - (ident "T")))
-      (ident "T")
-      (assign (ident "sub") (mod (add (sub (ident "a") (ident "b")) (ident "M")) (ident "M")))))
-  (interface-inst "Mod60" (instantiated-type (ident "Ring") (actuals (int-lit 60)))
+      (formals (formal "a" - (id T)) (formal "b" - (id T)))
+      (id T)
+      (assign (id sub) (% (+ (- (id a) (id b)) (id M)) (id M)))))
+  (interface-inst "Mod60" (instantiated-type (id Ring) (actuals 60))
 )
-  (interface-inst "Mod24" (instantiated-type (ident "Ring") (actuals (int-lit 24)))
+  (interface-inst "Mod24" (instantiated-type (id Ring) (actuals 24))
 )
   (interface "Clock"
     (type-opaque "T" (process-type
-        (port "Seconds" + (nat-type (int-lit 0) (int-lit 59)))
-        (port "Minutes" + (nat-type (int-lit 0) (int-lit 59)))
-        (port "Hours" + (nat-type (int-lit 0) (int-lit 23))))))
+        (port "Seconds" + (integer #f #f 6 (0 59)))
+        (port "Minutes" + (integer #f #f 6 (0 59)))
+        (port "Hours" + (integer #f #f 5 (0 23))))))
   (module "Clock" (exports "Clock")
-    (import (ident "Mod60"))
-    (import (ident "Mod24"))
-    (reveal (ident "T") (process
+    (import (id Mod60))
+    (import (id Mod24))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "s" (field-access (ident "Mod60") "T")) (var-decl "m" (field-access (ident "Mod60") "T")) (var-decl "h" (field-access (ident "Mod24") "T")) (seq (assign (ident "s") (int-lit 0)) (assign (ident "m") (int-lit 0)) (assign (ident "h") (int-lit 0)) (loop
-          (seq (par (send (ident "Seconds") (ident "s")) (send (ident "Minutes") (ident "m")) (send (ident "Hours") (ident "h"))) (assign (ident "s") (call-qualified "Mod60" "add" (ident "s") (int-lit 1))) (sel
-                (guard (eq (ident "s") (int-lit 0))
-                  (seq (assign (ident "m") (call-qualified "Mod60" "add" (ident "m") (int-lit 1))) (sel
-                (guard (eq (ident "m") (int-lit 0))
-                  (assign (ident "h") (call-qualified "Mod24" "add" (ident "h") (int-lit 1))))
-                (guard (ne (ident "m") (int-lit 0))
+        (chp-block (seq (var-decl "s" (member-access (id Mod60) T)) (var-decl "m" (member-access (id Mod60) T)) (var-decl "h" (member-access (id Mod24) T)) (seq (assign (id s) 0) (assign (id m) 0) (assign (id h) 0) (loop
+          (seq (par (send (id Seconds) (id s)) (send (id Minutes) (id m)) (send (id Hours) (id h))) (assign (id s) (call-qualified "Mod60" "add" (id s) 1)) (sel
+                (guard (== (id s) 0)
+                  (seq (assign (id m) (call-qualified "Mod60" "add" (id m) 1)) (sel
+                (guard (== (id m) 0)
+                  (assign (id h) (call-qualified "Mod24" "add" (id h) 1)))
+                (guard (!= (id m) 0)
                   (skip)))))
-                (guard (ne (ident "s") (int-lit 0))
+                (guard (!= (id s) 0)
                   (skip)))))))))))))

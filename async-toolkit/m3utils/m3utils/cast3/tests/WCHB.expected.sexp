@@ -1,19 +1,19 @@
 (cast3-file
   (interface "WCHB"
     (type-opaque "T" (process-type
-        (port "Li" - (bool-type))
-        (port "Lo" + (bool-type))
-        (port "Ri" - (bool-type))
-        (port "Ro" + (bool-type)))))
-  (module "WCHBSpec" (exports (ident "WCHB"))
-    (reveal (ident "T") (process
+        (port "Li" - (boolean #f))
+        (port "Lo" + (boolean #f))
+        (port "Ri" - (boolean #f))
+        (port "Ro" + (boolean #f)))))
+  (module "WCHBSpec" (exports (id WCHB))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "v" (bool-type)) (seq (assign (ident "v") (bool-lit #f)) (loop
+        (chp-block (seq (var-decl "v" (boolean #f)) (seq (assign (id v) #f) (loop
           (seq (sel
-                (guard (bit-not (ident "v"))
-                  (seq (recv (ident "Li") (ident "v")) (send (ident "Lo") (bool-lit #t))))
-                (guard (ident "v")
-                  (seq (recv (ident "Ri") (ident "v")) (send (ident "Ro") (bool-lit #t))))) (send (ident "Lo") (bool-lit #f)) (send (ident "Ro") (bool-lit #f)))))))))))
-  (module "WCHBPRS" (exports (ident "WCHB"))
-    (reveal (ident "T") (process
+                (guard (not (id v))
+                  (seq (recv (id Li) (id v)) (send (id Lo) #t)))
+                (guard (id v)
+                  (seq (recv (id Ri) (id v)) (send (id Ro) #t)))) (send (id Lo) #f) (send (id Ro) #f))))))))))
+  (module "WCHBPRS" (exports (id WCHB))
+    (reveal (id T) (process
       (prs "Li & ~Ro -> Ro+\n~Li -> Ro-\nRi -> Lo+\n~Ri -> Lo-")))))

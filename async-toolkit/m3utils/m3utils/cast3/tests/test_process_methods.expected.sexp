@@ -1,10 +1,10 @@
 (cast3-file
   (interface "Counter"
     (type-opaque "T" (process-type
-        (port "Inc" - (bool-type))
-        (port "Val" + (nat-sugar-type (int-lit 8))))))
+        (port "Inc" - (boolean #f))
+        (port "Val" + (integer #f #f 8 (0 255))))))
   (module "Counter" (exports "Counter")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "v" (nat-sugar-type (int-lit 8))) (var-decl "b" (bool-type)) (seq (assign (ident "v") (int-lit 0)) (loop
-          (seq (recv (ident "Inc") (ident "b")) (assign (ident "v") (add (ident "v") (int-lit 1))) (send (ident "Val") (ident "v"))))))))))))
+        (chp-block (seq (var-decl "v" (integer #f #f 8 (0 255))) (var-decl "b" (boolean #f)) (seq (assign (id v) 0) (loop
+          (seq (recv (id Inc) (id b)) (assign (id v) (+ (id v) 1)) (send (id Val) (id v))))))))))))

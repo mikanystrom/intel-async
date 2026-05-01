@@ -1,12 +1,12 @@
 (cast3-file
   (interface "AddrTypes"
-    (type-def "raw_addr" (nat-sugar-type (int-lit 32)))
-    (type-def "virt_addr" (nat-sugar-type (int-lit 32)))
+    (type-def "raw_addr" (integer #f #f 32 (0 4294967295)))
+    (type-def "virt_addr" (integer #f #f 32 (0 4294967295)))
     (type-opaque "T" (process-type
-        (port "R" - (ident "raw_addr"))
-        (port "V" + (ident "virt_addr")))))
+        (port "R" - (id raw_addr))
+        (port "V" + (id virt_addr)))))
   (module "AddrTypes" (exports "AddrTypes")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "r" (ident "raw_addr")) (seq (recv (ident "R") (ident "r")) (send (ident "V") (val (call "ord" (ident "r")) (ident "virt_addr"))))))))))))
+          (chp-block (seq (var-decl "r" (id raw_addr)) (seq (recv (id R) (id r)) (send (id V) (val (apply (id ord) (id r)) (id virt_addr))))))))))))

@@ -1,16 +1,16 @@
 (cast3-file
   (interface "TypeAlias"
-    (type-def "byte" (nat-sugar-type (int-lit 8)))
-    (type-def "word" (bits-type (int-lit 32)))
-    (type-def "addr" (nat-type (int-lit 0) (int-lit 65535)))
-    (type-def "flag" (bool-type))
+    (type-def "byte" (integer #f #f 8 (0 255)))
+    (type-def "word" (integer #f #f 32 ()))
+    (type-def "addr" (integer #f #f 16 (0 65535)))
+    (type-def "flag" (boolean #f))
     (type-opaque "T" (process-type
-        (port "A" - (ident "byte"))
-        (port "W" + (ident "word")))))
+        (port "A" - (id byte))
+        (port "W" + (id word)))))
   (module "TypeAlias" (exports "TypeAlias")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (ident "byte")) (var-decl "w" (ident "word")) (var-decl "f" (ident "flag")) (seq (assign (ident "f") (bool-lit #t)) (loop
-          (seq (recv (ident "A") (ident "a")) (assign (ident "w") (ident "a")) (sel
-                (guard (ident "f")
-                  (send (ident "R") (ident "w"))))))))))))))
+        (chp-block (seq (var-decl "a" (id byte)) (var-decl "w" (id word)) (var-decl "f" (id flag)) (seq (assign (id f) #t) (loop
+          (seq (recv (id A) (id a)) (assign (id w) (id a)) (sel
+                (guard (id f)
+                  (send (id R) (id w))))))))))))))

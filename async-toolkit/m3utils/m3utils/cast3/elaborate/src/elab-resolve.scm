@@ -5,11 +5,11 @@
 ;; ===================================================================
 ;;
 ;; Resolves type expressions into concrete types:
-;;   (nat-sugar-type (int-lit 8))  → (nat-type 0 255)
-;;   (bits-type (int-lit 8))       → (bits-type 8)
-;;   (bits-type (ident "W"))       → (bits-type 8) if W=8 in env
+;;   (integer #f #f 8 ())          → (integer #f #f 8 ())
+;;   (integer #f #f (id W) ())    → (integer #f #f 8 ()) if W=8 in env
 ;;   (named-type "T")              → looked up from env
-;;   (qualified-type "I" "T")      → looked up from env
+;;   (id T)                        → looked up from env
+;;   (member-access (id I) T)      → looked up from env
 
 (define (resolve-type texpr env)
   (cond
@@ -17,49 +17,30 @@
    (else
     (let ((tag (car texpr)))
       (case tag
-        ((bool-type)  texpr)
-        ((int-unbounded) texpr)
-        ((nat-unbounded) texpr)
+        ((boolean)  texpr)
+        ((string)   texpr)
 
-        ((nat-sugar-type)
-         ;; nat[W] = nat[0 .. 2^W - 1]
-         (let ((w (eval-const (cadr texpr) env)))
-           (if (number? w)
-               `(nat-type 0 ,(- (expt 2 w) 1))
-               `(nat-sugar-type ,w))))
-
-        ((int-sugar-type)
-         ;; int[W] = int[-2^(W-1) .. 2^(W-1)-1]
-         (let ((w (eval-const (cadr texpr) env)))
-           (if (number? w)
-               `(int-type ,(- (expt 2 (- w 1))) ,(- (expt 2 (- w 1)) 1))
-               `(int-sugar-type ,w))))
-
-        ((nat-type)
-         (let ((lo (eval-const (cadr texpr) env))
-               (hi (eval-const (caddr texpr) env)))
-           (if (and (number? lo) (number? hi) (> lo hi))
-               (elab-error (string-append
-                "Type error: empty subrange nat["
-                (number->string lo) ".." (number->string hi) "] (lo > hi).")))
-           `(nat-type ,lo ,hi)))
-
-        ((int-type)
-         (let ((lo (eval-const (cadr texpr) env))
-               (hi (eval-const (caddr texpr) env)))
-           (if (and (number? lo) (number? hi) (> lo hi))
-               (elab-error (string-append
-                "Type error: empty subrange int["
-                (number->string lo) ".." (number->string hi) "] (lo > hi).")))
-           `(int-type ,lo ,hi)))
-
-        ((bits-type)
-         (let ((w (eval-const (cadr texpr) env)))
-           `(bits-type ,w)))
-
-        ((sbits-type)
-         (let ((w (eval-const (cadr texpr) env)))
-           `(sbits-type ,w)))
+        ((integer)
+         ;; All integer types: evaluate width and range expressions
+         (let* ((branded (cadr texpr))
+                (signed (caddr texpr))
+                (width (cadddr texpr))
+                (ranges (car (cddddr texpr)))
+                (w (if (or (number? width) (null? width)) width
+                       (eval-const width env)))
+                (resolved-ranges
+                 (if (null? ranges)
+                     '()
+                     (let ((lo (eval-const (car ranges) env))
+                           (hi (eval-const (cadr ranges) env)))
+                       (if (and (number? lo) (number? hi) (> lo hi))
+                           (begin
+                             (elab-error (string-append
+                              "Type error: empty subrange ["
+                              (number->string lo) ".." (number->string hi) "] (lo > hi)."))
+                             (list lo hi))
+                           (list lo hi))))))
+           `(integer ,branded ,signed ,w ,resolved-ranges)))
 
         ((record-type)
          `(record-type ,@(map (lambda (f)
@@ -123,9 +104,6 @@
         ;; Nil type: zero-width (synchronization-only channels)
         ((nil-type) texpr)
 
-        ;; String type: pass through (no parameters to resolve)
-        ((string-type) texpr)
-
         ;; Shared type: resolve the inner data type
         ((shared-type)
          `(shared-type ,(resolve-type (cadr texpr) env)))
@@ -159,9 +137,11 @@
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
 
-        ;; New: (ident "T") — same as old (named-type "T")
-        ((ident)
-         (let ((v (env-lookup env (cadr texpr))))
+        ;; New: (id name) — same as old (named-type "T")
+        ((id)
+         (let* ((raw-name (cadr texpr))
+                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
+                (v (env-lookup env name)))
            (cond
             ((not v) texpr)
             ((and (pair? v) (eq? (car v) 'type-def))
@@ -171,24 +151,25 @@
             ;; Module used as type — error
             ((and (pair? v) (eq? (car v) 'module))
              (elab-error (string-append
-              "Type error: '" (cadr texpr) "' is a module, not a type."))
+              "Type error: '" name "' is a module, not a type."))
              texpr)
             ;; Interface-record bare (without .T) — error
             ((interface-record? v)
              (elab-error (string-append
-              "Type error: '" (cadr texpr)
+              "Type error: '" name
               "' is an interface, not a type. "
-              "Use '" (cadr texpr) ".T' to refer to a type."))
+              "Use '" name ".T' to refer to a type."))
              texpr)
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
 
-        ;; New: (field-access (ident "I") "T") — same as old (qualified-type "I" "T")
+        ;; New: (member-access (id I) field) — same as old (qualified-type "I" "T")
         ;; Also handles T.value where T is an enum type, but enum values
         ;; are not types — that's a semantic error caught here.
-        ((field-access)
+        ((member-access)
          (let* ((base (cadr texpr))
-                (member (caddr texpr))
+                (raw-member (caddr texpr))
+                (member (if (symbol? raw-member) (symbol->string raw-member) raw-member))
                 (intf-name (sexp-name base)))
            ;; Check if base names an enum type (not valid in type context)
            (let ((direct (env-lookup env intf-name)))
@@ -263,8 +244,10 @@
                                      (let ((ir (env-lookup env
                                                  (if (string? actual) actual
                                                      (if (and (pair? actual)
-                                                              (eq? (car actual) 'ident))
-                                                         (cadr actual) "")))))
+                                                              (eq? (car actual) 'id))
+                                                         (let ((rn (cadr actual)))
+                                                           (if (symbol? rn) (symbol->string rn) rn))
+                                                         "")))))
                                        (if (and ir (interface-record? ir))
                                            (env-import! subst-env ir name)
                                            (env-bind! subst-env name actual)))))
@@ -343,22 +326,21 @@
    (else
     (let ((tag (car expr)))
       (case tag
-        ;; Literals — pass through
-        ((int-lit hex-lit bool-lit string-lit) expr)
-
         ;; Ident — try to resolve if it's a const
-        ((ident)
-         (let ((v (env-lookup env (cadr expr))))
+        ((id)
+         (let* ((raw-name (cadr expr))
+                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
+                (v (env-lookup env name)))
            (cond
             ((not v) expr)
-            ((number? v) `(int-lit ,v))
-            ((boolean? v) `(bool-lit ,v))
+            ((number? v) v)
+            ((boolean? v) v)
             ;; Set-literal bound directly
             ((and (pair? v) (eq? (car v) 'set-literal)) v)
             ((and (pair? v) (eq? (car v) 'const-def))
              (let ((cv (eval-const (caddr v) env)))
-               (cond ((number? cv) `(int-lit ,cv))
-                     ((boolean? cv) `(bool-lit ,cv))
+               (cond ((number? cv) cv)
+                     ((boolean? cv) cv)
                      ;; Set-literal: return as-is (used by set-member)
                      ((and (pair? cv) (eq? (car cv) 'set-literal)) cv)
                      ;; Raw value might be a set-literal
@@ -373,12 +355,12 @@
          (let ((v (env-lookup-qualified env (cadr expr) (caddr expr))))
            (cond
             ((not v) expr)
-            ((number? v) `(int-lit ,v))
-            ((boolean? v) `(bool-lit ,v))
+            ((number? v) v)
+            ((boolean? v) v)
             ((and (pair? v) (eq? (car v) 'const-def))
              (let ((cv (eval-const (caddr v) env)))
-               (cond ((number? cv) `(int-lit ,cv))
-                     ((boolean? cv) `(bool-lit ,cv))
+               (cond ((number? cv) cv)
+                     ((boolean? cv) cv)
                      (else expr))))
             (else expr))))
 
@@ -391,7 +373,7 @@
         ;; Type-referencing ops — resolve the type arg
         ((bitsize bytesize first last)
          (let ((result (eval-const expr env)))
-           (if (number? result) `(int-lit ,result) expr)))
+           (if (number? result) result expr)))
 
         ((val rep abstract decode)
          ;; Keep structure, resolve sub-expressions
@@ -442,12 +424,14 @@
         ((assign ghost-assign)
          ;; Check: assignment to const is an error
          (let ((lhs (cadr expr)))
-           (if (and (pair? lhs) (eq? (car lhs) 'ident))
-               (let ((v (env-lookup env (cadr lhs))))
+           (if (and (pair? lhs) (eq? (car lhs) 'id))
+               (let* ((raw-n (cadr lhs))
+                      (n (if (symbol? raw-n) (symbol->string raw-n) raw-n))
+                      (v (env-lookup env n)))
                  (if (and v (pair? v) (eq? (car v) 'const-def))
                      (elab-error (string-append
                       "Semantic error: assignment to constant '"
-                      (cadr lhs) "'."))))))
+                      n "'."))))))
          `(,tag ,(resolve-expr (cadr expr) env)
                 ,(resolve-expr (caddr expr) env)))
 
@@ -540,13 +524,13 @@
         ((loop)
          ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
          ;; If body is already a selection (det-sel/sel), keep as-is.
-         ;; Otherwise wrap in (det-sel (guard (bool-lit #t) body)).
+         ;; Otherwise wrap in (det-sel (guard #t body)).
          (let ((resolved-body (map (lambda (s) (resolve-expr s env)) (cdr expr))))
            (if (and (= (length resolved-body) 1)
                     (pair? (car resolved-body))
                     (memq (car (car resolved-body)) '(det-sel sel ndet-sel)))
                `(loop ,(car resolved-body))
-               `(loop (det-sel (guard (bool-lit #t) ,@resolved-body))))))
+               `(loop (det-sel (guard #t ,@resolved-body))))))
 
         ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
         ;; <i:N:body> — N evaluated once at entry, i scoped to body.
@@ -568,11 +552,9 @@
              ;; Compute count: hi - lo + 1 (if constant)
              (let ((count (if (and (number? lo) (number? hi))
                               (+ (- hi lo) 1)
-                              `(add (sub ,(if (number? hi) `(int-lit ,hi) hi)
-                                         ,(if (number? lo) `(int-lit ,lo) lo))
-                                    (int-lit 1)))))
+                              `(+ (- ,hi ,lo) 1))))
                `(counted-loop ,var-name
-                              ,(if (number? count) `(int-lit ,count) count)
+                              ,count
                               ,@resolved-body)))))
 
         ;; Elab-par-loop: unroll to parallel
@@ -600,31 +582,43 @@
                 "but the range is not constant.")))))
 
         ;; Binary ops — recurse on children, try constant folding
-        ;; FCSP operators: arithmetic, comparison, bitwise, shift, logical
-        ((add sub mul div mod exp pow eq ne lt gt le ge
-          && || and or xor bit-and bit-or bit-xor
-          lshift rshift shl shr)
+        ;; cspc operators: arithmetic, comparison, bitwise, shift, logical
+        ((+ * / % ** pow == != < > <= >=
+          && || and or xor & | ^
+          << >> shl shr)
          (let ((a (resolve-expr (cadr expr) env))
                (b (resolve-expr (caddr expr) env)))
-           ;; Try to fold if both are int-lit
-           (let ((av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f))
-                 (bv (if (and (pair? b) (eq? (car b) 'int-lit)) (cadr b) #f)))
+           (let ((av (if (number? a) a #f))
+                 (bv (if (number? b) b #f)))
              (if (and av bv)
                  (let ((result (eval-const `(,tag ,av ,bv) env)))
-                   (cond ((number? result) `(int-lit ,result))
-                         ((boolean? result) `(bool-lit ,result))
+                   (cond ((number? result) result)
+                         ((boolean? result) result)
                          (else `(,tag ,a ,b))))
                  `(,tag ,a ,b)))))
 
+        ;; Unary/binary minus — needs special handling since - is both
+        ((-)
+         (if (null? (cddr expr))
+             ;; unary minus
+             (let ((a (resolve-expr (cadr expr) env)))
+               (if (number? a) (- a) `(- ,a)))
+             ;; binary minus
+             (let ((a (resolve-expr (cadr expr) env))
+                   (b (resolve-expr (caddr expr) env)))
+               (if (and (number? a) (number? b))
+                   (- a b)
+                   `(- ,a ,b)))))
+
         ;; Unary ops — recurse, try fold
-        ;; neg (-), pos (+), not (logical !), bit-not (bitwise ~)
-        ((neg not pos bit-not)
+        ;; not (logical/bitwise), pos (+)
+        ((not pos)
          (let ((a (resolve-expr (cadr expr) env)))
-           (let ((av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f)))
+           (let ((av (if (number? a) a #f)))
              (if av
                  (let ((result (eval-const `(,tag ,av) env)))
-                   (cond ((number? result) `(int-lit ,result))
-                         ((boolean? result) `(bool-lit ,result))
+                   (cond ((number? result) result)
+                         ((boolean? result) result)
                          (else `(,tag ,a))))
                  `(,tag ,a)))))
 
@@ -633,18 +627,20 @@
         ((post-inc post-dec)
          `(,tag ,(resolve-expr (cadr expr) env)))
 
-        ;; Access ops — field-access is overloaded (manual §Qualified Names):
+        ;; Access ops — member-access is overloaded (manual §Qualified Names):
         ;;   Interface.const  →  resolve to the const-def value
         ;;   Interface.type   →  resolve to the type
         ;;   EnumType.value   →  resolve to the ordinal (§2 scoped values)
-        ;;   record.field     →  leave as field-access for runtime
+        ;;   record.field     →  leave as member-access for runtime
         ;; The parser cannot distinguish these; we resolve here by
         ;; checking whether the base is an interface-record or enum type.
-        ((field-access)
+        ((member-access)
          (let* ((base (cadr expr))
-                (field (caddr expr))
-                (base-name (and (pair? base) (eq? (car base) 'ident)
-                                (cadr base)))
+                (raw-field (caddr expr))
+                (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
+                (base-name (and (pair? base) (eq? (car base) 'id)
+                                (let ((rn (cadr base)))
+                                  (if (symbol? rn) (symbol->string rn) rn))))
                 (ir (and base-name (env-lookup env base-name))))
            (cond
             ;; Interface-record: qualified access
@@ -660,9 +656,9 @@
                      ((and (pair? member) (eq? (car member) 'type-opaque))
                       (caddr member))
                      (else member))
-                   ;; Member not found — leave as field-access
-                   `(field-access ,(resolve-expr base env) ,field))))
-            ;; Enum type: T.value — return the ordinal as an int-lit
+                   ;; Member not found — leave as member-access
+                   `(member-access ,(resolve-expr base env) ,field))))
+            ;; Enum type: T.value — return the ordinal as a bare number
             ((and ir (pair? ir) (eq? (car ir) 'type-def)
                   (pair? (caddr ir)) (eq? (car (caddr ir)) 'enum-type))
              (let* ((enum-ty (caddr ir))
@@ -673,8 +669,8 @@
                    (elab-error (string-append
                     "Semantic error: '" field "' is not a value of enum type '"
                     base-name "'."))
-                   `(int-lit 0))
-                  ((string=? (car vs) field) `(int-lit ,idx))
+                   0)
+                  ((string=? (car vs) field) idx)
                   (else (find (cdr vs) (+ idx 1)))))))
             ;; Chained access: base is not a simple ident (e.g.,
             ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
@@ -685,22 +681,22 @@
                    (let find ((vs (cdr base-val)) (idx 0))
                      (cond
                       ((null? vs)
-                       `(field-access ,base-val ,field))
-                      ((string=? (car vs) field) `(int-lit ,idx))
+                       `(member-access ,base-val ,field))
+                      ((string=? (car vs) field) idx)
                       (else (find (cdr vs) (+ idx 1)))))
-                   `(field-access ,base-val ,field))))
+                   `(member-access ,base-val ,field))))
             ;; Not an interface or enum — runtime record field access
             (else
-             `(field-access ,(resolve-expr base env) ,field)))))
+             `(member-access ,(resolve-expr base env) ,field)))))
 
         ((array-access)
          `(array-access ,(resolve-expr (cadr expr) env)
                         ,(resolve-expr (caddr expr) env)))
 
-        ((bit-range)
-         `(bit-range ,(resolve-expr (cadr expr) env)
-                     ,(resolve-expr (caddr expr) env)
-                     ,(resolve-expr (cadddr expr) env)))
+        ((bits)
+         `(bits ,(resolve-expr (cadr expr) env)
+                ,(resolve-expr (caddr expr) env)
+                ,(resolve-expr (cadddr expr) env)))
 
         ((probe)
          `(probe ,(resolve-expr (cadr expr) env)))
@@ -709,10 +705,18 @@
         ((nondet)
          `(nondet ,(resolve-type (cadr expr) env)))
 
-        ((call)
+        ((apply)
          ;; #13: check procedure arg count (with default parameter support)
-         (let* ((proc-name (cadr expr))
-                (proc-def (env-lookup env proc-name))
+         ;; Callee is now (id name) instead of a bare string
+         (let* ((callee (cadr expr))
+                (proc-name (cond
+                            ((string? callee) callee)
+                            ((symbol? callee) (symbol->string callee))
+                            ((and (pair? callee) (eq? (car callee) 'id))
+                             (let ((rn (cadr callee)))
+                               (if (symbol? rn) (symbol->string rn) rn)))
+                            (else #f)))
+                (proc-def (and proc-name (env-lookup env proc-name)))
                 (actuals (cddr expr))
                 (n-actuals (length actuals)))
            (if (and proc-def (pair? proc-def) (eq? (car proc-def) 'func-def))
@@ -729,7 +733,7 @@
                                    formals))))
                  (if (or (< n-actuals n-required) (> n-actuals n-formals))
                      (elab-error (string-append
-                      "Semantic error: procedure '" proc-name
+                      "Semantic error: procedure '" (or proc-name "<expr>")
                       "' expects "
                       (if (= n-required n-formals)
                           (number->string n-formals)
@@ -749,14 +753,14 @@
                                   (let ((f (car fs)))
                                     (cons (if (and (pair? f) (> (length f) 4))
                                               (resolve-expr (car (cddddr f)) env)
-                                              `(int-lit 0))
+                                              0)
                                           (pad (cdr fs) (+ i 1)))))))))
-                       `(call ,proc-name
-                              ,@resolved-provided ,@defaults))
-                     `(call ,proc-name
-                            ,@(map (lambda (a) (resolve-expr a env)) actuals))))
-               `(call ,proc-name
-                      ,@(map (lambda (a) (resolve-expr a env)) actuals)))))
+                       `(apply ,callee
+                               ,@resolved-provided ,@defaults))
+                     `(apply ,callee
+                             ,@(map (lambda (a) (resolve-expr a env)) actuals))))
+               `(apply ,callee
+                       ,@(map (lambda (a) (resolve-expr a env)) actuals)))))
 
         ((call-qualified)
          `(call-qualified ,(cadr expr) ,(caddr expr)
@@ -774,22 +778,22 @@
                 (lo (eval-const (cadr range-expr) env))
                 (hi (eval-const (caddr range-expr) env))
                 (op (case tag
-                      ((reduce-add) 'add)
-                      ((reduce-mul) 'mul)
-                      ((reduce-and) 'and)
-                      ((reduce-or) 'or)
-                      ((reduce-xor) 'xor))))
+                      ((reduce-add) '+)
+                      ((reduce-mul) '*)
+                      ((reduce-and) '&)
+                      ((reduce-or) '|)
+                      ((reduce-xor) '^))))
            (if (and (number? lo) (number? hi))
                (let iter ((i lo) (acc #f))
                  (if (> i hi) (if acc acc
                                   ;; Identity elements for empty ranges
                                   (case tag
-                                    ((reduce-add) `(int-lit 0))
-                                    ((reduce-mul) `(int-lit 1))
-                                    ((reduce-and) `(int-lit -1))  ;; all-ones
-                                    ((reduce-or)  `(int-lit 0))
-                                    ((reduce-xor) `(int-lit 0))
-                                    (else `(int-lit 0))))
+                                    ((reduce-add) 0)
+                                    ((reduce-mul) 1)
+                                    ((reduce-and) -1)  ;; all-ones
+                                    ((reduce-or)  0)
+                                    ((reduce-xor) 0)
+                                    (else 0)))
                      (let ((loop-env (make-env env)))
                        (env-bind! loop-env var-name i)
                        (let ((val (resolve-expr body-expr loop-env)))
@@ -833,8 +837,7 @@
                              ;; New format: slack only
                              (let ((v (eval-const (cadr third) env)))
                                `(chan-decl ,(cadr item)
-                                           (slack ,(if (number? v)
-                                                       (list 'int-lit v) v))))
+                                           (slack ,(if (number? v) v v))))
                              ;; Old format: type + optional slack
                              (let* ((slack-clause (cdddr item))
                                     (slack-evaled
@@ -843,8 +846,7 @@
                                               (eq? (caar slack-clause) 'slack))
                                          (let ((v (eval-const (cadr (car slack-clause)) env)))
                                            (list (list 'slack
-                                                       (if (number? v)
-                                                           (list 'int-lit v) v))))
+                                                       (if (number? v) v v))))
                                          '())))
                                (cons 'chan-decl
                                      (cons (cadr item)
@@ -901,12 +903,13 @@
                                   (memq (car proc-type-expr)
                                         '(inst-type inst-qualified-type)))
                              (cadr proc-type-expr))
-                            ;; Structured name: (field-access (ident "Mod") "T")
+                            ;; Structured name: (member-access (id Mod) field)
                             ((and (pair? proc-type-expr)
-                                  (eq? (car proc-type-expr) 'field-access)
+                                  (eq? (car proc-type-expr) 'member-access)
                                   (pair? (cadr proc-type-expr))
-                                  (eq? (car (cadr proc-type-expr)) 'ident))
-                             (cadr (cadr proc-type-expr)))
+                                  (eq? (car (cadr proc-type-expr)) 'id))
+                             (let ((n (cadr (cadr proc-type-expr))))
+                               (if (symbol? n) (symbol->string n) n)))
                             (else #f))))
                    (loop (cdr items)
                          (cons `(instance ,inst-name
@@ -1018,31 +1021,31 @@
 ;; Check that a strap value falls within the declared type's range.
 (define (check-strap-value! name ty val)
   (cond
-   ;; nat[lo..hi]: check lo <= val <= hi
-   ((and (pair? ty) (eq? (car ty) 'nat-type))
-    (let ((lo (cadr ty)) (hi (caddr ty)))
+   ;; nat[lo..hi] or int[lo..hi]: check lo <= val <= hi
+   ((and (pair? ty) (integer-type? ty) (pair? (integer-ranges ty)))
+    (let ((lo (car (integer-ranges ty))) (hi (cadr (integer-ranges ty))))
       (if (and (number? lo) (number? hi)
                (or (< val lo) (> val hi)))
           (elab-error (string-append
            "Range error: strap '" name "' value "
            (number->string val) " is outside the range ["
            (number->string lo) ".." (number->string hi) "].")))))
-   ;; bits[W]: check 0 <= val < 2^W
-   ((and (pair? ty) (eq? (car ty) 'bits-type))
-    (let ((w (cadr ty)))
+   ;; bits[W] or sbits[W]: check range based on width
+   ((and (pair? ty) (bits-type? ty))
+    (let ((w (integer-width ty)))
       (if (and (number? w) (or (< val 0) (>= val (expt 2 w))))
           (elab-error (string-append
            "Range error: strap '" name "' value "
            (number->string val) " is out of range for bits["
            (number->string w) "] (max " (number->string (- (expt 2 w) 1)) ").")))))
    ;; bool: check 0 or 1
-   ((and (pair? ty) (eq? (car ty) 'bool-type))
+   ((and (pair? ty) (bool-type? ty))
     (if (and (not (= val 0)) (not (= val 1)))
         (elab-error (string-append
          "Range error: strap '" name "' value "
          (number->string val) " is not a valid bool (must be 0 or 1)."))))
    ;; enum: check 0 <= val < count
-   ((and (pair? ty) (eq? (car ty) 'enum-type))
+   ((and (pair? ty) (enum-type? ty))
     (let ((count (length (cdr ty))))
       (if (or (< val 0) (>= val count))
           (elab-error (string-append
@@ -1078,19 +1081,22 @@
                   (else (scan (cdr body) inner-acc))))
               (loop (cdr rest) acc))))))
 
-;; Check that an S-expression does not contain (ident "name") references
+;; Check that an S-expression does not contain (id name) references
 ;; to any of the given variable names. Used to verify task/proc bodies
 ;; don't reference runtime variables.
 (define (check-no-var-refs! decl-name body var-names)
   (if (and (pair? body) (not (null? var-names)))
       (cond
-        ((and (eq? (car body) 'ident)
-              (member (cadr body) var-names))
-         (elab-error (string-append
-          "Semantic error: task/procedure '" decl-name
-          "' references runtime variable '" (cadr body)
-          "'. Tasks and procedures declared at the top of a chp{} "
-          "body cannot access variables declared below them.")))
+        ((and (eq? (car body) 'id)
+              (let ((rn (cadr body)))
+                (member (if (symbol? rn) (symbol->string rn) rn) var-names)))
+         (let ((rn (cadr body)))
+           (elab-error (string-append
+            "Semantic error: task/procedure '" decl-name
+            "' references runtime variable '"
+            (if (symbol? rn) (symbol->string rn) rn)
+            "'. Tasks and procedures declared at the top of a chp{} "
+            "body cannot access variables declared below them."))))
         (else
          (for-each (lambda (child)
                      (if (pair? child)

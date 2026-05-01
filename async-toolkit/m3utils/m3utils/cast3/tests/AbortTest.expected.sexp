@@ -1,18 +1,18 @@
 (cast3-file
   (interface "AbortTest"
     (type-opaque "T" (process-type
-        (port "Cmd" - (nat-sugar-type (int-lit 2)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "Cmd" - (integer #f #f 2 (0 3)))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "AbortTest" (exports "AbortTest")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "cmd" (nat-sugar-type (int-lit 2))) (loop
-          (seq (recv (ident "Cmd") (ident "cmd")) (sel
-                (guard (eq (ident "cmd") (int-lit 0))
-                  (send (ident "R") (int-lit 0)))
-                (guard (eq (ident "cmd") (int-lit 1))
-                  (send (ident "R") (int-lit 1)))
-                (guard (eq (ident "cmd") (int-lit 2))
-                  (send (ident "R") (int-lit 2)))
-                (guard (eq (ident "cmd") (int-lit 3))
+        (chp-block (seq (var-decl "cmd" (integer #f #f 2 (0 3))) (loop
+          (seq (recv (id Cmd) (id cmd)) (sel
+                (guard (== (id cmd) 0)
+                  (send (id R) 0))
+                (guard (== (id cmd) 1)
+                  (send (id R) 1))
+                (guard (== (id cmd) 2)
+                  (send (id R) 2))
+                (guard (== (id cmd) 3)
                   (abort))))))))))))

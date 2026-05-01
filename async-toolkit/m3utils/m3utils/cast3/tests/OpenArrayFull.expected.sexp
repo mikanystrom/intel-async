@@ -1,26 +1,26 @@
 (cast3-file
   (interface "OpenArrayFull"
     (func-def "sum_open"
-      (formals (formal "a" - (open-array-type (nat-sugar-type (int-lit 32)))))
-      (nat-sugar-type (int-lit 64))
-      (chp-block (seq (var-decl "s" (nat-sugar-type (int-lit 64))) (var-decl "i" (nat-sugar-type (int-lit 8))) (seq (assign (ident "s") (int-lit 0)) (assign (ident "i") (int-lit 0)) (elab-loop "k" (range (int-lit 0) (sub (int-lit 5) (int-lit 1))) (seq (assign (ident "s") (add (ident "s") (array-access (ident "a") (ident "i")))) (assign (ident "i") (add (ident "i") (int-lit 1))))) (assign (ident "sum_open") (ident "s"))))))
+      (formals (formal "a" - (open-array-type (integer #f #f 32 (0 4294967295)))))
+      (integer #f #f 64 ())
+      (chp-block (seq (var-decl "s" (integer #f #f 64 ())) (var-decl "i" (integer #f #f 8 (0 255))) (seq (assign (id s) 0) (assign (id i) 0) (elab-loop "k" (range 0 (- 5 1)) (seq (assign (id s) (+ (id s) (array-access (id a) (id i)))) (assign (id i) (+ (id i) 1)))) (assign (id sum_open) (id s))))))
     (func-def "sum_open_2d"
-      (formals (formal "a" - (open-array-type (array-type (subrange-type (int-lit 0) (int-lit 7)) (nat-sugar-type (int-lit 16))))))
-      (nat-sugar-type (int-lit 32))
-      (chp-block (seq (var-decl "s" (nat-sugar-type (int-lit 32))) (var-decl "i" (nat-sugar-type (int-lit 8))) (var-decl "j" (nat-sugar-type (int-lit 8))) (seq (assign (ident "s") (int-lit 0)) (assign (ident "i") (int-lit 0)) (elab-loop "r" (range (int-lit 0) (sub (int-lit 3) (int-lit 1))) (seq (assign (ident "j") (int-lit 0)) (elab-loop "c" (range (int-lit 0) (sub (int-lit 8) (int-lit 1))) (seq (assign (ident "s") (add (ident "s") (array-access (array-access (ident "a") (ident "i")) (ident "j")))) (assign (ident "j") (add (ident "j") (int-lit 1))))) (assign (ident "i") (add (ident "i") (int-lit 1))))) (assign (ident "sum_open_2d") (ident "s"))))))
+      (formals (formal "a" - (open-array-type (array-type (subrange-type 0 7) (integer #f #f 16 (0 65535))))))
+      (integer #f #f 32 (0 4294967295))
+      (chp-block (seq (var-decl "s" (integer #f #f 32 (0 4294967295))) (var-decl "i" (integer #f #f 8 (0 255))) (var-decl "j" (integer #f #f 8 (0 255))) (seq (assign (id s) 0) (assign (id i) 0) (elab-loop "r" (range 0 (- 3 1)) (seq (assign (id j) 0) (elab-loop "c" (range 0 (- 8 1)) (seq (assign (id s) (+ (id s) (array-access (array-access (id a) (id i)) (id j)))) (assign (id j) (+ (id j) 1)))) (assign (id i) (+ (id i) 1)))) (assign (id sum_open_2d) (id s))))))
     (func-def "max_open"
-      (formals (formal "a" - (open-array-type (nat-sugar-type (int-lit 32)))))
-      (nat-sugar-type (int-lit 32))
-      (chp-block (seq (var-decl "m" (nat-sugar-type (int-lit 32))) (var-decl "i" (nat-sugar-type (int-lit 8))) (seq (assign (ident "m") (int-lit 0)) (assign (ident "i") (int-lit 0)) (elab-loop "k" (range (int-lit 0) (sub (int-lit 5) (int-lit 1))) (seq (det-sel
-                (guard (gt (array-access (ident "a") (ident "i")) (ident "m"))
-                  (assign (ident "m") (array-access (ident "a") (ident "i"))))
-                (guard (le (array-access (ident "a") (ident "i")) (ident "m"))
-                  (skip))) (assign (ident "i") (add (ident "i") (int-lit 1))))) (assign (ident "max_open") (ident "m"))))))
+      (formals (formal "a" - (open-array-type (integer #f #f 32 (0 4294967295)))))
+      (integer #f #f 32 (0 4294967295))
+      (chp-block (seq (var-decl "m" (integer #f #f 32 (0 4294967295))) (var-decl "i" (integer #f #f 8 (0 255))) (seq (assign (id m) 0) (assign (id i) 0) (elab-loop "k" (range 0 (- 5 1)) (seq (det-sel
+                (guard (> (array-access (id a) (id i)) (id m))
+                  (assign (id m) (array-access (id a) (id i))))
+                (guard (<= (array-access (id a) (id i)) (id m))
+                  (skip))) (assign (id i) (+ (id i) 1)))) (assign (id max_open) (id m))))))
     (type-opaque "T" (process-type
-        (port "Total1D" + (nat-sugar-type (int-lit 64)))
-        (port "Total2D" + (nat-sugar-type (int-lit 32)))
-        (port "MaxVal" + (nat-sugar-type (int-lit 32))))))
+        (port "Total1D" + (integer #f #f 64 ()))
+        (port "Total2D" + (integer #f #f 32 (0 4294967295)))
+        (port "MaxVal" + (integer #f #f 32 (0 4294967295))))))
   (module "OpenArrayFull" (exports "OpenArrayFull")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "data1" (array-type (subrange-type (int-lit 0) (int-lit 4)) (nat-sugar-type (int-lit 32)))) (var-decl "total" (nat-sugar-type (int-lit 64))) (var-decl "matrix" (array-type (subrange-type (int-lit 0) (int-lit 2)) (array-type (subrange-type (int-lit 0) (int-lit 7)) (nat-sugar-type (int-lit 16))))) (var-decl "total2d" (nat-sugar-type (int-lit 32))) (var-decl "mx" (nat-sugar-type (int-lit 32))) (seq (assign (array-access (ident "data1") (int-lit 0)) (int-lit 10)) (assign (array-access (ident "data1") (int-lit 1)) (int-lit 20)) (assign (array-access (ident "data1") (int-lit 2)) (int-lit 30)) (assign (array-access (ident "data1") (int-lit 3)) (int-lit 40)) (assign (array-access (ident "data1") (int-lit 4)) (int-lit 50)) (assign (ident "total") (call "sum_open" (ident "data1"))) (send (ident "Total1D") (ident "total")) (elab-loop "i" (range (int-lit 0) (sub (int-lit 3) (int-lit 1))) (elab-loop "j" (range (int-lit 0) (sub (int-lit 8) (int-lit 1))) (assign (array-access (array-access (ident "matrix") (ident "i")) (ident "j")) (add (mul (ident "i") (int-lit 8)) (ident "j"))))) (assign (ident "total2d") (call "sum_open_2d" (ident "matrix"))) (send (ident "Total2D") (ident "total2d")) (assign (ident "mx") (call "max_open" (ident "data1"))) (send (ident "MaxVal") (ident "mx"))))))))))
+        (chp-block (seq (var-decl "data1" (array-type (subrange-type 0 4) (integer #f #f 32 (0 4294967295)))) (var-decl "total" (integer #f #f 64 ())) (var-decl "matrix" (array-type (subrange-type 0 2) (array-type (subrange-type 0 7) (integer #f #f 16 (0 65535))))) (var-decl "total2d" (integer #f #f 32 (0 4294967295))) (var-decl "mx" (integer #f #f 32 (0 4294967295))) (seq (assign (array-access (id data1) 0) 10) (assign (array-access (id data1) 1) 20) (assign (array-access (id data1) 2) 30) (assign (array-access (id data1) 3) 40) (assign (array-access (id data1) 4) 50) (assign (id total) (apply (id sum_open) (id data1))) (send (id Total1D) (id total)) (elab-loop "i" (range 0 (- 3 1)) (elab-loop "j" (range 0 (- 8 1)) (assign (array-access (array-access (id matrix) (id i)) (id j)) (+ (* (id i) 8) (id j))))) (assign (id total2d) (apply (id sum_open_2d) (id matrix))) (send (id Total2D) (id total2d)) (assign (id mx) (apply (id max_open) (id data1))) (send (id MaxVal) (id mx))))))))))

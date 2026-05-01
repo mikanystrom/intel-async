@@ -1,42 +1,42 @@
 (cast3-file
   (generic-interface "GCDUnit" (params (param-nat "W"))
     (type-def "pair" (record-type
-        (field "a" (nat-sugar-type (ident "W")))
-        (field "b" (nat-sugar-type (ident "W")))))
+        (field "a" (integer #f #f (id W) ()))
+        (field "b" (integer #f #f (id W) ()))))
     (type-opaque "T" (process-type
-        (port "In" - (ident "pair"))
-        (port "Result" + (nat-sugar-type (ident "W"))))))
+        (port "In" - (id pair))
+        (port "Result" + (integer #f #f (id W) ())))))
   (module "GCDUnit" (exports "GCDUnit")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "p" (ident "pair")) (var-decl "a" (nat-sugar-type (ident "W"))) (var-decl "b" (nat-sugar-type (ident "W"))) (seq (recv (ident "In") (ident "p")) (assign (ident "a") (field-access (ident "p") "a")) (assign (ident "b") (field-access (ident "p") "b")) (loop
+          (chp-block (seq (var-decl "p" (id pair)) (var-decl "a" (integer #f #f (id W) ())) (var-decl "b" (integer #f #f (id W) ())) (seq (recv (id In) (id p)) (assign (id a) (member-access (id p) a)) (assign (id b) (member-access (id p) b)) (loop
           (sel
-                (guard (ne (ident "a") (ident "b"))
+                (guard (!= (id a) (id b))
                   (sel
-                (guard (gt (ident "a") (ident "b"))
-                  (assign (ident "a") (sub (ident "a") (ident "b"))))
-                (guard (gt (ident "b") (ident "a"))
-                  (assign (ident "b") (sub (ident "b") (ident "a")))))))) (send (ident "Result") (ident "a"))))))))))
+                (guard (> (id a) (id b))
+                  (assign (id a) (- (id a) (id b))))
+                (guard (> (id b) (id a))
+                  (assign (id b) (- (id b) (id a)))))))) (send (id Result) (id a))))))))))
   (generic-interface "DualGCD" (params (param-nat "W"))
     (type-def "pair" (record-type
-        (field "a" (nat-sugar-type (ident "W")))
-        (field "b" (nat-sugar-type (ident "W")))))
+        (field "a" (integer #f #f (id W) ()))
+        (field "b" (integer #f #f (id W) ()))))
     (type-opaque "T" (process-type
-        (port "In0" - (ident "pair"))
-        (port "In1" - (ident "pair"))
-        (port "Result" + (nat-sugar-type (ident "W"))))))
+        (port "In0" - (id pair))
+        (port "In1" - (id pair))
+        (port "Result" + (integer #f #f (id W) ())))))
   (module "DualGCD" (exports "DualGCD")
-    (import (ident "GCDUnit"))
-    (reveal (ident "T") (process
+    (import (id GCDUnit))
+    (reveal (id T) (process
       (subcells
-        (chan-decl "r0" (slack (int-lit 1)))
-        (chan-decl "r1" (slack (int-lit 1)))
-        (instance "g0" (instantiated-type (inst-type (ident "GCDUnit") (actuals (ident "W")) "T") (actuals (ident "In0") (ident "r0"))))
-        (instance "g1" (instantiated-type (inst-type (ident "GCDUnit") (actuals (ident "W")) "T") (actuals (ident "In1") (ident "r1")))))       (chp
+        (chan-decl "r0" (slack 1))
+        (chan-decl "r1" (slack 1))
+        (instance "g0" (instantiated-type (inst-type (id GCDUnit) (actuals (id W)) "T") (actuals (id In0) (id r0))))
+        (instance "g1" (instantiated-type (inst-type (id GCDUnit) (actuals (id W)) "T") (actuals (id In1) (id r1)))))       (chp
         (loop
           (sel
-                (guard (probe (ident "r0"))
-                  (chp-block (seq (var-decl "v" (nat-sugar-type (ident "W"))) (seq (recv (ident "r0") (ident "v")) (send (ident "Result") (ident "v"))))))
-                (guard (probe (ident "r1"))
-                  (chp-block (seq (var-decl "v" (nat-sugar-type (ident "W"))) (seq (recv (ident "r1") (ident "v")) (send (ident "Result") (ident "v")))))))))))))
+                (guard (probe (id r0))
+                  (chp-block (seq (var-decl "v" (integer #f #f (id W) ())) (seq (recv (id r0) (id v)) (send (id Result) (id v))))))
+                (guard (probe (id r1))
+                  (chp-block (seq (var-decl "v" (integer #f #f (id W) ())) (seq (recv (id r1) (id v)) (send (id Result) (id v)))))))))))))

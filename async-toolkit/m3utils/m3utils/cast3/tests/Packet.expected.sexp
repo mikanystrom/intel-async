@@ -1,9 +1,9 @@
 (cast3-file
   (interface "Packet"
     (type-def "header" (record-type
-        (field "src" (bits-type (int-lit 8)))
-        (field "dst" (bits-type (int-lit 8)))
-        (field "len" (nat-sugar-type (int-lit 8)))))
+        (field "src" (integer #f #f 8 ()))
+        (field "dst" (integer #f #f 8 ()))
+        (field "len" (integer #f #f 8 (0 255)))))
     (type-opaque "T" (process-type
-        (port "In" - (ident "header"))
-        (port "Out" + (ident "header"))))))
+        (port "In" - (id header))
+        (port "Out" + (id header))))))

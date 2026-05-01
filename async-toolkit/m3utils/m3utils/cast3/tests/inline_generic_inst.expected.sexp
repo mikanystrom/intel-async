@@ -1,18 +1,18 @@
 (cast3-file
   (generic-interface "Buf" (params (param-nat "W"))
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (ident "W")))
-        (port "R" + (bits-type (ident "W"))))))
+        (port "L" - (integer #f #f (id W) ()))
+        (port "R" + (integer #f #f (id W) ())))))
   (module "Buf" (exports "Buf")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "x" (bits-type (ident "W"))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x"))))))))))
+          (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (seq (recv (id L) (id x)) (send (id R) (id x))))))))))
   (interface "Top"
     (type-opaque "T" (process-type)))
   (module "Top" (exports "Top")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (subcells
-        (chan-decl "c" (slack (int-lit 1)))
-        (chan-decl "d" (slack (int-lit 1)))
-        (instance "b" (instantiated-type (inst-type (ident "Buf") (actuals (int-lit 8)) "T") (actuals (ident "c") (ident "d")))))))))
+        (chan-decl "c" (slack 1))
+        (chan-decl "d" (slack 1))
+        (instance "b" (instantiated-type (inst-type (id Buf) (actuals 8) "T") (actuals (id c) (id d)))))))))

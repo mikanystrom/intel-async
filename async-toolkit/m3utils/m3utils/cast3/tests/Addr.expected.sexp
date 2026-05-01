@@ -1,16 +1,16 @@
 (cast3-file
   (interface "Addr"
-    (type-opaque "T" (nat-sugar-type (int-lit 64))))
+    (type-opaque "T" (integer #f #f 64 ())))
   (interface "AddrSpec"
-    (import (ident "Addr"))
+    (import (id Addr))
     (type-opaque "T" (process-type
-        (port "A" - (field-access (ident "Addr") "T"))
-        (port "R" + (field-access (ident "Addr") "T")))))
+        (port "A" - (member-access (id Addr) T))
+        (port "R" + (member-access (id Addr) T)))))
   (module "Addr" (exports "Addr")
-    (reveal (ident "T") (nat-type (int-lit 0) (sub (exp (int-lit 2) (int-lit 48)) (int-lit 1)))))
+    (reveal (id T) (integer #f #f () (0 (- (** 2 48) 1)))))
   (module "AddrSpec" (exports "AddrSpec")
-    (import (ident "Addr"))
-    (reveal (ident "T") (process
+    (import (id Addr))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (field-access (ident "Addr") "T")) (loop
-          (seq (recv (ident "A") (ident "a")) (send (ident "R") (ident "a")))))))))))
+        (chp-block (seq (var-decl "a" (member-access (id Addr) T)) (loop
+          (seq (recv (id A) (id a)) (send (id R) (id a)))))))))))

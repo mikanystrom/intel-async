@@ -156,18 +156,29 @@
 (define (cast3c-type-bit-width ty)
   (cond
     ((not (pair? ty)) 32)
+    ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL)
+    ((eq? (car ty) 'integer)
+     (let ((width (cadddr ty)))
+       (cond ((number? width) width)
+             ((null? width) 32)
+             (else 32))))
+    ;; New format: (boolean #f) → 1 bit
+    ((eq? (car ty) 'boolean) 1)
+    ;; New format: (string #f) → unbounded
+    ((eq? (car ty) 'string) 32)
+    ;; Old format types
     ((eq? (car ty) 'nat-sugar-type)
      (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
          (cadr (cadr ty))
-         32))
+         (if (number? (cadr ty)) (cadr ty) 32)))
     ((eq? (car ty) 'bits-type)
      (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
          (cadr (cadr ty))
-         32))
+         (if (number? (cadr ty)) (cadr ty) 32)))
     ((eq? (car ty) 'sbits-type)
      (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
          (cadr (cadr ty))
-         32))
+         (if (number? (cadr ty)) (cadr ty) 32)))
     ((eq? (car ty) 'bool-type) 1)
     ;; nat[lo..hi]: width from range
     ((eq? (car ty) 'nat-type)
@@ -188,9 +199,12 @@
            (cast3c-signed-width lo hi)
            32)))
     ;; Named type: look up in the Phase E type-width table
-    ((eq? (car ty) 'named-type)
-     (let ((entry (assoc (cadr ty) *cast3c-type-widths*)))
-       (if entry (cdr entry) 32)))
+    ;; Handle both (named-type "X") and (id sym)
+    ((memq (car ty) '(named-type id))
+     (let* ((raw (cadr ty))
+            (name (if (symbol? raw) (symbol->string raw) raw)))
+       (let ((entry (assoc name *cast3c-type-widths*)))
+         (if entry (cdr entry) 32))))
     ;; Enum type: width from value count
     ((eq? (car ty) 'enum-type)
      (let ((count (length (cdr ty))))
@@ -795,11 +809,16 @@
 (define (cast3c-rename-in-sexp sexp renames)
   (cond
     ((not (pair? sexp)) sexp)
-    ;; (ident "name") → (ident "new-name")
+    ;; Old format: (ident "name") → (ident "new-name")
     ((and (eq? (car sexp) 'ident)
           (string? (cadr sexp))
           (assoc (cadr sexp) renames))
      (list 'ident (cdr (assoc (cadr sexp) renames))))
+    ;; New format: (id sym) → (id new-sym)
+    ((and (eq? (car sexp) 'id)
+          (symbol? (cadr sexp))
+          (assoc (symbol->string (cadr sexp)) renames))
+     (list 'id (string->symbol (cdr (assoc (symbol->string (cadr sexp)) renames)))))
     ;; (var-decl "name" type) → (var-decl "new-name" type')
     ;; Also var-decl-init, var-decl-infer
     ((and (memq (car sexp) '(var-decl var-decl-init var-decl-infer))
@@ -817,7 +836,7 @@
 (define (cast3c-subst-in-sexp sexp param-names actuals)
   (cond
     ((not (pair? sexp)) sexp)
-    ;; (ident "param") → actual
+    ;; Old format: (ident "param") → actual
     ((and (eq? (car sexp) 'ident)
           (string? (cadr sexp))
           (member (cadr sexp) param-names))
@@ -825,6 +844,15 @@
        (cond
          ((null? ps) sexp)
          ((equal? (car ps) (cadr sexp)) (car as))
+         (else (loop (cdr ps) (cdr as))))))
+    ;; New format: (id sym) → actual
+    ((and (eq? (car sexp) 'id)
+          (symbol? (cadr sexp))
+          (member (symbol->string (cadr sexp)) param-names))
+     (let loop ((ps param-names) (as actuals))
+       (cond
+         ((null? ps) sexp)
+         ((equal? (car ps) (symbol->string (cadr sexp))) (car as))
          (else (loop (cdr ps) (cdr as))))))
     ;; Recurse
     (else (map (lambda (s) (cast3c-subst-in-sexp s param-names actuals))
@@ -865,8 +893,10 @@
 
 (define (cast3c-extract-const-value sexp)
   ;; Get the numeric value from a const-def value sexp.
+  ;; Handles both old format (int-lit N) and new format (bare numbers/booleans).
   (cond
     ((number? sexp) sexp)
+    ((boolean? sexp) sexp)
     ((and (pair? sexp) (eq? (car sexp) 'int-lit)) (cadr sexp))
     ((and (pair? sexp) (eq? (car sexp) 'hex-lit)) (cadr sexp))
     ((and (pair? sexp) (eq? (car sexp) 'bool-lit)) (cadr sexp))
@@ -914,6 +944,7 @@
 ;; literal after substitution.
 (define (cast3c-fold-iface-const expr scope)
   (cond
+    ((number? expr) expr)
     ((not (pair? expr)) expr)
     ;; (ident "X") → (int-lit val) if X is in scope
     ((and (eq? (car expr) 'ident) (string? (cadr expr)))
@@ -921,23 +952,29 @@
        (if (and hit (number? (cdr hit)))
            (list 'int-lit (cdr hit))
            expr)))
+    ;; (id sym) → value if sym is in scope (new format)
+    ((and (eq? (car expr) 'id) (symbol? (cadr expr)))
+     (let ((hit (assoc (symbol->string (cadr expr)) scope)))
+       (if (and hit (number? (cdr hit)))
+           (cdr hit)
+           expr)))
     ;; Arithmetic: fold if both sides are literal after recursion
-    ((memq (car expr) '(add sub mul div mod exp lshift rshift))
+    ;; Handle both old (add, sub...) and new (+, -...) operators
+    ((memq (car expr) '(add sub mul div mod exp lshift rshift + - * / % ** << >>))
      (let ((a (cast3c-fold-iface-const (cadr expr) scope))
            (b (cast3c-fold-iface-const (caddr expr) scope)))
        (let ((av (cast3c-extract-const-value a))
              (bv (cast3c-extract-const-value b)))
          (if (and (number? av) (number? bv))
-             (list 'int-lit
-                   (case (car expr)
-                     ((add) (+ av bv))
-                     ((sub) (- av bv))
-                     ((mul) (* av bv))
-                     ((div) (if (= bv 0) 0 (quotient av bv)))
-                     ((mod) (if (= bv 0) 0 (remainder av bv)))
-                     ((exp) (expt av bv))
-                     ((lshift) (* av (expt 2 bv)))
-                     ((rshift) (quotient av (expt 2 bv)))))
+             (case (car expr)
+               ((add +) (+ av bv))
+               ((sub -) (- av bv))
+               ((mul *) (* av bv))
+               ((div /) (if (= bv 0) 0 (quotient av bv)))
+               ((mod %) (if (= bv 0) 0 (remainder av bv)))
+               ((exp **) (expt av bv))
+               ((lshift <<) (* av (expt 2 bv)))
+               ((rshift >>) (quotient av (expt 2 bv))))
              (list (car expr) a b)))))
     ;; Recurse
     (else (map (lambda (x) (cast3c-fold-iface-const x scope)) expr))))
@@ -1033,7 +1070,7 @@
 (define (cast3c-substitute-constants sexp)
   (cond
     ((not (pair? sexp)) sexp)
-    ;; (ident "NAME") where NAME is a constant → (int-lit value)
+    ;; Old format: (ident "NAME") where NAME is a constant → (int-lit value)
     ((and (eq? (car sexp) 'ident)
           (string? (cadr sexp))
           (assoc (cadr sexp) *cast3c-constants*))
@@ -1041,7 +1078,15 @@
        (if (number? val)
            (list 'int-lit val)
            sexp)))
-    ;; (field-access (ident "Intf") "member") — qualified constant
+    ;; New format: (id sym) where sym is a constant → bare number
+    ((and (eq? (car sexp) 'id)
+          (symbol? (cadr sexp))
+          (assoc (symbol->string (cadr sexp)) *cast3c-constants*))
+     (let ((val (cdr (assoc (symbol->string (cadr sexp)) *cast3c-constants*))))
+       (if (number? val)
+           val
+           sexp)))
+    ;; Old format: (field-access (ident "Intf") "member") — qualified constant
     ((and (eq? (car sexp) 'field-access)
           (pair? (cadr sexp))
           (eq? (car (cadr sexp)) 'ident)
@@ -1054,6 +1099,21 @@
            (let ((member-entry (assoc member (cdr intf-entry))))
              (if (and member-entry (number? (cdr member-entry)))
                  (list 'int-lit (cdr member-entry))
+                 (map cast3c-substitute-constants sexp)))
+           (map cast3c-substitute-constants sexp))))
+    ;; New format: (member-access (id Intf) field) — qualified constant
+    ((and (eq? (car sexp) 'member-access)
+          (pair? (cadr sexp))
+          (eq? (car (cadr sexp)) 'id)
+          (symbol? (cadr (cadr sexp)))
+          (symbol? (caddr sexp)))
+     (let* ((intf-name (symbol->string (cadr (cadr sexp))))
+            (member    (symbol->string (caddr sexp)))
+            (intf-entry (assoc intf-name *cast3c-iface-constants*)))
+       (if intf-entry
+           (let ((member-entry (assoc member (cdr intf-entry))))
+             (if (and member-entry (number? (cdr member-entry)))
+                 (cdr member-entry)
                  (map cast3c-substitute-constants sexp)))
            (map cast3c-substitute-constants sexp))))
     ;; Recurse
@@ -1072,7 +1132,7 @@
 (define (cast3c-substitute-enum-refs sexp)
   (cond
     ((not (pair? sexp)) sexp)
-    ;; Qualified enum access: (field-access (ident "T") "value")
+    ;; Old format: Qualified enum access: (field-access (ident "T") "value")
     ((and (eq? (car sexp) 'field-access)
           (pair? (cadr sexp))
           (eq? (car (cadr sexp)) 'ident)
@@ -1083,14 +1143,32 @@
             (val (cast3c-enum-lookup type-name value-name)))
        (if val
            (list 'int-lit val)
-           ;; Not an enum — recurse normally
            (map cast3c-substitute-enum-refs sexp))))
-    ;; Bare enum name: (ident "NAME") — legacy support
+    ;; New format: (member-access (id T) value) — qualified enum access
+    ((and (eq? (car sexp) 'member-access)
+          (pair? (cadr sexp))
+          (eq? (car (cadr sexp)) 'id)
+          (symbol? (cadr (cadr sexp)))
+          (symbol? (caddr sexp)))
+     (let* ((type-name (symbol->string (cadr (cadr sexp))))
+            (value-name (symbol->string (caddr sexp)))
+            (val (cast3c-enum-lookup type-name value-name)))
+       (if val
+           val  ;; bare number in new format
+           (map cast3c-substitute-enum-refs sexp))))
+    ;; Old format: Bare enum name: (ident "NAME") — legacy support
     ((and (eq? (car sexp) 'ident)
           (string? (cadr sexp)))
      (let ((hit (cast3c-lookup-enum-constant (cadr sexp))))
        (if hit
            (list 'int-lit (cdr hit))
+           sexp)))
+    ;; New format: (id sym) — bare enum name
+    ((and (eq? (car sexp) 'id)
+          (symbol? (cadr sexp)))
+     (let ((hit (cast3c-lookup-enum-constant (symbol->string (cadr sexp)))))
+       (if hit
+           (cdr hit)  ;; bare number in new format
            sexp)))
     (else (map cast3c-substitute-enum-refs sexp))))
 
@@ -1433,14 +1511,14 @@
                                                (if (pair? (cdr rest)) (cadr rest) #f))
                                               (else (car rest)))))
                                  ;; Check if type is a named record type.
-                                 ;; After dequalification: (ident name) with symbol name.
+                                 ;; After dequalification: (ident name) or (id sym).
                                  ;; Before: (named-type "name") or string.
                                  (if (and ftype (pair? ftype))
                                      (let ((type-name
                                             (cond
                                              ((eq? (car ftype) 'named-type)
                                               (cadr ftype))
-                                             ((eq? (car ftype) 'ident)
+                                             ((memq (car ftype) '(ident id))
                                               (let ((n (cadr ftype)))
                                                 (if (symbol? n)
                                                     (symbol->string n) n)))
@@ -2324,17 +2402,20 @@
                (cond
                 ((string? imp-name)
                  (set! imports (cons imp-name imports)))
-                ;; Parser produces (import (ident "FPAddSP"))
+                ;; Parser produces (import (ident "FPAddSP")) or (import (id sym))
                 ((and (pair? imp-name) (eq? (car imp-name) 'ident)
                       (string? (cadr imp-name)))
-                 (set! imports (cons (cadr imp-name) imports))))))
+                 (set! imports (cons (cadr imp-name) imports)))
+                ((and (pair? imp-name) (eq? (car imp-name) 'id)
+                      (symbol? (cadr imp-name)))
+                 (set! imports (cons (symbol->string (cadr imp-name)) imports))))))
             ;; (from-import (ident "Module") "name1" "name2" ...)
             ((from-import)
              (let ((mod-ref (cadr node)))
                (cond
                 ((string? mod-ref)
                  (set! imports (cons mod-ref imports)))
-                ((and (pair? mod-ref) (eq? (car mod-ref) 'ident))
+                ((and (pair? mod-ref) (memq (car mod-ref) '(ident id)))
                  (let ((n (cadr mod-ref)))
                    (set! imports (cons (if (symbol? n) (symbol->string n) n)
                                        imports)))))))
@@ -2349,8 +2430,9 @@
                 ((and (pair? gen)
                       (eq? (car gen) 'instantiated-type)
                       (pair? (cadr gen))
-                      (eq? (car (cadr gen)) 'ident))
-                 (set! imports (cons (cadr (cadr gen)) imports))))))
+                      (memq (car (cadr gen)) '(ident id)))
+                 (let ((n (cadr (cadr gen))))
+                   (set! imports (cons (if (symbol? n) (symbol->string n) n) imports)))))))
             ((interface generic-interface module generic-module)
              (for-each walk (cdr node)))
             (else #f))))
@@ -2556,6 +2638,14 @@
          (member (cadr (cadr sexp)) *mf-intf-names*))
     (list 'ident (caddr sexp)))
 
+   ;; New format: (member-access (id Intf) field) → (id field)
+   ((and (eq? (car sexp) 'member-access)
+         (pair? (cadr sexp))
+         (eq? (car (cadr sexp)) 'id)
+         (symbol? (cadr (cadr sexp)))
+         (member (symbol->string (cadr (cadr sexp))) *mf-intf-names*))
+    (list 'id (caddr sexp)))
+
    ;; (call-qualified "Intf" "proc" args...) → (call "proc" args...)
    ((eq? (car sexp) 'call-qualified)
     (cons 'call (cons (caddr sexp)
@@ -2572,6 +2662,18 @@
     (cons 'call (cons (caddr (cadr sexp))
                       (map mf-dequalify (cddr sexp)))))
 
+   ;; New format: (apply (member-access (id Intf) proc) args...)
+   ;; → (apply (id proc) args...)
+   ((and (eq? (car sexp) 'apply)
+         (pair? (cadr sexp))
+         (eq? (car (cadr sexp)) 'member-access)
+         (pair? (cadr (cadr sexp)))
+         (eq? (car (cadr (cadr sexp))) 'id)
+         (symbol? (cadr (cadr (cadr sexp))))
+         (member (symbol->string (cadr (cadr (cadr sexp)))) *mf-intf-names*))
+    (cons 'apply (cons (list 'id (caddr (cadr sexp)))
+                       (map mf-dequalify (cddr sexp)))))
+
    ;; Recurse
    (else (map mf-dequalify sexp))))
 
@@ -2583,12 +2685,13 @@
   (cond
    ((not (pair? sexp)) sexp)
 
-   ;; (set-member expr (ident "set-name"))
+   ;; (set-member expr (ident "set-name")) or (set-member expr (id sym))
    ((and (eq? (car sexp) 'set-member)
          (pair? (caddr sexp))
-         (eq? (car (caddr sexp)) 'ident))
+         (memq (car (caddr sexp)) '(ident id)))
     (let* ((expr (mf-expand-sets (cadr sexp)))
-           (set-name (cadr (caddr sexp)))
+           (raw-name (cadr (caddr sexp)))
+           (set-name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
            (members (assoc set-name *mf-set-table*)))
       (if (not members)
           ;; Not a known set — leave as-is
@@ -2650,11 +2753,16 @@
             (lambda (item)
               (if (and (pair? item) (eq? (car item) 'reveal))
                   (let* ((type-name-raw (cadr item))
-                         ;; Parser produces (ident "Name"), extract string
-                         (type-name (if (and (pair? type-name-raw)
-                                             (eq? (car type-name-raw) 'ident))
-                                        (cadr type-name-raw)
-                                        type-name-raw))
+                         ;; Parser produces (ident "Name") or (id sym), extract string
+                         (type-name (cond
+                                     ((and (pair? type-name-raw)
+                                           (eq? (car type-name-raw) 'ident))
+                                      (cadr type-name-raw))
+                                     ((and (pair? type-name-raw)
+                                           (eq? (car type-name-raw) 'id))
+                                      (let ((n (cadr type-name-raw)))
+                                        (if (symbol? n) (symbol->string n) n)))
+                                     (else type-name-raw)))
                          (body (caddr item)))
                     (if (pair? body)
                         (let ((ports-clause
@@ -2756,13 +2864,15 @@
    ;; (assign LHS (field-access (unpack SRC TYPE) FIELD))
    ;; → (seq (var-decl tmp TYPE) (assign tmp (unpack SRC TYPE))
    ;;        (assign LHS (field-access tmp FIELD)))
+   ;; Also handles new format: (member-access (unpack SRC TYPE) field-sym)
    ((and (eq? (car sexp) 'assign)
          (pair? (caddr sexp))
-         (eq? (car (caddr sexp)) 'field-access)
+         (memq (car (caddr sexp)) '(field-access member-access))
          (pair? (cadr (caddr sexp)))
          (eq? (car (cadr (caddr sexp))) 'unpack))
     (let* ((lhs (cadr sexp))
            (fa (caddr sexp))
+           (fa-tag (car fa))
            (unpack-expr (cadr fa))
            (field-name (caddr fa))
            (src (cadr unpack-expr))
@@ -2772,7 +2882,7 @@
       (list 'seq
             (list 'var-decl tmp type)
             (list 'assign (list 'ident tmp) (list 'unpack src type))
-            (list 'assign lhs (list 'field-access (list 'ident tmp) field-name)))))
+            (list 'assign lhs (list fa-tag (list 'ident tmp) field-name)))))
    ;; Also handle bare (field-access (unpack ...) field) in expression context
    ;; by recursing into sub-expressions
    (else (map mf-split-chained-unpacks sexp))))
@@ -2794,13 +2904,15 @@
        (cdr sexp))))
 
 (define (mf-resolve-named-type ty)
-  ;; If ty is (named-type "X") and X is defined as an array-type,
+  ;; If ty is (named-type "X") or (id sym) and X is defined as an array-type,
   ;; replace with the resolved array type. Also resolves const refs
   ;; in array bounds. Handles transitive named types.
   (cond
    ((not (pair? ty)) ty)
-   ((eq? (car ty) 'named-type)
-    (let ((entry (assoc (cadr ty) *mf-type-defs*)))
+   ((memq (car ty) '(named-type id))
+    (let* ((raw (cadr ty))
+           (name (if (symbol? raw) (symbol->string raw) raw))
+           (entry (assoc name *mf-type-defs*)))
       (if entry
           (let ((underlying (cdr entry)))
             (cond
@@ -2808,10 +2920,9 @@
              ((and (pair? underlying) (eq? (car underlying) 'array-type))
               (mf-resolve-array-type underlying))
              ;; Another named type → follow the chain
-             ((and (pair? underlying) (eq? (car underlying) 'named-type))
+             ((and (pair? underlying) (memq (car underlying) '(named-type id)))
               (mf-resolve-named-type underlying))
-             ;; Otherwise keep the named-type (records, enums, scalars
-             ;; are handled by the adapter)
+             ;; Otherwise keep the named-type
              (else ty)))
           ty)))
    (else ty)))
@@ -2827,26 +2938,34 @@
     (list 'array-type lo hi elem)))
 
 (define (mf-resolve-const-in-expr expr)
-  ;; Resolve (ident "X") to (int-lit N) using const table,
-  ;; and fold arithmetic.
+  ;; Resolve (ident "X") or (id sym) to (int-lit N) / bare number
+  ;; using const table, and fold arithmetic.
   (cond
+   ((number? expr) expr)
    ((not (pair? expr)) expr)
    ((eq? (car expr) 'int-lit) expr)
    ((eq? (car expr) 'ident)
     (let ((entry (assoc (cadr expr) *mf-const-table*)))
       (if entry (cdr entry) expr)))
-   ((memq (car expr) '(sub add mul div))
+   ((eq? (car expr) 'id)
+    (let* ((name (if (symbol? (cadr expr)) (symbol->string (cadr expr)) (cadr expr)))
+           (entry (assoc name *mf-const-table*)))
+      (if entry (cdr entry) expr)))
+   ((memq (car expr) '(sub add mul div - + * /))
     (let* ((a (mf-resolve-const-in-expr (cadr expr)))
            (b (mf-resolve-const-in-expr (caddr expr)))
-           (av (if (and (pair? a) (eq? (car a) 'int-lit)) (cadr a) #f))
-           (bv (if (and (pair? b) (eq? (car b) 'int-lit)) (cadr b) #f)))
+           (av (cond ((number? a) a)
+                     ((and (pair? a) (eq? (car a) 'int-lit)) (cadr a))
+                     (else #f)))
+           (bv (cond ((number? b) b)
+                     ((and (pair? b) (eq? (car b) 'int-lit)) (cadr b))
+                     (else #f))))
       (if (and av bv)
-          (list 'int-lit
-                (case (car expr)
-                  ((sub) (- av bv))
-                  ((add) (+ av bv))
-                  ((mul) (* av bv))
-                  ((div) (quotient av bv))))
+          (case (car expr)
+            ((sub -) (- av bv))
+            ((add +) (+ av bv))
+            ((mul *) (* av bv))
+            ((div /) (quotient av bv)))
           (list (car expr) a b))))
    (else (map mf-resolve-const-in-expr expr))))
 
@@ -2890,19 +3009,29 @@
    ((memq (car sexp) '(nat-type nat-sugar-type int-type))
     (cons (car sexp)
           (map mf-resolve-const-in-expr (cdr sexp))))
+   ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL) — resolve WIDTH
+   ((eq? (car sexp) 'integer)
+    (list 'integer (cadr sexp) (caddr sexp)
+          (mf-resolve-const-in-expr (cadddr sexp))
+          (car (cddddr sexp))))
    (else (map mf-resolve-types-in-sexp sexp))))
 
 ;; Resolve const expressions and named types in a type definition body.
 (define (mf-resolve-type-body ty)
   (cond
    ((not (pair? ty)) ty)
+   ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL) — resolve WIDTH
+   ((eq? (car ty) 'integer)
+    (list 'integer (cadr ty) (caddr ty)
+          (mf-resolve-const-in-expr (cadddr ty))
+          (car (cddddr ty))))
    ((eq? (car ty) 'bits-type)
     (list 'bits-type (mf-resolve-const-in-expr (cadr ty))))
    ((memq (car ty) '(nat-type nat-sugar-type int-type))
     (cons (car ty) (map mf-resolve-const-in-expr (cdr ty))))
    ((eq? (car ty) 'array-type)
     (mf-resolve-array-type ty))
-   ((eq? (car ty) 'named-type)
+   ((memq (car ty) '(named-type id))
     (mf-resolve-named-type ty))
    ((eq? (car ty) 'record-type)
     (cons 'record-type
@@ -2937,13 +3066,18 @@
    (else (map mf-resolve-inst-actuals sexp))))
 
 (define (mf-resolve-const-ref expr)
-  ;; Resolve an expression that might be (ident "constname") to its value.
+  ;; Resolve an expression that might be (ident "constname") or (id sym) to its value.
   (cond
+   ((number? expr) expr)
    ((not (pair? expr)) expr)
    ((eq? (car expr) 'ident)
     (let ((entry (assoc (cadr expr) *mf-const-table*)))
       (if entry (cdr entry) expr)))
-   ;; Recurse for compound expressions like (add (ident "x") (int-lit 1))
+   ((eq? (car expr) 'id)
+    (let* ((name (if (symbol? (cadr expr)) (symbol->string (cadr expr)) (cadr expr)))
+           (entry (assoc name *mf-const-table*)))
+      (if entry (cdr entry) expr)))
+   ;; Recurse for compound expressions
    (else (map mf-resolve-const-ref expr))))
 
 ;; --- Main entry ---

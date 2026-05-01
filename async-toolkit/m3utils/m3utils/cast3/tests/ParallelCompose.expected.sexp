@@ -1,13 +1,13 @@
 (cast3-file
   (interface "ParallelCompose"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "C" - (nat-sugar-type (int-lit 8)))
-        (port "X" + (nat-sugar-type (int-lit 8)))
-        (port "Y" + (nat-sugar-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "C" - (integer #f #f 8 (0 255)))
+        (port "X" + (integer #f #f 8 (0 255)))
+        (port "Y" + (integer #f #f 8 (0 255))))))
   (module "ParallelCompose" (exports "ParallelCompose")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (var-decl "c" (nat-sugar-type (int-lit 8))) (loop
-          (seq (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (recv (ident "C") (ident "c"))) (par (send (ident "X") (ident "a")) (send (ident "Y") (add (ident "b") (ident "c")))))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "c" (integer #f #f 8 (0 255))) (loop
+          (seq (par (recv (id A) (id a)) (recv (id B) (id b)) (recv (id C) (id c))) (par (send (id X) (id a)) (send (id Y) (+ (id b) (id c)))))))))))))

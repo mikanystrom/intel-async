@@ -1,17 +1,17 @@
 (cast3-file
   (interface "FSMDecode"
     (type-def "state" (enum-type "idle" "run" "halt"))
-    (type-def "state_bits" (represents-type (ident "state") (encoding-named "ord")))
+    (type-def "state_bits" (represents-type (id state) (encoding-named "ord")))
     (type-opaque "T" (process-type
-        (port "Raw" - (bits-type (int-lit 2)))
-        (port "S" + (ident "state"))
-        (port "Valid" + (bool-type)))))
+        (port "Raw" - (integer #f #f 2 ()))
+        (port "S" + (id state))
+        (port "Valid" + (boolean #f)))))
   (module "FSMDecode" (exports "FSMDecode")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "raw" (bits-type (int-lit 2))) (seq (recv (ident "Raw") (ident "raw")) (sel
-                (guard (le (ident "raw") (int-lit 2))
-                  (seq (send (ident "S") (decode (ident "raw") (ident "state"))) (send (ident "Valid") (bool-lit #t))))
-                (guard (gt (ident "raw") (int-lit 2))
-                  (send (ident "Valid") (bool-lit #f)))))))))))))
+          (chp-block (seq (var-decl "raw" (integer #f #f 2 ())) (seq (recv (id Raw) (id raw)) (sel
+                (guard (<= (id raw) 2)
+                  (seq (send (id S) (decode (id raw) (id state))) (send (id Valid) #t)))
+                (guard (> (id raw) 2)
+                  (send (id Valid) #f))))))))))))

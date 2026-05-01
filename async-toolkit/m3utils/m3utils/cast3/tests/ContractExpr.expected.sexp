@@ -1,16 +1,16 @@
 (cast3-file
   (interface "ContractExpr"
-    (ghost-var "input_count" (nat-sugar-type (int-lit 32)))
-    (ghost-var "output_count" (nat-sugar-type (int-lit 32)))
-    (assume "legacy_doc" (string-lit "input_count never decreases"))
-    (assume "nonneg" (ge (ident "input_count") (int-lit 0)))
-    (guarantee "rate" (le (ident "output_count") (ident "input_count")))
-    (invariant "matched" (eq (ident "input_count") (ident "output_count")))
+    (ghost-var "input_count" (integer #f #f 32 (0 4294967295)))
+    (ghost-var "output_count" (integer #f #f 32 (0 4294967295)))
+    (assume "legacy_doc" "input_count never decreases")
+    (assume "nonneg" (>= (id input_count) 0))
+    (guarantee "rate" (<= (id output_count) (id input_count)))
+    (invariant "matched" (== (id input_count) (id output_count)))
     (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+        (port "In" - (integer #f #f 8 (0 255)))
+        (port "Out" + (integer #f #f 8 (0 255))))))
   (module "ContractExpr" (exports "ContractExpr")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "In") (ident "x")) (send (ident "Out") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
+          (seq (recv (id In) (id x)) (send (id Out) (id x)))))))))))

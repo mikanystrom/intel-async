@@ -1,11 +1,11 @@
 (cast3-file
   (interface "AllCompare"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (bool-type)))))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "R" + (boolean #f)))))
   (module "AllCompare" (exports "AllCompare")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (var-decl "r" (bool-type)) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (assign (ident "r") (eq (ident "a") (ident "b"))) (assign (ident "r") (ne (ident "a") (ident "b"))) (assign (ident "r") (lt (ident "a") (ident "b"))) (assign (ident "r") (gt (ident "a") (ident "b"))) (assign (ident "r") (le (ident "a") (ident "b"))) (assign (ident "r") (ge (ident "a") (ident "b"))) (send (ident "R") (ident "r")))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "r" (boolean #f)) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id r) (== (id a) (id b))) (assign (id r) (!= (id a) (id b))) (assign (id r) (< (id a) (id b))) (assign (id r) (> (id a) (id b))) (assign (id r) (<= (id a) (id b))) (assign (id r) (>= (id a) (id b))) (send (id R) (id r)))))))))))

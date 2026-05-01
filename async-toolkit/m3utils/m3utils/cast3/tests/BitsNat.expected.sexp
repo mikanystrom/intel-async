@@ -1,10 +1,10 @@
 (cast3-file
   (interface "BitsNat"
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "BitsNat" (exports "BitsNat")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))
+          (chp-block (seq (var-decl "x" (integer #f #f 8 ())) (seq (recv (id L) (id x)) (send (id R) (id x)))))))))))

@@ -1,10 +1,10 @@
 (cast3-file
   (interface "AssertParens"
     (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "AssertParens" (exports "AssertParens")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (assert (le (ident "x") (int-lit 255))) (assert (ge (ident "x") (int-lit 0))) (assert (eq (ident "x") (ident "x"))) (send (ident "R") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
+          (seq (recv (id L) (id x)) (assert (<= (id x) 255)) (assert (>= (id x) 0)) (assert (== (id x) (id x))) (send (id R) (id x)))))))))))

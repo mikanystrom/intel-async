@@ -1,10 +1,10 @@
 (cast3-file
   (interface "UnitChannel"
     (type-opaque "T" (process-type
-        (port "Trigger" - (bool-type))
-        (port "Ack" + (bool-type)))))
+        (port "Trigger" - (boolean #f))
+        (port "Ack" + (boolean #f)))))
   (module "UnitChannel" (exports "UnitChannel")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "t" (bool-type)) (loop
-          (seq (recv (ident "Trigger") (ident "t")) (send (ident "Ack") (bool-lit #t)))))))))))
+        (chp-block (seq (var-decl "t" (boolean #f)) (loop
+          (seq (recv (id Trigger) (id t)) (send (id Ack) #t))))))))))

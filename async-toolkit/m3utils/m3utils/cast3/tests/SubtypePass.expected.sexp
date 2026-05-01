@@ -1,10 +1,10 @@
 (cast3-file
   (interface "SubtypePass"
     (type-opaque "T" (process-type
-        (port "L" - (nat-type (int-lit 0) (int-lit 99)))
-        (port "R" + (nat-type (int-lit 0) (int-lit 255))))))
+        (port "L" - (integer #f #f 7 (0 99)))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "SubtypePass" (exports "SubtypePass")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "x" (nat-type (int-lit 0) (int-lit 99))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))
+          (chp-block (seq (var-decl "x" (integer #f #f 7 (0 99))) (seq (recv (id L) (id x)) (send (id R) (id x)))))))))))

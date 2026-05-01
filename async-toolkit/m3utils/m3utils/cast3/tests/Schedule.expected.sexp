@@ -1,8 +1,8 @@
 (cast3-file
   (generic-interface "Schedule" (params (param-nat "N") (param-nat "W"))
-    (type-def "word" (bits-type (ident "W")))
-    (type-def "table" (array-type (subrange-type (int-lit 0) (sub (ident "N") (int-lit 1))) (ident "word")))
-    (const-def "SIZE" (ident "N"))
+    (type-def "word" (integer #f #f (id W) ()))
+    (type-def "table" (array-type (subrange-type 0 (- (id N) 1)) (id word)))
+    (const-def "SIZE" (id N))
     (type-opaque "T" (process-type
-        (port "In" - (ident "table"))
-        (port "Out" + (ident "word"))))))
+        (port "In" - (id table))
+        (port "Out" + (id word))))))

@@ -1,17 +1,17 @@
 (cast3-file
   (interface "ProbeGuard"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "ProbeGuard" (exports "ProbeGuard")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
+        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (loop
           (sel
-                (guard (probe (bit-and (ident "A") (probe (ident "B"))))
-                  (seq (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (send (ident "R") (add (ident "a") (ident "b")))))
-                (guard (probe (bit-and (ident "A") (bit-not (probe (ident "B")))))
-                  (seq (recv (ident "A") (ident "a")) (send (ident "R") (ident "a"))))
-                (guard (bit-not (probe (bit-and (ident "A") (probe (ident "B")))))
-                  (seq (recv (ident "B") (ident "b")) (send (ident "R") (ident "b")))))))))))))
+                (guard (probe (& (id A) (probe (id B))))
+                  (seq (par (recv (id A) (id a)) (recv (id B) (id b))) (send (id R) (+ (id a) (id b)))))
+                (guard (probe (& (id A) (not (probe (id B)))))
+                  (seq (recv (id A) (id a)) (send (id R) (id a))))
+                (guard (not (probe (& (id A) (probe (id B)))))
+                  (seq (recv (id B) (id b)) (send (id R) (id b)))))))))))))

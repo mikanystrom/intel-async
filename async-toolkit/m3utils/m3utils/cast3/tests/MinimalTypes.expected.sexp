@@ -1,12 +1,12 @@
 (cast3-file
   (interface "MinimalTypes"
-    (type-def "single_val" (nat-type (int-lit 0) (int-lit 0)))
-    (type-def "one_bit" (bits-type (int-lit 1)))
+    (type-def "single_val" (integer #f #f 0 (0 0)))
+    (type-def "one_bit" (integer #f #f 1 ()))
     (type-opaque "T" (process-type
-        (port "N" - (nat-type (int-lit 0) (int-lit 0)))
-        (port "B" - (bits-type (int-lit 1)))
-        (port "R" + (bool-type)))))
+        (port "N" - (integer #f #f 0 (0 0)))
+        (port "B" - (integer #f #f 1 ()))
+        (port "R" + (boolean #f)))))
   (module "MinimalTypes" (exports "MinimalTypes")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (nat-type (int-lit 0) (int-lit 0))) (var-decl "b" (bits-type (int-lit 1))) (seq (recv (ident "N") (ident "n")) (recv (ident "B") (ident "b")) (send (ident "R") (eq (ident "n") (int-lit 0)))))))))))
+        (chp-block (seq (var-decl "n" (integer #f #f 0 (0 0))) (var-decl "b" (integer #f #f 1 ())) (seq (recv (id N) (id n)) (recv (id B) (id b)) (send (id R) (== (id n) 0))))))))))

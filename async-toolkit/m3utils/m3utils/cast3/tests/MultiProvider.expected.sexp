@@ -1,8 +1,8 @@
 (cast3-file
   (interface "MultiProvider"
     (type-opaque "T" (process-type
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+        (port "Out" + (integer #f #f 8 (0 255))))))
   (module "MultiProvider" (exports "MultiProvider")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (nat-sugar-type (int-lit 8))) (seq (assign (ident "n") (int-lit 42)) (send (ident "Out") (ident "n"))))))))))
+        (chp-block (seq (var-decl "n" (integer #f #f 8 (0 255))) (seq (assign (id n) 42) (send (id Out) (id n))))))))))

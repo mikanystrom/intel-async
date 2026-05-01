@@ -1,12 +1,12 @@
 (cast3-file
   (interface "IntSigned"
-    (type-def "small" (int-type (neg (int-lit 128)) (int-lit 127)))
-    (type-def "wide" (int-sugar-type (int-lit 32)))
+    (type-def "small" (integer #f #t () ((- 128) 127)))
+    (type-def "wide" (integer #f #t 32 (-2147483648 2147483647)))
     (type-opaque "T" (process-type
-        (port "A" - (ident "small"))
-        (port "B" + (ident "wide")))))
+        (port "A" - (id small))
+        (port "B" + (id wide)))))
   (module "IntSigned" (exports "IntSigned")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (int-type (neg (int-lit 128)) (int-lit 127))) (var-decl "b" (int-sugar-type (int-lit 32))) (loop
-          (seq (recv (ident "A") (ident "a")) (assign (ident "b") (ident "a")) (assign (ident "b") (neg (ident "a"))) (assign (ident "b") (add (ident "a") (int-lit 100))) (assign (ident "b") (mul (ident "a") (ident "a"))) (send (ident "B") (ident "b")))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #t () ((- 128) 127))) (var-decl "b" (integer #f #t 32 (-2147483648 2147483647))) (loop
+          (seq (recv (id A) (id a)) (assign (id b) (id a)) (assign (id b) (- (id a))) (assign (id b) (+ (id a) 100)) (assign (id b) (* (id a) (id a))) (send (id B) (id b)))))))))))

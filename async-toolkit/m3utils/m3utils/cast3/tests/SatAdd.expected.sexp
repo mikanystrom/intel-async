@@ -1,17 +1,17 @@
 (cast3-file
   (interface "SatAdd"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "S" + (nat-sugar-type (int-lit 8)))))
-    (assume "inputs_bounded" (string-lit "A + B never exceeds 510"))
-    (guarantee "output_valid" (string-lit "S = min(A + B, 255)")))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "S" + (integer #f #f 8 (0 255)))))
+    (assume "inputs_bounded" "A + B never exceeds 510")
+    (guarantee "output_valid" "S = min(A + B, 255)"))
   (module "SatAdd" (exports "SatAdd")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (var-decl "sum" (int-unbounded)) (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (assign (ident "sum") (add (ident "a") (ident "b"))) (sel
-                (guard (le (ident "sum") (int-lit 255))
-                  (send (ident "S") (ident "sum")))
-                (guard (gt (ident "sum") (int-lit 255))
-                  (send (ident "S") (int-lit 255)))))))))))))
+          (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "sum" (integer #f #t () ())) (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id sum) (+ (id a) (id b))) (sel
+                (guard (<= (id sum) 255)
+                  (send (id S) (id sum)))
+                (guard (> (id sum) 255)
+                  (send (id S) 255))))))))))))

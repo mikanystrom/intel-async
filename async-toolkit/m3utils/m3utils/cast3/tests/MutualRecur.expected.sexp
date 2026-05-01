@@ -1,28 +1,28 @@
 (cast3-file
   (interface "MutualRecur"
     (func-def "is_even"
-      (formals (formal "n" - (nat-unbounded)))
-      (bool-type)
+      (formals (formal "n" - (integer #f #f () ())))
+      (boolean #f)
       (sel
-                (guard (eq (ident "n") (int-lit 0))
-                  (assign (ident "is_even") (bool-lit #t)))
-                (guard (gt (ident "n") (int-lit 0))
-                  (assign (ident "is_even") (call "is_odd" (sub (ident "n") (int-lit 1)))))))
+                (guard (== (id n) 0)
+                  (assign (id is_even) #t))
+                (guard (> (id n) 0)
+                  (assign (id is_even) (apply (id is_odd) (- (id n) 1))))))
     (func-def "is_odd"
-      (formals (formal "n" - (nat-unbounded)))
-      (bool-type)
+      (formals (formal "n" - (integer #f #f () ())))
+      (boolean #f)
       (sel
-                (guard (eq (ident "n") (int-lit 0))
-                  (assign (ident "is_odd") (bool-lit #f)))
-                (guard (gt (ident "n") (int-lit 0))
-                  (assign (ident "is_odd") (call "is_even" (sub (ident "n") (int-lit 1)))))))
-    (const-def "FOUR_EVEN" (call "is_even" (int-lit 4)))
-    (const-def "THREE_ODD" (call "is_odd" (int-lit 3)))
+                (guard (== (id n) 0)
+                  (assign (id is_odd) #f))
+                (guard (> (id n) 0)
+                  (assign (id is_odd) (apply (id is_even) (- (id n) 1))))))
+    (const-def "FOUR_EVEN" (apply (id is_even) 4))
+    (const-def "THREE_ODD" (apply (id is_odd) 3))
     (type-opaque "T" (process-type
-        (port "N" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (bool-type)))))
+        (port "N" - (integer #f #f 8 (0 255)))
+        (port "R" + (boolean #f)))))
   (module "MutualRecur" (exports "MutualRecur")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "N") (ident "n")) (send (ident "R") (call "is_even" (ident "n"))))))))))))
+        (chp-block (seq (var-decl "n" (integer #f #f 8 (0 255))) (loop
+          (seq (recv (id N) (id n)) (send (id R) (apply (id is_even) (id n))))))))))))

@@ -1,8 +1,8 @@
 (cast3-file
   (interface "TaskBlocking"
     (type-opaque "T" (process-type
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+        (port "Out" + (integer #f #f 8 (0 255))))))
   (module "TaskBlocking" (exports "TaskBlocking")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (assign (ident "x") (int-lit 42)) (send (ident "Out") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (assign (id x) 42) (send (id Out) (id x))))))))))

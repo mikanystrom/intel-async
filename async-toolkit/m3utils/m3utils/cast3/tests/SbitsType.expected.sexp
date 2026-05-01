@@ -1,10 +1,10 @@
 (cast3-file
   (interface "SbitsType"
     (type-opaque "T" (process-type
-        (port "A" - (sbits-type (int-lit 16)))
-        (port "B" + (sbits-type (int-lit 16))))))
+        (port "A" - (integer #f #t 16 ()))
+        (port "B" + (integer #f #t 16 ())))))
   (module "SbitsType" (exports "SbitsType")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (sbits-type (int-lit 16))) (loop
-          (seq (recv (ident "A") (ident "x")) (assign (ident "x") (add (ident "x") (int-lit 1))) (assign (ident "x") (sub (ident "x") (int-lit 1))) (assign (ident "x") (mul (ident "x") (int-lit 2))) (assign (ident "x") (bit-not (ident "x"))) (send (ident "B") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #t 16 ())) (loop
+          (seq (recv (id A) (id x)) (assign (id x) (+ (id x) 1)) (assign (id x) (- (id x) 1)) (assign (id x) (* (id x) 2)) (assign (id x) (not (id x))) (send (id B) (id x)))))))))))

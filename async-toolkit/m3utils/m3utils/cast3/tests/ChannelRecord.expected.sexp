@@ -1,14 +1,14 @@
 (cast3-file
   (interface "ChannelRecord"
     (type-def "packet" (record-type
-        (field "src" (nat-sugar-type (int-lit 8)))
-        (field "dst" (nat-sugar-type (int-lit 8)))
-        (field "data" (bits-type (int-lit 32)))))
+        (field "src" (integer #f #f 8 (0 255)))
+        (field "dst" (integer #f #f 8 (0 255)))
+        (field "data" (integer #f #f 32 ()))))
     (type-opaque "T" (process-type
-        (port "In" - (ident "packet"))
-        (port "Out" + (ident "packet")))))
+        (port "In" - (id packet))
+        (port "Out" + (id packet)))))
   (module "ChannelRecord" (exports "ChannelRecord")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (ident "packet")) (loop
-          (seq (recv (ident "In") (ident "p")) (assign (field-access (ident "p") "src") (field-access (ident "p") "dst")) (assign (field-access (ident "p") "dst") (int-lit 0)) (send (ident "Out") (ident "p")))))))))))
+        (chp-block (seq (var-decl "p" (id packet)) (loop
+          (seq (recv (id In) (id p)) (assign (member-access (id p) src) (member-access (id p) dst)) (assign (member-access (id p) dst) 0) (send (id Out) (id p)))))))))))

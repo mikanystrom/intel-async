@@ -490,7 +490,7 @@
                                 (let ((ir (env-lookup global-env
                                           (if (string? actual) actual
                                               (if (and (pair? actual)
-                                                       (eq? (car actual) 'ident))
+                                                       (eq? (car actual) 'id))
                                                   (cadr actual) "")))))
                                   (if (and ir (interface-record? ir))
                                       (env-import! subst-env ir name)
@@ -537,15 +537,17 @@
 
 ;; Extract a string name from any name form:
 ;;   "Foo"                              → "Foo"
-;;   (ident "Foo")                      → "Foo"
-;;   (field-access (ident "I") "T")     → "I"  (base name)
+;;   (id "Foo")                         → "Foo"
+;;   (id Foo)                           → "Foo"  (symbol coerced)
+;;   (member-access (id "I") "T")       → "I"  (base name)
 ;;   (qualified "I" "T")               → "I"   (old format)
 ;;   (named-type "Foo")                → "Foo"  (old format)
 (define (sexp-name x)
   (cond
    ((string? x) x)
-   ((and (pair? x) (eq? (car x) 'ident)) (cadr x))
-   ((and (pair? x) (eq? (car x) 'field-access))
+   ((and (pair? x) (eq? (car x) 'id))
+    (let ((n (cadr x))) (if (symbol? n) (symbol->string n) n)))
+   ((and (pair? x) (eq? (car x) 'member-access))
     (sexp-name (cadr x)))
    ((and (pair? x) (memq (car x) '(named-type qualified-type qualified instantiated inst-qualified)))
     (cadr x))
@@ -554,8 +556,9 @@
 (define (qname-base-name qname)
   (cond
    ((string? qname) qname)
-   ((and (pair? qname) (eq? (car qname) 'ident)) (cadr qname))
-   ((and (pair? qname) (eq? (car qname) 'field-access)) (sexp-name (cadr qname)))
+   ((and (pair? qname) (eq? (car qname) 'id))
+    (let ((n (cadr qname))) (if (symbol? n) (symbol->string n) n)))
+   ((and (pair? qname) (eq? (car qname) 'member-access)) (sexp-name (cadr qname)))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
     (cadr qname))

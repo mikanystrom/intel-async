@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ElabParLoop"
-    (const-def "N" (int-lit 8))
+    (const-def "N" 8)
     (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+        (port "In" - (integer #f #f 8 (0 255)))
+        (port "Out" + (integer #f #f 8 (0 255))))))
   (module "ElabParLoop" (exports "ElabParLoop")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (elab-par-loop "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1))) (send (ident "Out") (add (ident "x") (ident "i"))))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id In) (id x)) (elab-par-loop "i" (range 0 (- 4 1)) (send (id Out) (+ (id x) (id i))))))))))))

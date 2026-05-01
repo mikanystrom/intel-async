@@ -19,16 +19,14 @@
    (else
     (let ((tag (car expr)))
       (case tag
-        ((int-lit)  (cadr expr))
-        ((hex-lit)  (cadr expr))
-        ((bool-lit) (cadr expr))
-        ((string-lit) (cadr expr))
 
         ;; Set-literal: return as-is (not a scalar constant)
         ((set-literal) expr)
 
-        ((ident)
-         (let ((v (env-lookup env (cadr expr))))
+        ((id)
+         (let* ((raw-name (cadr expr))
+                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
+                (v (env-lookup env name)))
            (if v
                (cond
                 ((and (pair? v) (eq? (car v) 'const-def))
@@ -40,14 +38,14 @@
                      (and (pair? v) (memq (car v)
                            '(generic-interface generic-module))))
                  (elab-error (string-append
-                  "Semantic error: '" (cadr expr)
+                  "Semantic error: '" name
                   "' is an interface, not a value. "
                   "Cannot use an interface parameter as a value."))
                  0)
                 ;; Module used as value — error
                 ((and (pair? v) (eq? (car v) 'module))
                  (elab-error (string-append
-                  "Type error: '" (cadr expr) "' is a module, not a value."))
+                  "Type error: '" name "' is a module, not a value."))
                  0)
                 (else v))
                expr)))
@@ -89,15 +87,17 @@
            (let ((ir (env-lookup env intf-name)))
              (if ir ir expr))))
 
-        ;; field-access: parser emits (field-access (ident "I") "c")
+        ;; member-access: parser emits (member-access (id I) c)
         ;; for the qualified-name syntax I.c.  Try resolving the base
         ;; as an interface-record; if found, look up the member.
         ;; Also handles T.value where T is an enum type (§2 scoped values).
-        ((field-access)
+        ((member-access)
          (let* ((base (cadr expr))
-                (field (caddr expr))
-                (base-name (and (pair? base) (eq? (car base) 'ident)
-                                (cadr base)))
+                (raw-field (caddr expr))
+                (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
+                (base-name (and (pair? base) (eq? (car base) 'id)
+                                (let ((n (cadr base)))
+                                  (if (symbol? n) (symbol->string n) n))))
                 (ir (and base-name (env-lookup env base-name))))
            (cond
             ;; Interface-record: qualified constant/type access
@@ -148,25 +148,31 @@
                    expr)))
             (else expr))))
 
-        ((add)
+        ((+)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (+ a b)
-               `(add ,a ,b))))
+               `(+ ,a ,b))))
 
-        ((sub)
-         (let ((a (eval-const (cadr expr) env))
-               (b (eval-const (caddr expr) env)))
-           (if (and (number? a) (number? b)) (- a b)
-               `(sub ,a ,b))))
+        ;; Minus: unary (was neg) or binary (was sub)
+        ((-)
+         (if (= (length (cdr expr)) 1)
+             ;; unary minus (was neg)
+             (let ((a (eval-const (cadr expr) env)))
+               (if (number? a) (- a) `(- ,a)))
+             ;; binary minus (was sub)
+             (let ((a (eval-const (cadr expr) env))
+                   (b (eval-const (caddr expr) env)))
+               (if (and (number? a) (number? b)) (- a b)
+                   `(- ,a ,b)))))
 
-        ((mul)
+        ((*)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (* a b)
-               `(mul ,a ,b))))
+               `(* ,a ,b))))
 
-        ((div)
+        ((/)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
@@ -175,9 +181,9 @@
                      (elab-error "Semantic error: division by zero in constant expression.")
                      0)
                    (quotient a b))
-               `(div ,a ,b))))
+               `(/ ,a ,b))))
 
-        ((mod)
+        ((%)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
@@ -186,29 +192,28 @@
                      (elab-error "Semantic error: division by zero in constant expression.")
                      0)
                    (remainder a b))
-               `(mod ,a ,b))))
+               `(% ,a ,b))))
 
         ;; Exponentiation (** / pow)
-        ((exp pow)
+        ((** pow)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (expt a b)
                `(,tag ,a ,b))))
-
-        ;; Unary minus
-        ((neg)
-         (let ((a (eval-const (cadr expr) env)))
-           (if (number? a) (- a) `(neg ,a))))
 
         ;; Unary plus (identity)
         ((pos)
          (let ((a (eval-const (cadr expr) env)))
            (if (number? a) a `(pos ,a))))
 
-        ;; Logical NOT (!): bool -> bool
+        ;; Logical NOT and bitwise NOT (~ / bit-not)
+        ;; Unified: boolean operand → logical NOT, integer → bitwise NOT
         ((not)
          (let ((a (eval-const (cadr expr) env)))
-           (if (boolean? a) (not a) `(not ,a))))
+           (cond
+            ((boolean? a) (not a))
+            ((number? a) (- -1 a))  ;; ~a = -1 - a
+            (else `(not ,a)))))
 
         ;; Logical short-circuit AND (&&): bool x bool -> bool
         ;; New tag is && — accept old 'and for backward compat with parser.
@@ -237,75 +242,68 @@
                    `(,tag ,a ,b)))))))
 
         ;; Bitwise AND (&)
-        ((bit-and)
+        ((&)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (bitwise-and a b)
-               `(bit-and ,a ,b))))
+               `(& ,a ,b))))
 
         ;; Bitwise OR (|)
-        ((bit-or)
+        ((|)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (bitwise-ior a b)
-               `(bit-or ,a ,b))))
+               `(| ,a ,b))))
 
-        ;; Bitwise XOR (^)
-        ((bit-xor xor)
+        ;; Bitwise XOR (^ / xor)
+        ((^ xor)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (bitwise-xor a b)
                `(,tag ,a ,b))))
 
-        ;; Bitwise NOT (~)
-        ((bit-not)
-         (let ((a (eval-const (cadr expr) env)))
-           (if (number? a)
-               (- -1 a)  ;; ~a = -1 - a
-               `(bit-not ,a))))
-
-        ((eq)
+        ((==)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (= a b)
-               `(eq ,a ,b))))
+               `(== ,a ,b))))
 
         ;; Not equal (!=, #)
-        ((ne)
+        ((!=)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (not (= a b))
-               `(ne ,a ,b))))
+               `(!= ,a ,b))))
 
-        ((lt)
+        ((<)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (< a b)
-               `(lt ,a ,b))))
+               `(< ,a ,b))))
 
-        ((gt)
+        ((>)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (> a b)
-               `(gt ,a ,b))))
+               `(> ,a ,b))))
 
-        ((le)
+        ((<=)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (<= a b)
-               `(le ,a ,b))))
+               `(<= ,a ,b))))
 
-        ((ge)
+        ((>=)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b)) (>= a b)
-               `(ge ,a ,b))))
+               `(>= ,a ,b))))
 
         ;; Left shift (<< / shl)
-        ((lshift shl)
+        ((<< shl)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
@@ -313,12 +311,19 @@
                `(,tag ,a ,b))))
 
         ;; Right shift (>> / shr)
-        ((rshift shr)
+        ((>> shr)
          (let ((a (eval-const (cadr expr) env))
                (b (eval-const (caddr expr) env)))
            (if (and (number? a) (number? b))
                (arithmetic-shift a (- b))
                `(,tag ,a ,b))))
+
+        ;; Bit range extraction
+        ((bits)
+         (let ((base (eval-const (cadr expr) env))
+               (hi (eval-const (caddr expr) env))
+               (lo (eval-const (cadddr expr) env)))
+           `(bits ,base ,hi ,lo)))
 
         ;; Postfix increment: returns old value, mutates designator
         ;; Not foldable at elaboration time (mutates state).
@@ -363,12 +368,18 @@
         ((named-arg)
          (eval-const (caddr expr) env))
 
-        ;; call: evaluate procedure call
-        ((call)
-         (let* ((proc-name (cadr expr))
+        ;; apply: evaluate procedure call
+        ((apply)
+         (let* ((proc-expr (cadr expr))
+                (proc-name (if (and (pair? proc-expr) (eq? (car proc-expr) 'id))
+                               (let ((n (cadr proc-expr)))
+                                 (if (symbol? n) (symbol->string n) n))
+                               (if (string? proc-expr) proc-expr "")))
                 (actuals (cddr expr))
                 (n-actuals (length actuals))
-                (proc-def (env-lookup env proc-name)))
+                (proc-def (if (> (string-length proc-name) 0)
+                              (env-lookup env proc-name)
+                              #f)))
            ;; #13: check arg count
            (if (and proc-def (pair? proc-def) (eq? (car proc-def) 'func-def))
                (let* ((formals-clause (caddr proc-def))
@@ -382,7 +393,7 @@
                       "' expects " (number->string n-formals)
                       " arguments, got " (number->string n-actuals) ".")))))
            ;; Return unevaluated call (can't fold at this stage)
-           `(call ,proc-name ,@(map (lambda (a) (eval-const a env)) actuals))))
+           `(apply ,proc-expr ,@(map (lambda (a) (eval-const a env)) actuals))))
 
         ;; ----- Type operations (§13 of manual) -----
 

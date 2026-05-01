@@ -1,12 +1,12 @@
 (cast3-file
   (interface "SynthParSimple"
     (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 8)))
-        (port "B" - (bits-type (int-lit 8)))
-        (port "SumOut" + (bits-type (int-lit 8)))
-        (port "DiffOut" + (bits-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 ()))
+        (port "B" - (integer #f #f 8 ()))
+        (port "SumOut" + (integer #f #f 8 ()))
+        (port "DiffOut" + (integer #f #f 8 ())))))
   (module "SynthParSimple" (exports "SynthParSimple")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (var-decl "sum" (bits-type (int-lit 8))) (var-decl "diff" (bits-type (int-lit 8))) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (par (assign (ident "sum") (add (ident "a") (ident "b"))) (assign (ident "diff") (sub (ident "a") (ident "b")))) (send (ident "SumOut") (ident "sum")) (send (ident "DiffOut") (ident "diff")))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 8 ())) (var-decl "b" (integer #f #f 8 ())) (var-decl "sum" (integer #f #f 8 ())) (var-decl "diff" (integer #f #f 8 ())) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (par (assign (id sum) (+ (id a) (id b))) (assign (id diff) (- (id a) (id b)))) (send (id SumOut) (id sum)) (send (id DiffOut) (id diff)))))))))))

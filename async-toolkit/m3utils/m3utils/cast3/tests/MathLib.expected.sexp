@@ -1,20 +1,20 @@
 (cast3-file
   (interface "MathLib"
     (func-def "min"
-      (formals (formal "a" - (nat-unbounded)) (formal "b" - (nat-unbounded)))
-      (nat-unbounded)
+      (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
+      (integer #f #f () ())
       (sel
-                (guard (le (ident "a") (ident "b"))
-                  (assign (ident "min") (ident "a")))
-                (guard (gt (ident "a") (ident "b"))
-                  (assign (ident "min") (ident "b")))))
+                (guard (<= (id a) (id b))
+                  (assign (id min) (id a)))
+                (guard (> (id a) (id b))
+                  (assign (id min) (id b)))))
     (func-def "max"
-      (formals (formal "a" - (nat-unbounded)) (formal "b" - (nat-unbounded)))
-      (nat-unbounded)
+      (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
+      (integer #f #f () ())
       (sel
-                (guard (ge (ident "a") (ident "b"))
-                  (assign (ident "max") (ident "a")))
-                (guard (lt (ident "a") (ident "b"))
-                  (assign (ident "max") (ident "b")))))
-    (const-def "LIMIT" (call "min" (int-lit 100) (int-lit 255)))
-    (const-def "RANGE" (call "max" (int-lit 0) (sub (ident "LIMIT") (int-lit 50))))))
+                (guard (>= (id a) (id b))
+                  (assign (id max) (id a)))
+                (guard (< (id a) (id b))
+                  (assign (id max) (id b)))))
+    (const-def "LIMIT" (apply (id min) 100 255))
+    (const-def "RANGE" (apply (id max) 0 (- (id LIMIT) 50)))))

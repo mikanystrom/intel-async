@@ -1,29 +1,29 @@
 (cast3-file
   (generic-interface "Cell" (params (param-nat "W"))
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (ident "W")))
-        (port "R" + (bits-type (ident "W"))))))
+        (port "L" - (integer #f #f (id W) ()))
+        (port "R" + (integer #f #f (id W) ())))))
   (module "Cell" (exports "Cell")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (ident "W"))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x"))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f (id W) ())) (loop
+          (seq (recv (id L) (id x)) (send (id R) (id x))))))))))
   (interface "Chain"
-    (const-def "N" (int-lit 4))
-    (const-def "W" (int-lit 8))
+    (const-def "N" 4)
+    (const-def "W" 8)
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (ident "W")))
-        (port "R" + (bits-type (ident "W"))))))
-  (interface-inst "Cell8" (instantiated-type (ident "Cell") (actuals (int-lit 8)))
+        (port "L" - (integer #f #f (id W) ()))
+        (port "R" + (integer #f #f (id W) ())))))
+  (interface-inst "Cell8" (instantiated-type (id Cell) (actuals 8))
 )
   (module "Chain" (exports "Chain")
-    (import (ident "Cell8"))
-    (reveal (ident "T") (process
+    (import (id Cell8))
+    (reveal (id T) (process
       (subcells
-        (chan-decl "c0" (slack (int-lit 1)))
-        (chan-decl "c1" (slack (int-lit 1)))
-        (chan-decl "c2" (slack (int-lit 1)))
-        (instance "s0" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "L") (ident "c0"))))
-        (instance "s1" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c0") (ident "c1"))))
-        (instance "s2" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c1") (ident "c2"))))
-        (instance "s3" (instantiated-type (field-access (ident "Cell8") "T") (actuals (ident "c2") (ident "R")))))))))
+        (chan-decl "c0" (slack 1))
+        (chan-decl "c1" (slack 1))
+        (chan-decl "c2" (slack 1))
+        (instance "s0" (instantiated-type (member-access (id Cell8) T) (actuals (id L) (id c0))))
+        (instance "s1" (instantiated-type (member-access (id Cell8) T) (actuals (id c0) (id c1))))
+        (instance "s2" (instantiated-type (member-access (id Cell8) T) (actuals (id c1) (id c2))))
+        (instance "s3" (instantiated-type (member-access (id Cell8) T) (actuals (id c2) (id R)))))))))

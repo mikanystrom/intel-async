@@ -1,10 +1,10 @@
 (cast3-file
   (interface "BitsNatArith"
     (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 ()))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 ())))))
   (module "BitsNatArith" (exports "BitsNatArith")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (send (ident "R") (add (ident "a") (ident "b")))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 8 ())) (var-decl "b" (integer #f #f 8 (0 255))) (seq (recv (id A) (id a)) (recv (id B) (id b)) (send (id R) (+ (id a) (id b)))))))))))

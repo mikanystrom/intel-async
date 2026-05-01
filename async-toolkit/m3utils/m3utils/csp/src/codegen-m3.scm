@@ -3179,6 +3179,17 @@
       ((abort)
        (sa "Process.Halt(\"abort\")"))
 
+      ;; CHP-3 intrinsics: b2i (boolean→integer), i2b (integer→boolean)
+      ((b2i)
+       ;; b2i(expr): true→1, false→0.  In M3, ORD(BOOLEAN) gives 0/1.
+       (let ((val (caddr expr)))
+         (sa "ORD(" (m3-compile-value pc 'native val) ")")))
+
+      ((i2b)
+       ;; i2b(expr): 0→false, nonzero→true
+       (let ((val (caddr expr)))
+         (sa "(" (m3-compile-value pc 'native val) " # 0)")))
+
       (else (error "unknown intrinsic : " expr))
       
       );;esac
@@ -4287,7 +4298,7 @@
                            (m3-type ret-decl-type)
                            (m3-type ty))))
              (w "    " (m3-ident id) " : " m3t ";" dnl)))
-         non-array-vars))))
+         non-array-vars)))
 
     ;; BEGIN
     (w "  BEGIN" dnl)

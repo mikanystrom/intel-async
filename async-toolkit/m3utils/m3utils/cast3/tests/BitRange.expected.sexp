@@ -1,11 +1,11 @@
 (cast3-file
   (interface "BitRange"
     (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 32)))
-        (port "Lo" + (bits-type (int-lit 8)))
-        (port "Hi" + (bits-type (int-lit 8))))))
+        (port "A" - (integer #f #f 32 ()))
+        (port "Lo" + (integer #f #f 8 ()))
+        (port "Hi" + (integer #f #f 8 ())))))
   (module "BitRange" (exports "BitRange")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 32))) (loop
-          (seq (recv (ident "A") (ident "x")) (send (ident "Lo") (bit-range (ident "x") (int-lit 7) (int-lit 0))) (send (ident "Hi") (bit-range (ident "x") (int-lit 31) (int-lit 24))))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 32 ())) (loop
+          (seq (recv (id A) (id x)) (send (id Lo) (bits (id x) 7 0)) (send (id Hi) (bits (id x) 31 24)))))))))))

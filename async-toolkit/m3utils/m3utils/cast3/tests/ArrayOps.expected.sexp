@@ -1,13 +1,13 @@
 (cast3-file
   (interface "ArrayOps"
-    (const-def "N" (int-lit 4))
-    (type-def "word" (bits-type (int-lit 32)))
-    (type-def "schedule" (array-type (subrange-type (int-lit 0) (sub (ident "N") (int-lit 1))) (ident "word")))
-    (const-def "K0" (hex-lit 1116352408))
+    (const-def "N" 4)
+    (type-def "word" (integer #f #f 32 ()))
+    (type-def "schedule" (array-type (subrange-type 0 (- (id N) 1)) (id word)))
+    (const-def "K0" 1116352408)
     (type-opaque "T" (process-type
-        (port "W" - (ident "schedule"))
-        (port "Sum" + (ident "word")))))
+        (port "W" - (id schedule))
+        (port "Sum" + (id word)))))
   (module "ArrayOps" (exports "ArrayOps")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "w" (ident "schedule")) (var-decl "acc" (ident "word")) (seq (recv (ident "W") (ident "w")) (assign (ident "acc") (array-access (ident "w") (int-lit 0))) (assign (ident "acc") (add (add (add (ident "acc") (array-access (ident "w") (int-lit 1))) (array-access (ident "w") (int-lit 2))) (array-access (ident "w") (int-lit 3)))) (send (ident "Sum") (ident "acc"))))))))))
+        (chp-block (seq (var-decl "w" (id schedule)) (var-decl "acc" (id word)) (seq (recv (id W) (id w)) (assign (id acc) (array-access (id w) 0)) (assign (id acc) (+ (+ (+ (id acc) (array-access (id w) 1)) (array-access (id w) 2)) (array-access (id w) 3))) (send (id Sum) (id acc))))))))))

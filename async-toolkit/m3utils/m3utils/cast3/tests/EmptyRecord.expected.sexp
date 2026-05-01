@@ -3,6 +3,6 @@
     (type-def "empty" (record-type))
     (type-opaque "T" (process-type)))
   (module "EmptyRecord" (exports "EmptyRecord")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
         (skip))))))

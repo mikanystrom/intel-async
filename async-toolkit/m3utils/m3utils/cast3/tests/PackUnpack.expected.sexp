@@ -1,19 +1,19 @@
 (cast3-file
   (interface "PackUnpack"
-    (type-def "opfield" (bits-type (int-lit 6)))
-    (type-def "regidx" (bits-type (int-lit 5)))
+    (type-def "opfield" (integer #f #f 6 ()))
+    (type-def "regidx" (integer #f #f 5 ()))
     (type-def "rtype" (record-type
-        (field "op" (ident "opfield"))
-        (field "rs" (ident "regidx"))
-        (field "rt" (ident "regidx"))
-        (field "rd" (ident "regidx"))
-        (field "sa" (bits-type (int-lit 5)))
-        (field "fn" (ident "opfield"))))
+        (field "op" (id opfield))
+        (field "rs" (id regidx))
+        (field "rt" (id regidx))
+        (field "rd" (id regidx))
+        (field "sa" (integer #f #f 5 ()))
+        (field "fn" (id opfield))))
     (type-opaque "T" (process-type
-        (port "Instr" - (bits-type (int-lit 32)))
-        (port "Op" + (ident "opfield"))
-        (port "Rs" + (ident "regidx")))))
+        (port "Instr" - (integer #f #f 32 ()))
+        (port "Op" + (id opfield))
+        (port "Rs" + (id regidx)))))
   (module "PackUnpack" (exports "PackUnpack")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "instr" (bits-type (int-lit 32))) (var-decl "fields" (ident "rtype")) (seq (recv (ident "Instr") (ident "instr")) (assign (ident "fields") (unpack (ident "instr") (ident "rtype"))) (send (ident "Op") (field-access (ident "fields") "op")) (send (ident "Rs") (field-access (ident "fields") "rs"))))))))))
+        (chp-block (seq (var-decl "instr" (integer #f #f 32 ())) (var-decl "fields" (id rtype)) (seq (recv (id Instr) (id instr)) (assign (id fields) (unpack (id instr) (id rtype))) (send (id Op) (member-access (id fields) op)) (send (id Rs) (member-access (id fields) rs))))))))))

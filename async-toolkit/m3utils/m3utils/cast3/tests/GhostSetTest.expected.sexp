@@ -1,11 +1,11 @@
 (cast3-file
   (interface "GhostSetTest"
     (type-opaque "T" (process-type
-        (port "L" - (nat-type (int-lit 0) (int-lit 31)))
-        (port "R" + (nat-type (int-lit 0) (int-lit 31)))))
-    (ghost-var "pending" (set-type (nat-type (int-lit 0) (int-lit 31)))))
+        (port "L" - (integer #f #f 5 (0 31)))
+        (port "R" + (integer #f #f 5 (0 31)))))
+    (ghost-var "pending" (set-type (integer #f #f 5 (0 31)))))
   (module "GhostSetTest" (exports "GhostSetTest")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-type (int-lit 0) (int-lit 31))) (seq (ghost-var-decl "p" (set-type (nat-type (int-lit 0) (int-lit 31)))) (chp-block (loop
-          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "p") (call "set_insert" (ident "p") (ident "x"))) (send (ident "R") (ident "x")) (ghost-assign (ident "p") (call "set_remove" (ident "p") (ident "x"))))))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 5 (0 31))) (seq (ghost-var-decl "p" (set-type (integer #f #f 5 (0 31)))) (chp-block (loop
+          (seq (recv (id L) (id x)) (ghost-assign (id p) (apply (id set_insert) (id p) (id x))) (send (id R) (id x)) (ghost-assign (id p) (apply (id set_remove) (id p) (id x))))))))))))))

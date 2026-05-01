@@ -1,12 +1,12 @@
 (cast3-file
   (interface "Defs"
-    (type-def "word" (bits-type (int-lit 32)))
-    (type-def "byte" (bits-type (int-lit 8)))
-    (type-def "flag" (bool-type)))
+    (type-def "word" (integer #f #f 32 ()))
+    (type-def "byte" (integer #f #f 8 ()))
+    (type-def "flag" (boolean #f)))
   (interface "Aux"
-    (type-def "addr" (bits-type (int-lit 16))))
+    (type-def "addr" (integer #f #f 16 ())))
   (module "Main" (exports "Main")
-    (import (ident "Defs"))
-    (import (ident "Aux"))
-    (from-import (ident "Defs") "word")
-    (from-import (ident "Defs") "byte")))
+    (import (id Defs))
+    (import (id Aux))
+    (from-import (id Defs) "word")
+    (from-import (id Defs) "byte")))

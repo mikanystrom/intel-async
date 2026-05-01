@@ -1,14 +1,14 @@
 (cast3-file
   (interface "Readable"
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (interface "ReadWrite"
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8)))
-        (port "W" - (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255)))
+        (port "W" - (integer #f #f 8 (0 255))))))
   (module "ReadWrite" (exports "ReadWrite")
-    (import (ident "Readable"))
-    (reveal (ident "T") (process
+    (import (id Readable))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "W") (ident "x")) (send (ident "R") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
+          (seq (recv (id W) (id x)) (send (id R) (id x)))))))))))

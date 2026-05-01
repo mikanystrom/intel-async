@@ -1,17 +1,17 @@
 (cast3-file
   (interface "AGFull"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "S" + (nat-sugar-type (int-lit 9)))))
-    (ghost-var "sum_total" (nat-unbounded))
-    (assume "a_range" (string-lit "values on A are in [0..200]"))
-    (assume "b_range" (string-lit "values on B are in [0..55]"))
-    (guarantee "no_overflow" (string-lit "S = A + B for all inputs"))
-    (guarantee "bounded" (string-lit "S <= 255"))
-    (invariant "monotone" (string-lit "sum_total is monotonically increasing")))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "S" + (integer #f #f 9 (0 511)))))
+    (ghost-var "sum_total" (integer #f #f () ()))
+    (assume "a_range" "values on A are in [0..200]")
+    (assume "b_range" "values on B are in [0..55]")
+    (guarantee "no_overflow" "S = A + B for all inputs")
+    (guarantee "bounded" "S <= 255")
+    (invariant "monotone" "sum_total is monotonically increasing"))
   (module "AGFull" (exports "AGFull")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (var-decl "s" (nat-sugar-type (int-lit 9))) (seq (ghost-var-decl "total" (nat-unbounded)) (ghost-assign (ident "total") (int-lit 0)) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (assign (ident "s") (add (ident "a") (ident "b"))) (ghost-assign (ident "total") (add (ident "total") (ident "s"))) (assert (le (ident "s") (int-lit 255))) (send (ident "S") (ident "s"))))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "s" (integer #f #f 9 (0 511))) (seq (ghost-var-decl "total" (integer #f #f () ())) (ghost-assign (id total) 0) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id s) (+ (id a) (id b))) (ghost-assign (id total) (+ (id total) (id s))) (assert (<= (id s) 255)) (send (id S) (id s))))))))))))

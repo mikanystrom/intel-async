@@ -3,8 +3,8 @@
     (type-def "color" (enum-type "red" "green" "blue"))
     (type-def "size" (enum-type "small" "medium" "large"))
     (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+        (port "R" + (boolean #f)))))
   (module "StressEnumCross" (exports "StressEnumCross")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "s" (ident "size")) (seq (assign (ident "c") (field-access (ident "color") "red")) (assign (ident "s") (ident "c")) (send (ident "R") (bool-lit #t))))))))))
+        (chp-block (seq (var-decl "c" (id color)) (var-decl "s" (id size)) (seq (assign (id c) (member-access (id color) red)) (assign (id s) (id c)) (send (id R) #t)))))))))

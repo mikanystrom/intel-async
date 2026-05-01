@@ -1,15 +1,15 @@
 (cast3-file
   (interface "BaseLiterals"
-    (const-def "HEX" (int-lit 255))
-    (const-def "BIN" (int-lit 10))
-    (const-def "OCT" (int-lit 127))
-    (const-def "B36" (int-lit 1295))
-    (const-def "ALT_HEX" (hex-lit 57005))
-    (const-def "LOWER" (int-lit 255))
-    (const-def "MIX" (int-lit 171))
+    (const-def "HEX" 255)
+    (const-def "BIN" 10)
+    (const-def "OCT" 127)
+    (const-def "B36" 1295)
+    (const-def "ALT_HEX" 57005)
+    (const-def "LOWER" 255)
+    (const-def "MIX" 171)
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 16))))))
+        (port "R" + (integer #f #f 16 (0 65535))))))
   (module "BaseLiterals" (exports "BaseLiterals")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (send (ident "R") (int-lit 255)))))))
+        (send (id R) 255))))))

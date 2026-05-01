@@ -1,9 +1,9 @@
 (cast3-file
   (interface "Doubler"
     (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+        (port "In" - (integer #f #f 8 (0 255)))
+        (port "Out" + (integer #f #f 8 (0 255))))))
   (module "Doubler" (exports "Doubler")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (send (ident "Out") (add (ident "x") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (recv (id In) (id x)) (send (id Out) (+ (id x) (id x)))))))))))

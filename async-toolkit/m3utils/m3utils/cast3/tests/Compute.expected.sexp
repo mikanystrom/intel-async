@@ -1,16 +1,16 @@
 (cast3-file
   (interface "Compute"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "S" + (nat-sugar-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "S" + (integer #f #f 8 (0 255))))))
   (interface "Debug"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "S" + (nat-sugar-type (int-lit 8))))))
-  (module "ComputeImpl" (exports (ident "Compute") (ident "Debug"))
-    (reveal (ident "T") (process
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "S" + (integer #f #f 8 (0 255))))))
+  (module "ComputeImpl" (exports (id Compute) (id Debug))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (print (ident "a")) (print (ident "b")) (send (ident "S") (add (ident "a") (ident "b"))))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (print (id a)) (print (id b)) (send (id S) (+ (id a) (id b))))))))))))

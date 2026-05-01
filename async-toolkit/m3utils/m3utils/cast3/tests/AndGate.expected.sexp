@@ -1,14 +1,14 @@
 (cast3-file
   (interface "AndGate"
     (type-opaque "T" (process-type
-        (port "A" - (bool-type))
-        (port "B" - (bool-type))
-        (port "Y" + (bool-type)))))
-  (module "AndGateBeh" (exports (ident "AndGate"))
-    (reveal (ident "T") (process
+        (port "A" - (boolean #f))
+        (port "B" - (boolean #f))
+        (port "Y" + (boolean #f)))))
+  (module "AndGateBeh" (exports (id AndGate))
+    (reveal (id T) (process
       (chp
         (loop
-          (chp-block (seq (var-decl "a" (bool-type)) (var-decl "b" (bool-type)) (seq (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (send (ident "Y") (bit-and (ident "a") (ident "b")))))))))))
-  (module "AndGatePRS" (exports (ident "AndGate"))
-    (reveal (ident "T") (process
+          (chp-block (seq (var-decl "a" (boolean #f)) (var-decl "b" (boolean #f)) (seq (par (recv (id A) (id a)) (recv (id B) (id b))) (send (id Y) (& (id a) (id b)))))))))))
+  (module "AndGatePRS" (exports (id AndGate))
+    (reveal (id T) (process
       (prs "A & B -> Y+\n~A | ~B -> Y-")))))

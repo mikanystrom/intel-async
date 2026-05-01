@@ -1,15 +1,15 @@
 (cast3-file
   (interface "DataTypes"
-    (type-def "word" (bits-type (int-lit 32)))
-    (const-def "WIDTH" (int-lit 32)))
+    (type-def "word" (integer #f #f 32 ()))
+    (const-def "WIDTH" 32))
   (interface "FromImport"
-    (from-import (ident "DataTypes") "word")
+    (from-import (id DataTypes) "word")
     (type-opaque "T" (process-type
-        (port "L" - (ident "word"))
-        (port "R" + (ident "word")))))
+        (port "L" - (id word))
+        (port "R" + (id word)))))
   (module "FromImport" (exports "FromImport")
-    (from-import (ident "DataTypes") "word")
-    (reveal (ident "T") (process
+    (from-import (id DataTypes) "word")
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (ident "word")) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))
+        (chp-block (seq (var-decl "x" (id word)) (loop
+          (seq (recv (id L) (id x)) (send (id R) (id x)))))))))))

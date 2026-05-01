@@ -1,18 +1,18 @@
 (cast3-file
   (interface "WordData"
-    (type-def "T" (bits-type (int-lit 32))))
+    (type-def "T" (integer #f #f 32 ())))
   (generic-interface "FIFO" (params (param-interface "Elem"))
     (type-opaque "T" (process-type
-        (port "Enq" - (field-access (ident "Elem") "T"))
-        (port "Deq" + (field-access (ident "Elem") "T")))))
+        (port "Enq" - (member-access (id Elem) T))
+        (port "Deq" + (member-access (id Elem) T)))))
   (module "FIFO" (exports "FIFO")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "buf" (array-type (subrange-type (int-lit 0) (sub (ident "Depth") (int-lit 1))) (field-access (ident "Elem") "T"))) (var-decl "head" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "tail" (nat-type (int-lit 0) (sub (ident "Depth") (int-lit 1)))) (var-decl "count" (nat-type (int-lit 0) (ident "Depth"))) (seq (assign (ident "head") (int-lit 0)) (assign (ident "tail") (int-lit 0)) (assign (ident "count") (int-lit 0)) (loop
+        (chp-block (seq (var-decl "buf" (array-type (subrange-type 0 (- (id Depth) 1)) (member-access (id Elem) T))) (var-decl "head" (integer #f #f () (0 (- (id Depth) 1)))) (var-decl "tail" (integer #f #f () (0 (- (id Depth) 1)))) (var-decl "count" (integer #f #f () (0 (id Depth)))) (seq (assign (id head) 0) (assign (id tail) 0) (assign (id count) 0) (loop
           (sel
-                (guard (lt (ident "count") (ident "Depth"))
-                  (seq (recv (ident "Enq") (array-access (ident "buf") (ident "tail"))) (assign (ident "tail") (mod (add (ident "tail") (int-lit 1)) (ident "Depth"))) (assign (ident "count") (add (ident "count") (int-lit 1)))))
-                (guard (gt (ident "count") (int-lit 0))
-                  (seq (send (ident "Deq") (array-access (ident "buf") (ident "head"))) (assign (ident "head") (mod (add (ident "head") (int-lit 1)) (ident "Depth"))) (assign (ident "count") (sub (ident "count") (int-lit 1))))))))))))))
-  (interface-inst "WordFIFO" (instantiated-type (ident "FIFO") (actuals (ident "WordData")))
+                (guard (< (id count) (id Depth))
+                  (seq (recv (id Enq) (array-access (id buf) (id tail))) (assign (id tail) (% (+ (id tail) 1) (id Depth))) (assign (id count) (+ (id count) 1))))
+                (guard (> (id count) 0)
+                  (seq (send (id Deq) (array-access (id buf) (id head))) (assign (id head) (% (+ (id head) 1) (id Depth))) (assign (id count) (- (id count) 1)))))))))))))
+  (interface-inst "WordFIFO" (instantiated-type (id FIFO) (actuals (id WordData)))
 ))

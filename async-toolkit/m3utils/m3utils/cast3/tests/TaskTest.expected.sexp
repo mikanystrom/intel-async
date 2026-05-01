@@ -1,14 +1,14 @@
 (cast3-file
   (interface "TaskTest"
     (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "TaskTest" (exports "TaskTest")
     (func-def "double"
-      (formals (formal "x" - (nat-unbounded)))
-      (nat-unbounded)
-      (assign (ident "double") (mul (ident "x") (int-lit 2))))
-    (reveal (ident "T") (process
+      (formals (formal "x" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (assign (id double) (* (id x) 2)))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (call "double" (ident "x"))))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (loop
+          (seq (recv (id L) (id x)) (send (id R) (apply (id double) (id x))))))))))))

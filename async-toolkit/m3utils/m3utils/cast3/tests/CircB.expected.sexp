@@ -1,4 +1,4 @@
 (cast3-file
   (interface "CircB"
-    (import (ident "CircA"))
-    (type-def "T" (nat-sugar-type (int-lit 8)))))
+    (import (id CircA))
+    (type-def "T" (integer #f #f 8 (0 255)))))

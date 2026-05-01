@@ -1,17 +1,17 @@
 (cast3-file
   (interface "RecordNested"
     (type-def "point" (record-type
-        (field "x" (nat-sugar-type (int-lit 16)))
-        (field "y" (nat-sugar-type (int-lit 16)))))
+        (field "x" (integer #f #f 16 (0 65535)))
+        (field "y" (integer #f #f 16 (0 65535)))))
     (type-def "rect" (record-type
-        (field "origin" (ident "point"))
-        (field "width" (nat-sugar-type (int-lit 16)))
-        (field "height" (nat-sugar-type (int-lit 16)))))
+        (field "origin" (id point))
+        (field "width" (integer #f #f 16 (0 65535)))
+        (field "height" (integer #f #f 16 (0 65535)))))
     (type-opaque "T" (process-type
-        (port "R" - (ident "rect"))
-        (port "Area" + (nat-sugar-type (int-lit 32))))))
+        (port "R" - (id rect))
+        (port "Area" + (integer #f #f 32 (0 4294967295))))))
   (module "RecordNested" (exports "RecordNested")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (ident "rect")) (var-decl "a" (nat-sugar-type (int-lit 32))) (loop
-          (seq (recv (ident "R") (ident "r")) (assign (ident "a") (mul (field-access (ident "r") "width") (field-access (ident "r") "height"))) (send (ident "Area") (ident "a")))))))))))
+        (chp-block (seq (var-decl "r" (id rect)) (var-decl "a" (integer #f #f 32 (0 4294967295))) (loop
+          (seq (recv (id R) (id r)) (assign (id a) (* (member-access (id r) width) (member-access (id r) height))) (send (id Area) (id a)))))))))))

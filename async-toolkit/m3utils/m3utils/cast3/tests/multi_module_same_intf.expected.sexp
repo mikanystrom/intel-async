@@ -1,20 +1,20 @@
 (cast3-file
   (interface "Adder"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "S" + (nat-sugar-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "S" + (integer #f #f 8 (0 255))))))
   (module "Adder" (exports "Adder")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (send (ident "S") (add (ident "a") (ident "b")))))))))))
-  (module "SaturatingAdder" (exports (ident "Adder"))
-    (reveal (ident "T") (process
+        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (send (id S) (+ (id a) (id b)))))))))))
+  (module "SaturatingAdder" (exports (id Adder))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (var-decl "sum" (nat-sugar-type (int-lit 16))) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (assign (ident "sum") (add (ident "a") (ident "b"))) (sel
-                (guard (le (ident "sum") (int-lit 255))
-                  (send (ident "S") (ident "sum")))
-                (guard (gt (ident "sum") (int-lit 255))
-                  (send (ident "S") (int-lit 255)))))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "sum" (integer #f #f 16 (0 65535))) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id sum) (+ (id a) (id b))) (sel
+                (guard (<= (id sum) 255)
+                  (send (id S) (id sum)))
+                (guard (> (id sum) 255)
+                  (send (id S) 255))))))))))))

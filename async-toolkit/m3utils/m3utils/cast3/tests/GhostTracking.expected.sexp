@@ -1,13 +1,13 @@
 (cast3-file
   (interface "GhostTracking"
     (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "Out" + (nat-sugar-type (int-lit 8)))))
-    (ghost-var "total" (nat-unbounded))
-    (ghost-var "count" (nat-unbounded))
-    (invariant "sum_correct" (string-lit "total = sum of all inputs")))
+        (port "In" - (integer #f #f 8 (0 255)))
+        (port "Out" + (integer #f #f 8 (0 255)))))
+    (ghost-var "total" (integer #f #f () ()))
+    (ghost-var "count" (integer #f #f () ()))
+    (invariant "sum_correct" "total = sum of all inputs"))
   (module "GhostTracking" (exports "GhostTracking")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-var-decl "running_sum" (nat-unbounded)) (ghost-var-decl "msg_count" (nat-unbounded)) (chp-block (seq (ghost-assign (ident "running_sum") (int-lit 0)) (ghost-assign (ident "msg_count") (int-lit 0)) (loop
-          (seq (recv (ident "In") (ident "x")) (ghost-assign (ident "running_sum") (add (ident "running_sum") (ident "x"))) (ghost-assign (ident "msg_count") (add (ident "msg_count") (int-lit 1))) (assert (ge (ident "running_sum") (ident "x"))) (send (ident "Out") (ident "x"))))))))))))))
+        (chp-block (seq (var-decl "x" (integer #f #f 8 (0 255))) (seq (ghost-var-decl "running_sum" (integer #f #f () ())) (ghost-var-decl "msg_count" (integer #f #f () ())) (chp-block (seq (ghost-assign (id running_sum) 0) (ghost-assign (id msg_count) 0) (loop
+          (seq (recv (id In) (id x)) (ghost-assign (id running_sum) (+ (id running_sum) (id x))) (ghost-assign (id msg_count) (+ (id msg_count) 1)) (assert (>= (id running_sum) (id x))) (send (id Out) (id x))))))))))))))

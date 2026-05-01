@@ -2,10 +2,10 @@
   (interface "DecodeFunc"
     (type-def "op" (enum-type "nop" "add" "sub" "mul"))
     (type-opaque "T" (process-type
-        (port "Raw" - (bits-type (int-lit 2)))
-        (port "Op" + (ident "op")))))
+        (port "Raw" - (integer #f #f 2 ()))
+        (port "Op" + (id op)))))
   (module "DecodeFunc" (exports "DecodeFunc")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "raw" (bits-type (int-lit 2))) (var-decl "o" (ident "op")) (loop
-          (seq (recv (ident "Raw") (ident "raw")) (assign (ident "o") (decode (ident "raw") (ident "op"))) (send (ident "Op") (ident "o")))))))))))
+        (chp-block (seq (var-decl "raw" (integer #f #f 2 ())) (var-decl "o" (id op)) (loop
+          (seq (recv (id Raw) (id raw)) (assign (id o) (decode (id raw) (id op))) (send (id Op) (id o)))))))))))

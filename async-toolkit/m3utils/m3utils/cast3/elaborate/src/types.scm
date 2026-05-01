@@ -12,23 +12,52 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;; ===================================================================
+;; Helpers for type constructors
+;; ===================================================================
+
+;; Helper for type constructors — ceiling log2
+(define (ceiling-log2-for-type n)
+  (if (<= n 1) 0
+      (let loop ((k 0) (p 1))
+        (if (>= p n) k
+            (loop (+ k 1) (* p 2))))))
+
+;; Helper for type constructors — signed bit width
+(define (signed-width-for-type lo hi)
+  (let ((bits-lo (cond ((>= lo 0) (+ (ceiling-log2-for-type (+ lo 1)) 1))
+                       ((= lo -1) 1)
+                       (else (+ (ceiling-log2-for-type (- lo)) 1))))
+        (bits-hi (cond ((>= hi 0) (+ (ceiling-log2-for-type (+ hi 1)) 1))
+                       ((= hi -1) 1)
+                       (else (+ (ceiling-log2-for-type (- hi)) 1)))))
+    (max 1 (max bits-lo bits-hi))))
+
+;; ===================================================================
 ;; Constructors
 ;; ===================================================================
 
 ;; --- Scalar types ---
 
-(define (make-bool-type)           '(bool-type))
-(define (make-int-unbounded)       '(int-unbounded))
-(define (make-nat-unbounded)       '(nat-unbounded))
+(define (make-bool-type)           '(boolean #f))
+(define (make-int-unbounded)       '(integer #f #t () ()))
+(define (make-nat-unbounded)       '(integer #f #f () ()))
 
 ;; nat[lo..hi]
-(define (make-nat-type lo hi)      `(nat-type ,lo ,hi))
+(define (make-nat-type lo hi)
+  (let ((w (if (and (number? lo) (number? hi))
+               (ceiling-log2-for-type (+ (- hi lo) 1))
+               '())))
+    `(integer #f #f ,w (,lo ,hi))))
 ;; int[lo..hi]
-(define (make-int-type lo hi)      `(int-type ,lo ,hi))
+(define (make-int-type lo hi)
+  (let ((w (if (and (number? lo) (number? hi))
+               (signed-width-for-type lo hi)
+               '())))
+    `(integer #f #t ,w (,lo ,hi))))
 ;; bits[W]  — unsigned ring mod 2^W
-(define (make-bits-type w)         `(bits-type ,w))
+(define (make-bits-type w)         `(integer #f #f ,w ()))
 ;; sbits[W] — signed ring (two's complement)
-(define (make-sbits-type w)        `(sbits-type ,w))
+(define (make-sbits-type w)        `(integer #f #t ,w ()))
 
 ;; --- Compound types ---
 
@@ -67,7 +96,7 @@
 (define (make-nil-type)                '(nil-type))
 
 ;; --- String type ---
-(define (make-string-type)              '(string-type))
+(define (make-string-type)              '(string #f))
 
 ;; --- Shared type (wraps an inner data type) ---
 (define (make-shared-type inner)        `(shared-type ,inner))
@@ -83,24 +112,39 @@
 
 (define (type-tag t)       (and (pair? t) (car t)))
 
-(define (bool-type? t)     (eq? (type-tag t) 'bool-type))
-(define (int-unbounded? t) (eq? (type-tag t) 'int-unbounded))
-(define (nat-unbounded? t) (eq? (type-tag t) 'nat-unbounded))
-(define (nat-type? t)      (eq? (type-tag t) 'nat-type))
-;; Extract bounds from nat-type: (nat-type lo hi) → lo, hi
-;; Also handles nat-sugar-type: (nat-sugar-type W) → 0, 2^W-1
+(define (bool-type? t)     (eq? (type-tag t) 'boolean))
+(define (string-type? t)   (eq? (type-tag t) 'string))
+
+;; Integer type accessors
+(define (integer-type? t)  (eq? (type-tag t) 'integer))
+(define (integer-signed? t) (caddr t))
+(define (integer-width t)  (cadddr t))
+(define (integer-ranges t) (car (cddddr t)))
+
+;; Old predicates in terms of new representation
+(define (int-unbounded? t) (and (integer-type? t) (integer-signed? t)
+                                (null? (integer-width t)) (null? (integer-ranges t))))
+(define (nat-unbounded? t) (and (integer-type? t) (not (integer-signed? t))
+                                (null? (integer-width t)) (null? (integer-ranges t))))
+(define (nat-type? t)      (and (integer-type? t) (not (integer-signed? t))
+                                (pair? (integer-ranges t))))
+(define (int-type? t)      (and (integer-type? t) (integer-signed? t)
+                                (pair? (integer-ranges t))))
+(define (bits-type? t)     (and (integer-type? t) (not (integer-signed? t))
+                                (number? (integer-width t)) (null? (integer-ranges t))))
+(define (sbits-type? t)    (and (integer-type? t) (integer-signed? t)
+                                (number? (integer-width t)) (null? (integer-ranges t))))
+
+;; Extract bounds from integer types with ranges
 (define (nat-type-lo t)
-  (cond ((and (pair? t) (eq? (car t) 'nat-type)) (cadr t))
-        ((and (pair? t) (eq? (car t) 'nat-sugar-type)) 0)
-        (else #f)))
+  (if (and (integer-type? t) (pair? (integer-ranges t)))
+      (car (integer-ranges t))
+      #f))
 (define (nat-type-hi t)
-  (cond ((and (pair? t) (eq? (car t) 'nat-type)) (caddr t))
-        ((and (pair? t) (eq? (car t) 'nat-sugar-type))
-         (- (expt 2 (cadr t)) 1))
-        (else #f)))
-(define (int-type? t)      (eq? (type-tag t) 'int-type))
-(define (bits-type? t)     (eq? (type-tag t) 'bits-type))
-(define (sbits-type? t)    (eq? (type-tag t) 'sbits-type))
+  (if (and (integer-type? t) (pair? (integer-ranges t)))
+      (cadr (integer-ranges t))
+      #f))
+
 (define (record-type? t)   (eq? (type-tag t) 'record-type))
 (define (enum-type? t)     (eq? (type-tag t) 'enum-type))
 (define (option-type? t)   (eq? (type-tag t) 'option-type))
@@ -113,7 +157,6 @@
 (define (process-type? t)  (eq? (type-tag t) 'process-type))
 (define (represents-type? t) (eq? (type-tag t) 'represents-type))
 (define (nil-type? t)      (eq? (type-tag t) 'nil-type))
-(define (string-type? t)   (eq? (type-tag t) 'string-type))
 (define (shared-type? t)   (eq? (type-tag t) 'shared-type))
 (define (named-type? t)    (eq? (type-tag t) 'named-type))
 (define (qualified-type? t)(eq? (type-tag t) 'qualified-type))
@@ -121,24 +164,23 @@
 ;; True for any concrete (non-reference) type
 (define (concrete-type? t)
   (and (pair? t)
-       (memq (car t) '(bool-type int-unbounded nat-unbounded
-                        nat-type int-type bits-type sbits-type
+       (memq (car t) '(integer boolean string
                         record-type enum-type set-type array-type
                         open-array-type channel-type process-type
                         represents-type
-                        nil-type string-type shared-type))))
+                        nil-type shared-type))))
 
 
 ;; ===================================================================
 ;; Accessors
 ;; ===================================================================
 
-;; nat-type / int-type
-(define (range-lo t)       (cadr t))
-(define (range-hi t)       (caddr t))
+;; nat-type / int-type — ranges are in the 5th element
+(define (range-lo t)       (car (integer-ranges t)))
+(define (range-hi t)       (cadr (integer-ranges t)))
 
-;; bits-type / sbits-type
-(define (width-of t)       (cadr t))
+;; bits-type / sbits-type — width is the 4th element
+(define (width-of t)       (integer-width t))
 
 ;; record-type — list of (field "name" type)
 (define (record-fields t)  (cdr t))
@@ -323,20 +365,6 @@
                     (loop (cdr ps) (max mx (cadar ps))))))))
        (else #f))))
 
-   ;; Sugar types should be resolved before reaching bitsize.
-   ;; If they leak through, compute directly from the width.
-   ((and (pair? t) (eq? (car t) 'nat-sugar-type))
-    (let ((w (if (and (pair? (cadr t)) (eq? (car (cadr t)) 'int-lit))
-                 (cadr (cadr t))
-                 (cadr t))))
-      (if (number? w) w #f)))
-
-   ((and (pair? t) (eq? (car t) 'int-sugar-type))
-    (let ((w (if (and (pair? (cadr t)) (eq? (car (cadr t)) 'int-lit))
-                 (cadr (cadr t))
-                 (cadr t))))
-      (if (number? w) w #f)))
-
    ((named-type? t) #f)
    ((qualified-type? t) #f)
    (else #f)))
@@ -367,15 +395,13 @@
    ;; Dispatch by tag
    ((bool-type? a) #t)
    ((nil-type? a)  #t)
-   ((int-unbounded? a) #t)
-   ((nat-unbounded? a) #t)
 
-   ((or (nat-type? a) (int-type? a))
-    (and (equal? (range-lo a) (range-lo b))
-         (equal? (range-hi a) (range-hi b))))
-
-   ((or (bits-type? a) (sbits-type? a))
-    (equal? (width-of a) (width-of b)))
+   ;; Integer types: tags are all 'integer, so we must also check
+   ;; that a and b have the same signedness/width/ranges structure.
+   ((integer-type? a)
+    (and (eq? (integer-signed? a) (integer-signed? b))
+         (equal? (integer-width a) (integer-width b))
+         (equal? (integer-ranges a) (integer-ranges b))))
 
    ((enum-type? a)
     (equal? (enum-values a) (enum-values b)))
@@ -422,8 +448,8 @@
    ((named-type? a)
     (equal? (named-type-name a) (named-type-name b)))
 
-   ;; (ident "name") — dequalified named type reference
-   ((and (pair? a) (eq? (type-tag a) 'ident))
+   ;; (id name) — dequalified named type reference
+   ((and (pair? a) (eq? (type-tag a) 'id))
     (equal? (cadr a) (cadr b)))
 
    ((qualified-type? a)

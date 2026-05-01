@@ -1,12 +1,12 @@
 (cast3-file
   (interface "GhostMapTest"
     (type-opaque "T" (process-type
-        (port "Addr" - (nat-type (int-lit 0) (int-lit 255)))
-        (port "Data" - (bits-type (int-lit 32)))
-        (port "Out" + (bits-type (int-lit 32)))))
-    (ghost-var "mem" (map-type (nat-type (int-lit 0) (int-lit 255)) (bits-type (int-lit 32)))))
+        (port "Addr" - (integer #f #f 8 (0 255)))
+        (port "Data" - (integer #f #f 32 ()))
+        (port "Out" + (integer #f #f 32 ()))))
+    (ghost-var "mem" (map-type (integer #f #f 8 (0 255)) (integer #f #f 32 ()))))
   (module "GhostMapTest" (exports "GhostMapTest")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "addr" (nat-type (int-lit 0) (int-lit 255))) (var-decl "data" (bits-type (int-lit 32))) (seq (ghost-var-decl "m" (map-type (nat-type (int-lit 0) (int-lit 255)) (bits-type (int-lit 32)))) (chp-block (loop
-          (seq (recv (ident "Addr") (ident "addr")) (recv (ident "Data") (ident "data")) (ghost-assign (ident "m") (call "map_put" (ident "m") (ident "addr") (ident "data"))) (send (ident "Out") (call "map_get" (ident "m") (ident "addr"))))))))))))))
+        (chp-block (seq (var-decl "addr" (integer #f #f 8 (0 255))) (var-decl "data" (integer #f #f 32 ())) (seq (ghost-var-decl "m" (map-type (integer #f #f 8 (0 255)) (integer #f #f 32 ()))) (chp-block (loop
+          (seq (recv (id Addr) (id addr)) (recv (id Data) (id data)) (ghost-assign (id m) (apply (id map_put) (id m) (id addr) (id data))) (send (id Out) (apply (id map_get) (id m) (id addr))))))))))))))

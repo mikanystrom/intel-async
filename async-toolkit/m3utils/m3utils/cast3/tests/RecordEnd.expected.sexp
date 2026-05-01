@@ -1,21 +1,21 @@
 (cast3-file
   (interface "RecordEnd"
     (type-def "point" (record-type
-        (field "x" (nat-sugar-type (int-lit 16)))
-        (field "y" (nat-sugar-type (int-lit 16)))))
+        (field "x" (integer #f #f 16 (0 65535)))
+        (field "y" (integer #f #f 16 (0 65535)))))
     (type-def "color" (record-type
-        (field "r" (nat-sugar-type (int-lit 8)))
-        (field "g" (nat-sugar-type (int-lit 8)))
-        (field "b" (nat-sugar-type (int-lit 8)))))
+        (field "r" (integer #f #f 8 (0 255)))
+        (field "g" (integer #f #f 8 (0 255)))
+        (field "b" (integer #f #f 8 (0 255)))))
     (type-def "pixel" (record-type
-        (field "pos" (ident "point"))
-        (field "col" (ident "color"))
-        (field "alpha" (nat-sugar-type (int-lit 8)))))
+        (field "pos" (id point))
+        (field "col" (id color))
+        (field "alpha" (integer #f #f 8 (0 255)))))
     (type-opaque "T" (process-type
-        (port "In" - (ident "pixel"))
-        (port "Out" + (ident "pixel")))))
+        (port "In" - (id pixel))
+        (port "Out" + (id pixel)))))
   (module "RecordEnd" (exports "RecordEnd")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (ident "pixel")) (loop
-          (seq (recv (ident "In") (ident "p")) (send (ident "Out") (ident "p")))))))))))
+        (chp-block (seq (var-decl "p" (id pixel)) (loop
+          (seq (recv (id In) (id p)) (send (id Out) (id p)))))))))))

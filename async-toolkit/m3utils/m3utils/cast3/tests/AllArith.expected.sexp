@@ -1,11 +1,11 @@
 (cast3-file
   (interface "AllArith"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 32)))
-        (port "B" - (nat-sugar-type (int-lit 32)))
-        (port "R" + (nat-sugar-type (int-lit 32))))))
+        (port "A" - (integer #f #f 32 (0 4294967295)))
+        (port "B" - (integer #f #f 32 (0 4294967295)))
+        (port "R" + (integer #f #f 32 (0 4294967295))))))
   (module "AllArith" (exports "AllArith")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 32))) (var-decl "b" (nat-sugar-type (int-lit 32))) (var-decl "r" (nat-sugar-type (int-lit 32))) (loop
-          (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (assign (ident "r") (add (ident "a") (ident "b"))) (assign (ident "r") (sub (ident "a") (ident "b"))) (assign (ident "r") (mul (ident "a") (ident "b"))) (assign (ident "r") (div (ident "a") (ident "b"))) (assign (ident "r") (mod (ident "a") (ident "b"))) (assign (ident "r") (exp (ident "a") (int-lit 2))) (send (ident "R") (ident "r")))))))))))
+        (chp-block (seq (var-decl "a" (integer #f #f 32 (0 4294967295))) (var-decl "b" (integer #f #f 32 (0 4294967295))) (var-decl "r" (integer #f #f 32 (0 4294967295))) (loop
+          (seq (recv (id A) (id a)) (recv (id B) (id b)) (assign (id r) (+ (id a) (id b))) (assign (id r) (- (id a) (id b))) (assign (id r) (* (id a) (id b))) (assign (id r) (/ (id a) (id b))) (assign (id r) (% (id a) (id b))) (assign (id r) (** (id a) 2)) (send (id R) (id r)))))))))))
