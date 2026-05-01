@@ -184,34 +184,46 @@
             (else texpr))))
 
         ;; New: (field-access (ident "I") "T") — same as old (qualified-type "I" "T")
+        ;; Also handles T.value where T is an enum type, but enum values
+        ;; are not types — that's a semantic error caught here.
         ((field-access)
          (let* ((base (cadr texpr))
                 (member (caddr texpr))
                 (intf-name (sexp-name base)))
-           (let ((v (env-lookup-qualified env intf-name member)))
-             (cond
-              ((not v)
-               ;; Check if the interface exists but the member isn't found
-               (let ((ir (or (env-lookup env intf-name)
-                             (env-lookup-import env intf-name))))
-                 (cond
-                  ((not ir)
+           ;; Check if base names an enum type (not valid in type context)
+           (let ((direct (env-lookup env intf-name)))
+             (if (and direct (pair? direct) (eq? (car direct) 'type-def)
+                      (pair? (caddr direct)) (eq? (car (caddr direct)) 'enum-type))
+                 (begin
                    (elab-error (string-append
-                    "Semantic error: interface '" intf-name
-                    "' not imported. Cannot access '" intf-name "." member "'."))
+                    "Type error: '" intf-name "." member
+                    "' is an enum value, not a type."))
                    texpr)
-                  ((and (interface-record? ir)
-                        (not (interface-record-lookup ir member)))
-                   (elab-error (string-append
-                    "Semantic error: '" member "' is not exported by interface '"
-                    intf-name "'."))
-                   texpr)
-                  (else texpr))))
-              ((and (pair? v) (eq? (car v) 'type-def))
-               (resolve-type (caddr v) env))
-              ((and (pair? v) (eq? (car v) 'type-opaque))
-               (resolve-type (caddr v) env))
-              (else texpr)))))
+                 ;; Not an enum — try qualified interface lookup
+                 (let ((v (env-lookup-qualified env intf-name member)))
+                   (cond
+                    ((not v)
+                     ;; Check if the interface exists but the member isn't found
+                     (let ((ir (or direct
+                                   (env-lookup-import env intf-name))))
+                       (cond
+                        ((not ir)
+                         (elab-error (string-append
+                          "Semantic error: interface '" intf-name
+                          "' not imported. Cannot access '" intf-name "." member "'."))
+                         texpr)
+                        ((and (interface-record? ir)
+                              (not (interface-record-lookup ir member)))
+                         (elab-error (string-append
+                          "Semantic error: '" member "' is not exported by interface '"
+                          intf-name "'."))
+                         texpr)
+                        (else texpr))))
+                    ((and (pair? v) (eq? (car v) 'type-def))
+                     (resolve-type (caddr v) env))
+                    ((and (pair? v) (eq? (car v) 'type-opaque))
+                     (resolve-type (caddr v) env))
+                    (else texpr)))))))
 
         ;; inst-qualified-type / inst-type: Interface(params).T
         ;; Parser emits (inst-type "Intf" (actuals ...) "TypeName")
@@ -624,32 +636,49 @@
         ;; Access ops — field-access is overloaded (manual §Qualified Names):
         ;;   Interface.const  →  resolve to the const-def value
         ;;   Interface.type   →  resolve to the type
+        ;;   EnumType.value   →  resolve to the ordinal (§2 scoped values)
         ;;   record.field     →  leave as field-access for runtime
         ;; The parser cannot distinguish these; we resolve here by
-        ;; checking whether the base is an interface-record in the env.
+        ;; checking whether the base is an interface-record or enum type.
         ((field-access)
          (let* ((base (cadr expr))
                 (field (caddr expr))
                 (base-name (and (pair? base) (eq? (car base) 'ident)
                                 (cadr base)))
                 (ir (and base-name (env-lookup env base-name))))
-           (if (and ir (interface-record? ir))
-               ;; Qualified access: Interface.member
-               (let ((member (interface-record-lookup ir field)))
-                 (if member
-                     ;; Found: unwrap const-def/type-def to get the value
-                     (cond
-                       ((and (pair? member) (eq? (car member) 'const-def))
-                        (caddr member))   ;; const-def value
-                       ((and (pair? member) (eq? (car member) 'type-def))
-                        (caddr member))   ;; type body
-                       ((and (pair? member) (eq? (car member) 'type-opaque))
-                        (caddr member))
-                       (else member))
-                     ;; Member not found — leave as field-access
-                     `(field-access ,(resolve-expr base env) ,field)))
-               ;; Not an interface — runtime record field access
-               `(field-access ,(resolve-expr base env) ,field))))
+           (cond
+            ;; Interface-record: qualified access
+            ((and ir (interface-record? ir))
+             (let ((member (interface-record-lookup ir field)))
+               (if member
+                   ;; Found: unwrap const-def/type-def to get the value
+                   (cond
+                     ((and (pair? member) (eq? (car member) 'const-def))
+                      (caddr member))   ;; const-def value
+                     ((and (pair? member) (eq? (car member) 'type-def))
+                      (caddr member))   ;; type body
+                     ((and (pair? member) (eq? (car member) 'type-opaque))
+                      (caddr member))
+                     (else member))
+                   ;; Member not found — leave as field-access
+                   `(field-access ,(resolve-expr base env) ,field))))
+            ;; Enum type: T.value — return the ordinal as an int-lit
+            ((and ir (pair? ir) (eq? (car ir) 'type-def)
+                  (pair? (caddr ir)) (eq? (car (caddr ir)) 'enum-type))
+             (let* ((enum-ty (caddr ir))
+                    (vals (cdr enum-ty)))
+               (let find ((vs vals) (idx 0))
+                 (cond
+                  ((null? vs)
+                   (elab-error (string-append
+                    "Semantic error: '" field "' is not a value of enum type '"
+                    base-name "'."))
+                   `(int-lit 0))
+                  ((string=? (car vs) field) `(int-lit ,idx))
+                  (else (find (cdr vs) (+ idx 1)))))))
+            ;; Not an interface or enum — runtime record field access
+            (else
+             `(field-access ,(resolve-expr base env) ,field)))))
 
         ((array-access)
          `(array-access ,(resolve-expr (cadr expr) env)

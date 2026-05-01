@@ -92,21 +92,38 @@
         ;; field-access: parser emits (field-access (ident "I") "c")
         ;; for the qualified-name syntax I.c.  Try resolving the base
         ;; as an interface-record; if found, look up the member.
+        ;; Also handles T.value where T is an enum type (§2 scoped values).
         ((field-access)
          (let* ((base (cadr expr))
                 (field (caddr expr))
                 (base-name (and (pair? base) (eq? (car base) 'ident)
                                 (cadr base)))
                 (ir (and base-name (env-lookup env base-name))))
-           (if (and ir (interface-record? ir))
-               (let ((member (interface-record-lookup ir field)))
+           (cond
+            ;; Interface-record: qualified constant/type access
+            ((and ir (interface-record? ir))
+             (let ((member (interface-record-lookup ir field)))
+               (cond
+                 ((and member (pair? member) (eq? (car member) 'const-def))
+                  (eval-const (caddr member) env))
+                 ((and member (number? member)) member)
+                 ((and member (boolean? member)) member)
+                 (else expr))))
+            ;; Enum type: T.value — return the ordinal of value in T
+            ((and ir (pair? ir) (eq? (car ir) 'type-def)
+                  (pair? (caddr ir)) (eq? (car (caddr ir)) 'enum-type))
+             (let* ((enum-ty (caddr ir))
+                    (vals (cdr enum-ty)))
+               (let find ((vs vals) (idx 0))
                  (cond
-                   ((and member (pair? member) (eq? (car member) 'const-def))
-                    (eval-const (caddr member) env))
-                   ((and member (number? member)) member)
-                   ((and member (boolean? member)) member)
-                   (else expr)))
-               expr)))
+                  ((null? vs)
+                   (elab-error (string-append
+                    "Semantic error: '" field "' is not a value of enum type '"
+                    base-name "'."))
+                   0)
+                  ((string=? (car vs) field) idx)
+                  (else (find (cdr vs) (+ idx 1)))))))
+            (else expr))))
 
         ((add)
          (let ((a (eval-const (cadr expr) env))
