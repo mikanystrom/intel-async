@@ -746,6 +746,40 @@
           (bits-type? source-type) (sbits-type? source-type)) 'coerce)
      (else 'error)))
 
+   ;; Array types: element-wise compatibility
+   ;; Use explicit tag check (not array-type? predicate) to avoid
+   ;; conflicts with cspc's restored predicates in setup.scm.
+   ((and (eq? (type-tag target-type) 'array-type)
+         (eq? (type-tag source-type) 'array-type))
+    (if (and (equal? (array-lo target-type) (array-lo source-type))
+             (equal? (array-hi target-type) (array-hi source-type)))
+        (assignment-compat (array-elem-type target-type)
+                           (array-elem-type source-type))
+        'error))
+
+   ;; Record types: field-wise compatibility
+   ((and (eq? (type-tag target-type) 'record-type)
+         (eq? (type-tag source-type) 'record-type))
+    (let ((tf (record-fields target-type))
+          (sf (record-fields source-type)))
+      (if (not (= (length tf) (length sf)))
+          'error
+          (let loop ((tfs tf) (sfs sf) (worst 'ok))
+            (if (null? tfs) worst
+                (let ((fc (assignment-compat (field-type (car tfs))
+                                             (field-type (car sfs)))))
+                  (if (eq? fc 'error) 'error
+                      (loop (cdr tfs) (cdr sfs)
+                            (if (memq fc '(checked truncating coerce))
+                                fc worst)))))))))
+
+   ;; Set types: base type must match exactly
+   ((and (eq? (type-tag target-type) 'set-type)
+         (eq? (type-tag source-type) 'set-type))
+    (if (type-equal? (set-base-type target-type) (set-base-type source-type))
+        'ok
+        'error))
+
    ;; Everything else
    (else 'error)))
 

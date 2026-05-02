@@ -1,0 +1,8 @@
+% m3makefile -- typerr-rec-enum-arith (type error test)
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrRecEnumArith")
+cast3_simulation("test")

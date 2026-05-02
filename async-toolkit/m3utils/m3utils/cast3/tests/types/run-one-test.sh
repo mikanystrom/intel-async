@@ -22,6 +22,11 @@ if grep -q "^ABORT$" "$expected"; then
     expect_abort=true
 fi
 
+expect_compile_error=false
+if grep -q "^COMPILE-ERROR$" "$expected"; then
+    expect_compile_error=true
+fi
+
 # Build
 cd "$dir/src"
 build_out=$(env M3UTILS="$M3UTILS" \
@@ -30,7 +35,17 @@ build_out=$(env M3UTILS="$M3UTILS" \
 build_rc=$?
 
 if [ $build_rc -ne 0 ]; then
-    echo "FAIL $name build-error" > "$result_file"
+    if $expect_compile_error; then
+        echo "PASS $name" > "$result_file"
+    else
+        echo "FAIL $name build-error" > "$result_file"
+    fi
+    exit 0
+fi
+
+# Build succeeded but we expected a compile error
+if $expect_compile_error; then
+    echo "FAIL $name should-not-compile" > "$result_file"
     exit 0
 fi
 

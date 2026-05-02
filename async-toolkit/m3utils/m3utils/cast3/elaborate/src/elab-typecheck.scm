@@ -332,12 +332,12 @@
    ((eq? (car t) 'nat-sugar-type)
     (let ((w (unwrap-lit (cadr t))))
       (if (number? w)
-          `(integer #f #f ,w ())
+          `(integer #f #f ,w (0 ,(- (expt 2 w) 1)))
           t)))
    ((eq? (car t) 'int-sugar-type)
     (let ((w (unwrap-lit (cadr t))))
       (if (number? w)
-          `(integer #f #t ,w ())
+          `(integer #f #t ,w (,(- (expt 2 (- w 1))) ,(- (expt 2 (- w 1)) 1)))
           t)))
    ((eq? (car t) 'bits-type)
     `(integer #f #f ,(unwrap-lit (cadr t)) ()))
@@ -376,6 +376,13 @@
             `(array-type ,lo ,hi ,elem)))))
    ((eq? (car t) 'open-array-type)
     `(open-array-type ,(normalize-type (cadr t))))
+   ;; Record-type: normalize field types recursively
+   ((eq? (car t) 'record-type)
+    `(record-type ,@(map (lambda (f)
+                           (if (and (pair? f) (eq? (car f) 'field))
+                               `(field ,(cadr f) ,(normalize-type (caddr f)))
+                               f))
+                         (cdr t))))
    ;; Legacy bool-type / string-type → new boolean / string
    ((eq? (car t) 'bool-type) '(boolean #f))
    ((eq? (car t) 'string-type) '(string #f))
@@ -632,31 +639,33 @@
                  "' in same scope in module " mod-name "."))))
           (env-bind! type-env var-name inferred)))))
 
-;; #16: Check if an expression uses enum values in arithmetic
+;; #16: Check if an expression uses enum/bool values in arithmetic
 (define (check-enum-arith! expr type-env mod-name)
   (if (pair? expr)
       (let ((tag (car expr)))
         (case tag
           ((+ - * / % ** << >>
             add sub mul div mod exp lshift rshift)
-           ;; Check each operand for enum type
+           ;; Check each operand for enum or bool type
            (for-each (lambda (operand)
-             (let ((oname (cond
-                           ((and (pair? operand) (eq? (car operand) 'id))
-                            (let ((n (cadr operand)))
-                              (if (symbol? n) (symbol->string n) n)))
-                           ((and (pair? operand) (eq? (car operand) 'ident))
-                            (cadr operand))
-                           (else #f))))
-               (if oname
-                   (let ((info (env-lookup type-env oname)))
-                     (if info
-                         (let ((ty (resolve-type-fully (unwrap-type info) type-env)))
-                           (if (enum-type? ty)
-                               (elab-error (string-append
-                                 "Enum value '" oname
-                                 "' used in arithmetic expression in module "
-                                 mod-name ".")))))))))
+             (let ((otype (static-type-of operand type-env)))
+               (if otype
+                   (let ((resolved (resolve-type-fully otype type-env)))
+                     (cond
+                      ((enum-type? resolved)
+                       (let ((oname (expr->simple-name operand)))
+                         (elab-error (string-append
+                           "Type error: enum value"
+                           (if oname (string-append " '" oname "'") "")
+                           " used in arithmetic expression in module "
+                           mod-name ". Use ord() to convert to integer."))))
+                      ((bool-type? resolved)
+                       (let ((oname (expr->simple-name operand)))
+                         (elab-error (string-append
+                           "Type error: boolean value"
+                           (if oname (string-append " '" oname "'") "")
+                           " used in arithmetic expression in module "
+                           mod-name ". Use b2i() to convert to integer.")))))))))
              (cdr expr)))
           (else #f)))))
 
@@ -746,6 +755,19 @@
                 ;; simple names.  When RHS is a named var, look up its binding
                 ;; (preserving port-info/ghost-info wrappers).  Otherwise, use
                 ;; static-type-of to infer the expression's type.
+                ;; Bare enum value check: if RHS is an unresolved identifier
+                ;; and LHS is an enum type, suggest qualified syntax.
+                (let ((lt-for-bare (resolve-type-fully (unwrap-type lhs-info) type-env)))
+                  (if (and (enum-type? lt-for-bare)
+                           rhs-name
+                           (not (env-lookup type-env rhs-name))
+                           (not (env-find-in-any-import type-env rhs-name)))
+                      (elab-error (string-append
+                       "Type error: bare identifier '" rhs-name
+                       "' in assignment to enum variable '" lhs-name
+                       "' in module " mod-name
+                       ". Enum values must be qualified (e.g., "
+                       (type->string lt-for-bare) "." rhs-name ")."))))
                 (let ((rhs-type-raw
                        (if rhs-name
                            (env-lookup type-env rhs-name)
@@ -757,28 +779,30 @@
                                       (unwrap-type rhs-type-raw)
                                       rhs-type-raw)
                                   type-env))
+                             ;; Normalize for assignment-compat (legacy → unified)
+                             (lt-n (normalize-type lt))
+                             (rt-n (normalize-type rt))
                              (compat (cond
                                       ;; Structurally equal types are always OK
-                                      ((equal? lt rt) 'ok)
+                                      ((equal? lt-n rt-n) 'ok)
                                       ;; Both must be concrete for compat check
-                                      ((and (pair? lt) (pair? rt)
-                                            (concrete-type? lt) (concrete-type? rt))
-                                       (assignment-compat lt rt))
+                                      ((and (pair? lt-n) (pair? rt-n)
+                                            (concrete-type? lt-n) (concrete-type? rt-n))
+                                       (assignment-compat lt-n rt-n))
                                       ;; Unresolved types — skip check
                                       (else 'ok))))
                         (case compat
                           ((ok checked truncating) #f)
                           ((coerce) #f)
                           ((error)
-                           (elab-warning (string-append
-                            "Assign type mismatch: "
+                           (elab-error (string-append
+                            "Type error: cannot assign "
                             (type->string rt) " to " (type->string lt)
-                            " in module " mod-name
-                            " (may be valid with rep/abstract)."))))
+                            " in module " mod-name "."))))
                         ;; Issue #1: warn on ring -> checked assignment
-                        (if (and (pair? lt) (pair? rt)
-                                 (or (bits-type? rt) (sbits-type? rt))
-                                 (or (nat-type? lt) (int-type? lt)))
+                        (if (and (pair? lt-n) (pair? rt-n)
+                                 (or (bits-type? rt-n) (sbits-type? rt-n))
+                                 (or (nat-type? lt-n) (int-type? lt-n)))
                             (begin
                               (display "WARNING: assigning ring type ")
                               (display (type->string rt))
@@ -788,28 +812,10 @@
                               (display "; truncated values will not be caught.")
                               (newline)))
                         ;; #17: bits width narrowing warning
-                        (if (and (pair? lt) (pair? rt)
-                                 (bits-type? lt) (bits-type? rt))
-                            (let ((lw (cond
-                                       ;; New format: (integer branded? signed? width ranges)
-                                       ((eq? (car lt) 'integer) (integer-width lt))
-                                       ;; Legacy: (bits-type N) or (bits-type (int-lit N))
-                                       ((and (pair? (cdr lt))
-                                             (pair? (cadr lt))
-                                             (eq? (car (cadr lt)) 'int-lit))
-                                        (cadr (cadr lt)))
-                                       ((and (pair? (cdr lt)) (number? (cadr lt)))
-                                        (cadr lt))
-                                       (else #f)))
-                                  (rw (cond
-                                       ((eq? (car rt) 'integer) (integer-width rt))
-                                       ((and (pair? (cdr rt))
-                                             (pair? (cadr rt))
-                                             (eq? (car (cadr rt)) 'int-lit))
-                                        (cadr (cadr rt)))
-                                       ((and (pair? (cdr rt)) (number? (cadr rt)))
-                                        (cadr rt))
-                                       (else #f))))
+                        (if (and (pair? lt-n) (pair? rt-n)
+                                 (bits-type? lt-n) (bits-type? rt-n))
+                            (let ((lw (integer-width lt-n))
+                                  (rw (integer-width rt-n)))
                               (if (and lw rw (number? lw) (number? rw) (< lw rw))
                                   (begin
                                     (display "WARNING: assignment narrows bits[")
@@ -1815,21 +1821,48 @@
          (check-expr-names! (cadr expr) type-env mod-name)
          (if (pair? (cddr expr))
              (check-expr-names! (caddr expr) type-env mod-name))
-         ;; Enum cross-compare check for comparison operators
+         ;; Type checks for comparison operators
          (if (memq tag '(eq ne lt gt le ge == != < > <= >=))
              (if (pair? (cddr expr))
                  (let* ((lt-raw (static-type-of (cadr expr) type-env))
                         (rt-raw (static-type-of (caddr expr) type-env))
                         (lt-type (if lt-raw (resolve-type-fully lt-raw type-env) #f))
                         (rt-type (if rt-raw (resolve-type-fully rt-raw type-env) #f)))
-                   (if (and lt-type rt-type (pair? lt-type) (pair? rt-type)
-                            (enum-type? lt-type) (enum-type? rt-type)
-                            (not (type-equal? lt-type rt-type)))
-                       (elab-error (string-append
-                        "Type error: cannot compare "
-                        (type->string lt-type) " with "
-                        (type->string rt-type)
-                        ". Distinct enumeration types are not interchangeable.")))))))
+                   (if (and lt-type rt-type (pair? lt-type) (pair? rt-type))
+                       (cond
+                        ;; Enum vs enum (different types)
+                        ((and (enum-type? lt-type) (enum-type? rt-type)
+                              (not (type-equal? lt-type rt-type)))
+                         (elab-error (string-append
+                          "Type error: cannot compare "
+                          (type->string lt-type) " with "
+                          (type->string rt-type)
+                          ". Distinct enumeration types are not interchangeable.")))
+                        ;; Enum vs integer
+                        ((and (enum-type? lt-type) (integer-type? rt-type))
+                         (elab-error (string-append
+                          "Type error: cannot compare enum "
+                          (type->string lt-type)
+                          " with integer in module " mod-name
+                          ". Use ord() to convert enum to integer.")))
+                        ((and (integer-type? lt-type) (enum-type? rt-type))
+                         (elab-error (string-append
+                          "Type error: cannot compare integer with enum "
+                          (type->string rt-type)
+                          " in module " mod-name
+                          ". Use ord() to convert enum to integer.")))
+                        ;; Bool vs integer
+                        ((and (bool-type? lt-type) (integer-type? rt-type))
+                         (elab-error (string-append
+                          "Type error: cannot compare bool with integer"
+                          " in module " mod-name
+                          ". Use b2i()/i2b() for conversion.")))
+                        ((and (integer-type? lt-type) (bool-type? rt-type))
+                         (elab-error (string-append
+                          "Type error: cannot compare integer with bool"
+                          " in module " mod-name
+                          ". Use b2i()/i2b() for conversion.")))
+                        (else #f)))))))
         ;; - can be unary or binary
         ((-)
          (check-expr-names! (cadr expr) type-env mod-name)
@@ -1849,7 +1882,15 @@
         ;; Array access: check both base and index
         ((array-access)
          (check-expr-names! (cadr expr) type-env mod-name)
-         (check-expr-names! (caddr expr) type-env mod-name))
+         (check-expr-names! (caddr expr) type-env mod-name)
+         ;; Check: enum as array index requires ord()
+         (let ((idx-type-raw (static-type-of (caddr expr) type-env)))
+           (if idx-type-raw
+               (let ((idx-type (resolve-type-fully idx-type-raw type-env)))
+                 (if (enum-type? idx-type)
+                     (elab-error (string-append
+                      "Type error: enum value used as array index in module "
+                      mod-name ". Use ord() to convert to integer.")))))))
         ;; Array slice: check base, lo, hi
         ((array-slice)
          (check-expr-names! (cadr expr) type-env mod-name)
@@ -1858,12 +1899,29 @@
         ;; number(): check argument
         ((number)
          (check-expr-names! (cadr expr) type-env mod-name))
-        ;; Bit range/extraction: check value, hi, lo + OOB check
+        ;; Bit range/extraction: check value, hi, lo + type + OOB check
         ;; New: (bits e hi lo), Legacy: (bit-range e hi lo)
         ((bits bit-range)
          (check-expr-names! (cadr expr) type-env mod-name)
          (check-expr-names! (caddr expr) type-env mod-name)
          (check-expr-names! (cadddr expr) type-env mod-name)
+         ;; Type check: base must be an integer type (not bool, enum, record)
+         (let ((base-type-raw (static-type-of (cadr expr) type-env)))
+           (if base-type-raw
+               (let ((base-type (resolve-type-fully base-type-raw type-env)))
+                 (cond
+                  ((bool-type? base-type)
+                   (elab-error (string-append
+                    "Type error: bit-range on boolean value in module "
+                    mod-name ". Bit extraction requires an integer type.")))
+                  ((enum-type? base-type)
+                   (elab-error (string-append
+                    "Type error: bit-range on enum value in module "
+                    mod-name ". Use ord() to convert to integer first.")))
+                  ((record-type? base-type)
+                   (elab-error (string-append
+                    "Type error: bit-range on record value in module "
+                    mod-name ". Bit extraction requires an integer type.")))))))
          ;; OOB check: if base has bits type, verify hi < width
          (let* ((base (cadr expr))
                 (hi-expr (caddr expr))
@@ -1934,9 +1992,28 @@
              (let ((reduce-env (make-env type-env)))
                (env-bind! reduce-env (cadr expr) '(integer #f #f () ()))
                (check-expr-names! (cadddr expr) reduce-env mod-name))))
-        ;; set-member: check value expr (set name is a type)
+        ;; set-member: check value expr + element type vs set base type
         ((set-member)
-         (check-expr-names! (cadr expr) type-env mod-name))
+         (check-expr-names! (cadr expr) type-env mod-name)
+         ;; (set-member elem-expr set-expr)
+         ;; Check element type matches set's base type
+         (if (> (length expr) 2)
+             (let ((elem-type-raw (static-type-of (cadr expr) type-env))
+                   (set-type-raw  (static-type-of (caddr expr) type-env)))
+               (if (and elem-type-raw set-type-raw)
+                   (let ((elem-type (resolve-type-fully elem-type-raw type-env))
+                         (set-type  (resolve-type-fully set-type-raw type-env)))
+                     (if (and (set-type? set-type) (pair? set-type))
+                         (let ((base-type (resolve-type-fully
+                                           (set-base-type set-type) type-env)))
+                           (if (and (pair? elem-type) (pair? base-type)
+                                    (not (type-equal? elem-type base-type)))
+                               (elab-error (string-append
+                                "Type error: element type "
+                                (type->string elem-type)
+                                " does not match set base type "
+                                (type->string base-type)
+                                " in module " mod-name "."))))))))))
         ;; nondet: underscore (_) is only legal in send/assign/receive
         ;; contexts.  If we reach here, it means (nondet) appeared inside
         ;; a subexpression (binary op, unary op, call arg, etc.) — reject.
@@ -2067,13 +2144,25 @@
              (if (and lt-type rt-type (pair? lt-type) (pair? rt-type))
                  (cond
                   ;; Enum cross-type comparison
-                  ((and (enum-type? lt-type) (enum-type? rt-type))
-                   (if (not (type-equal? lt-type rt-type))
-                       (elab-error (string-append
-                        "Type error: cannot compare "
-                        (type->string lt-type) " with "
-                        (type->string rt-type)
-                        " in guard. Distinct enumeration types."))))
+                  ((and (enum-type? lt-type) (enum-type? rt-type)
+                        (not (type-equal? lt-type rt-type)))
+                   (elab-error (string-append
+                    "Type error: cannot compare "
+                    (type->string lt-type) " with "
+                    (type->string rt-type)
+                    " in guard. Distinct enumeration types.")))
+                  ;; Enum vs integer
+                  ((or (and (enum-type? lt-type) (integer-type? rt-type))
+                       (and (integer-type? lt-type) (enum-type? rt-type)))
+                   (elab-error (string-append
+                    "Type error: cannot compare enum with integer"
+                    " in guard. Use ord() to convert.")))
+                  ;; Bool vs integer
+                  ((or (and (bool-type? lt-type) (integer-type? rt-type))
+                       (and (integer-type? lt-type) (bool-type? rt-type)))
+                   (elab-error (string-append
+                    "Type error: cannot compare bool with integer"
+                    " in guard. Use b2i()/i2b() for conversion.")))
                   (else #f)))))
           ;; Boolean connectives: recurse (type-specific checks only,
           ;; name checking already done above via check-expr-names!)
