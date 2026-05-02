@@ -247,38 +247,37 @@
 
 (define (cast3c-build-cellinfo proc-name ports)
   ;; Build cellinfo matching cspc's expected format.
-  ;; Port arrays `(array-type lo hi elem-type)` are expanded into
-  ;; M individual port-definitions L_0, L_1, ..., L_{M-1}.
+  ;; Port arrays emit a single port-definition with (array (range LO HI) CHANNEL)
+  ;; type, matching the format cspc and codegen-m3 handle natively.
   (let* ((user-port-defs
-          (apply append
-            (map (lambda (port)
-                   (let* ((name-str (cadr port))
-                          (dir  (case (caddr port)
-                                  ((-) 'in)
-                                  ((+) 'out)
-                                  ((+-) 'inout)
-                                  (else 'in)))
-                          (ty   (cadddr port)))
-                     ;; Check for array port type
-                     (if (and (pair? ty) (eq? (car ty) 'array-type))
-                         ;; Port array: expand to individual ports
-                         (let* ((bounds (array-type-bounds ty))
-                                (lo   (cast3c-lit-value (car bounds) 0))
-                                (hi   (cast3c-lit-value (cadr bounds) 0))
-                                (elem (caddr bounds))
-                                (width (cast3c-type-bit-width elem)))
-                           (let loop ((idx lo) (acc '()))
-                             (if (> idx hi)
-                                 (reverse acc)
-                                 (let ((pname (string->symbol
-                                               (string-append name-str "_"
-                                                              (number->string idx)))))
-                                   (loop (+ idx 1)
-                                         (cons (cast3c-make-port-def pname dir width) acc))))))
-                         ;; Scalar port
-                         (let ((width (cast3c-type-bit-width ty)))
-                           (list (cast3c-make-port-def (string->symbol name-str) dir width))))))
-                 ports)))
+          (map (lambda (port)
+                 (let* ((name-str (cadr port))
+                        (dir  (case (caddr port)
+                                ((-) 'in)
+                                ((+) 'out)
+                                ((+-) 'inout)
+                                (else 'in)))
+                        (ty   (cadddr port)))
+                   ;; Check for array port type
+                   (if (and (pair? ty) (eq? (car ty) 'array-type))
+                       ;; Port array: emit single port-definition with
+                       ;; (array (range LO HI) CHANNEL-DEF) wrapper
+                       (let* ((bounds (array-type-bounds ty))
+                              (lo   (cast3c-lit-value (car bounds) 0))
+                              (hi   (cast3c-lit-value (cadr bounds) 0))
+                              (elem (caddr bounds))
+                              (width (cast3c-type-bit-width elem))
+                              (scalar-def (cast3c-make-port-def
+                                           (string->symbol name-str) dir width))
+                              ;; Extract the channel type from the scalar def
+                              ;; (port-definition NAME DIR CHANNEL-TYPE)
+                              (chan-type (cadddr scalar-def)))
+                         (list 'port-definition (string->symbol name-str) dir
+                               (list 'array (list 'range lo hi) chan-type)))
+                       ;; Scalar port
+                       (let ((width (cast3c-type-bit-width ty)))
+                         (cast3c-make-port-def (string->symbol name-str) dir width)))))
+               ports))
          ;; Standard system ports that cspc expects on every process
          (sys-ports
           (list (list 'port-definition 'Vdd 'in '(node #f 1))

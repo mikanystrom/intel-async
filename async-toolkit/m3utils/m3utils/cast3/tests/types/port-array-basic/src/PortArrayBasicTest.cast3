@@ -1,0 +1,14 @@
+interface PortArrayBasicTest;
+  type T <: process ();
+end PortArrayBasicTest.
+
+module PortArrayBasicTest;
+  import PortArrayBasic;
+
+  reveal T = process () =
+  subcells {
+    var p := new(PortArrayBasic.T);
+  }
+  end;
+begin
+end PortArrayBasicTest.

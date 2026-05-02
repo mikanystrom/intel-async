@@ -1118,30 +1118,29 @@
      (list 'eval (cast3c-convert-expr stmt)))))
 
 ;; Convert a port designator expression.  For port arrays,
-;; (array-access (ident "R") (int-lit K)) → (id R_K) matching the
-;; expanded port-definitions from cast3c-build-cellinfo.  For scalar
-;; ports, falls through to the normal cast3c-convert-expr.
+;; emit (array-access (id NAME) INDEX) — the native format cspc expects.
+;; Port arrays are first-class in the cspc pipeline (CspPort.NewArray).
+;; For scalar ports, falls through to the normal cast3c-convert-expr.
 (define (cast3c-convert-port-designator expr)
   (cond
-    ;; Old format: (array-access (ident "R") (int-lit K))
-    ((and (pair? expr) (eq? (car expr) 'array-access)
-          (pair? (cadr expr)) (eq? (car (cadr expr)) 'ident)
-          (string? (cadr (cadr expr)))
-          (pair? (caddr expr)) (eq? (car (caddr expr)) 'int-lit)
-          (number? (cadr (caddr expr))))
-     (list 'id (string->symbol
-                (string-append (cadr (cadr expr)) "_"
-                               (number->string (cadr (caddr expr)))))))
-    ;; New format: (array-access (id R) K) — bare number index, (id sym) base
-    ((and (pair? expr) (eq? (car expr) 'array-access)
-          (pair? (cadr expr)) (eq? (car (cadr expr)) 'id)
-          (symbol? (cadr (cadr expr)))
-          (number? (caddr expr)))
-     (list 'id (string->symbol
-                (string-append (symbol->string (cadr (cadr expr))) "_"
-                               (number->string (caddr expr))))))
-    ;; Scalar port or non-constant index
+    ;; Port array access: (array-access BASE INDEX) — emit native cspc form.
+    ;; BASE is (ident "R") or (id R); INDEX is (int-lit K) or (ident "i") etc.
+    ((and (pair? expr) (eq? (car expr) 'array-access))
+     (list 'array-access
+           (cast3c-port-name-to-id (cadr expr))
+           (cast3c-convert-expr (caddr expr))))
+    ;; Scalar port or other expression
     (else (cast3c-convert-expr expr))))
+
+;; Convert a port name node to cspc (id SYM) form.
+(define (cast3c-port-name-to-id name-expr)
+  (cond
+    ((and (pair? name-expr) (eq? (car name-expr) 'ident)
+          (string? (cadr name-expr)))
+     (list 'id (string->symbol (cadr name-expr))))
+    ((and (pair? name-expr) (eq? (car name-expr) 'id))
+     name-expr)
+    (else (cast3c-convert-expr name-expr))))
 
 ;; Convert a guard clause from CHP-3 to cspc format.
 ;; CHP-3: (guard cond-expr body-stmt) or (else-guard body-stmt)

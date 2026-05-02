@@ -192,35 +192,11 @@
         '())))
 
 ;; Extract port names in order from a process.
-;; Port arrays `(array-type ...)` are expanded to
-;; individual names: L -> L_0, L_1, ..., L_{M-1}.
+;; Port arrays are returned as a single name (the array port name),
+;; matching the single port-definition entry in cellinfo.
 (define (cast3c-get-port-names proc)
-  (apply append
-    (map (lambda (port)
-           (let ((name (cadr port))
-                 (ty   (cadddr port)))
-             (if (and (pair? ty) (eq? (car ty) 'array-type))
-                 ;; Port array: expand
-                 (let* ((bounds (array-type-bounds ty))
-                        (lo-node (car bounds))
-                        (hi-node (cadr bounds))
-                        (lo (cond ((number? lo-node) lo-node)
-                                  ((and (pair? lo-node) (eq? (car lo-node) 'int-lit))
-                                   (cadr lo-node))
-                                  (else lo-node)))
-                        (hi (cond ((number? hi-node) hi-node)
-                                  ((and (pair? hi-node) (eq? (car hi-node) 'int-lit))
-                                   (cadr hi-node))
-                                  (else hi-node))))
-                   (if (and (number? lo) (number? hi))
-                       (let loop ((idx lo) (acc '()))
-                         (if (> idx hi) (reverse acc)
-                             (loop (+ idx 1)
-                                   (cons (string-append name "_" (number->string idx)) acc))))
-                       (list name)))   ;; non-constant bounds: leave as-is
-                 ;; Scalar port
-                 (list name))))
-         (cast3c-get-ports proc))))
+  (map (lambda (port) (cadr port))
+       (cast3c-get-ports proc)))
 
 ;; Extract port names from a parsed (cast3-file ...) S-expression.
 ;; Looks for (interface "Name" ... (type-opaque "T" (process-type (port ...))))
