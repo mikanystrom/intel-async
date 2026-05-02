@@ -213,6 +213,15 @@
                                  new-stmt)))
                      )
 
+                    ((runtime-repl-if)
+                     ;; (runtime-repl-if idx (range lo hi) guard-expr body-stmt)
+                     ;; Visit the range, guard expression, and body statement.
+                     (list (car args)
+                           (range (cadr args))
+                           (expr (caddr args))
+                           (stmt (cadddr args)))
+                     )
+
                     ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
                     ;;
                     ;; below are things for later compiler passes

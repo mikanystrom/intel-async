@@ -1304,10 +1304,11 @@
 (define (simplify-if the-inits prog func-tbl struct-tbl cell-info)
 
   (define (visitor s)
-    (if (member (get-stmt-type s) '(if nondet-if))
-        (make-selection-implementation s func-tbl cell-info)
-        s
-        )
+    (cond ((member (get-stmt-type s) '(if nondet-if))
+           (make-selection-implementation s func-tbl cell-info))
+          ((eq? (get-stmt-type s) 'runtime-repl-if)
+           (make-runtime-repl-selection s func-tbl cell-info))
+          (else s))
     )
   
   (visit-stmt prog visitor identity identity)

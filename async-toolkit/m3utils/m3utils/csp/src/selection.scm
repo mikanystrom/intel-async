@@ -408,6 +408,129 @@
   )
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;
+;; Runtime replicated selection: (runtime-repl-if idx range guard body)
+;;
+;; Handles selections where the number of guards depends on a runtime
+;; variable.  Implements the reference pattern from selection.txt
+;; lines 160-187.
+;;
+;; For local selections (guard has no channel dependencies):
+;;   sequential-loop with local-if (first-match scan)
+;;
+;; For waiting selections (guard depends on channels):
+;;   boolean g[0..MAX-1];
+;;   boolean done := false;
+;;   *[ ~done ->
+;;      lock(R);
+;;      for i := lo to hi do g[i] := G(i) end;
+;;      done := false;
+;;      for i := lo to hi do done := done | g[i] end;
+;;      [ ~done -> waitfor(R)
+;;      [] done ->
+;;           for i := lo to hi do
+;;             #[ g[i] -> S(i) ]
+;;           end;
+;;           unlock(R)
+;;      ]
+;;   ]
+;;
+;; The activation set R is computed conservatively: all interface
+;; objects mentioned in the guard expression (port arrays expand
+;; to all elements via the expr-sensitivity traversal).
+
+(define (make-runtime-repl-selection stmt func-tbl cell-info)
+  ;; (runtime-repl-if idx (range lo hi) guard-expr body-stmt)
+  (let* ((idx        (cadr stmt))
+         (range-node (caddr stmt))
+         (guard-expr (cadddr stmt))
+         (body-stmt  (car (cddddr stmt)))
+
+         ;; Compute sensitivity of the guard expression
+         (sensitivity (expr-sensitivity guard-expr func-tbl cell-info))
+         (local       (null? sensitivity)))
+
+    (if local
+        ;; Local selection: sequential-loop with local-if (first-match)
+        (list 'sequential-loop
+              idx
+              range-node
+              (list 'if (list guard-expr body-stmt)))
+
+        ;; Waiting selection: reference pattern with lock/waitfor
+        (implement-runtime-waiting-repl-if
+         idx range-node guard-expr body-stmt sensitivity))))
+
+(define (implement-runtime-waiting-repl-if idx range-node guard-expr
+                                           body-stmt sensitivity)
+  (let* ((tg       (make-name-generator "rt-repl"))
+         (lo-expr  (cadr range-node))
+         (hi-expr  (caddr range-node))
+
+         ;; Guard boolean array: g[lo..hi]
+         (garr     (tg 'next 'g))
+         (garr-decl (make-var1-decl garr
+                      `(array ,range-node ,*default-boolean-type*)))
+
+         ;; done flag
+         (done     (tg 'next 'done))
+         (done-id  (make-ident done))
+         (done-decl (make-var1-decl done *default-boolean-type*))
+         (done-init (make-assign done-id #f))
+
+         ;; Guard evaluation loop:
+         ;;   for idx := lo to hi do g[idx] := G(idx) end
+         (guard-eval-loop
+          `(sequential-loop ,idx ,range-node
+            (assign (array-access (id ,garr) (id ,idx))
+                    ,guard-expr)))
+
+         ;; OR-reduction loop:
+         ;;   done := false;
+         ;;   for idx := lo to hi do done := done | g[idx] end
+         (done-reset  (make-assign done-id #f))
+         (or-reduce-loop
+          `(sequential-loop ,idx ,range-node
+            (if (((array-access (id ,garr) (id ,idx))
+                  (assign ,done-id #t))))))
+
+         ;; Dispatch loop (first-match):
+         ;;   for idx := lo to hi do
+         ;;     #[ g[idx] -> S(idx) ]
+         ;;   end
+         (dispatch-loop
+          `(sequential-loop ,idx ,range-node
+            (if (((array-access (id ,garr) (id ,idx))
+                  ,body-stmt)))))
+
+         ;; Lock/unlock/waitfor on the activation set
+         (lock     `(lock ,@sensitivity))
+         (unlock   `(unlock ,@sensitivity))
+         (waitfor  `(waitfor ,@sensitivity))
+
+         ;; Inner selection on done:
+         ;; [ ~done -> waitfor(R)
+         ;; [] done -> dispatch; unlock(R) ]
+         (inner-sel
+          `(if (((not ,done-id) ,waitfor)
+                (,done-id (sequence ,dispatch-loop ,unlock)))))
+
+         ;; Outer retry loop: *[ ~done -> lock; eval; or-reduce; select ]
+         ;; Using (while (not done) ...) which is how cspc represents
+         ;; do-loops after desugaring.
+         (the-loop
+          `(while (not ,done-id)
+                  (sequence
+                    ,lock
+                    ,guard-eval-loop
+                    ,done-reset
+                    ,or-reduce-loop
+                    ,inner-sel))))
+
+    ;; Full pattern: declarations + init + loop
+    `(sequence ,garr-decl ,done-decl ,done-init ,the-loop)))
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 (define (convert-waiting-ifs prog)
   (define tg (make-name-generator "wif-state"))

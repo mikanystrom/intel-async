@@ -816,6 +816,44 @@
 ;; 3. Statement conversion: CHP-3 statements → cspc statements
 ;; ===================================================================
 
+;; Check if a guard list is a single replicated guard with runtime bounds.
+;; Returns the replicated guard node if so, #f otherwise.
+(define (cast3c-check-single-runtime-repl guard-list)
+  (and (= (length guard-list) 1)
+       (pair? (car guard-list))
+       (memq (car (car guard-list))
+             '(repl-det-guard repl-nondet-guard repl-if repl-nondet-if))
+       (let* ((g (car guard-list))
+              (range-node (caddr g))
+              (lo (cast3c-lit-value (cadr range-node) #f))
+              (hi (cast3c-lit-value (caddr range-node) #f)))
+         (if (and lo hi) #f g))))
+
+;; Runtime replicated selection: when the iteration bound is not a
+;; compile-time constant, emit a (runtime-repl-if ...) IR node that
+;; the cspc pipeline (selection.scm) handles.  The pipeline determines
+;; whether this is local or waiting (channel-dependent) and emits the
+;; appropriate pattern — sequential-loop for local, or the full
+;; lock/waitfor/retry reference pattern for waiting.
+;;
+;; Input:  (repl-det-sel "i" (range lo hi) (guard expr body))
+;; Output: (runtime-repl-if idx (range lo' hi') guard-expr' body-stmt')
+;;
+;; The loop variable becomes a cspc symbol; the guard and body
+;; templates are converted with idx-name left as a variable reference
+;; (not substituted with a constant, since we can't enumerate values).
+(define (cast3c-emit-runtime-repl-sel idx-name range-node guard-template sel-type)
+  (let* ((idx-sym   (string->symbol idx-name))
+         (lo-expr   (cast3c-convert-expr (cadr range-node)))
+         (hi-expr   (cast3c-convert-expr (caddr range-node)))
+         (converted (cast3c-convert-guard guard-template))
+         (guard-expr (car converted))
+         (body-stmt  (cadr converted)))
+    (list 'runtime-repl-if
+          idx-sym
+          (list 'range lo-expr hi-expr)
+          guard-expr
+          body-stmt)))
 (define (cast3c-convert-stmt stmt)
   (cond
     ((not (pair? stmt))
