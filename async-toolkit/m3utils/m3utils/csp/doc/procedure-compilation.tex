@@ -659,24 +659,127 @@ procedure body, before the \m{BEGIN}.
 
 Process compilation uses frame-allocated \m{DynamicInt.T} scratchpads
 (\m{frame.a}, \m{frame.b}, \m{frame.c}) for intermediate GMP
-results.  Procedures cannot use frame scratchpads (they may not have
-a frame, or the frame's scratchpads may be in use by the caller).
+results.  The current procedure codegen allocates fresh scratchpads
+on every call (line~4392 of \file{codegen-m3.scm}), costing 171+
+\fn{Mpz.New()} allocations per MIPS instruction cycle.  This is
+a design bug, not an optimization opportunity.
 
-\textbf{Solution:} procedure-local dynamic integer temporaries.
+\subsection{CastChpProcedureBindings}
+
+Every CHP-3 procedure receives a \m{READONLY} first parameter
+containing the caller's scratch \m{Mpz.T} temporaries:
 
 \begin{lstlisting}
-PROCEDURE foo(...) =
-  VAR a, b, c : DynamicInt.T;
-  BEGIN
-    a := Mpz.New(); b := Mpz.New(); c := Mpz.New();
-    ...  (* use a, b, c as scratch *)
-    (* No explicit free --- GC collects them *)
-  END foo;
+TYPE CastChpProcedureBindings = RECORD
+  a, b, c : Mpz.T;
+END;
+
+PROCEDURE foo(READONLY bindings : CastChpProcedureBindings;
+              x : UInt32.T) : UInt32.T =
+BEGIN
+  Mpz.set_si(bindings.a, x);
+  ...
+END foo;
 \end{lstlisting}
 
-This is correct but allocates on every call.  For hot procedures,
-the scratchpads could be hoisted to the frame or to module-level
-\m{VAR}s, but this is an optimization, not a correctness concern.
+\m{READONLY} means pass-by-reference: the callee cannot assign to
+the formal (preventing accidental replacement of the bindings
+object), but it CAN mutate the \m{Mpz.T} fields (which are
+reference types --- \fn{Mpz.set} mutates in place).  This is
+correct because \m{a}, \m{b}, \m{c} are scratch with
+intra-expression lifetimes.
+
+The record is designed to grow: future fields may include debug
+flags, profiler hooks, or additional scratch registers.
+
+\subsection{Caller Obligations}
+
+The caller decides how to provide the bindings:
+
+\begin{description}[nosep]
+\item[Sequential context:]
+  Pass the process's existing bindings from the Frame.
+  These are allocated once in \fn{Build}/\fn{Start} and reused
+  for the lifetime of the process.  Zero allocation cost.
+
+\begin{lstlisting}
+(* In process body, sequential: *)
+result := foo(frame.bindings, frame.x);
+\end{lstlisting}
+
+\item[Parallel context (\m{<, i : N : body>}):]
+  Each parallel branch allocates a fresh bindings record.
+  This prevents aliasing between branches that may execute
+  concurrently.
+
+\begin{lstlisting}
+(* In parallel fork: *)
+VAR branch_bindings : CastChpProcedureBindings;
+BEGIN
+  branch_bindings.a := Mpz.New();
+  branch_bindings.b := Mpz.New();
+  branch_bindings.c := Mpz.New();
+  result := foo(branch_bindings, x);
+END;
+\end{lstlisting}
+
+\item[Procedure calling another procedure:]
+  Pass through the caller's own bindings.  Since CHP-3
+  procedures are sequential (no internal parallelism, no
+  blocking), the scratch lifetimes do not overlap.
+
+\begin{lstlisting}
+PROCEDURE bar(READONLY bindings : CastChpProcedureBindings;
+              x : UInt32.T) : UInt32.T =
+BEGIN
+  (* Pass our bindings to the callee: *)
+  RETURN foo(bindings, x + 1);
+END bar;
+\end{lstlisting}
+\end{description}
+
+\subsection{External Procedures (FFI)}
+
+External procedures (\m{external procedure}) also receive
+bindings as the first argument.  The FFI bridge passes the
+process's bindings to the external function.  If the external
+function is implemented in Scheme (via mscheme), the bindings
+record is available as the first argument to the Scheme stub.
+
+\subsection{Frame Integration}
+
+The Frame gains a \m{bindings} field:
+
+\begin{lstlisting}
+Frame = PubFrame BRANDED ... OBJECT
+  ...
+  bindings : CastChpProcedureBindings;
+  ...
+END;
+\end{lstlisting}
+
+Allocated once in \fn{Build}/\fn{Start}:
+
+\begin{lstlisting}
+frame.bindings.a := Mpz.New();
+frame.bindings.b := Mpz.New();
+frame.bindings.c := Mpz.New();
+\end{lstlisting}
+
+\subsection{Implementation}
+
+\begin{enumerate}[nosep]
+\item \fn{do-m3!}: emit \m{CastChpProcedureBindings} TYPE,
+  add \m{bindings} field to Frame, allocate in \fn{Build}.
+\item \fn{do-m3-procedure!}: add \m{READONLY bindings} as first
+  formal.  Replace local \m{VAR a, b, c} and \fn{Mpz.New()}
+  with \m{bindings.a}, \m{bindings.b}, \m{bindings.c}.
+\item Proc-call codegen: prepend \m{frame.bindings} as first
+  actual in sequential context.
+\item Parallel fork codegen: allocate fresh bindings per branch.
+\item \fn{m3-scratch-prefix}: return \m{"bindings."} in
+  procedure context (currently returns \m{""}).
+\end{enumerate}
 
 %% ============================================================
 \section{Procedure Calls from Process Bodies}
