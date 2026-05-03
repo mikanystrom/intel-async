@@ -1261,13 +1261,6 @@
 ;; Boolean formals use CspBoolean.T.  Integer-context use of booleans
 ;; emits ORD().  Guard variables keep their boolean type.
 
-;; cast3c-expand-pack-unpack: REMOVED.
-;; Struct-typed variables pass through as (structure ...) types.
-;; cspc handles struct types natively — member-access becomes s.field,
-;; struct assignment uses struct_assign, pack/unpack use the generated
-;; helper procedures.  This preserves boolean and signed field types.
-(define (cast3c-expand-pack-unpack body) body)
-
 ;; Build var1 declarations and self-assignments for procedure parameters.
 ;; The var1s go in *the-inits* so the pipeline sees them as "global"
 ;; declarations. The self-assignments (assign x x) mark each parameter
@@ -1527,45 +1520,7 @@
                      (body-raw (car (cdr (cdddr fd))))
                      (body-const (cast3c-substitute-constants body-raw))
                      (cspc-body (cast3c-convert-stmt body-const))
-                     ;; Register record-typed formals so field access
-                     ;; can resolve the record layout.
-                     (_ (if (and (pair? formals-node)
-                                (eq? (car formals-node) 'formals))
-                            (for-each
-                             (lambda (f)
-                               (let* ((fname-raw (cadr f))
-                                      (fname (if (symbol? fname-raw)
-                                                 (symbol->string fname-raw)
-                                                 fname-raw))
-                                      (rest (cddr f))
-                                      ;; Skip direction if present
-                                      (ftype (cond
-                                              ((null? rest) #f)
-                                              ((and (symbol? (car rest))
-                                                    (memq (car rest) '(- + +-)))
-                                               (if (pair? (cdr rest)) (cadr rest) #f))
-                                              (else (car rest)))))
-                                 ;; Check if type is a named record type.
-                                 ;; After dequalification: (ident name) or (id sym).
-                                 ;; Before: (named-type "name") or string.
-                                 (if (and ftype (pair? ftype))
-                                     (let ((type-name
-                                            (cond
-                                             ((eq? (car ftype) 'named-type)
-                                              (cadr ftype))
-                                             ((memq (car ftype) '(ident id))
-                                              (let ((n (cadr ftype)))
-                                                (if (symbol? n)
-                                                    (symbol->string n) n)))
-                                             (else #f))))
-                                       (if (and type-name
-                                                (assoc type-name *cast3c-record-types*))
-                                           (cast3c-register-var-type! fname type-name))))))
-                             (cdr formals-node))))
-                     ;; Expand pack/unpack in procedure body
-                     (cspc-body (if (not (null? *cast3c-record-types*))
-                                   (cast3c-expand-pack-unpack cspc-body)
-                                   cspc-body)))
+                     )
                 ;; Initialize cspc for this unit
                 (cast3c-init-globals! name)
                 (set! *cellinfo* (list 'cellinfo name name '() '()))
@@ -1775,19 +1730,6 @@
       (let ((cspc-body (cast3c-convert-stmt chp-body)))
         (display "cast3c: adapter conversion complete")
         (newline)
-
-        ;; Step 4b: Expand pack/unpack to pure bit operations.
-        ;; After adapter conversion, the body may contain:
-        ;;   (eval (call-intrinsic unpack DEST SRC))
-        ;;   (call-intrinsic pack SRC) [in expressions]
-        ;;   (member-access (id p) field) [field read]
-        ;;   (assign (member-access (id p) field) val) [field write]
-        ;; Expand these using the cast3c record registry.
-        (if (not (null? *cast3c-record-types*))
-            (begin
-              (set! cspc-body (cast3c-expand-pack-unpack cspc-body))
-              (display "cast3c: pack/unpack expanded to bit operations")
-              (newline)))
 
         ;; Step 5: Set up program text
         ;; Prepend structdecl nodes for record types so codegen-m3's

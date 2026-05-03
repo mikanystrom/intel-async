@@ -524,128 +524,8 @@
         0)))
 
 
-;; ===================================================================
-;; 4. M3 code generation for field access
-;; ===================================================================
+;; (Dead pack/unpack code removed — #32)
 
-;; Generate M3 expression for reading a field from a packed record.
-;; base-expr: M3 expression string for the record value
-;; record-name: string, the record type name
-;; field-name: string, the field name
-;; Returns: "Word.Extract(<base>, <offset>, <width>)"
-(define (cast3c-field-access-m3 base-expr record-name field-name)
-  (let ((info (cast3c-record-field-info record-name field-name)))
-    (if info
-        (let ((offset (cadr info))
-              (width (caddr info)))
-          (string-append "Word.Extract("
-                         base-expr ", "
-                         (number->string offset) ", "
-                         (number->string width) ")"))
-        (begin
-          (display (string-append "cast3c-records: warning — unknown field '"
-                                  field-name "' in record '" record-name "'"))
-          (newline)
-          (string-append "(*?field:" field-name "*)")))))
-
-;; Generate M3 expression for writing a field in a packed record.
-;; base-expr: M3 expression for the current record value
-;; record-name: string, the record type name
-;; field-name: string, the field name
-;; value-expr: M3 expression for the new field value
-;; Returns: "Word.Insert(<base>, <value>, <offset>, <width>)"
-(define (cast3c-field-assign-m3 base-expr record-name field-name value-expr)
-  (let ((info (cast3c-record-field-info record-name field-name)))
-    (if info
-        (let ((offset (cadr info))
-              (width (caddr info)))
-          (string-append "Word.Insert("
-                         base-expr ", "
-                         value-expr ", "
-                         (number->string offset) ", "
-                         (number->string width) ")"))
-        (begin
-          (display (string-append "cast3c-records: warning — unknown field '"
-                                  field-name "' in record '" record-name "'"))
-          (newline)
-          (string-append "(*?field-assign:" field-name "*)")))))
-
-
-;; ===================================================================
-;; 5. M3 code generation for pack/unpack
-;; ===================================================================
-
-;; Generate M3 expression that packs field values into a single Word.T.
-;; record-name: string, the record type name
-;; field-exprs: alist of (field-name . m3-expr-string)
-;; Returns: "Word.Or(Word.LeftShift(f1, off1), Word.Or(...))"
-(define (cast3c-pack-m3 record-name field-exprs)
-  (let ((entry (assoc record-name *cast3c-record-types*)))
-    (if (not entry)
-        (begin
-          (display (string-append "cast3c-records: warning — unknown record '"
-                                  record-name "' for pack"))
-          (newline)
-          "0")
-        (let* ((layout (cdr entry))
-               ;; Build a shifted expression for each field
-               (terms (map (lambda (fl)
-                             (let* ((fname (car fl))
-                                    (offset (cadr fl))
-                                    (width (caddr fl))
-                                    (val-entry (assoc fname field-exprs))
-                                    (val-expr (if val-entry
-                                                  (cdr val-entry)
-                                                  "0"))
-                                    ;; Mask to width bits, then shift to position
-                                    (masked (string-append
-                                             "Word.And("
-                                             val-expr ", "
-                                             (number->string (- (expt 2 width) 1))
-                                             ")"))
-                                    (shifted (if (= offset 0)
-                                                 masked
-                                                 (string-append
-                                                  "Word.LeftShift("
-                                                  masked ", "
-                                                  (number->string offset) ")"))))
-                               shifted))
-                           layout)))
-          ;; Combine all terms with Word.Or
-          (cast3c-fold-or terms)))))
-
-;; Fold a list of M3 expression strings with Word.Or.
-(define (cast3c-fold-or terms)
-  (cond
-    ((null? terms) "0")
-    ((null? (cdr terms)) (car terms))
-    (else
-     (string-append "Word.Or("
-                    (car terms) ", "
-                    (cast3c-fold-or (cdr terms)) ")"))))
-
-;; Generate M3 expressions that unpack a Word.T into individual fields.
-;; record-name: string, the record type name
-;; word-expr: M3 expression string for the packed value
-;; Returns: alist of (field-name . m3-extract-expr-string)
-(define (cast3c-unpack-m3 record-name word-expr)
-  (let ((entry (assoc record-name *cast3c-record-types*)))
-    (if (not entry)
-        (begin
-          (display (string-append "cast3c-records: warning — unknown record '"
-                                  record-name "' for unpack"))
-          (newline)
-          '())
-        (map (lambda (fl)
-               (let ((fname (car fl))
-                     (offset (cadr fl))
-                     (width (caddr fl)))
-                 (cons fname
-                       (string-append "Word.Extract("
-                                      word-expr ", "
-                                      (number->string offset) ", "
-                                      (number->string width) ")"))))
-             (cdr entry)))))
 
 
 ;; ===================================================================
@@ -797,79 +677,6 @@
      type-defs)))
 
 
-;; ===================================================================
-;; 8. Integration with cast3c-emit-m3-expr (field access / enum refs)
-;; ===================================================================
-
-;; These functions handle field-access and enum-value expressions
-;; in the M3 code generator.
-;;
-;; The integration works by providing helper functions that the main
-;; emit function calls when it encounters these expression forms.
-
-;; Emit M3 for a field-access expression.
-;; (field-access base-expr "field-name")
-;; The record type is determined from the variable's declared type
-;; (stored in a context table).  For Phase E, we use a simple mapping
-;; from variable name to record type name.
-;;
-;; *cast3c-var-types*: alist of (var-name . record-type-name)
-(define *cast3c-var-types* '())
-
-(define (cast3c-register-var-type! var-name record-type-name)
-  (set! *cast3c-var-types*
-        (cons (cons var-name record-type-name)
-              (filter (lambda (e) (not (equal? (car e) var-name)))
-                      *cast3c-var-types*))))
-
-;; Look up the record type for a variable.
-(define (cast3c-var-record-type var-name)
-  (let ((entry (assoc var-name *cast3c-var-types*)))
-    (if entry (cdr entry) #f)))
-
-;; Emit M3 for field access.  Called from the extended emit-m3-expr.
-;; base-sexp: the CHP-3 base expression S-expression
-;; field-name: string
-(define (cast3c-emit-field-access-m3 base-sexp field-name)
-  (let* ((base-m3 (cast3c-emit-m3-expr base-sexp))
-         ;; Try to determine the record type from the base expression
-         (rec-type (cond
-                     ;; (ident "x") — look up variable type (old format)
-                     ((and (pair? base-sexp) (eq? (car base-sexp) 'ident))
-                      (cast3c-var-record-type (cadr base-sexp)))
-                     ;; (id sym) — new format
-                     ((and (pair? base-sexp) (eq? (car base-sexp) 'id))
-                      (cast3c-var-record-type
-                       (if (symbol? (cadr base-sexp))
-                           (symbol->string (cadr base-sexp))
-                           (cadr base-sexp))))
-                     (else #f))))
-    (if rec-type
-        (cast3c-field-access-m3 base-m3 rec-type field-name)
-        ;; Fallback: use generic extract comment
-        (string-append "(*field:" field-name "*)" base-m3))))
-
-;; Emit M3 for field assignment.
-;; (assign (field-access (ident "x") "field") value)
-;; → x := Word.Insert(x, <value>, offset, width)
-(define (cast3c-emit-field-assign-m3 base-sexp field-name value-sexp)
-  (let* ((base-m3 (cast3c-emit-m3-expr base-sexp))
-         (value-m3 (cast3c-emit-m3-expr value-sexp))
-         (rec-type (cond
-                     ;; Old format: (ident "x")
-                     ((and (pair? base-sexp) (eq? (car base-sexp) 'ident))
-                      (cast3c-var-record-type (cadr base-sexp)))
-                     ;; New format: (id sym)
-                     ((and (pair? base-sexp) (eq? (car base-sexp) 'id))
-                      (cast3c-var-record-type
-                       (if (symbol? (cadr base-sexp))
-                           (symbol->string (cadr base-sexp))
-                           (cadr base-sexp))))
-                     (else #f))))
-    (if rec-type
-        (cast3c-field-assign-m3 base-m3 rec-type field-name value-m3)
-        ;; Fallback
-        (string-append "(*field-assign:" field-name "*)" base-m3))))
 
 ;; Check if a value name is a known enum constant (across all enums).
 ;; Returns (enum-name . integer-value) or #f.
@@ -894,7 +701,6 @@
   (set! *cast3c-enum-types* '())
   (set! *cast3c-type-widths* '())
   (set! *cast3c-type-defs-table* '())
-  (set! *cast3c-var-types* '())
   'ok)
 
 
