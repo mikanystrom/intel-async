@@ -1,6 +1,259 @@
 # count10k Performance Report
 
-Date: May 2, 2026
+Date: May 2, 2026 (updated May 3, 2026)
+
+## 0. Type Narrowing Pipeline: How propose-types! Works
+
+### Overview
+
+The cspc code generator uses range analysis to assign concrete
+bit widths to all integer variables. This is the propose-types!
+pipeline, called from `compile6!` (`passes.scm:198`):
+
+    make-the-tables    build tables from compiled program text
+    seed-integer-ranges!   initialize ranges from declarations
+    close-integer-ranges!  iterate to narrow ranges via assignments
+    propose-types!     convert final ranges to concrete types
+
+### Step 1: make-the-tables (vars.scm:554)
+
+Builds four tables from the compiled program (`text5.2`):
+
+- `*the-dcl-tbl*`: declared ranges. Built by `make-intdecls`
+  (`integer-types.scm:13`), which walks all `var1` statements,
+  extracts the integer type, and calls `get-type-range` to convert
+  it to a range. E.g., `(integer #f #f 32 ())` -> `[0, 2^32-1]`;
+  `(integer #f #f () ())` -> `[0, +inf)`.
+
+- `*the-ass-tbl*`: assignments. Built by `make-assignments-tbl`.
+  Records every `assign` statement as `(stmt syms id vals)`.
+
+- `*the-use-tbl*`: uses. Records where each variable is read.
+
+- `*the-prt-tbl*`: port table. Channel declarations for recv ranges.
+
+### Step 2: seed-integer-ranges! (interval.scm:283)
+
+Initializes `*the-rng-tbl*` by copying `*the-dcl-tbl*` entries:
+
+    (map (lambda (id)
+       (*the-rng-tbl* 'add-entry! id (*the-dcl-tbl* 'retrieve id)))
+     (*the-dcl-tbl* 'keys))
+
+Each variable starts with its declared range.
+
+### Step 3: close-integer-ranges! (interval.scm:359)
+
+Iterates `update-id-ranges!` until stable (fixpoint):
+
+    (iterate-until-false
+     (lambda () (update-id-ranges! *the-rng-tbl*))
+     *max-range-iters*)
+
+For each variable `id`, `update-id-range!` (`interval.scm:307`):
+
+1. Gets `old-range` from `*the-rng-tbl*`
+2. Gets `dcl-range` from `*the-dcl-tbl*`
+3. Computes `id-range` via `get-id-range`:
+   - Looks up all assignments to `id` in `*the-ass-tbl*`
+   - For each assignment, calls `assignment-range` which computes
+     the range of the RHS expression via `expr-range`
+   - Returns the union of all assignment ranges
+4. Intersects `id-range` with `dcl-range` to get `new-range`
+5. Updates `*the-rng-tbl*` if changed (triggers another iteration)
+
+### Step 4: expr-range (interval.scm:43)
+
+Computes the range of an expression recursively:
+
+- Integer literal: point range `[n, n]`
+- Identifier: intersection of its current `*the-rng-tbl*` entry,
+  `*the-dcl-tbl*` entry, and global range
+- Binary expression `(op a b)`: calls `range-<op>` on the ranges
+  of both operands (e.g., `range-+` of `[0,2^32-1]` x `[0,2^32-1]`
+  = `[0, 2^33-2]`)
+- Call-intrinsic: `*range-complete*` (unbounded) for unknown calls
+
+### Step 5: propose-types! (vars.scm:583)
+
+Calls `get-smallest-type` (`integer-types.scm:69`) on each range:
+
+- If range fits in `*maximum-uint-range*` (128-bit uint):
+  `make-uint-type` computes `ceil(log2(max+1))` bits
+- If range fits in `*maximum-sint-range*` (128-bit sint):
+  `make-sint-type`
+- Otherwise: returns `*default-int-type*` = unbounded
+
+Key: `make-uint-type` returns `*default-int-type*` if range is
+infinite (`range-infinite?` = true).
+
+### Why Unbounded Declarations SHOULD Still Get Narrowed
+
+A variable declared as `nat` (unbounded, range `[0, +inf)`) CAN
+get narrowed if it has assignments with finite ranges:
+
+1. Declared range: `[0, +inf)`
+2. Assignment range: e.g., `temp := rs_val + rt_val` where both
+   operands have range `[0, 2^32-1]` -> RHS range `[0, 2^33-2]`
+3. Intersection: `[0, +inf)` intersect `[0, 2^33-2]` = `[0, 2^33-2]`
+4. Proposed type: `(integer #f #f 34 ())` = UInt34.T
+
+This works correctly for most temporaries in both FCSP and CHP-3.
+
+## 0b. Why CHP-3 Procedure Temporaries Stay Unbounded
+
+### The cascade mechanism
+
+For the 66 variables that remain unbounded, the mechanism is:
+
+**Step 1: Procedure formals are never assigned**
+
+CHP-3 procedures have value-direction (`-`) formals:
+
+    procedure sign_ext(-x : nat; -n : nat) : nat
+
+The formal `x` is declared `nat` -> `*the-dcl-tbl*` entry: `[0, +inf)`.
+Since `-x` is an input formal, there are NO assignments to `x` in the
+procedure body. `*the-ass-tbl*` has no entries for `x`.
+
+In `get-id-range` (`interval.scm:288`):
+- `var-asses = (ass-tbl 'retrieve x)` -> empty or `*hash-table-search-failed*`
+- `id-ranges = '()` (no assignments)
+- Returns `*range-complete*` (`(-inf, +inf)`)
+
+In `update-id-range!`:
+- `dcl-range = [0, +inf)`
+- `id-range = (-inf, +inf)`
+- `range-contains? [0, +inf) (-inf, +inf)` -> FALSE
+- Falls to `else`: returns `dcl-range` = `[0, +inf)`
+
+Range stays `[0, +inf)`. `get-smallest-type` -> infinite -> unbounded.
+
+**Step 2: _pct copies inherit unbounded range**
+
+`cast3c-insert-proc-call-temps` creates `_pct0` for the first
+argument. Its `var1` declaration uses the formal's type (`nat`).
+Its assignment is `_pct0 := rs_val` where `rs_val` is ALSO a
+formal parameter of the calling procedure (`exec_rtype`).
+
+`expr-range` for `(id rs_val)` looks up `rs_val` in `*the-rng-tbl*`.
+Since `rs_val` is itself a formal with type `nat`, its range is
+`[0, +inf)`. So the assignment range for `_pct0` is `[0, +inf)`.
+Intersection with declared `[0, +inf)` -> stays `[0, +inf)`.
+
+**Step 3: All dependents stay unbounded**
+
+Any temporary assigned from unbounded variables gets unbounded range.
+The cascade propagates through the entire call chain:
+
+    exec_rtype formal rs_val: nat -> [0, +inf)
+    _pct0 := rs_val -> [0, +inf)
+    sign_ext formal x := _pct0 -> [0, +inf)
+    mask := (1 << n) - 1 -> [0, +inf) (n is unbounded)
+    sign_bit := 1 << (n - 1) -> [0, +inf)
+    sign_ext := (x | (MASK ^ mask)) & MASK -> [0, +inf)
+
+### The fundamental difference from FCSP
+
+FCSP does not have CHP-3-style procedures with `nat` formals. In FCSP:
+
+- All variables are declared in a single process body with explicit
+  bit widths: `int(32) rs_val`, `int(6) opcode`
+- Every variable has a finite declared range in `*the-dcl-tbl*`
+- Even if assignments produce wider ranges, the declared range
+  constrains them via intersection
+
+The FCSP declared range acts as a CEILING that prevents overflow.
+CHP-3's `nat` formals provide no ceiling.
+
+### Code trace: why formals are not in *the-ass-tbl*
+
+The assignment table (`*the-ass-tbl*`) is built by
+`make-assignments-tbl` (`vars.scm:13`). It records:
+- `assign` statements: adds the LHS variable (line 80)
+- `recv` statements: adds the receive target (line 93)
+- `proc-call` eval: adds VAR-direction (`+` or `+-`) args (line 111)
+
+Input-direction (`-`) formals are NEVER on the LHS of an assignment.
+They appear only in expressions (RHS). Therefore `*the-ass-tbl*`
+has NO entry for them.
+
+In `var-ass-range` (`interval.scm:229`):
+`(ass-tbl 'retrieve id)` returns `'*hash-table-search-failed*`
+(a symbol). The subsequent `(map ...)` over this non-list yields
+`'()` (empty). So `id-ranges` = `'()`.
+
+In `get-id-range` (`interval.scm:295`):
+`(if (null? id-ranges) *range-complete* ...)` returns
+`*range-complete*` = `(-inf, +inf)`.
+
+In `update-id-range!` (`interval.scm:321`):
+`(range-contains? dcl-range id-range)` tests whether `[0, +inf)`
+contains `(-inf, +inf)`. It does not. Falls to `else` (line 332):
+returns `dcl-range` = `[0, +inf)`.
+
+The range stays `[0, +inf)`. `get-smallest-type` -> `make-uint-type`
+-> `range-infinite?` = TRUE -> returns `*default-int-type*` = unbounded.
+
+### Specific evidence (debug output from propose-types!)
+
+Running MiniMIPS procedures through `compile6!` with debug flag:
+
+    PROPOSE: rs_val => (integer #f #f () ())    -- formal, never assigned
+    PROPOSE: rt_val => (integer #f #f () ())    -- formal, never assigned
+    PROPOSE: _pct0 => (integer #f #f () ())     -- assigned from rs_val
+    PROPOSE: _pct1 => (integer #f #f () ())     -- assigned from rt_val
+    PROPOSE: run-pass-temp10 => (integer #f #f () ())  -- rs_val + rt_val
+    PROPOSE: run-pass-temp23 => (integer #f #f 34 ())  -- NARROWED (other source)
+
+Total: 330 variables proposed, 264 narrowed, 66 remain unbounded.
+The 264 that get narrowed are ones with finite-range sources
+(constants, bit masks, comparisons producing boolean 0/1).
+
+## 0c. Scratch Variable Allocation: FCSP vs CHP-3
+
+### FCSP: Process-level allocation (once)
+
+FCSP allocates `a, b, c : DynamicInt.T` in the Frame (process
+object), initialized once in the Build/Start procedure
+(`codegen-m3.scm:1046-1048`):
+
+    (* In Frame REVEAL: *)
+    a, b, c : DynamicInt.T;
+
+    (* In Build procedure, executed once: *)
+    frame.a := Mpz.New();
+    frame.b := Mpz.New();
+    frame.c := Mpz.New();
+
+Used throughout all block procedures as `frame.a`, `frame.b`.
+Lifetime: entire process execution. Cost: 3 Mpz.New() total.
+
+### CHP-3: Per-procedure allocation (every call)
+
+CHP-3 allocates `a, b, c` as VAR locals inside each generated
+PROCEDURE (`do-m3-procedure!`):
+
+    PROCEDURE m3__exec_95_rtype(...) =
+      VAR
+        a, b, c : DynamicInt.T;
+      BEGIN
+        a := Mpz.New(); b := Mpz.New(); c := Mpz.New();
+        ...
+
+Each procedure call allocates 3 fresh GMP objects.
+`decode_and_execute` also allocates 16 additional DynamicInt
+locals = 19 Mpz.New() per call. Over 50,000 MIPS instructions:
+approximately 950,000 GMP allocations.
+
+### Fix
+
+Hoist `a, b, c` to the process Frame (allocated once in Start).
+Pass them as additional parameters to procedures, or store in a
+global context accessible from all procedures. Alternatively,
+if propose-types! is fixed to narrow these temporaries to native
+types, the `a, b, c` scratch variables become unnecessary entirely
+(native ops don't need GMP scratch space).
 
 ## 1. Summary
 
@@ -261,42 +514,160 @@ its temporaries. The `decode_and_execute` procedure alone allocates
 19 Mpz objects per call (lines 4371-4389). Over 50,000 instructions,
 that is approximately 950,000 GMP allocations just for dispatch.
 
-## 10. Recommended Fix
+## 10. Root Cause Analysis (Updated)
 
-### Fix 1: Run propose-types! in the CHP-3 pipeline (primary)
+### Correction: propose-types! IS called
 
-The CHP-3 pipeline must call `propose-types!` after converting the
-CHP-3 S-expression to the cspc representation. This will assign
-concrete bit widths (e.g., UInt34 for 32+32 addition) to all
-temporaries, enabling native code generation.
+The original report incorrectly stated that `propose-types!` is not
+called. In fact, `compile6!` (`passes.scm:214`) calls `propose-types!`,
+and the CHP-3 driver calls `compile6!` for each procedure
+(`cast3c-driver.scm:1640`). The range analysis pipeline runs:
 
-**Where**: `cast3c-driver.scm`, in the compilation pipeline between
-adapter conversion and M3 code generation.
+    make-the-tables  -> seed-integer-ranges! -> close-integer-ranges! -> propose-types!
 
-**What**: Call `propose-types!` and ensure the range table
-(`*the-rng-tbl*`) is populated from the CHP-3 variable declarations
-and expression analysis.
+### What propose-types! actually produces
 
-### Fix 2: Use native set membership (secondary)
+Debug output from `propose-types!` on MiniMIPS (330 total variables):
 
-Even after Fix 1, verify that set membership bitmask tests use
-`Word.Shift` instead of `Mpz.ShiftNegMpz`. The bitmask literals
-should be classified as native integers since they fit in 63 bits.
+- **264 narrowed to concrete widths**: e.g., `run-pass-temp23 => (integer #f #f 34 ())`,
+  `lo => (integer #f #f 33 ())`, `prod-uniquify-temp8 => (integer #f #f 65 ())`
+- **66 remain unbounded**: `(integer #f #f () ())`
 
-If `propose-types!` does not handle this case, the adapter should
-emit set membership tests using the `bits` operator:
-`(bits mask op op)` extracts a single bit natively.
+The 66 unbounded variables fall into three categories:
 
-### Fix 3: Hoist Mpz.New() allocation (tertiary)
+**Category 1: Procedure call temporaries (`_pct*`, 36 variables)**
 
-Move `Mpz.New()` allocations from per-call to per-process
-initialization. The `a`, `b`, `c` scratch variables can be allocated
-once and reused across all procedure calls within a process.
+`cast3c-insert-proc-call-temps` (`cast3c-driver.scm:3513`) creates
+`_pct` variables to hold value-parameter copies before procedure
+calls. It uses the formal parameter's declared type (`ftype` at
+line 3588). When the formal is declared as `nat` (unbounded), the
+`_pct` variable inherits the unbounded type.
+
+Example: ArithOps declares `procedure sign_ext(-x : nat; -n : nat)`.
+The `-x : nat` formal has type `(integer #f #f () ())`. So the
+`_pct` copy for `x` gets `DynamicInt.T`.
+
+**Category 2: Procedure local variables (30 variables)**
+
+Variables like `a`, `b`, `mask`, `sign_bit`, `x`, `n`, `amt`,
+`sign_ext`, `arith_shr` are formal parameters and locals of
+ArithOps/MipsArith procedures. Their CHP-3 declarations use `nat`
+(unbounded natural), so the range analysis starts with `[0, +inf)`.
+
+The range analysis COULD narrow these if it tracked assignments,
+but these variables are assigned from other unbounded sources (the
+`_pct` copies), creating a cycle of unbounded types. The range
+analysis reaches a fixpoint without narrowing them.
+
+**Category 3: Set membership intermediates (run-pass-temp 318-329 etc.)**
+
+The set membership expansion `(>> mask op) & 1 != 0` creates
+temporaries for the bitmask shift. The bitmask literal (up to
+44 bits) gets `derive-type` = `*default-int-type*` = unbounded.
+The range analysis fails to narrow because the expression
+`(>> 0x3B00000000 op)` involves a large literal with unbounded
+shift amount. Result: DynamicInt -> Mpz for all dispatch tests.
+
+### The actual mechanism
+
+1. `derive-type` (`type.scm:63`) returns `*default-int-type*` =
+   `(integer #f #f () ())` for ALL temporaries (both FCSP and CHP-3).
+   This is by design -- "cleaning up will be done during a later pass."
+
+2. `seed-integer-ranges!` seeds the range table from `var1`
+   declarations. Unbounded vars get range `[0, +inf)`.
+
+3. `close-integer-ranges!` iterates assignments to narrow ranges.
+   For `temp := a + b` where both `a` and `b` have range
+   `[0, 2^32-1]`, the result gets range `[0, 2^33-1]` = 34 bits.
+
+4. `propose-types!` calls `get-smallest-type` on each range:
+   `[0, 2^33-1]` -> `(integer #f #f 34 ())` = UInt34.T.
+
+5. The problem: when procedure formals use `nat` (unbounded), the
+   seed range is `[0, +inf)`. The range analysis intersects
+   `[0, +inf)` (declared) with `[0, +inf)` (computed from
+   assignments), yielding `[0, +inf)`. No narrowing occurs.
+
+### Why FCSP does not have this problem
+
+FCSP does not use CHP-3-style procedures with `nat` formals. In FCSP,
+all variables are declared in a single process body with explicit
+bit widths: `int(32) rs_val`, `int(6) opcode`. The range analysis
+seeds these with concrete ranges and narrows all temporaries.
+
+### Quantitative impact
+
+The 66 unbounded variables generate the majority of the 679 Mpz calls:
+
+| Source | Variables | Impact |
+|--------|-----------|--------|
+| Procedure formals (nat) | 30 | All arithmetic in ArithOps uses Mpz |
+| _pct call temporaries | 36 | Every proc call copies args via Mpz |
+| Set membership temps | ~12 | Dispatch uses 7 Mpz ops per test |
+
+### a/b/c scratch variable allocation
+
+FCSP allocates `a, b, c : DynamicInt.T` in the **Frame** (process
+level), initialized once via `a := Mpz.New()` in the Build/Start
+procedure (codegen-m3.scm:1046-1048). These are reused across all
+block procedures as `frame.a`, `frame.b`, `frame.c`.
+
+CHP-3 allocates `a, b, c : DynamicInt.T` as **VAR locals** inside
+each `PROCEDURE`, with fresh `Mpz.New()` on every call
+(do-m3-procedure! in codegen-m3.scm). The `decode_and_execute`
+procedure allocates 3 scratch + 16 DynamicInt locals = 19 Mpz.New()
+per call. Over 50,000 instructions: approximately 950,000 GMP
+allocations.
+
+## 11. Recommended Fix (Updated)
+
+### Fix 1: Give procedure formals concrete types (primary)
+
+The ArithOps and MipsArith procedures declare formals as `nat`
+(unbounded). The adapter should propagate the CALLER's concrete
+type into the formal during procedure compilation, or the CHP-3
+source should use explicit width types:
+
+    procedure sign_ext(-x : word; -n : bits[6]) : word
+
+instead of:
+
+    procedure sign_ext(-x : nat; -n : nat) : nat
+
+This gives the range analysis concrete seeds (`[0, 2^32-1]` instead
+of `[0, +inf)`), allowing all downstream temporaries to narrow.
+
+### Fix 2: Force set membership to native (secondary)
+
+The set membership bitmask test `(>> mask op) & 1 != 0` should
+use `Word.Shift` directly. All bitmasks fit in 44 bits (well below
+the 63-bit native threshold). Two options:
+
+(a) The adapter should emit the bitmask as a typed expression
+    `(integer #f #f 44 ())` instead of a bare integer literal.
+
+(b) The code generator should detect `(>> literal var) & 1`
+    patterns and force native codegen when the literal fits in
+    63 bits.
+
+### Fix 3: Hoist a/b/c to process Frame (tertiary)
+
+CHP-3 procedure code generation (`do-m3-procedure!`) should reuse
+the process-level `a`, `b`, `c` scratch variables (already in the
+Frame) instead of allocating fresh ones per procedure call. This
+eliminates 3 Mpz.New() per call, saving approximately 150,000
+allocations over the full count10k run.
+
+### Fix 4: Hoist DynamicInt locals to Frame (tertiary)
+
+For the remaining DynamicInt locals that cannot be narrowed,
+allocate them once in the Frame and reuse across procedure calls,
+matching the FCSP pattern.
 
 ### Expected improvement
 
-With Fix 1 alone, the CHP-3 version should approach FCSP performance:
-most operations become native Word/INTEGER operations, eliminating
-the 5.3x Mpz overhead and the GMP allocation pressure. Expected
-speedup: 50--100x, bringing count10k from approximately 83 minutes
-down to approximately 1--2 minutes.
+Fix 1 alone eliminates approximately 66 of the 66 unbounded
+variables, converting approximately 500 of the 679 Mpz calls to
+native Word operations. Combined with Fix 3, expected speedup:
+50-100x.
