@@ -2111,4 +2111,167 @@ compilation unit boundaries.  Either capture the value in the
 \emph{caller} or use an unconditional assignment that does not
 depend on a guard.
 
+%% ============================================================
+\section{Formal Type Resolution Bug (\#40)}
+\label{sec:formal-type-bug}
+
+The interval analysis produces unbounded types for procedure
+formals because the declared type is not correctly resolved before
+the \fn{var1} declaration is created.
+
+\subsection{Symptom}
+
+A formal \m{-rs\_val~:~word} (where \m{word~=~bits[32]}) ends up
+in \fn{*the-dcl-tbl*} with range $[0, +\infty)$ instead of
+$[0, 2^{32}-1]$.  The intersection in \fn{update-id-range!} cannot
+narrow this to a finite range, so \fn{propose-types!} produces
+\m{(integer \#f \#f () ())} (unbounded).  Every temporary that
+depends on this formal inherits the unbounded type, causing GMP
+codegen throughout.
+
+\subsection{Root Cause}
+
+The formal's declared type travels through the pipeline as a
+named-type reference --- \m{(ident "word")} or
+\m{(named-type "word")} --- without resolution to the concrete
+type \m{(integer \#f \#f 32 ())}.  When \fn{make-intdecls}
+(\file{integer-types.scm}) builds \fn{*the-dcl-tbl*}, it calls
+\fn{get-type-range} on the \fn{var1} type.  An unresolved named
+type falls through to the default case, returning
+\fn{*range-complete*} or $[0, +\infty)$ for unsigned types.
+
+\subsection{Fix}
+
+Resolve named types in the formal's \fn{var1} declaration before
+it enters the pipeline.  In \fn{do-m3-procedure!} or
+\fn{cast3c-compile-all-procedures}, each formal's type must be
+resolved through \fn{*cast3c-type-defs-table*} (or the elaborator's
+type environment) to its concrete representation.  After resolution:
+
+\begin{lstlisting}
+(* Before: *)  (var1 (decl1 (id rs_val) (ident "word") -))
+(* After:  *)  (var1 (decl1 (id rs_val) (integer #f #f 32 ()) -))
+\end{lstlisting}
+
+With the concrete type in the \fn{var1}, \fn{get-type-range}
+returns $[0, 2^{32}-1]$, the intersection clamps all temporaries,
+and \fn{propose-types!} assigns finite widths throughout.
+
+%% ============================================================
+\section{Dual-Version Procedure Compilation}
+\label{sec:dual-version}
+
+CHP-3 allows unbounded types (\m{nat}, \m{int}) in procedure
+signatures.  A procedure declared as:
+
+\begin{lstlisting}
+procedure big_add(-a : nat; -b : nat) : nat =
+begin big_add := a + b end big_add;
+\end{lstlisting}
+
+\noindent
+must accept arbitrarily large inputs (GMP arithmetic).
+But most \emph{call sites} pass bounded values: if the caller
+knows \m{a} is \m{nat[32]} and \m{b} is \m{nat[32]}, the result
+fits in 33 bits --- native \m{Word} arithmetic, no GMP.
+
+\subsection{Design}
+
+For each procedure with one or more unbounded formals, emit
+\textbf{two} M3 \m{PROCEDURE}s:
+
+\begin{enumerate}[nosep]
+\item \textbf{Bounded version}: every unbounded \m{nat} formal
+  becomes \m{nat[64]} (\m{UInt64.T}); every unbounded \m{int}
+  becomes \m{int[64]} (\m{SInt64.T}).  The body compiles with
+  native \m{Word} operations throughout.
+\item \textbf{Unbounded version}: formals stay \m{DynamicInt.T}.
+  The body compiles with GMP operations (current behavior).
+\end{enumerate}
+
+Both versions have the same logic; only the types differ.  The
+pipeline compiles the procedure body twice, once with bounded
+declared types and once with unbounded.
+
+\subsection{Call Site Dispatch}
+
+When the caller's \fn{propose-types!} determines that all actual
+arguments to a procedure call fit within 64 bits (their proposed
+types have width $\le 64$), the codegen emits a call to the
+bounded version.  Otherwise, it emits a call to the unbounded
+version.
+
+\begin{lstlisting}
+(* Caller has: x : bits[32], y : bits[32] *)
+(* propose-types! proposes: x -> UInt32, y -> UInt32 *)
+(* Both fit in 64 bits -> call bounded version *)
+result := big_add_bounded(x, y);
+
+(* Caller has: x : nat (unbounded), y : nat (unbounded) *)
+(* propose-types! proposes: x -> DynamicInt, y -> DynamicInt *)
+(* One or more unbounded -> call unbounded version *)
+result := big_add_unbounded(x, y);
+\end{lstlisting}
+
+\subsection{Naming Convention}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Version & M3 name \\
+\midrule
+Bounded & \m{m3\_\_procname} (default) \\
+Unbounded & \m{m3\_\_procname\_\_dyn} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The bounded version is the default because most call sites will
+use it.  The unbounded version is the fallback for genuinely
+large values.
+
+\subsection{Implementation}
+
+\begin{enumerate}[nosep]
+\item \textbf{Signature analysis} (\file{cast3c-driver.scm}):
+  scan the procedure's formals.  If any formal has unbounded type,
+  mark the procedure for dual compilation.
+\item \textbf{Dual compilation} (\fn{cast3c-compile-all-procedures}):
+  for marked procedures, run the 9-pass pipeline twice ---
+  once with bounded formals (substitute \m{nat[64]}/\m{int[64]}
+  for unbounded), once with original formals.
+\item \textbf{Dual codegen} (\fn{do-m3-procedure!}):
+  emit two \m{PROCEDURE} declarations with distinct names.
+\item \textbf{Call-site selection} (\fn{codegen-m3.scm},
+  proc-call emission at line~2810):
+  check proposed types of actuals.  If all fit in 64 bits,
+  emit bounded call.  Otherwise, emit unbounded call.
+\item \textbf{Interface declaration}: both versions appear in
+  the \m{.i3} file so they can be called cross-module.
+\end{enumerate}
+
+\subsection{Interaction with Type Resolution Bug}
+
+Once the formal type resolution bug (\S\ref{sec:formal-type-bug})
+is fixed, procedures with \emph{bounded} formals (\m{bits[32]},
+\m{nat[8]}, etc.)\ compile natively without dual versioning.
+Dual versioning is only needed for procedures with genuinely
+unbounded formals (\m{nat}, \m{int} without brackets).
+
+For MiniMIPS, all procedures use bounded types (\m{word~=~bits[32]}).
+Fixing the type resolution bug eliminates the 100x slowdown without
+dual versioning.  Dual versioning is a future optimization for
+designs that use unbounded arithmetic.
+
+\subsection{Cost}
+
+\begin{itemize}[nosep]
+\item Code size: bounded procedures are typically smaller (no GMP
+  boilerplate), so the total increase is modest.
+\item Compilation time: two pipeline runs per dual procedure.
+  Acceptable for the 10--20 procedures in a typical design.
+\item Complexity: the call-site dispatch is a single \m{if} on
+  the proposed-type widths.  No runtime dispatch.
+\end{itemize}
+
 \end{document}
