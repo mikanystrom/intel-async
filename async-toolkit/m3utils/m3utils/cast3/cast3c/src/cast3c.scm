@@ -207,14 +207,50 @@
            (cast3c-signed-width lo hi)
            32)))
     ;; Named type: look up in the Phase E type-width table
-    ((eq? (car ty) 'named-type)
-     (let ((entry (assoc (cadr ty) *cast3c-type-widths*)))
-       (if entry (cdr entry) 32)))
+    ((memq (car ty) '(named-type id ident))
+     (let* ((raw (cadr ty))
+            (name (if (symbol? raw) (symbol->string raw) raw)))
+       (let ((entry (assoc name *cast3c-type-widths*)))
+         (if entry (cdr entry)
+             (let ((td (assoc name *cast3c-type-defs-table*)))
+               (if td
+                   (cast3c-type-bit-width (cdr td))
+                   (error "cast3c: unresolved named type width in cast3c-type-bit-width: " ty)))))))
 
     ;; Enum type: width from value count
     ((eq? (car ty) 'enum-type)
      (let ((count (length (cdr ty))))
        (cast3c-ceiling-log2 count)))
+
+    ;; Represents type: width from encoding of the underlying enum
+    ((eq? (car ty) 'represents-type)
+     (let* ((inner (cadr ty))
+            (encoding (caddr ty))
+            (inner-name (cond
+                         ((string? inner) inner)
+                         ((and (pair? inner) (memq (car inner) '(ident id named-type)))
+                          (let ((n (cadr inner)))
+                            (if (symbol? n) (symbol->string n) n)))
+                         (else #f)))
+            (enum-entry (if inner-name
+                            (assoc inner-name *cast3c-enum-types*)
+                            #f)))
+       (if (not enum-entry)
+           (if (pair? inner)
+               (cast3c-type-bit-width inner)
+               (error "cast3c: unresolved represents-type in cast3c-type-bit-width: " ty))
+           (let* ((values (cdr enum-entry))
+                  (count  (length values))
+                  (enc-name (if (and (pair? encoding)
+                                     (eq? (car encoding) 'encoding-named))
+                                (cadr encoding) #f)))
+             (cond
+              ((equal? enc-name "onehot") count)
+              ((or (equal? enc-name "ord") (equal? enc-name "gray"))
+               (cast3c-ceiling-log2 count))
+              (else
+               (let ((max-val (apply max (map cdr values))))
+                 (cast3c-ceiling-log2 (+ max-val 1)))))))))
 
     ;; Record type: sum of field widths
     ((eq? (car ty) 'record-type)

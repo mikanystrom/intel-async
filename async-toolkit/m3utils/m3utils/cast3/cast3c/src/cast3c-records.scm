@@ -402,6 +402,36 @@
        (apply + (map (lambda (f) (cast3c-resolve-type-width (caddr f)))
                      fields))))
 
+    ;; Represents type: width from encoding of the underlying enum
+    ((eq? (car ty) 'represents-type)
+     (let* ((inner (cadr ty))
+            (encoding (caddr ty))
+            (inner-name (cond
+                         ((string? inner) inner)
+                         ((and (pair? inner) (memq (car inner) '(ident id named-type)))
+                          (let ((n (cadr inner)))
+                            (if (symbol? n) (symbol->string n) n)))
+                         (else #f)))
+            (enum-entry (if inner-name
+                            (assoc inner-name *cast3c-enum-types*)
+                            #f)))
+       (if (not enum-entry)
+           (if (pair? inner)
+               (cast3c-resolve-type-width inner)
+               (error "cast3c: unresolved represents-type in cast3c-resolve-type-width: " ty))
+           (let* ((values (cdr enum-entry))
+                  (count  (length values))
+                  (enc-name (if (and (pair? encoding)
+                                     (eq? (car encoding) 'encoding-named))
+                                (cadr encoding) #f)))
+             (cond
+              ((equal? enc-name "onehot") count)
+              ((or (equal? enc-name "ord") (equal? enc-name "gray"))
+               (cast3c-ceiling-log2 count))
+              (else
+               (let ((max-val (apply max (map cdr values))))
+                 (cast3c-ceiling-log2 (+ max-val 1)))))))))
+
     ;; Array type: element_width * length.
     ;; Handles both new format (array-type (subrange-type lo hi) elem)
     ;; and old format (array-type lo hi elem).
