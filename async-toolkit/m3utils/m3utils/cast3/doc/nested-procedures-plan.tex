@@ -765,28 +765,20 @@ Input 100 produces output 105.
 %% --------------------------------------------------
 \subsection{Test B: Capture with Mutation}
 
-A procedure writes to a captured variable.
+A procedure writes to captured variables; the caller sees the
+mutations after the procedure returns.
 
 \begin{lstlisting}
 interface CaptureMutate;
   -L : port nat[8];
-  +R : port nat[8];
+  +R : port nat[16];
 end CaptureMutate.
 
 module CaptureMutate;
   reveal T = process
-    procedure accumulate(+-sum : nat[16]; -x : nat[8]) =
-    begin
-      sum := (sum + x) & 16rFFFF
-    end accumulate;
-
-    (* Lambda-lifted version would be identity since sum is
-       already a formal.  This test verifies manual +-
-       formals still work. *)
-
     procedure update(-x : nat[8]) =
     begin
-      count := count + 1;
+      count := (count + 1) & 16rFF;
       total := (total + x) & 16rFFFF
     end update;
 
@@ -806,7 +798,9 @@ begin end CaptureMutate.
 \end{lstlisting}
 
 \textbf{Expected:} After inputs 10, 20, 30: \m{total} = 10, 30, 60;
-\m{count} = 1, 2, 3.  The caller sees the mutations.
+\m{count} = 1, 2, 3.  Both \m{count} and \m{total} are captured
+(neither is a formal of \m{update}).  The caller sees the mutations
+because captured variables are passed as \m{VAR} formals.
 
 %% --------------------------------------------------
 \subsection{Test C: Multiple Captures}
@@ -1122,6 +1116,10 @@ begin end ExplicitFormals.
 A procedure defined inside a nested block captures a block-local
 variable.
 
+\textbf{Note:} This test requires issue~\#33 (inner-scope type and
+procedure declarations) to be resolved first.  The parser currently
+rejects procedure declarations inside CHP blocks.
+
 \begin{lstlisting}
 interface BlockCapture;
   -L : port nat[8];
@@ -1195,7 +1193,10 @@ begin end ConstCapture.
 %% --------------------------------------------------
 \subsection{Test N: Capture of Loop Variable}
 
-A procedure inside a loop body captures the loop induction variable.
+A procedure inside a loop body captures a process-level variable.
+
+\textbf{Note:} Like Test~L, this requires issue~\#33 (inner-scope
+procedure declarations).
 
 \begin{lstlisting}
 interface LoopCapture;
@@ -1229,37 +1230,45 @@ begin end LoopCapture.
 %% --------------------------------------------------
 \subsection{Test O: Type Error (Rejected by Elaborator)}
 
-A procedure captures a variable, but the type at the call site
-does not match.  This should be rejected as a semantic error.
+This test verifies that lambda-lifting preserves type safety.
+A captured variable has a specific declared type; the lambda-lifted
+\m{+-} formal must have exactly that type.  This test is not a
+type \emph{error} --- it verifies that the generated M3 code
+compiles without type mismatches.
+
+The interesting case: \m{wide\_var} is \m{nat[16]} but used in
+an expression with \m{nat[8]} operands.  CHP-3 expression
+arithmetic widens automatically (per LRM~\S12.1), so this is
+valid.  The lambda-lifted formal is \m{+-wide\_var~:~nat[16]},
+matching the variable's declared type.  The M3 \m{VAR} parameter
+has the correct width.
 
 \begin{lstlisting}
-interface TypeMismatch;
+interface WideCapture;
   -L : port nat[8];
   +R : port nat[16];
-end TypeMismatch.
+end WideCapture.
 
-module TypeMismatch;
+module WideCapture;
   reveal T = process
-    procedure use_narrow(-x : nat[8]) : nat[8] =
+    procedure compute(-x : nat[8]) : nat[16] =
     begin
-      use_narrow := (x + wide_var) & 16rFF  (* ERROR *)
-    end use_narrow;
+      compute := (x + wide_var) & 16rFFFF
+    end compute;
 
-    var wide_var : nat[16];     (* 16-bit *)
+    var wide_var : nat[16];
     begin
-      wide_var := 1000;         (* exceeds nat[8] *)
-      *[ var x : nat[8]; begin L?x; R!(use_narrow(x)) end ]
+      wide_var := 1000;
+      *[ var x : nat[8]; begin L?x; R!(compute(x)) end ]
     end;
 
-begin end TypeMismatch.
+begin end WideCapture.
 \end{lstlisting}
 
-\textbf{Expected:} The elaborator or lambda-lifter detects that the
-captured variable \m{wide\_var} has type \m{nat[16]}, which is used
-in an expression with \m{nat[8]} operands.  Whether this is an error
-depends on the LRM's type coercion rules.  At minimum, the
-lambda-lifted \m{+-wide\_var~:~nat[16]} formal ensures no silent
-truncation --- the \m{VAR} parameter has the declared width.
+\textbf{Expected:} Input 5 produces $5 + 1000 = 1005$.
+The captured \m{wide\_var} is \m{nat[16]}, the formal is
+\m{+-wide\_var~:~nat[16]}, and the M3 code compiles without
+type errors.
 
 
 %% ============================================================
@@ -1358,6 +1367,17 @@ Existing MiniMIPS code can be migrated incrementally:
   \m{PROCEDURE} body.  This requires restructuring
   \fn{do-m3-procedure!} to support nesting.  Decision: defer until
   a design requires it.  MiniMIPS has no procedure-in-procedure.
+
+  Note that the same \m{WITH frame} constraint applies: the outer
+  procedure is a top-level M3 \m{PROCEDURE} with no access to
+  \m{frame}.  Its captured variables are already lambda-lifted
+  formals.  An inner procedure capturing from the outer procedure
+  would capture from the outer's formals (which are stack-local),
+  not from \m{frame}.  M3's static link handles this case correctly
+  --- the inner \m{PROCEDURE} is nested inside the outer
+  \m{PROCEDURE} and sees its formals via the display.  Lambda-lifting
+  is only needed at the process-to-procedure boundary, not at the
+  procedure-to-procedure boundary.
 
 \item \textbf{Formal ordering stability.}  When both the programmer
   and the lambda-lifter provide formals, the programmer's declared
