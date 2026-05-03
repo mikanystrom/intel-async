@@ -1,0 +1,313 @@
+\documentclass[11pt]{article}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage[margin=1in]{geometry}
+
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=single,
+  language=Modula-2
+}
+
+\title{Channel Data Type Support for CHP-3\\
+\large Proposal for Issue \#31}
+\author{Mika Nystr\"om}
+\date{May 3, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Background}
+
+FCSP channels carry only integers, packed into \code{Word.T} arrays.
+CHP-3 must support all data types on channels: integers, booleans,
+enums, records, arrays, strings, and unbounded integers.  This
+document proposes how to achieve this with minimal changes to the
+runtime.
+
+\section{How the M3 Channel Runtime Works}
+
+The channel runtime lives in \file{csp/cspsimlib/src/}.
+
+\subsection{Two Generic Channel Implementations}
+
+There are \emph{two} generic channel implementations:
+
+\paragraph{Channel.ig / Channel.mg --- packed Word.T channels.}
+\leavevmode
+\begin{lstlisting}
+(* Channel.ig:22--23 *)
+TYPE
+  Item = ARRAY [ 0 .. NWords - 1 ] OF Word.T;
+\end{lstlisting}
+The data buffer is \code{REF ARRAY OF Item}
+(\file{Channel.mg:33}).  Data is copied by M3 array
+assignment (\file{Channel.mg:475}: \code{c.data[c.wr] := x}).
+\code{NWords} is computed from the type parameter's
+\code{Width} constant: \code{(Width - 1) DIV
+BITSIZE(Word.T) + 1} (\file{Channel.ig:20}).
+
+Each channel instantiation is parameterized by a \code{Type}
+module that provides \code{Width : CARDINAL} and \code{Brand
+: TEXT}.  The template (\file{channel.tmpl}) instantiates
+\code{UIntNChan} from \code{UIntN} modules.
+
+\paragraph{RefChannel.ig / RefChannel.mg --- DynamicInt.T channels.}
+\leavevmode
+\begin{lstlisting}
+(* RefChannel.ig:21 *)
+TYPE
+  Item = DynamicInt.T;
+\end{lstlisting}
+The data buffer is \code{REF ARRAY OF Item}
+(\file{RefChannel.mg:34}).  Data is copied via
+\code{Mpz.set()} (\file{RefChannel.mg:138}), which performs
+a deep copy of the arbitrary-precision integer.  This
+implementation was added for CHP-3 unbounded types.
+
+RefChannel takes no type parameter (the interface signature
+is \code{GENERIC INTERFACE RefChannel()}).  It provides the
+same API as Channel: \fn{Send}, \fn{SendNative},
+\fn{SendDynamic}, \fn{SendBoolean}, \fn{Recv},
+\fn{RecvNative}, \fn{RecvDynamic}, \fn{RecvProbe},
+\fn{SendProbe}, \fn{Lock}, \fn{Unlock}, \fn{Wait},
+\fn{Ready}, \fn{Unwait}.
+
+Both implementations subtype \fn{CspChannel.T}
+(\file{CspChannel.i3:9}), which is the common base used by
+the waiting-if implementation in \fn{CspChannelOps}.
+
+\subsection{Channel Object Structure}
+
+All channels share these fields via \fn{CspChannelRep}
+(\file{CspChannelRep.i3:78--138}):
+
+\begin{itemize}
+\item \code{wr, rd : CARDINAL} --- write and read pointers
+  into a circular buffer of size \code{slack + 1}.
+\item \code{slack : CARDINAL} --- buffering depth (0 =
+  synchronous, $>$0 = slack buffer).
+\item \code{width : CARDINAL} --- bit width of the data type.
+\item \code{waiter, selecter : Process.Closure} --- suspension
+  bookkeeping for blocking operations.
+\item \code{writer, reader : Process.Frame} --- constant
+  references to the connected processes.
+\end{itemize}
+
+\subsection{Send/Receive Protocol}
+
+Both implementations follow the same protocol:
+\begin{enumerate}
+\item \textbf{Send}: Copy data into \code{data[wr]}, advance
+  \code{wr}.  If buffer full, suspend (set \code{waiter},
+  return FALSE).  Wake blocked receiver if present.
+\item \textbf{Recv}: Copy data from \code{data[rd]}, advance
+  \code{rd}.  If buffer empty, suspend.  Wake blocked sender
+  if present.
+\end{enumerate}
+
+\section{What Data Type the Channel Slot Currently Uses}
+
+\begin{longtable}{lll}
+\toprule
+\textbf{Implementation} & \textbf{Item type} & \textbf{Copy method} \\
+\midrule
+Channel (packed) & \code{ARRAY [0..N-1] OF Word.T} & M3 array assignment \\
+RefChannel & \code{DynamicInt.T} & \code{Mpz.set()} (deep copy) \\
+\bottomrule
+\end{longtable}
+
+\section{CHP-3 Types and Channel Carrying}
+
+For each CHP-3 type, how it should be carried on a channel:
+
+\begin{longtable}{llll}
+\toprule
+\textbf{CHP-3 type} & \textbf{M3 runtime type} & \textbf{Channel impl.} & \textbf{Status} \\
+\midrule
+\code{bits[W]} & \code{NativeInt.T = INTEGER} & Channel(UIntW) & Works now \\
+\code{nat[W]} & \code{NativeInt.T} & Channel(UIntW) & Works now \\
+\code{sbits[W]} & \code{NativeInt.T} & Channel(SIntW) & Works now \\
+\code{int[lo..hi]} & \code{NativeInt.T} & Channel(SIntW) & Works now \\
+\code{bool} & \code{CspBoolean.T} & Channel(UInt1) & Works now \\
+\code{nat} (unbounded) & \code{DynamicInt.T} & RefChannel & Needs codegen \\
+\code{int} (unbounded) & \code{DynamicInt.T} & RefChannel & Needs codegen \\
+\code{string} & \code{TEXT} & \emph{new needed} & Not implemented \\
+enum & integer (ordinal) & Channel(UIntW) & Works now \\
+set & \code{bits[N]} mask & Channel(UIntN) & Works now \\
+record/struct & packed \code{Word.T} & Channel(UIntW) & Works now \\
+array of scalar & packed \code{Word.T} & Channel(UIntW) & Works now \\
+\code{nil} & no data & Channel(UInt1) & Works (1-bit sync) \\
+\bottomrule
+\end{longtable}
+
+\section{Is a New Channel Implementation Needed?}
+
+\textbf{For integers, booleans, enums, sets, records, and
+arrays: no.}  These all pack into \code{Word.T} arrays.  The
+existing \fn{Channel} generic handles them.  Records are
+packed/unpacked by the generated \fn{struct\_pack\_*/
+struct\_unpack\_*} procedures; the channel sees only
+\code{Word.T} data.
+
+\textbf{For unbounded integers: already done.}
+\fn{RefChannel} exists and handles \code{DynamicInt.T}.
+
+\textbf{For strings: a new channel variant would be needed.}
+\code{TEXT} in M3 is a heap-allocated reference type.  It
+cannot be packed into \code{Word.T}.  Options:
+\begin{itemize}
+\item A \fn{TextChannel} generic that stores \code{TEXT}
+  values (by reference, since M3 \code{TEXT} is immutable ---
+  sharing is safe).
+\item Reuse \fn{RefChannel} by converting \code{TEXT} to/from
+  \code{DynamicInt.T} (awkward but possible via
+  \code{CspString}).
+\item A \code{REFANY}-based channel (maximum flexibility, but
+  loses type safety and requires boxing/unboxing).
+\end{itemize}
+
+String channels are rare in hardware designs.  The recommended
+approach is to defer string channel support and error if
+attempted.
+
+\section{Do We Need M3 Generics or Does REFANY Suffice?}
+
+\textbf{M3 generics are the right approach.}  The existing
+\fn{Channel} generic is already parameterized by a type module.
+\fn{RefChannel} extends this pattern for unbounded types.
+
+A \code{REFANY}-based channel would work but loses type safety
+at the M3 level and adds boxing/unboxing overhead.  Since the
+channel generic infrastructure is already in place and all types
+that matter (integers of all sizes, booleans, structs) pack into
+\code{Word.T}, there is no practical need for \code{REFANY}.
+
+\section{Specific Changes Needed}
+
+\subsection{Codegen: RefChannel support (the main change)}
+
+The codegen (\file{csp/src/codegen-m3.scm}) must:
+
+\begin{enumerate}
+\item \textbf{Detect unbounded port types.}  When
+  \fn{m3-convert-port-type-scalar} sees a channel with
+  \code{standard.channel.ref} (the marker cast3c emits for
+  unbounded types), it should emit \code{RefChan} instead of
+  \code{UIntNChan}.
+
+\item \textbf{Emit RefChannel instantiation.}  The m3makefile
+  template generates \code{UIntNChan} from the channel
+  template.  For \code{RefChan}, a single non-parameterized
+  instantiation suffices:
+\begin{lstlisting}
+build_generic_intf("RefChan", "RefChannel", [], VISIBLE)
+build_generic_impl("RefChan", "RefChannel", ["CspDebug"])
+\end{lstlisting}
+  This can be done once in the cspsimlib m3makefile (or per
+  process if preferred).
+
+\item \textbf{Emit correct send/recv calls.}  For RefChannel
+  ports, codegen should emit:
+\begin{lstlisting}
+(* Send: *)
+IF NOT RefChan.SendDynamic(frame.port, value, cl)
+  THEN RETURN FALSE END
+
+(* Recv: *)
+IF NOT RefChan.RecvDynamic(frame.port, target, cl)
+  THEN RETURN FALSE END
+\end{lstlisting}
+  instead of the packed-word path that uses \fn{ToWordArray}.
+
+\item \textbf{Port declaration type.}  Unbounded ports should
+  be declared as \code{RefChan.Ref} instead of
+  \code{UIntNChan.Ref}.
+
+\item \textbf{CspPort.NewScalar.}  The \fn{m3-make-csp-channel}
+  function (\file{codegen-m3.scm:957--971}) dispatches on the
+  channel class (\code{node} vs \code{channel}).  For
+  unbounded channels, it should emit a call to instantiate a
+  \fn{RefChannel} object instead of a width-parameterized
+  \fn{Channel} object.
+\end{enumerate}
+
+\subsection{Files to modify}
+
+\begin{longtable}{ll}
+\toprule
+\textbf{File} & \textbf{Change} \\
+\midrule
+\file{csp/src/codegen-m3.scm} & Detect \code{standard.channel.ref},\\
+  & emit \code{RefChan} imports/declarations/send/recv \\
+\file{csp/cspsimlib/src/m3makefile} & Add \code{RefChan} instantiation \\
+\file{cast3/cast3c/src/cast3c-driver.scm} & Already emits \code{standard.channel.ref} \\
+  & for unbounded ports (no change needed) \\
+\bottomrule
+\end{longtable}
+
+\subsection{No changes needed}
+
+\begin{itemize}
+\item \textbf{cast3c adapter}: Already converts unbounded types
+  correctly (\code{nat-unbounded} $\to$ \code{(integer \#f \#f () ())}).
+\item \textbf{cast3c cellinfo}: Already emits
+  \code{standard.channel.ref} for unbounded ports.
+\item \textbf{cspc pipeline}: Handles unbounded integers natively
+  via \code{DynamicInt} --- no pipeline changes.
+\item \textbf{RefChannel runtime}: Already implemented with
+  \fn{SendDynamic}, \fn{RecvDynamic}, \fn{SendBoolean},
+  \fn{SendNative}, and full surrogate support.
+\item \textbf{Bool, enum, set, record channels}: All pack into
+  integers.  The existing \fn{Channel} generic handles them.
+  The cspc pipeline's struct pack/unpack infrastructure converts
+  records to/from integers before channel operations.
+\end{itemize}
+
+\section{Open Questions}
+
+\begin{enumerate}
+\item \textbf{String channels.}  Not currently needed for
+  hardware designs.  Propose: error at compile time if a string
+  port is declared.  If needed later, implement a
+  \fn{TextChannel} generic.
+
+\item \textbf{RefChannel in the m3makefile.}  Should the
+  \code{RefChan} instantiation live in cspsimlib (built once,
+  available to all processes) or be generated per-process?
+  Recommendation: cspsimlib, since the generic takes no type
+  parameters.
+
+\item \textbf{Width field for unbounded channels.}  The
+  \code{width} field in \fn{CspChannel.T} is set to 0 for
+  \fn{RefChannel} (\file{RefChannel.mg:340}).  This is fine ---
+  the width is only used for masking in the packed channel path.
+  Unbounded channels do not mask.
+
+\item \textbf{Probe on unbounded channels.}  \fn{RefChannel}
+  implements \fn{SendProbe} and \fn{RecvProbe} identically to
+  the packed channel (buffer occupancy check).  This is correct
+  --- probing is about channel state, not data type.
+\end{enumerate}
+
+\newpage
+\section*{Summary}
+
+The M3 channel runtime already has everything needed for CHP-3
+multi-type channels.  The packed \fn{Channel} generic handles
+all fixed-width types (integers, booleans, enums, sets, records,
+arrays).  The \fn{RefChannel} generic handles unbounded integers.
+The only work remaining is in \file{codegen-m3.scm}: detecting
+unbounded port types and emitting \fn{RefChan} calls instead of
+\fn{UIntNChan} calls.
+
+\end{document}
