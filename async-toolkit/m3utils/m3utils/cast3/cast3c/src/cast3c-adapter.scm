@@ -585,6 +585,25 @@
   (cond
     ((not (pair? ty)) ty)
 
+    ;; Unbounded nat/int: (nat-unbounded) / (int-unbounded)
+    ;; These use DynamicInt at runtime — empty width list means unbounded.
+    ((eq? (car ty) 'nat-unbounded) '(integer #f #f () ()))
+    ((eq? (car ty) 'int-unbounded) '(integer #f #t () ()))
+
+    ;; nat[N] shorthand: (nat-sugar-type (int-lit N))
+    ((eq? (car ty) 'nat-sugar-type)
+     (let ((w (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+                  (cadr (cadr ty))
+                  (if (number? (cadr ty)) (cadr ty) '()))))
+       (list 'integer #f #f w '())))
+
+    ;; int[N] shorthand: (int-sugar-type (int-lit N))
+    ((eq? (car ty) 'int-sugar-type)
+     (let ((w (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+                  (cadr (cadr ty))
+                  (if (number? (cadr ty)) (cadr ty) '()))))
+       (list 'integer #f #t w '())))
+
     ;; nat[lo..hi]: (nat-type lo hi)
     ;;   → (integer #f #f width ())
     ;; Width is computed from the range: ceiling-log2(hi+1) bits

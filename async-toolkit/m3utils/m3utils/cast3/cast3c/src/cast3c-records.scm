@@ -325,8 +325,17 @@
          (cadr (cadr ty))
          (if (number? (cadr ty)) (cadr ty) 32)))
 
+    ;; Unbounded types: no fixed width
+    ((memq (car ty) '(nat-unbounded int-unbounded)) #f)
+
     ;; nat[N]: (nat-sugar-type (int-lit N))
     ((eq? (car ty) 'nat-sugar-type)
+     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+         (cadr (cadr ty))
+         (if (number? (cadr ty)) (cadr ty) 32)))
+
+    ;; int[N]: (int-sugar-type (int-lit N))
+    ((eq? (car ty) 'int-sugar-type)
      (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
          (cadr (cadr ty))
          (if (number? (cadr ty)) (cadr ty) 32)))

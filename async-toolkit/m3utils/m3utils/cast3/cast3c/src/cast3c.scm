@@ -129,16 +129,24 @@
                         (ty   (cadddr port))
                         (width (cast3c-type-bit-width ty))
                         (chan-type
-                         (list 'channel
-                               (string->symbol
-                                (string-append "standard.channel.bd("
-                                               (number->string width) ")"))
-                               1
-                               (expt 2 width)
-                               'f
-                               (list (list 'port-definition 'D
-                                           (if (eq? dir 'in) 'out 'in)
-                                           (list 'node #t width))))))
+                         (if (eq? width 'unbounded)
+                             ;; Unbounded channel: no fixed bit width
+                             (list 'channel 'standard.channel.ref '(0)
+                                   1 0 'f
+                                   (list (list 'port-definition 'D
+                                               (if (eq? dir 'in) 'out 'in)
+                                               (list 'node #t 0))))
+                             ;; Bounded channel
+                             (list 'channel
+                                   (string->symbol
+                                    (string-append "standard.channel.bd("
+                                                   (number->string width) ")"))
+                                   1
+                                   (expt 2 width)
+                                   'f
+                                   (list (list 'port-definition 'D
+                                               (if (eq? dir 'in) 'out 'in)
+                                               (list 'node #t width)))))))
                    (list 'port-definition name dir chan-type)))
                ports))
          ;; Standard system ports that cspc expects on every process
@@ -161,7 +169,13 @@
 (define (cast3c-type-bit-width ty)
   (cond
     ((not (pair? ty)) 32)
+    ;; Unbounded types: no fixed width (DynamicInt at runtime)
+    ((memq (car ty) '(nat-unbounded int-unbounded)) 'unbounded)
     ((eq? (car ty) 'nat-sugar-type)
+     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+         (cadr (cadr ty))
+         32))
+    ((eq? (car ty) 'int-sugar-type)
      (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
          (cadr (cadr ty))
          32))

@@ -167,7 +167,13 @@
     ;; New format: (string #f) → unbounded
     ((eq? (car ty) 'string) 32)
     ;; Old format types
+    ;; Unbounded types: no fixed width (DynamicInt at runtime)
+    ((memq (car ty) '(nat-unbounded int-unbounded)) 'unbounded)
     ((eq? (car ty) 'nat-sugar-type)
+     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
+         (cadr (cadr ty))
+         (if (number? (cadr ty)) (cadr ty) 32)))
+    ((eq? (car ty) 'int-sugar-type)
      (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
          (cadr (cadr ty))
          (if (number? (cadr ty)) (cadr ty) 32)))
