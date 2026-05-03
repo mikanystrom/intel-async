@@ -368,7 +368,7 @@
     ;; set-diff (-): AND-NOT → a & (~b)
     ((eq? (car expr) 'set-diff)
      (list '& (cast3c-convert-expr (cadr expr))
-              (list 'not (cast3c-convert-expr (caddr expr)))))
+              (list '~ (cast3c-convert-expr (caddr expr)))))
 
     ;; set-eq (=): integer equality (bitmasks compared directly)
     ((eq? (car expr) 'set-eq)
@@ -383,7 +383,7 @@
     ;; set-subset (<=): (a & ~b) = 0
     ((eq? (car expr) 'set-subset)
      (list '== (list '& (cast3c-convert-expr (cadr expr))
-                        (list 'not (cast3c-convert-expr (caddr expr))))
+                        (list '~ (cast3c-convert-expr (caddr expr))))
                0))
 
     ;; -----------------------------------------------------------------
