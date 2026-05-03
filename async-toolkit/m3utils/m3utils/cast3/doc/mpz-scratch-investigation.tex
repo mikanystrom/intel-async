@@ -1,0 +1,225 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  frame=single,
+  breaklines=true,
+  columns=fullflexible,
+}
+
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\fn}[1]{\texttt{#1}}
+
+\title{Investigation: Caller-Managed Mpz Scratch Variables (\#43)}
+\author{Mika Nystrom}
+\date{May 3, 2026}
+
+\begin{document}
+\maketitle
+
+\section{How FCSP Handles Scratch Mpz}
+
+FCSP allocates scratch variables \texttt{a}, \texttt{b}, \texttt{c}
+\emph{once} during process construction and reuses them for the
+lifetime of the process.
+
+\subsection{Declaration}
+
+\file{csp/src/codegen-m3.scm}, line 730:
+\begin{lstlisting}
+(* dynamic scratchpad *)
+a, b, c : DynamicInt.T;
+\end{lstlisting}
+
+These are fields in the \texttt{Frame} record, allocated alongside
+all process state.  The function \fn{m3-write-shared-locals}
+(line 720) emits the Frame declaration.
+
+\subsection{Allocation}
+
+\file{csp/src/codegen-m3.scm}, lines 1046--1048 (inside
+\fn{m3-write-build-defn}):
+\begin{lstlisting}
+a := Mpz.New()
+b := Mpz.New()
+c := Mpz.New()
+\end{lstlisting}
+
+These are allocated once in the \texttt{Build} procedure,
+inside the \texttt{WITH frame = NEW(Frame, ...)} constructor.
+They are never freed or re-allocated during the process lifetime.
+
+\subsection{Access Pattern}
+
+Block procedures access scratch via \texttt{frame.a},
+\texttt{frame.b}, \texttt{frame.c}.  The function
+\fn{m3-scratch-prefix} (line 4120--4123) returns
+\texttt{"frame."} in process mode:
+\begin{lstlisting}
+(define (m3-scratch-prefix)
+  (if *procedure-codegen-mode* "" "frame."))
+\end{lstlisting}
+
+\section{How CHP-3 Handles Scratch Mpz (Current)}
+
+CHP-3 procedures allocate fresh Mpz scratch on \emph{every call}.
+
+\subsection{Declaration}
+
+\file{csp/src/codegen-m3.scm}, line 4362 (inside
+\fn{do-m3-procedure!}):
+\begin{lstlisting}
+VAR
+  a, b, c : DynamicInt.T;
+\end{lstlisting}
+
+These are \texttt{VAR} locals in the generated \texttt{PROCEDURE},
+not frame fields.
+
+\subsection{Allocation}
+
+Line 4392:
+\begin{lstlisting}
+a := Mpz.New(); b := Mpz.New(); c := Mpz.New();
+\end{lstlisting}
+
+This executes in the \texttt{BEGIN} block of the procedure---i.e.,
+on every call.
+
+\subsection{Cost}
+
+In the MiniMIPS design: 15 procedures, each allocating 3 scratch
+variables = 45 \fn{Mpz.New()} calls per instruction.  Plus 126
+\fn{Mpz.New()} for local Mpz variables that could be narrowed to
+native integers.  Total: 171 GMP allocations per MIPS instruction.
+
+\section{Lifetime Analysis of a, b, c}
+
+The scratch variables are used as temporaries within a single
+expression evaluation.  They are \emph{not} live across blocking
+points (procedures cannot block in CHP-3).
+
+Typical usage pattern (\fn{m3-compile-dynamic-binop}, line 2043):
+\begin{lstlisting}
+Mpz.set_si(a, operand1);
+Mpz.set_si(b, operand2);
+Mpz.add(result, a, b);
+\end{lstlisting}
+
+The variables \texttt{a} and \texttt{b} are set immediately before
+use and are dead after the operation completes.  Multiple operations
+in sequence reuse the same scratch:
+\begin{lstlisting}
+Mpz.set_si(a, x); Mpz.add(tmp1, a, y);  (* a dead *)
+Mpz.set_si(a, z); Mpz.mul(tmp2, a, w);  (* a reused *)
+\end{lstlisting}
+
+The third variable \texttt{c} is used in rare cases where a
+three-operand expression needs all three (e.g., struct pack/unpack
+operations, line 2622).
+
+\textbf{Key property:} Scratch lifetimes never span a statement
+boundary.  They are purely intra-expression temporaries.
+
+\section{Parallel Safety Analysis}
+
+FCSP's frame scratch (\texttt{frame.a}) is shared across all block
+procedures in the process.  This is safe because:
+
+\begin{enumerate}
+  \item The scheduler is cooperative---only one block procedure
+    runs at a time within a process.
+  \item Scratch lifetimes are intra-expression (see Section 3).
+  \item A block procedure either runs to completion or yields at a
+    blocking point.  Scratch is dead at yield points.
+\end{enumerate}
+
+For parallel composition (\texttt{<, i : N : body>}), each
+parallel branch becomes a separate closure with its own execution
+context.  However, all branches still share \texttt{frame.a/b/c}
+because the scheduler interleaves them (not true parallelism).
+
+\textbf{CHP-3 procedures} are called sequentially (never in
+parallel branches simultaneously), so caller-passed scratch would
+be safe in the same way.
+
+\section{Cost-Benefit: Is This Worth Fixing After Type Narrowing?}
+
+\subsection{Current State (Without Type Narrowing)}
+
+\begin{tabular}{lr}
+\toprule
+Metric & MiniMIPS \\
+\midrule
+Total Mpz.New() per instruction & 171 \\
+Scratch a,b,c allocations & 45 \\
+Local variable allocations & 126 \\
+Mpz operations per instruction & 685 \\
+\bottomrule
+\end{tabular}
+
+\subsection{After Type Narrowing (\#40)}
+
+With proper \fn{propose-types!} narrowing, most MIPS operations
+use 32-bit values that fit in native \texttt{Word.T}.  The only
+operations that genuinely need Mpz are:
+
+\begin{enumerate}
+  \item 64-bit multiply (MULT/MULTU): \texttt{bits[64]} product
+  \item Unpack operations on 32-bit instructions: these copy the
+    full 32-bit word to Mpz for bit extraction (6 occurrences)
+  \item Address arithmetic with carry (4 occurrences)
+\end{enumerate}
+
+\textbf{Estimate after narrowing:} 2--3 procedures would still
+use Mpz scratch (MULT/MULTU, DIV/DIVU).  The other 12 procedures
+would use only native Word operations---zero Mpz allocations.
+
+\subsection{Assessment}
+
+\begin{itemize}
+  \item \textbf{Type narrowing (\#40)} eliminates $\sim$95\% of
+    Mpz usage.  This is the high-value fix.
+  \item \textbf{Scratch reuse (\#43)} saves 3 Mpz.New() per
+    procedure call.  After narrowing, this saves 6--9 allocations
+    per MIPS instruction (the 2--3 procedures that still need Mpz).
+  \item \textbf{Complexity:} Caller-managed scratch requires
+    plumbing extra arguments through every procedure call site,
+    modifying \fn{do-m3-procedure!} signature generation, and
+    handling the parallel-safety invariant.
+\end{itemize}
+
+\textbf{Verdict:} After type narrowing, scratch reuse provides
+marginal benefit (6--9 fewer allocations vs. the hundreds
+eliminated by narrowing).  The implementation complexity is
+moderate.  \textbf{Recommend: defer \#43 until after \#40 is
+implemented, then re-evaluate.}
+
+\section{Recommended Approach (If Implemented)}
+
+If scratch reuse is implemented:
+
+\begin{enumerate}
+  \item Add \texttt{a, b, c : DynamicInt.T} to the process Frame
+    (already done for FCSP; need to emit for CHP-3 processes too).
+  \item Allocate them once in \fn{Build} (already done for FCSP).
+  \item Change \fn{do-m3-procedure!} to accept \texttt{VAR a, b,
+    c : DynamicInt.T} as extra formal parameters.
+  \item Change all procedure call sites to pass
+    \texttt{frame.a, frame.b, frame.c}.
+  \item In \fn{m3-scratch-prefix}, return \texttt{""} in procedure
+    mode (already correct---scratch is accessed as bare \texttt{a},
+    \texttt{b}, \texttt{c}).
+  \item Remove the \texttt{a := Mpz.New(); b := Mpz.New();
+    c := Mpz.New()} from the procedure body.
+\end{enumerate}
+
+This approach is safe because CHP-3 procedures are sequential
+(no parallel calls) and scratch lifetimes are intra-expression
+(no cross-statement aliasing).
+
+\end{document}
