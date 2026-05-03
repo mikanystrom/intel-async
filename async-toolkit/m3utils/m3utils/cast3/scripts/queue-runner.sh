@@ -26,9 +26,13 @@
 #
 # Dependencies: a prompt file may declare dependencies via a header:
 #   # DEPENDS: /tmp/prompt-foo.txt /tmp/prompt-bar.txt
-# The queue runner will NOT dispatch that prompt until none of its
-# dependencies remain in any queue (i.e., they have all been
-# dispatched or were never queued).
+# The queue runner will NOT dispatch that prompt until ALL dependencies
+# have been dispatched AND the dispatched agent has finished (is idle).
+#
+# Review gates: a prompt file may declare:
+#   # NEEDS-REVIEW
+# Dependent tasks will not be dispatched until the reviewer runs:
+#   bash cast3/scripts/mark-reviewed.sh /tmp/prompt-foo.txt
 
 set -euo pipefail
 
@@ -91,12 +95,62 @@ cooldown_ok() {
     (( elapsed >= COOLDOWN ))
 }
 
+# Track dispatched tasks: when a prompt is dispatched, record
+# (prompt-file, agent) so we can check completion later.
+# File format: one line per active dispatch: "prompt_path agent_letter"
+ACTIVE_DISPATCHES_FILE="$TMP/cast3-queue-active-dispatches"
+touch "$ACTIVE_DISPATCHES_FILE" 2>/dev/null || true
+
+# Record that a prompt was dispatched to an agent.
+record_dispatch() {
+    local prompt_file="$1" agent="$2"
+    echo "$prompt_file $agent" >> "$ACTIVE_DISPATCHES_FILE"
+}
+
+# Check if a previously dispatched prompt's agent has finished
+# (agent is no longer busy).  If so, remove the record and return 0.
+# If still busy, return 1.  If never dispatched, return 0.
+dispatch_completed() {
+    local prompt_file="$1"
+    if [[ ! -f "$ACTIVE_DISPATCHES_FILE" ]]; then
+        return 0
+    fi
+    local agent
+    agent=$(grep -F "$prompt_file" "$ACTIVE_DISPATCHES_FILE" 2>/dev/null \
+            | tail -1 | awk '{print $2}')
+    if [[ -z "$agent" ]]; then
+        return 0   # never dispatched or already cleaned up
+    fi
+    if agent_is_busy "$agent"; then
+        return 1   # agent still working on it
+    fi
+    # Agent is idle — task is complete.  Remove the record.
+    grep -vF "$prompt_file" "$ACTIVE_DISPATCHES_FILE" \
+        > "$ACTIVE_DISPATCHES_FILE.tmp" 2>/dev/null || true
+    mv "$ACTIVE_DISPATCHES_FILE.tmp" "$ACTIVE_DISPATCHES_FILE"
+    return 0
+}
+
+# Check whether a prompt file needs review before dependents proceed.
+# A prompt may declare: # NEEDS-REVIEW
+# Satisfied when mark-reviewed.sh creates the marker file.
+needs_review_satisfied() {
+    local prompt_file="$1"
+    if ! grep -qE '^#[[:space:]]*NEEDS-REVIEW' "$prompt_file" 2>/dev/null; then
+        return 0   # no review required
+    fi
+    local marker="$TMP/cast3-reviewed-$(echo "$prompt_file" | md5 -q 2>/dev/null \
+                   || md5sum <<< "$prompt_file" | cut -d' ' -f1)"
+    [[ -f "$marker" ]]
+}
+
 # Check whether a prompt file's dependencies are satisfied.
 # A prompt may declare dependencies via a header line:
 #   # DEPENDS: /tmp/prompt-foo.txt /tmp/prompt-bar.txt
-# A dependency is "satisfied" when it is NOT in any queue any longer
-# (either already dispatched or never queued).  Returns 0 if satisfied,
-# 1 if blocked.
+# A dependency is satisfied when:
+#   1. It is not in any queue (already dispatched or never queued), AND
+#   2. The agent that was dispatched the dependency has finished (is idle), AND
+#   3. If the dependency has NEEDS-REVIEW, the review marker exists.
 deps_satisfied() {
     local prompt_file="$1"
     local deps dep q
@@ -106,12 +160,21 @@ deps_satisfied() {
         return 0   # no dependencies
     fi
     for dep in $deps; do
+        # Check 1: still in a queue?
         for q in $TMP/cast3-queue-a $TMP/cast3-queue-b \
                  $TMP/cast3-queue-c $TMP/cast3-queue-d; do
             if [[ -f "$q" ]] && grep -Fxq "$dep" "$q"; then
-                return 1   # dep still queued somewhere
+                return 1   # dep still queued
             fi
         done
+        # Check 2: dispatched but agent still working?
+        if ! dispatch_completed "$dep"; then
+            return 1   # agent still busy with dependency
+        fi
+        # Check 3: needs review?
+        if [[ -f "$dep" ]] && ! needs_review_satisfied "$dep"; then
+            return 1   # awaiting review
+        fi
     done
     return 0
 }
@@ -162,6 +225,7 @@ dispatch_one() {
     log "agent $agent: dispatching $(basename "$prompt_file") (mode=$(get_mode), busy=$busy)"
     bash "$SCRIPT_DIR/tmux-agents.sh" send "$agent" "$(cat "$prompt_file")" >>"$LOG_FILE" 2>&1
     date +%s > "$LAST_DISPATCH_FILE"
+    record_dispatch "$prompt_file" "$agent"
 
     local remaining
     remaining=$(wc -l < "$queue" 2>/dev/null | tr -d ' ' || echo 0)
