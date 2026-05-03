@@ -1,0 +1,1371 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{Nested Procedures with Captured Variables}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\m}[1]{\texttt{#1}}
+
+\title{\textbf{Nested Procedures with Captured Variables}\\[6pt]
+       \large Implementation Plan for CHP-3 Lambda-Lifting}
+\author{Mika Nystr\"om}
+\date{May 2, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Problem Statement}
+\label{sec:problem}
+
+CHP-3 procedures close over their enclosing scope (LRM~\S19,
+lines~2307--2330 of \file{cast3-manual.tex}).  A procedure
+declared inside a process body can read and write variables from
+the enclosing process scope.  The LRM example:
+
+\begin{lstlisting}
+reveal T = process
+  procedure double(-x : nat) : nat =
+  begin
+    double := (x + bias) & MASK   (* bias from enclosing scope *)
+  end double;
+
+  var bias : nat;
+  begin
+    bias := 3;
+    *[ var x : nat; begin L?x; R!(double(x)) end ]
+  end;
+\end{lstlisting}
+
+Currently, this does not work.  MiniMIPS functions because every
+procedure explicitly passes every dependency as a formal parameter.
+The procedure \fn{exec\_rtype}, for example, declares ten formals
+--- three for the declared inputs plus seven \m{+-} parameters for
+process-level state (\m{branch\_pending}, \m{branch\_target},
+\m{hi}, \m{lo}, etc.).  This ``pass everything explicitly'' style
+is correct but verbose.  The LRM requires captured variables to work
+without being listed in the formals.
+
+\subsection{The Codegen Structure Constraint}
+\label{sec:constraint}
+
+The cspc code generator produces Modula-3 code with this structure:
+
+\begin{enumerate}[nosep]
+\item The process \m{Frame} is a heap-allocated \m{OBJECT} containing
+  all process-level variables
+  (\file{codegen-m3.scm} line~787:
+  \m{Frame = PubFrame BRANDED Brand \& " Frame " OBJECT}).
+\item Block procedures take a \m{cl~:~Closure} parameter
+  (line~804: \m{TYPE Block = PROCEDURE (cl : Closure) : BOOLEAN}).
+\item Inside each block procedure, \m{frame} is bound via
+  \m{WITH frame = cl.frame DO} (line~3648).
+\item Process variables are accessed as \m{frame.X} (line~910).
+\end{enumerate}
+
+The problem: \m{frame} is only bound inside the \m{WITH} block.
+M3 nested \m{PROCEDURE} declarations must appear in the declaration
+section (before \m{BEGIN}), where \m{frame} is not yet in scope.
+A nested procedure therefore cannot see \m{frame} --- M3's static
+link mechanism cannot help because the \m{frame} binding does not
+exist at the right scope level.
+
+The existing design document (\file{procedure-compilation.tex},
+\S3.2) evaluates two options for process-local procedures:
+
+\begin{description}[nosep]
+\item[Option A:] Explicit \m{Frame} parameter on top-level M3
+  procedures.  Process-local procedures receive \m{frame} as an
+  extra first parameter; callers pass \m{cl.frame}.
+\item[Option B:] Nest procedures inside \m{Build} so M3's static
+  link captures the frame.  Block procedures cannot call into
+  \m{Build}'s lexical scope without procedure variables and closure
+  allocation.
+\end{description}
+
+Option~A was recommended.  This plan implements a variant of
+Option~A using \textbf{lambda-lifting}: captured variables become
+extra \m{VAR} formals on the procedure, and call sites pass
+\m{frame.X} as actuals.  Lambda-lifting is simpler than passing the
+entire \m{Frame} object because:
+
+\begin{itemize}[nosep]
+\item The procedure's M3 signature is self-contained --- no
+  dependency on the \m{Frame} type declaration.
+\item Type safety is local: each captured variable has a declared
+  type in the procedure's formal list.
+\item It generalizes to procedure-in-procedure capture (a procedure
+  captures a variable from another procedure's stack frame via the
+  same mechanism).
+\item MiniMIPS already uses this pattern manually --- the
+  implementation just automates what the programmer currently does
+  by hand.
+\end{itemize}
+
+
+%% ============================================================
+\section{Lambda-Lifting Design}
+\label{sec:design}
+
+\subsection{Overview}
+
+Lambda-lifting transforms a procedure with free variables into a
+procedure with no free variables by adding extra formal parameters
+for each captured variable and passing the corresponding actuals at
+every call site.
+
+Given:
+\begin{lstlisting}
+procedure double(-x : nat) : nat =
+begin
+  double := (x + bias) & MASK
+end double;
+\end{lstlisting}
+
+where \m{bias} is a process variable and \m{MASK} is a constant,
+lambda-lifting produces:
+
+\begin{lstlisting}
+procedure double(-x : nat; +-bias : nat) : nat =
+begin
+  double := (x + bias) & MASK
+end double;
+\end{lstlisting}
+
+Constants (\m{MASK}) are not captured --- they are substituted at
+elaboration time by \fn{cast3c-substitute-constants}.
+
+Call sites are updated from \m{double(x)} to \m{double(x, bias)}.
+
+\subsection{Free Variable Identification}
+\label{sec:free-vars}
+
+A \textbf{free variable} in a procedure body is a variable that is:
+
+\begin{enumerate}[nosep]
+\item Referenced in the procedure body (read or written).
+\item Not declared as a formal parameter.
+\item Not declared as a local variable (in \m{var}\ldots\m{begin}\ldots\m{end}).
+\item Not a constant (already substituted by the pipeline).
+\item Not the procedure's own name (the return variable).
+\item Not a pipeline-generated temporary (identified by naming
+  convention: prefixes like \m{run-pass-temp}, \m{implement-local-if},
+  etc.).
+\end{enumerate}
+
+The analysis walks the procedure's AST body and collects all
+referenced identifiers.  It then subtracts the declared formals,
+local declarations, the return variable, and constants.  The
+remainder is the set of free variables that must be lifted.
+
+\subsection{Where in the Pipeline}
+\label{sec:where}
+
+Lambda-lifting runs \textbf{before the 9-pass compilation}, in the
+\fn{cast3c-compile-all-procedures} function
+(\file{cast3c-driver.scm} line~1496).  Specifically, it runs after:
+
+\begin{enumerate}[nosep]
+\item Constant substitution (\fn{cast3c-substitute-constants}) --- so
+  constants are already resolved and will not appear as free
+  variables.
+\item Procedure skeleton registration (\fn{cast3c-register-funcs!})
+  --- so the func-tbl knows about all procedures (for mutual
+  recursion).
+\item Enum reference substitution (\fn{cast3c-substitute-enum-refs})
+  --- so enum values are concrete integers.
+\end{enumerate}
+
+And before:
+
+\begin{enumerate}[nosep]
+\item The per-procedure compilation loop that calls \fn{compile1!}
+  through \fn{compile9!}.
+\item The \fn{do-m3-procedure!} code generation.
+\end{enumerate}
+
+The transformation has two phases:
+
+\begin{description}[nosep]
+\item[Phase 1: Analysis.]  For each procedure, compute the set of
+  free variables.  Store the result in a per-procedure table
+  (\fn{*procedure-captures*}).
+\item[Phase 2: Rewriting.]  (a)~Extend the \m{formals} node of each
+  func-def with extra formals for captured variables.
+  (b)~Update the func-tbl skeleton entries with the extended formals.
+  (c)~Rewrite all call sites (in procedure bodies and in the process
+  body) to pass the captured variables as extra actuals.
+\end{description}
+
+\subsection{Formal Extension}
+\label{sec:formal-ext}
+
+Each captured variable becomes a \m{+-}~(in-out) formal by default.
+The rationale: the procedure may read and write the captured
+variable, and the caller must see the modification.  The M3
+compilation emits \m{VAR} formals for \m{+-} parameters, giving
+alias semantics --- the procedure operates directly on the caller's
+storage.
+
+For read-only captures (the procedure never assigns to the captured
+variable), the formal could be \m{-}~(value/in) for efficiency.
+However, determining read-only status requires a write-analysis pass
+that adds complexity.  The conservative choice --- always \m{+-} ---
+is correct and matches MiniMIPS's manual convention.  Read-only
+optimization is deferred to a future phase.
+
+The formal's type is the declared type of the captured variable from
+the enclosing scope, obtained from the elaborator's type annotations
+in the AST.
+
+\subsection{Call Site Update}
+\label{sec:call-site}
+
+Every call to a lifted procedure must be extended with the captured
+actuals.  Call sites appear as \m{(proc-call~name~arg1~arg2~...)}
+nodes in the compiled AST (emitted by \fn{handle-func} in
+\file{inline.scm} line~215).
+
+The rewriter walks the AST (both procedure bodies and the process
+body) and, for each \m{proc-call} node whose target has entries in
+\fn{*procedure-captures*}, appends the captured variable identifiers
+as additional actuals.
+
+In the process body context, captured variables are process-level
+variables.  The codegen will format them as \m{frame.X} via the
+normal \fn{m3-format-varid} path (scope = \m{process} in the scope
+table, line~1425 of \file{codegen-m3.scm}).
+
+In a procedure body context, the captured variable is either:
+
+\begin{itemize}[nosep]
+\item A formal parameter of the calling procedure (if it was also
+  lambda-lifted into the caller) --- formatted as a bare name
+  (scope = \m{block}).
+\item A local variable of the calling procedure --- formatted as a
+  bare name.
+\end{itemize}
+
+This is handled automatically by \fn{m3-format-varid}: in procedure
+codegen mode, all variables are registered with scope \m{block}
+(\file{codegen-m3.scm} line~4136), so they emit as bare identifiers.
+
+
+%% ============================================================
+\section{Implementation in Specific Functions}
+\label{sec:impl}
+
+\subsection{New Data Structures}
+
+\begin{lstlisting}
+(* In cast3c-driver.scm *)
+(define *procedure-captures* '())
+  ;; Association list: (proc-name . (capture-id-1 capture-id-2 ...))
+  ;; Populated by Phase 1 analysis.
+
+(define *procedure-capture-types* '())
+  ;; Association list: (capture-id . declared-type-sexp)
+  ;; Maps each captured variable to its declared type from the
+  ;; enclosing scope.
+\end{lstlisting}
+
+\subsection{Phase 1: Free Variable Analysis}
+
+New function \fn{cast3c-compute-captures!} in
+\file{cast3c-driver.scm}:
+
+\begin{lstlisting}
+(define (cast3c-compute-captures! func-defs process-vars)
+  ;; func-defs : list of func-def S-expressions
+  ;; process-vars : alist of (name . type) for process-level vars
+  ;;
+  ;; For each func-def:
+  ;;   1. Collect all referenced identifiers in the body.
+  ;;   2. Subtract: formal names, local var names, return variable,
+  ;;      constants (already substituted).
+  ;;   3. Intersect with process-vars to get captures.
+  ;;   4. Store in *procedure-captures*.
+  ;;   5. Store types in *procedure-capture-types*.
+  ...)
+\end{lstlisting}
+
+The function \fn{find-referenced-vars} (from \file{symtab.scm})
+collects all identifier references.  Local variable declarations
+are extracted by walking the body for \m{var-decl} and
+\m{var-decl-init} nodes.  Formal names come from the
+\m{(formals~...)} node.
+
+\subsection{Phase 2a: Extend Formals}
+
+New function \fn{cast3c-lift-formals} in \file{cast3c-driver.scm}:
+
+\begin{lstlisting}
+(define (cast3c-lift-formals func-def captures capture-types)
+  ;; Returns a modified func-def with extra formals appended.
+  ;; Each capture becomes (formal "name" +- type).
+  ...)
+\end{lstlisting}
+
+This produces a new \m{formals} node.  Example:
+
+\begin{lstlisting}
+;; Original:
+(formals (formal "x" - (nat-type 8)))
+
+;; After lifting with capture of "bias":
+(formals (formal "x" - (nat-type 8))
+         (formal "bias" +- (nat-type 32)))
+\end{lstlisting}
+
+\subsection{Phase 2b: Update Func-Tbl Skeletons}
+
+After extending formals, the skeleton entries in
+\fn{*the-func-tbl*} must be updated:
+
+\begin{lstlisting}
+(define (cast3c-update-skeleton! proc-name new-formals)
+  ;; Look up the skeleton in *the-func-tbl*.
+  ;; Replace its formals node with new-formals.
+  ;; The inliner (handle-func in inline.scm) reads the skeleton
+  ;; to emit proc-call nodes --- the extended formals must be
+  ;; visible there.
+  ...)
+\end{lstlisting}
+
+This is critical: \fn{handle-func} (line~188--215 of
+\file{inline.scm}) checks \fn{procedure-def?} and emits
+\m{(proc-call name actuals...)}.  The actuals come from the call
+site in the source, not from the skeleton.  The skeleton's formals
+are used by other parts of the pipeline (type inference, etc.).
+
+\subsection{Phase 2c: Rewrite Call Sites}
+
+New function \fn{cast3c-rewrite-proc-calls} in
+\file{cast3c-driver.scm}:
+
+\begin{lstlisting}
+(define (cast3c-rewrite-proc-calls tree)
+  ;; Walk tree.  For each node:
+  ;;   - (call "name" actuals...) where name has captures:
+  ;;     append (ident "capture-id") for each captured var.
+  ;;   - (proc-call name actuals...) where name has captures:
+  ;;     same treatment.
+  ;; Returns modified tree.
+  ...)
+\end{lstlisting}
+
+This function is applied to:
+
+\begin{enumerate}[nosep]
+\item Each procedure body \textbf{before} it enters the 9-pass
+  pipeline (so procedure-to-procedure calls are updated).
+\item The process body \textbf{before} it enters the 9-pass pipeline
+  (so process-to-procedure calls are updated).
+\end{enumerate}
+
+Both rewrites happen in \fn{cast3c-compile-all-procedures} and
+\fn{cast3c-compile-sexp!} respectively.
+
+\subsection{Changes to Existing Functions}
+
+\subsubsection{\fn{cast3c-compile-all-procedures} (line~1496)}
+
+Insert the lambda-lifting phases between skeleton registration and
+the per-procedure compilation loop:
+
+\begin{lstlisting}
+(define (cast3c-compile-all-procedures sexp)
+  (let ((func-defs ...))
+    ;; --- NEW: Lambda-lifting ---
+    (let ((proc-vars (cast3c-collect-process-vars sexp)))
+      (cast3c-compute-captures! func-defs proc-vars)
+      (set! func-defs
+            (map (lambda (fd)
+                   (let* ((name (cadr fd))
+                          (caps (assoc name *procedure-captures*)))
+                     (if (and caps (not (null? (cdr caps))))
+                         (let ((lifted (cast3c-lift-formals
+                                        fd (cdr caps)
+                                        *procedure-capture-types*)))
+                           (cast3c-update-skeleton!
+                            name (caddr lifted))
+                           lifted)
+                         fd)))
+                 func-defs)))
+    ;; --- END NEW ---
+    ;; Continue with existing per-procedure compilation loop...
+    ))
+\end{lstlisting}
+
+\subsubsection{\fn{cast3c-compile-sexp!} (line~1660)}
+
+After \fn{cast3c-register-funcs!} and before the process body
+enters the pipeline, apply call-site rewriting:
+
+\begin{lstlisting}
+;; After existing Step 0a2:
+(let ((sexp (if (null? *procedure-captures*)
+                sexp
+                (cast3c-rewrite-proc-calls sexp))))
+  ;; Continue with existing Step 0b...
+  )
+\end{lstlisting}
+
+\subsubsection{\fn{do-m3-procedure!} (line~4114)}
+
+No changes needed.  The extended formals appear in the
+\m{proc-formals} argument passed by
+\fn{cast3c-compile-all-procedures} (line~1652).  The existing
+formal-emission loop (lines~4204--4281) already handles arbitrary
+numbers of formals with direction markers and types.
+
+\subsubsection{\fn{m3-format-varid} (line~1414)}
+
+No changes needed.  In procedure codegen mode, all variables
+are registered as scope \m{block} (line~4136), so captured
+variables that were lifted into formals emit as bare identifiers.
+In process codegen mode, captured variables at call sites are
+process-scope variables and emit as \m{frame.X}.
+
+\subsubsection{\fn{handle-func} in \fn{inline.scm} (line~167)}
+
+No changes needed.  The inliner checks \fn{procedure-def?} and
+emits \m{(proc-call name actuals...)}.  The actuals are the
+syntactic arguments from the call site, which now include the
+extra captured-variable arguments inserted by Phase~2c.
+
+\subsubsection{\fn{m3-compile-assign} / \fn{m3-compile-eval}}
+
+No changes needed.  The proc-call codegen
+(lines~2801--2839 and 3052--3069) formats all arguments via
+\fn{m3-format-designator}, which handles both process-scope
+(\m{frame.X}) and block-scope (bare name) variables.
+
+\subsection{Data Flow Summary}
+
+\begin{center}
+\begin{tabular}{@{}rll@{}}
+\toprule
+\textbf{Step} & \textbf{Function} & \textbf{Data} \\
+\midrule
+1 & \fn{cast3c-compute-captures!} &
+  Populates \fn{*procedure-captures*} \\
+2a & \fn{cast3c-lift-formals} &
+  Extends func-def formals nodes \\
+2b & \fn{cast3c-update-skeleton!} &
+  Updates \fn{*the-func-tbl*} entries \\
+2c & \fn{cast3c-rewrite-proc-calls} &
+  Rewrites call sites in all bodies \\
+3 & \fn{compile1!}\ldots\fn{compile9!} &
+  9-pass pipeline (unchanged) \\
+4 & \fn{do-m3-procedure!} &
+  Emits M3 PROCEDURE (unchanged) \\
+5 & \fn{do-m3!} &
+  Emits M3 process code (unchanged) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%% ============================================================
+\section{Interaction with Tasks}
+\label{sec:tasks}
+
+Tasks are inlined by \fn{handle-func} (lines~235--282 of
+\file{inline.scm}).  They use the CBR alias mechanism
+(lines~194--208): for \m{+} and \m{+-} formals, the alias table
+maps the formal identifier to the actual designator, and
+\fn{uniquify-function-text} substitutes accordingly.
+
+\subsection{Procedure Called from a Task Body}
+
+When a task body contains a procedure call, the task is inlined
+first (before the 9-pass pipeline), expanding its body into the
+process's AST.  The procedure call inside the expanded task body
+becomes a \m{proc-call} node in the process body.
+
+At call-site rewriting time (Phase~2c), the captured variables in
+the proc-call are process-level identifiers.  The inliner's CBR
+aliasing has already replaced the task's formal names with the
+actual designators.  The captured variables are not task formals
+--- they are process-level variables that the procedure references
+directly.
+
+Therefore: captured variables at a procedure call site inside a
+task body are process-level variables, formatted as \m{frame.X}
+by the codegen.  No special handling is needed.
+
+\subsection{Task Modifying a Captured Variable}
+
+If a task modifies a process variable that a procedure also captures,
+the task's modification is visible to the procedure because:
+
+\begin{enumerate}[nosep]
+\item The task is inlined --- its modifications operate directly on
+  \m{frame.X}.
+\item The procedure's captured formal is a \m{VAR} parameter aliasing
+  \m{frame.X}.
+\item Both access the same storage.
+\end{enumerate}
+
+Ordering is sequential (CHP-3 tasks and procedures cannot run in
+parallel with the caller), so there are no data races.
+
+
+%% ============================================================
+\section{Interaction with Blocking Operations}
+\label{sec:blocking}
+
+Procedures are pure computation --- they cannot block.  But a
+procedure may be called from a context where blocking has occurred.
+
+\subsection{Frame Re-read on Block Re-entry}
+
+The block procedure structure is:
+
+\begin{lstlisting}
+PROCEDURE Block_L0(cl : Closure) : BOOLEAN =
+  BEGIN
+    WITH frame = cl.frame DO
+      ...
+      result := my_proc(frame.x, frame.y);
+      ...
+    END
+  END Block_L0;
+\end{lstlisting}
+
+The \m{WITH frame = cl.frame DO} binding is established once at
+block entry.  Since \m{cl.frame} is a heap-allocated object, the
+binding is a reference --- \m{frame.X} always reads the current
+value from the heap.
+
+When the scheduler suspends and resumes this process (at a blocking
+point), it re-enters through the block's entry point, re-establishing
+the \m{WITH} binding.  All \m{frame.X} references see the latest
+values.
+
+\subsection{VAR Formals and Frame Fields}
+
+A captured variable passed as a \m{VAR} formal aliases the
+\m{frame.X} field.  The procedure sees the latest value because
+M3 \m{VAR} parameters are reference parameters --- they point to
+the same storage as the actual.  There is no copy.
+
+If a process variable is modified between two blocking points, and
+a procedure is called after the second blocking point, the procedure
+sees the value as of the second blocking point.  This is correct:
+the caller's \m{frame.X} is the single source of truth.
+
+
+%% ============================================================
+\section{Interaction with the Type System}
+\label{sec:types}
+
+\subsection{Type Invariance for VAR Parameters}
+
+M3 requires exact type equality for \m{VAR} parameters (not
+assignability, not subtype compatibility --- exact structural
+equality).  The CHP-3 LRM mirrors this rule for \m{+} and \m{+-}
+parameters (\S19, ``exact type match required'').
+
+For lambda-lifted captured variables, the formal's type must
+exactly match the actual's type.  The formal's type is set from
+the declared type of the captured variable in the enclosing scope
+(from the elaborator's type annotations in the AST).
+
+\subsection{Pipeline-Proposed vs.\ Declared Types}
+
+The cspc pipeline's type inference (\fn{compile6!}) may propose a
+different (narrower or wider) type for a variable than its declared
+type.  For example, the pipeline might propose \m{nat[7]} for a
+variable declared as \m{nat[8]} based on observed value ranges.
+
+For captured \m{VAR} formals, the codegen in \fn{do-m3-procedure!}
+(lines~4230--4276) already handles this:
+
+\begin{itemize}[nosep]
+\item Bounded declared types (e.g., \m{bits[N]}, \m{bool}): use
+  the declared type.  This ensures the procedure's formal type
+  matches the process body's variable declaration.
+\item Unbounded declared types (\m{nat}, \m{int}): use the pipeline's
+  proposed type.  The pipeline narrows these to concrete widths.
+\end{itemize}
+
+This logic applies unchanged to lambda-lifted formals.  The
+\fn{cast3c-lift-formals} function copies the declared type from the
+enclosing scope's variable declaration, and \fn{do-m3-procedure!}
+uses its existing bounded/unbounded dispatch to determine the M3
+type.
+
+\subsection{Ensuring Frame Field Types Match}
+
+The process body's Frame declaration uses declared types for process
+variables.  The \fn{m3-frame-variables} override in
+\file{cast3c-driver.scm} (line~3832) already ensures that
+proc-call \m{VAR} argument variables appear as Frame fields.  With
+lambda-lifting, the captured variables are already process-level
+variables and are already in the Frame.  No additional Frame field
+promotion is needed.
+
+
+%% ============================================================
+\section{Nested Procedures Calling Other Procedures}
+\label{sec:nested}
+
+\subsection{Shared Captures}
+
+Consider two procedures that both capture the same variable:
+
+\begin{lstlisting}
+reveal T = process
+  procedure add_bias(-x : nat) : nat =
+  begin add_bias := x + bias end add_bias;
+
+  procedure scale(-x : nat) : nat =
+  begin scale := add_bias(x) * factor end scale;
+
+  var bias, factor : nat;
+  begin ... end;
+\end{lstlisting}
+
+After lambda-lifting:
+
+\begin{lstlisting}
+  procedure add_bias(-x : nat; +-bias : nat) : nat = ...
+  procedure scale(-x : nat; +-bias : nat; +-factor : nat) : nat =
+  begin scale := add_bias(x, bias) * factor end scale;
+\end{lstlisting}
+
+\fn{scale} captures both \m{bias} and \m{factor}.  The call to
+\fn{add\_bias} inside \fn{scale}'s body passes \m{bias} --- which
+is \fn{scale}'s own \m{+-bias} formal.  Since both are \m{VAR}
+parameters, they all alias the same \m{frame.bias} field.
+
+The chain is: process body calls \m{scale(x, frame.bias,
+frame.factor)}.  Inside \fn{scale}, the call \m{add\_bias(x, bias)}
+passes \fn{scale}'s \m{bias} formal, which is a \m{VAR} alias for
+\m{frame.bias}.  Inside \fn{add\_bias}, the \m{bias} formal is
+a \m{VAR} alias for the same \m{frame.bias}.  All three levels
+see the same storage.
+
+\subsection{Transitive Capture Computation}
+
+When procedure~A calls procedure~B, and B captures a variable~\m{v},
+then A must also capture~\m{v} (unless A declares~\m{v} locally).
+This is \textbf{transitive closure} of the capture relation.
+
+The \fn{cast3c-compute-captures!} function must compute captures in
+dependency order or iterate to a fixed point:
+
+\begin{enumerate}[nosep]
+\item For each procedure, compute direct free variables (variables
+  referenced but not declared locally or as formals).
+\item For each call to another procedure, add that procedure's
+  captures to the caller's capture set (excluding variables the
+  caller declares locally or as formals).
+\item Repeat until no capture set changes (fixed point).
+\end{enumerate}
+
+For the MiniMIPS-scale designs (10--20 procedures, no deep nesting),
+two or three iterations suffice.  The fixed-point loop is bounded by
+the number of procedures times the number of process variables.
+
+\subsection{Ordering of Lifted Formals}
+
+All procedures in a scope must agree on the order of captured
+formals for a given variable.  The simplest convention: sort captured
+variables alphabetically.  This is deterministic and independent of
+analysis order.
+
+
+%% ============================================================
+\section{Test Battery}
+\label{sec:tests}
+
+Each test is a complete \m{.cast3} file with an interface, a module,
+and a CHP body that exercises the capture mechanism and prints the
+result.  The expected output is verified against the printed values.
+
+%% --------------------------------------------------
+\subsection{Test A: Basic Capture (Read Only)}
+
+A procedure reads a process variable that is not a formal.
+
+\begin{lstlisting}
+interface BasicCapture;
+  -L : port nat[8];
+  +R : port nat[8];
+end BasicCapture.
+
+module BasicCapture;
+  const OFFSET = 10;
+
+  reveal T = process
+    procedure add_offset(-x : nat[8]) : nat[8] =
+    begin
+      add_offset := (x + bias) & 16rFF
+    end add_offset;
+
+    var bias : nat[8];
+    begin
+      bias := 5;
+      *[ var x : nat[8]; begin L?x; R!(add_offset(x)) end ]
+    end;
+
+begin end BasicCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Input 3 produces output 8 (3~+~5).
+Input 100 produces output 105.
+
+%% --------------------------------------------------
+\subsection{Test B: Capture with Mutation}
+
+A procedure writes to a captured variable.
+
+\begin{lstlisting}
+interface CaptureMutate;
+  -L : port nat[8];
+  +R : port nat[8];
+end CaptureMutate.
+
+module CaptureMutate;
+  reveal T = process
+    procedure accumulate(+-sum : nat[16]; -x : nat[8]) =
+    begin
+      sum := (sum + x) & 16rFFFF
+    end accumulate;
+
+    (* Lambda-lifted version would be identity since sum is
+       already a formal.  This test verifies manual +-
+       formals still work. *)
+
+    procedure update(-x : nat[8]) =
+    begin
+      count := count + 1;
+      total := (total + x) & 16rFFFF
+    end update;
+
+    var count : nat[8];
+    var total : nat[16];
+    begin
+      count := 0;
+      total := 0;
+      *[ var x : nat[8]; begin
+           L?x;
+           update(x);
+           R!(total)
+         end ]
+    end;
+
+begin end CaptureMutate.
+\end{lstlisting}
+
+\textbf{Expected:} After inputs 10, 20, 30: \m{total} = 10, 30, 60;
+\m{count} = 1, 2, 3.  The caller sees the mutations.
+
+%% --------------------------------------------------
+\subsection{Test C: Multiple Captures}
+
+A procedure captures three variables of different types.
+
+\begin{lstlisting}
+interface MultiCapture;
+  -L : port nat[8];
+  +R : port nat[32];
+end MultiCapture.
+
+module MultiCapture;
+  reveal T = process
+    procedure compute(-x : nat[8]) : nat[32] =
+    begin
+      compute := ((x + offset) * scale + bias) & 16rFFFFFFFF
+    end compute;
+
+    var offset : nat[8];
+    var scale  : nat[8];
+    var bias   : nat[32];
+    begin
+      offset := 1;
+      scale  := 2;
+      bias   := 100;
+      *[ var x : nat[8]; begin L?x; R!(compute(x)) end ]
+    end;
+
+begin end MultiCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Input 5 produces $(5+1) \times 2 + 100 = 112$.
+
+%% --------------------------------------------------
+\subsection{Test D: Capture Through Procedure Call}
+
+Two procedures capture the same variable; one calls the other.
+
+\begin{lstlisting}
+interface ChainCapture;
+  -L : port nat[8];
+  +R : port nat[8];
+end ChainCapture.
+
+module ChainCapture;
+  reveal T = process
+    procedure inner(-x : nat[8]) : nat[8] =
+    begin
+      inner := (x + bias) & 16rFF
+    end inner;
+
+    procedure outer(-x : nat[8]) : nat[8] =
+    begin
+      outer := inner(x) * 2 & 16rFF
+    end outer;
+
+    var bias : nat[8];
+    begin
+      bias := 3;
+      *[ var x : nat[8]; begin L?x; R!(outer(x)) end ]
+    end;
+
+begin end ChainCapture.
+\end{lstlisting}
+
+\textbf{Expected:} After lifting, \fn{inner} has \m{+-bias} formal.
+\fn{outer} also gets \m{+-bias} (transitive closure) and passes it
+to \fn{inner}.  Input 4 produces $(4+3) \times 2 = 14$.
+
+%% --------------------------------------------------
+\subsection{Test E: Mix of Declared Formals and Captures}
+
+\begin{lstlisting}
+interface MixedFormals;
+  -L : port nat[8];
+  +R : port nat[8];
+end MixedFormals.
+
+module MixedFormals;
+  reveal T = process
+    procedure clamp(-x : nat[8]; -limit : nat[8]) : nat[8] =
+    begin
+      [ x + offset > limit -> clamp := limit
+      [] x + offset <= limit -> clamp := (x + offset) & 16rFF
+      ]
+    end clamp;
+
+    var offset : nat[8];
+    begin
+      offset := 10;
+      *[ var x : nat[8]; begin L?x; R!(clamp(x, 200)) end ]
+    end;
+
+begin end MixedFormals.
+\end{lstlisting}
+
+\textbf{Expected:} Input 180 produces 200 (clamped).
+Input 50 produces 60 ($50+10$).
+
+%% --------------------------------------------------
+\subsection{Test F: Capture of Record Field}
+
+The captured variable is a record; the procedure accesses a field.
+
+\begin{lstlisting}
+interface RecCapture;
+  -L : port nat[8];
+  +R : port nat[16];
+end RecCapture.
+
+module RecCapture;
+  type config_t = record
+    scale  : nat[8];
+    offset : nat[8]
+  end;
+
+  reveal T = process
+    procedure apply(-x : nat[8]) : nat[16] =
+    begin
+      apply := (x * cfg::scale + cfg::offset) & 16rFFFF
+    end apply;
+
+    var cfg : config_t;
+    begin
+      cfg::scale  := 3;
+      cfg::offset := 7;
+      *[ var x : nat[8]; begin L?x; R!(apply(x)) end ]
+    end;
+
+begin end RecCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Input 10 produces $10 \times 3 + 7 = 37$.
+The capture is the entire \m{cfg} record, passed as \m{+-cfg~:~config\_t}.
+
+%% --------------------------------------------------
+\subsection{Test G: Capture of Array}
+
+The captured variable is an array.
+
+\begin{lstlisting}
+interface ArrayCapture;
+  -L : port nat[2];
+  +R : port nat[8];
+end ArrayCapture.
+
+module ArrayCapture;
+  type lut_t = array [0..3] of nat[8];
+
+  reveal T = process
+    procedure lookup(-idx : nat[2]) : nat[8] =
+    begin
+      lookup := lut[idx]
+    end lookup;
+
+    var lut : lut_t;
+    begin
+      lut[0] := 10; lut[1] := 20;
+      lut[2] := 30; lut[3] := 40;
+      *[ var i : nat[2]; begin L?i; R!(lookup(i)) end ]
+    end;
+
+begin end ArrayCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Input 2 produces 30.
+
+%% --------------------------------------------------
+\subsection{Test H: Procedure Called from Task}
+
+A task is inlined; the procedure is called from within the
+inlined task body.
+
+\begin{lstlisting}
+interface TaskCallsProc;
+  -L : port nat[8];
+  +R : port nat[8];
+end TaskCallsProc.
+
+module TaskCallsProc;
+  reveal T = process
+    procedure transform(-x : nat[8]) : nat[8] =
+    begin
+      transform := (x + bias) & 16rFF
+    end transform;
+
+    task do_work(-in_port : port nat[8]; +out_port : port nat[8]) =
+    begin
+      var x : nat[8];
+      begin
+        in_port?x;
+        out_port!(transform(x))
+      end
+    end do_work;
+
+    var bias : nat[8];
+    begin
+      bias := 42;
+      *[ do_work(L, R) ]
+    end;
+
+begin end TaskCallsProc.
+\end{lstlisting}
+
+\textbf{Expected:} Input 10 produces 52.  The task is inlined;
+the procedure call inside the task body passes \m{frame.bias}.
+
+%% --------------------------------------------------
+\subsection{Test I: Procedure Called After Blocking}
+
+Variable modified, blocking op, then procedure call.
+
+\begin{lstlisting}
+interface PostBlock;
+  -L : port nat[8];
+  -M : port nat[8];
+  +R : port nat[8];
+end PostBlock.
+
+module PostBlock;
+  reveal T = process
+    procedure apply(-x : nat[8]) : nat[8] =
+    begin
+      apply := (x + factor) & 16rFF
+    end apply;
+
+    var factor : nat[8];
+    begin
+      factor := 0;
+      *[ var x, f : nat[8]; begin
+           L?x;     (* blocking *)
+           M?f;     (* blocking *)
+           factor := f;
+           R!(apply(x))   (* sees updated factor *)
+         end ]
+    end;
+
+begin end PostBlock.
+\end{lstlisting}
+
+\textbf{Expected:} Inputs $L=10$, $M=5$ produce $10+5=15$.
+The procedure sees the value of \m{factor} as set after the
+second blocking receive.
+
+%% --------------------------------------------------
+\subsection{Test J: Procedure Modifies Captured Variable}
+
+The caller sees the modification after the procedure returns.
+
+\begin{lstlisting}
+interface MutateCapture;
+  -L : port nat[8];
+  +R : port nat[16];
+end MutateCapture.
+
+module MutateCapture;
+  reveal T = process
+    procedure inc_counter(-amount : nat[8]) =
+    begin
+      counter := (counter + amount) & 16rFFFF
+    end inc_counter;
+
+    var counter : nat[16];
+    begin
+      counter := 0;
+      *[ var x : nat[8]; begin
+           L?x;
+           inc_counter(x);
+           R!(counter)
+         end ]
+    end;
+
+begin end MutateCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Inputs 10, 20, 30 produce cumulative outputs
+10, 30, 60.
+
+%% --------------------------------------------------
+\subsection{Test K: No Capture (Explicit Formals)}
+
+MiniMIPS-style: all dependencies are explicit.  Must still work.
+
+\begin{lstlisting}
+interface ExplicitFormals;
+  -L : port nat[8];
+  +R : port nat[8];
+end ExplicitFormals.
+
+module ExplicitFormals;
+  reveal T = process
+    procedure add(-a : nat[8]; -b : nat[8]) : nat[8] =
+    begin
+      add := (a + b) & 16rFF
+    end add;
+
+    var offset : nat[8];
+    begin
+      offset := 7;
+      *[ var x : nat[8]; begin L?x; R!(add(x, offset)) end ]
+    end;
+
+begin end ExplicitFormals.
+\end{lstlisting}
+
+\textbf{Expected:} Input 10 produces 17.  No captures needed ---
+\m{offset} is passed explicitly.  Lambda-lifting should be a no-op.
+
+%% --------------------------------------------------
+\subsection{Test L: Capture from Var-Begin-End Block}
+
+A procedure defined inside a nested block captures a block-local
+variable.
+
+\begin{lstlisting}
+interface BlockCapture;
+  -L : port nat[8];
+  +R : port nat[8];
+end BlockCapture.
+
+module BlockCapture;
+  reveal T = process
+    var base : nat[8];
+    begin
+      base := 0;
+      *[
+        var local_offset : nat[8];
+        begin
+          procedure adjust(-x : nat[8]) : nat[8] =
+          begin
+            adjust := (x + local_offset + base) & 16rFF
+          end adjust;
+
+          L?local_offset;
+          var inp : nat[8];
+          begin
+            L?inp;
+            R!(adjust(inp))
+          end
+        end
+      ]
+    end;
+
+begin end BlockCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Inputs $\text{local\_offset}=5$, $\text{inp}=10$
+produce $10+5+0=15$.  Both \m{local\_offset} (block variable) and
+\m{base} (process variable) are captured.
+
+%% --------------------------------------------------
+\subsection{Test M: Capture of Const (Should Be Inlined)}
+
+A procedure references a process-level constant.  Constants are
+substituted by \fn{cast3c-substitute-constants} before
+lambda-lifting runs.  The constant should not appear as a captured
+variable.
+
+\begin{lstlisting}
+interface ConstCapture;
+  -L : port nat[8];
+  +R : port nat[8];
+end ConstCapture.
+
+module ConstCapture;
+  const MASK = 16rFF;
+  const BIAS = 10;
+
+  reveal T = process
+    procedure transform(-x : nat[8]) : nat[8] =
+    begin
+      transform := (x + BIAS) & MASK
+    end transform;
+
+    begin
+      *[ var x : nat[8]; begin L?x; R!(transform(x)) end ]
+    end;
+
+begin end ConstCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Input 100 produces 110.  No captured variables
+--- \m{BIAS} and \m{MASK} are constants, already substituted.
+
+%% --------------------------------------------------
+\subsection{Test N: Capture of Loop Variable}
+
+A procedure inside a loop body captures the loop induction variable.
+
+\begin{lstlisting}
+interface LoopCapture;
+  -L : port nat[8];
+  +R : port nat[8];
+end LoopCapture.
+
+module LoopCapture;
+  reveal T = process
+    var sum : nat[16];
+    begin
+      sum := 0;
+      *[ var x : nat[8]; begin
+           L?x;
+           procedure add_to_sum(-v : nat[8]) =
+           begin
+             sum := (sum + v) & 16rFFFF
+           end add_to_sum;
+
+           add_to_sum(x);
+           R!(sum & 16rFF)
+         end ]
+    end;
+
+begin end LoopCapture.
+\end{lstlisting}
+
+\textbf{Expected:} Inputs 10, 20, 30 produce outputs 10, 30, 60
+(low 8 bits of cumulative sum).
+
+%% --------------------------------------------------
+\subsection{Test O: Type Error (Rejected by Elaborator)}
+
+A procedure captures a variable, but the type at the call site
+does not match.  This should be rejected as a semantic error.
+
+\begin{lstlisting}
+interface TypeMismatch;
+  -L : port nat[8];
+  +R : port nat[16];
+end TypeMismatch.
+
+module TypeMismatch;
+  reveal T = process
+    procedure use_narrow(-x : nat[8]) : nat[8] =
+    begin
+      use_narrow := (x + wide_var) & 16rFF  (* ERROR *)
+    end use_narrow;
+
+    var wide_var : nat[16];     (* 16-bit *)
+    begin
+      wide_var := 1000;         (* exceeds nat[8] *)
+      *[ var x : nat[8]; begin L?x; R!(use_narrow(x)) end ]
+    end;
+
+begin end TypeMismatch.
+\end{lstlisting}
+
+\textbf{Expected:} The elaborator or lambda-lifter detects that the
+captured variable \m{wide\_var} has type \m{nat[16]}, which is used
+in an expression with \m{nat[8]} operands.  Whether this is an error
+depends on the LRM's type coercion rules.  At minimum, the
+lambda-lifted \m{+-wide\_var~:~nat[16]} formal ensures no silent
+truncation --- the \m{VAR} parameter has the declared width.
+
+
+%% ============================================================
+\section{Migration and Backward Compatibility}
+\label{sec:compat}
+
+\subsection{Existing Code}
+
+All existing CHP-3 code (MiniMIPS) uses explicit formals for every
+dependency.  Lambda-lifting produces an empty capture set for these
+procedures, so no formals are added and no call sites are modified.
+The transformation is invisible.
+
+\subsection{FCSP Mode Isolation}
+
+Lambda-lifting is gated on \fn{(chp3-mode?)} (the
+\fn{*language-mode*} flag).  In FCSP mode:
+
+\begin{itemize}[nosep]
+\item Functions are inlined (not compiled as procedures).
+\item \fn{cast3c-compile-all-procedures} returns \m{""} for
+  non-CHP-3 mode (line~1522).
+\item No call-site rewriting occurs.
+\end{itemize}
+
+No FCSP behavior is affected.
+
+\subsection{Incremental Adoption}
+
+Existing MiniMIPS code can be migrated incrementally:
+
+\begin{enumerate}[nosep]
+\item First, verify that lambda-lifting is a no-op on MiniMIPS
+  (all capture sets are empty).
+\item Then, refactor one procedure at a time to remove explicit
+  formals for process-level state, letting lambda-lifting add
+  them automatically.
+\item Verify that the generated M3 code is identical (modulo
+  formal ordering).
+\end{enumerate}
+
+
+%% ============================================================
+\section{Implementation Schedule}
+\label{sec:schedule}
+
+\begin{longtable}{@{}clp{8cm}@{}}
+\toprule
+\textbf{Phase} & \textbf{Est.} & \textbf{Description} \\
+\midrule
+1 & 1~day &
+  Implement \fn{cast3c-compute-captures!} with transitive closure.
+  Unit test on MiniMIPS (expect empty capture sets). \\
+2 & 1~day &
+  Implement \fn{cast3c-lift-formals} and
+  \fn{cast3c-update-skeleton!}.
+  Verify that MiniMIPS procedures still compile unchanged. \\
+3 & 1~day &
+  Implement \fn{cast3c-rewrite-proc-calls}.
+  End-to-end test: simple capture (Test~A). \\
+4 & 2~days &
+  Full test battery (Tests~A--O).
+  Debug type mismatches, transitive captures, task interaction. \\
+5 & 1~day &
+  MiniMIPS refactoring: remove explicit formals from 2--3
+  procedures, verify identical M3 output. \\
+\bottomrule
+\end{longtable}
+
+
+%% ============================================================
+\section{Open Questions}
+\label{sec:open}
+
+\begin{enumerate}
+\item \textbf{Read-only optimization.}  Should the analysis
+  distinguish read-only captures (emitted as \m{-}~VALUE formals)
+  from read-write captures (\m{+-}~VAR formals)?  The conservative
+  \m{+-} is correct but may inhibit M3 compiler optimizations.
+  Decision: defer to Phase~2.
+
+\item \textbf{Block-local procedure declarations.}  Test~L shows
+  a procedure declared inside a loop body.  The current pipeline
+  extracts func-defs at the top level of the process body
+  (\fn{cast3c-extract-func-defs} walks the entire AST).  Block-local
+  func-defs are found and compiled, but their scope of valid
+  call sites is restricted to the enclosing block.  The elaborator
+  enforces this; the lambda-lifter does not need to check.
+
+\item \textbf{Deeply nested procedures.}  A procedure declared
+  inside another procedure (procedure-in-procedure) captures from
+  the enclosing procedure's stack frame.  The existing
+  \fn{do-m3-procedure!} compiles each procedure independently.
+  For procedure-in-procedure, the inner procedure would need to be
+  an M3 nested \m{PROCEDURE} inside the outer procedure's
+  \m{PROCEDURE} body.  This requires restructuring
+  \fn{do-m3-procedure!} to support nesting.  Decision: defer until
+  a design requires it.  MiniMIPS has no procedure-in-procedure.
+
+\item \textbf{Formal ordering stability.}  When both the programmer
+  and the lambda-lifter provide formals, the programmer's declared
+  formals come first, followed by the lambda-lifted captures in
+  sorted order.  This must be stable across compilations to avoid
+  M3 linker mismatches between interface and module.  The sort key
+  is the variable name (lexicographic).
+\end{enumerate}
+
+
+\end{document}
