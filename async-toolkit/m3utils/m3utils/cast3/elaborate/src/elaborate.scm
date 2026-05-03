@@ -13,6 +13,21 @@
 ;   (load "elab-typecheck.scm")
 ;   (load "elaborate.scm")
 ;; ===================================================================
+;; Strip enum-val wrappers
+;; ===================================================================
+
+;; After type checking, (enum-val <enum-type> <integer>) nodes are no
+;; longer needed.  Strip them back to bare integers so downstream
+;; consumers (interpreter, code generator) see the same representation
+;; as before.
+(define (strip-enum-vals tree)
+  (cond
+   ((not (pair? tree)) tree)
+   ((and (eq? (car tree) 'enum-val) (= (length tree) 3))
+    (caddr tree))
+   (else (map strip-enum-vals tree))))
+
+;; ===================================================================
 ;; Main elaboration pipeline
 ;; ===================================================================
 
@@ -922,6 +937,14 @@
                         (set! externals (cons item externals))))))
             (cddr decl))))
      decls)
+
+    ;; === Pass 5.5: Strip enum-val wrappers ===
+    ;; The resolver wraps enum member accesses as (enum-val <type> <int>)
+    ;; so the type checker can verify enum assignments. Now strip them
+    ;; back to bare integers for the code generator.
+    (set! processes (strip-enum-vals processes))
+    (set! const-defs (strip-enum-vals const-defs))
+    (set! externals (strip-enum-vals externals))
 
     ;; Build output
     `(flat-design ,@(reverse const-defs)

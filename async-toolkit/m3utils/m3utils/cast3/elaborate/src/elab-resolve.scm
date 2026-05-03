@@ -371,9 +371,20 @@
            `(set-member ,test ,set-ref)))
 
         ;; Type-referencing ops — resolve the type arg
-        ((bitsize bytesize first last)
+        ((bitsize bytesize)
          (let ((result (eval-const expr env)))
            (if (number? result) result expr)))
+
+        ;; first/last on enum types: preserve enum type info
+        ((first last)
+         (let* ((ty (resolve-type (cadr expr) env))
+                (result (eval-const expr env)))
+           (cond
+            ;; Enum type: wrap result in enum-val to preserve type
+            ((and (enum-type? ty) (number? result))
+             `(enum-val ,ty ,result))
+            ((number? result) result)
+            (else expr))))
 
         ((val rep abstract decode)
          ;; Keep structure, resolve sub-expressions
@@ -701,8 +712,8 @@
                      (cond
                       ((null? pairs)
                        (let find ((vs vals) (idx 0))
-                         (cond ((null? vs) 0)
-                               ((string=? (car vs) field) idx)
+                         (cond ((null? vs) `(enum-val ,enum-ty 0))
+                               ((string=? (car vs) field) `(enum-val ,enum-ty ,idx))
                                (else (find (cdr vs) (+ idx 1))))))
                       ((string=? (let ((k (car (car pairs))))
                                    (let ((dot (let scan ((i (- (string-length k) 1)))
@@ -711,7 +722,7 @@
                                                      (else (scan (- i 1)))))))
                                      (if dot (substring k (+ dot 1) (string-length k)) k)))
                                  field)
-                       (cadr (car pairs)))
+                       `(enum-val ,enum-ty ,(cadr (car pairs))))
                       (else (find-enc (cdr pairs)))))
                    (let find ((vs vals) (idx 0))
                      (cond
@@ -719,8 +730,8 @@
                        (elab-error (string-append
                         "Semantic error: '" field "' is not a value of enum type '"
                         base-name "'."))
-                       0)
-                      ((string=? (car vs) field) idx)
+                       `(enum-val ,enum-ty 0))
+                      ((string=? (car vs) field) `(enum-val ,enum-ty ,idx))
                       (else (find (cdr vs) (+ idx 1))))))))
             ;; Chained access: base is not a simple ident (e.g.,
             ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
@@ -732,7 +743,7 @@
                      (cond
                       ((null? vs)
                        `(member-access ,base-val ,field))
-                      ((string=? (car vs) field) idx)
+                      ((string=? (car vs) field) `(enum-val ,base-val ,idx))
                       (else (find (cdr vs) (+ idx 1)))))
                    `(member-access ,base-val ,field))))
             ;; Not an interface or enum — runtime record field access

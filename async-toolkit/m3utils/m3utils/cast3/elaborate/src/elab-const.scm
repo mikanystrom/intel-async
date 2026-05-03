@@ -23,6 +23,9 @@
         ;; Set-literal: return as-is (not a scalar constant)
         ((set-literal) expr)
 
+        ;; Enum value: (enum-val <enum-type> <integer>) → integer
+        ((enum-val) (caddr expr))
+
         ((id)
          (let* ((raw-name (cadr expr))
                 (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))

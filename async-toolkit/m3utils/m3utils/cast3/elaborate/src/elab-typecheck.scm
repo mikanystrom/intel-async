@@ -1624,6 +1624,10 @@
                          (resolve-type-fully (field-type (car fs)) type-env))
                         (else (floop (cdr fs))))))))))
 
+        ;; --- Enum value: (enum-val <enum-type> <integer>) → enum type ---
+        ((enum-val)
+         (cadr expr))
+
         ;; --- Array access: arr[idx] → element type ---
         ((array-access)
          (let ((arr-type (static-type-of (cadr expr) type-env)))
