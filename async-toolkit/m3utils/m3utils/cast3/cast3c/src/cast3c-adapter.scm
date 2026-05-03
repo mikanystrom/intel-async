@@ -207,13 +207,49 @@
     ((eq? (car expr) 'last)
      (cast3c-type-last (cadr expr)))
 
-    ((eq? (car expr) 'succ)
-     (let ((v (cast3c-convert-expr (cadr expr))))
-       (if (number? v) (+ v 1) (list '+ v 1))))
+    ;; number(T): count of values in enum type T.
+    ;; Compile-time constant.
+    ((eq? (car expr) 'number)
+     (let ((type-name (cast3c-resolve-type-name (cadr expr))))
+       (if type-name
+           (let ((count (cast3c-enum-count type-name)))
+             (if (> count 0) count
+                 ;; Not an enum — try bitsize-based count
+                 (cast3c-convert-expr (cadr expr))))
+           (cast3c-convert-expr (cadr expr)))))
 
+    ;; succ(x): if x has an enum type annotation (3rd arg), check bounds.
+    ;; succ(last(T)) is an error — emit assert(false) to abort.
+    ((eq? (car expr) 'succ)
+     (let ((v (cast3c-convert-expr (cadr expr)))
+           (type-name (if (> (length expr) 2)
+                          (cast3c-resolve-type-name (caddr expr))
+                          #f)))
+       (if (number? v)
+           (+ v 1)
+           (if (and type-name (> (cast3c-enum-count type-name) 0))
+               (let ((last-val (- (cast3c-enum-count type-name) 1)))
+                 (list 'if
+                   (list (list '== v last-val)
+                         (list 'eval (list 'call-intrinsic 'assert #f)))
+                   (list 'else (list '+ v 1))))
+               (list '+ v 1)))))
+
+    ;; pred(x): if x has an enum type annotation (3rd arg), check bounds.
+    ;; pred(first(T)) is an error — emit assert(false) to abort.
     ((eq? (car expr) 'pred)
-     (let ((v (cast3c-convert-expr (cadr expr))))
-       (if (number? v) (- v 1) (list '- v 1))))
+     (let ((v (cast3c-convert-expr (cadr expr)))
+           (type-name (if (> (length expr) 2)
+                          (cast3c-resolve-type-name (caddr expr))
+                          #f)))
+       (if (number? v)
+           (- v 1)
+           (if (and type-name (> (cast3c-enum-count type-name) 0))
+               (list 'if
+                 (list (list '== v 0)
+                       (list 'eval (list 'call-intrinsic 'assert #f)))
+                 (list 'else (list '- v 1)))
+               (list '- v 1)))))
 
     ((eq? (car expr) 'val)
      (cast3c-eval-val (cast3c-convert-expr (cadr expr)) (caddr expr)))
