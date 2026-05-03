@@ -351,6 +351,76 @@
     ((memq (car expr) '(nondet none)) 0)
 
     ;; -----------------------------------------------------------------
+    ;; Set operations: lowered to bitwise integer operations.
+    ;; Sets are bits[N] bitmasks — native Word operations.
+    ;; -----------------------------------------------------------------
+
+    ;; set-union (+): bitwise OR
+    ((eq? (car expr) 'set-union)
+     (list '| (cast3c-convert-expr (cadr expr))
+              (cast3c-convert-expr (caddr expr))))
+
+    ;; set-intersect (*): bitwise AND
+    ((eq? (car expr) 'set-intersect)
+     (list '& (cast3c-convert-expr (cadr expr))
+              (cast3c-convert-expr (caddr expr))))
+
+    ;; set-diff (-): AND-NOT → a & (~b)
+    ((eq? (car expr) 'set-diff)
+     (list '& (cast3c-convert-expr (cadr expr))
+              (list 'not (cast3c-convert-expr (caddr expr)))))
+
+    ;; set-eq (=): integer equality (bitmasks compared directly)
+    ((eq? (car expr) 'set-eq)
+     (list '== (cast3c-convert-expr (cadr expr))
+               (cast3c-convert-expr (caddr expr))))
+
+    ;; set-ne (#): integer inequality
+    ((eq? (car expr) 'set-ne)
+     (list '!= (cast3c-convert-expr (cadr expr))
+               (cast3c-convert-expr (caddr expr))))
+
+    ;; set-subset (<=): (a & ~b) = 0
+    ((eq? (car expr) 'set-subset)
+     (list '== (list '& (cast3c-convert-expr (cadr expr))
+                        (list 'not (cast3c-convert-expr (caddr expr))))
+               0))
+
+    ;; -----------------------------------------------------------------
+    ;; Set-literal: (set-literal (set-type base) member1 member2 ...)
+    ;; Each member resolves to an ordinal; emit bitmask 2^ord1 + 2^ord2 + ...
+    ;; -----------------------------------------------------------------
+
+    ((eq? (car expr) 'set-literal)
+     (let* ((members (cddr expr))
+            (ordinals
+             (map (lambda (m)
+                    (cond
+                      ((number? m) m)
+                      ((string? m)
+                       ;; Look up enum value by name (qualified or bare)
+                       (let ((dot-pos (cast3c-string-index-of m #\.)))
+                         (if dot-pos
+                             (let* ((type-name (substring m 0 dot-pos))
+                                    (val-name (substring m (+ dot-pos 1)
+                                                         (string-length m))))
+                               (or (cast3c-enum-lookup type-name val-name) 0))
+                             ;; Bare name: search all enums
+                             (let eloop ((enums *cast3c-enum-types*))
+                               (cond
+                                 ((null? enums) 0)
+                                 ((assoc m (cdr (car enums)))
+                                  => (lambda (entry) (cdr entry)))
+                                 (else (eloop (cdr enums))))))))
+                      ((and (pair? m) (memq (car m) '(int-lit)))
+                       (cadr m))
+                      (else (let ((v (cast3c-convert-expr m)))
+                              (if (number? v) v 0)))))
+                  members))
+            (mask (apply + (map (lambda (ord) (expt 2 ord)) ordinals))))
+       mask))
+
+    ;; -----------------------------------------------------------------
     ;; Set-member expansion to bitmask tests
     ;; -----------------------------------------------------------------
 
@@ -877,10 +947,22 @@
        (cast3c-convert-type (list 'named-type
                                    (if (symbol? member) (symbol->string member) member)))))
 
-    ;; Ghost types: option, map, seq, set → unbounded integer (placeholder)
+    ;; Ghost types: option, map, seq → unbounded integer (placeholder)
     ;; Ghost state is not compiled; these are elaboration-time only.
-    ((memq (car ty) '(option-type map-type seq-type set-type))
+    ((memq (car ty) '(option-type map-type seq-type))
      '(integer #f #f () ()))
+
+    ;; Set type: set of EnumType → bits[N] where N = number of enum values.
+    ;; Sets are represented as bitmasks — native Word operations throughout.
+    ;; (set-type (ident "color")) or (set-type (named-type "color"))
+    ((eq? (car ty) 'set-type)
+     (let* ((base-ty (cadr ty))
+            (type-name (cast3c-resolve-type-name base-ty))
+            (count (if type-name (cast3c-enum-count type-name) 0)))
+       (if (> count 0)
+           (list 'integer #f #f count '())
+           ;; Unknown base type: fall back to unbounded
+           '(integer #f #f () ()))))
 
     ;; Default: pass through (integer, boolean, string, and other
     ;; cspc-format types are already correct)
