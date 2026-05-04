@@ -297,6 +297,19 @@
   (cond
     ((not (pair? ty)) 32)
 
+    ;; Named type: resolve through type-defs table
+    ((memq (car ty) '(named-type id ident))
+     (let* ((raw (cadr ty))
+            (name (if (symbol? raw) (symbol->string raw) raw))
+            (td (assoc name *cast3c-type-defs-table*)))
+       (if td
+           (cast3c-resolve-type-width (cdr td))
+           (let ((w (assoc name *cast3c-type-widths*)))
+             (if w (cdr w) #f)))))
+
+    ;; Unbounded types
+    ((memq (car ty) '(nat-unbounded int-unbounded)) #f)
+
     ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL)
     ((eq? (car ty) 'integer)
      (let ((width (cadddr ty)))
@@ -447,7 +460,7 @@
             (elem-width (cast3c-resolve-type-width elem)))
        (if (and (number? lo) (number? hi) (number? elem-width))
            (* elem-width (+ 1 (- hi lo)))
-           (error "cast3c: unresolved array type width in cast3c-resolve-type-width: " ty))))
+           #f)))
 
     (else 32)))
 
