@@ -2111,16 +2111,26 @@
          )
 
     (let ((final-result
-           (if in-range
-               code
-               
-               (sa "BEGIN" dnl
-                   code ";" dnl
-                   
-                   m3-type ".ForceRange(" comp-lhs " , " comp-lhs ")" dnl
-                   "END" dnl)
-               )
-           ))
+           (cond
+             (in-range code)
+             ;; Unbounded DynamicInt: no ForceRange method.
+             ;; For unsigned unbounded (nat): check >= 0.
+             ;; For signed unbounded (int): no check needed.
+             ((string=? m3-type "DynamicInt")
+              (if (and (chp3-mode?)
+                       (integer-type? tgt-type)
+                       (not (eq? (caddr tgt-type) #t)))
+                  (sa "BEGIN" dnl
+                      code ";" dnl
+                      "IF Mpz.cmp_si(" comp-lhs
+                      ", 0) < 0 THEN <* ASSERT FALSE *> END" dnl
+                      "END" dnl)
+                  code))
+             (else
+              (sa "BEGIN" dnl
+                  code ";" dnl
+                  m3-type ".ForceRange(" comp-lhs " , " comp-lhs ")" dnl
+                  "END" dnl)))))
 
       (dis "m3-compile-dynamic-int-assign : x        : " x dnl)
       (dis "m3-compile-dynamic-int-assign : in-range : " in-range dnl)
