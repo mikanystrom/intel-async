@@ -82,6 +82,44 @@
 ;; REMOVED: old cast3c-type-bit-width definition (Phase 6).
 
 ;; ===================================================================
+;; Helpers for rep/abstract/decode encoding conversion
+;; ===================================================================
+
+(define (cast3c-resolve-type-name ty-expr)
+  (cond
+    ((string? ty-expr) ty-expr)
+    ((symbol? ty-expr) (symbol->string ty-expr))
+    ((not (pair? ty-expr)) #f)
+    ((memq (car ty-expr) '(ident named-type))
+     (cadr ty-expr))
+    ((eq? (car ty-expr) 'id)
+     (let ((n (cadr ty-expr)))
+       (if (symbol? n) (symbol->string n) n)))
+    ((eq? (car ty-expr) 'field-access)
+     (let ((field (caddr ty-expr)))
+       (if (string? field) field
+           (if (symbol? field) (symbol->string field) #f))))
+    (else #f)))
+
+(define (cast3c-emit-encoding-chain val-expr table)
+  (cons 'if
+    (append
+      (map (lambda (entry)
+             (list (list '== val-expr (car entry))
+                   (cdr entry)))
+           table)
+      (list (list 'else val-expr)))))
+
+(define (cast3c-emit-decoding-chain val-expr table)
+  (cons 'if
+    (append
+      (map (lambda (entry)
+             (list (list '== val-expr (cdr entry))
+                   (car entry)))
+           table)
+      (list (list 'else 0)))))
+
+;; ===================================================================
 ;; 1. Expression conversion: CHP-3 expressions → cspc expressions
 ;; ===================================================================
 
@@ -268,10 +306,45 @@
      (list '!= (cast3c-convert-expr (cadr expr)) 0))
 
     ;; -----------------------------------------------------------------
-    ;; Identity lowerings (rep, abstract, decode, some → inner expr)
+    ;; rep/abstract/decode: enum encoding conversion
     ;; -----------------------------------------------------------------
 
-    ((memq (car expr) '(rep abstract decode some))
+    ((eq? (car expr) 'rep)
+     (let* ((val-expr (cast3c-convert-expr (cadr expr)))
+            (type-name (cast3c-resolve-type-name (caddr expr))))
+       (if (or (not type-name) (cast3c-enum-is-ordinal? type-name))
+           val-expr
+           (let ((table (cast3c-enum-encoding-table type-name)))
+             (if (number? val-expr)
+                 (let ((enc (assoc val-expr table)))
+                   (if enc (cdr enc) val-expr))
+                 (cast3c-emit-encoding-chain val-expr table))))))
+
+    ((eq? (car expr) 'abstract)
+     (let ((val-expr (cast3c-convert-expr (cadr expr))))
+       (if (> (length expr) 2)
+           (let ((type-name (cast3c-resolve-type-name (caddr expr))))
+             (if (or (not type-name) (cast3c-enum-is-ordinal? type-name))
+                 val-expr
+                 (let ((table (cast3c-enum-encoding-table type-name)))
+                   (if (number? val-expr)
+                       (let ((ord (cast3c-enum-encoding-to-ordinal type-name val-expr)))
+                         (if ord ord val-expr))
+                       (cast3c-emit-decoding-chain val-expr table)))))
+           val-expr)))
+
+    ((eq? (car expr) 'decode)
+     (let* ((val-expr (cast3c-convert-expr (cadr expr)))
+            (type-name (cast3c-resolve-type-name (caddr expr))))
+       (if (or (not type-name) (cast3c-enum-is-ordinal? type-name))
+           val-expr
+           (let ((table (cast3c-enum-encoding-table type-name)))
+             (if (number? val-expr)
+                 (let ((ord (cast3c-enum-encoding-to-ordinal type-name val-expr)))
+                   (if ord ord val-expr))
+                 (cast3c-emit-decoding-chain val-expr table))))))
+
+    ((eq? (car expr) 'some)
      (cast3c-convert-expr (cadr expr)))
 
     ;; Nondet/none → 0 (simulation default)

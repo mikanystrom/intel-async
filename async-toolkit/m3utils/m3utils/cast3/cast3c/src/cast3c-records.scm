@@ -553,6 +553,48 @@
               #f))
         #f)))
 
+;; Check if an enum type uses ordinal encoding (0, 1, 2, ...).
+(define (cast3c-enum-is-ordinal? enum-name)
+  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+    (if entry
+        (let loop ((vs (cdr entry)) (i 0))
+          (cond ((null? vs) #t)
+                ((= (cdar vs) i) (loop (cdr vs) (+ i 1)))
+                (else #f)))
+        #f)))
+
+;; Get the value count for an enum type.
+(define (cast3c-enum-count enum-name)
+  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+    (if entry (length (cdr entry)) 0)))
+
+;; Map ordinal position → encoded value.
+(define (cast3c-enum-ordinal-to-encoding enum-name ordinal)
+  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+    (if (and entry (< ordinal (length (cdr entry))))
+        (cdr (list-ref (cdr entry) ordinal))
+        #f)))
+
+;; Map encoded value → ordinal position.
+(define (cast3c-enum-encoding-to-ordinal enum-name encoded)
+  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+    (if entry
+        (let loop ((vs (cdr entry)) (i 0))
+          (cond ((null? vs) #f)
+                ((= (cdar vs) encoded) i)
+                (else (loop (cdr vs) (+ i 1)))))
+        #f)))
+
+;; Get the full encoding table as an alist of (ordinal . encoded).
+(define (cast3c-enum-encoding-table enum-name)
+  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+    (if entry
+        (let loop ((vs (cdr entry)) (i 0) (acc '()))
+          (if (null? vs) (reverse acc)
+              (loop (cdr vs) (+ i 1)
+                    (cons (cons i (cdar vs)) acc))))
+        '())))
+
 ;; Get the bit width needed for an enum type.
 (define (cast3c-enum-width enum-name)
   (let ((entry (assoc enum-name *cast3c-enum-types*)))
