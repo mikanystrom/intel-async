@@ -1483,6 +1483,8 @@
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
 (define (cast3c-compile-all-procedures sexp)
+  ;; Clear procedure-signature import accumulator before compiling procedures.
+  (set! *procedure-signature-imports* '())
   (let ((func-defs
          ;; Filter out func-defs with skeleton bodies (already
          ;; registered as skeletons, no body to compile).
@@ -1957,12 +1959,12 @@
         ;; Step 10: Patch .imports and .i3 for ALL UIntN types.
         ;; Must run AFTER procedure injection (step 9) so procedure
         ;; types are included in the scan.
+        ;; Patch .i3 IMPORT lines for procedure types.
+        ;; (cast3c-patch-imports! removed — imports now tracked properly
+        ;; via *procedure-signature-imports* and CHP-3 var-intfs in do-m3!.)
         (if (chp3-mode?)
             (let* ((root (m3-ident (string->symbol proc-name)))
-                   (m3fn (string-append (build-dir) root ".m3"))
-                   (i3fn (string-append (build-dir) root ".i3"))
-                   (ipfn (string-append (build-dir) root ".imports")))
-              (cast3c-patch-imports! m3fn ipfn)
+                   (i3fn (string-append (build-dir) root ".i3")))
               (if (> (string-length proc-code) 0)
                   (cast3c-patch-i3-imports! i3fn))))
 
@@ -3325,78 +3327,11 @@
               (scan (+ i (string-length target)) (+ count 1))
               (scan (+ i 1) count))))))
 
-(define (cast3c-patch-imports! m3fn ipfn)
-  ;; Extract UIntN and SIntN widths from the .m3 file
-  (let ((tmp-u "/tmp/cast3c-patch-imports-u.txt")
-        (tmp-s "/tmp/cast3c-patch-imports-s.txt"))
-    (system (string-append
-      "grep -oE 'UInt[0-9]+' " m3fn
-      " | sed 's/UInt//' | sort -un"
-      " | tr '\\n' ' '"
-      " | sed 's/^/(/' | sed 's/$/)/' > " tmp-u))
-    (system (string-append
-      "grep -oE 'SInt[0-9]+' " m3fn
-      " | sed 's/SInt//' | sort -un"
-      " | tr '\\n' ' '"
-      " | sed 's/^/(/' | sed 's/$/)/' > " tmp-s))
-    (let ((current (call-with-input-file ipfn read))
-          (u-widths (call-with-input-file tmp-u read))
-          (s-widths (call-with-input-file tmp-s read))
-          (needed '()))
-      (if (pair? u-widths)
-          (for-each
-           (lambda (n)
-             (if (number? n)
-                 (begin
-                   (if (not (member (cons 'UInt n) current))
-                       (set! needed (cons (cons 'UInt n) needed)))
-                   (if (not (member (cons 'UIntOps n) current))
-                       (set! needed (cons (cons 'UIntOps n) needed))))))
-           u-widths))
-      (if (pair? s-widths)
-          (for-each
-           (lambda (n)
-             (if (number? n)
-                 (begin
-                   (if (not (member (cons 'SInt n) current))
-                       (set! needed (cons (cons 'SInt n) needed)))
-                   (if (not (member (cons 'SIntOps n) current))
-                       (set! needed (cons (cons 'SIntOps n) needed))))))
-           s-widths))
-      (if (not (null? needed))
-          (begin
-            ;; Update .imports file
-            (let ((final (append current needed)))
-              (let ((port (open-output-file ipfn)))
-                (write final port)
-                (newline port)
-                (close-output-port port)))
-            ;; Inject missing IMPORT lines into .m3 file after last IMPORT
-            (let ((inject ""))
-              (for-each
-               (lambda (entry)
-                 (let* ((kind (car entry))
-                        (n    (cdr entry))
-                        (prefix (cond ((eq? kind 'UInt) "UInt")
-                                      ((eq? kind 'SInt) "SInt")
-                                      ((eq? kind 'UIntOps) "UInt")
-                                      ((eq? kind 'SIntOps) "SInt")
-                                      (else "UInt")))
-                        (suffix (if (or (eq? kind 'UIntOps) (eq? kind 'SIntOps))
-                                    "Ops" ""))
-                        (mod-name (string-append prefix (number->string n) suffix)))
-                   (set! inject (string-append inject "IMPORT " mod-name ";\\n"))))
-               needed)
-              (system (string-append
-                "awk '/^IMPORT /{last=NR} {lines[NR]=$0} END{"
-                "for(i=1;i<=NR;i++){print lines[i];"
-                "if(i==last){printf \"" inject "\"}}}"
-                "' " m3fn " > " m3fn ".tmp && mv " m3fn ".tmp " m3fn)))
-            (display (string-append "cast3c: patched imports with "
-                                    (number->string (length needed))
-                                    " missing type(s)"))
-            (newline)))
-      (system (string-append "rm -f " tmp-u " " tmp-s)))))
+;; cast3c-patch-imports! DELETED (#45).
+;; Import tracking is now handled properly:
+;; - Procedure formal types via *procedure-signature-imports*
+;; - Proposed types via CHP-3 var-intfs in do-m3!
+;; Both are merged into the .imports file by do-m3! before writing.
 
 ;; Widen var1 type declarations in the process body based on procedure
 ;; formal types.  The pipeline can't see through proc-call boundaries,

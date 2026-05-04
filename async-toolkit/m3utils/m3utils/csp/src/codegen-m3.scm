@@ -4019,6 +4019,29 @@
 (define *the-decls* #f)
 (define *the-var-intfs* #f)
 
+;; Accumulator for UInt/SInt imports discovered during CHP-3 procedure
+;; code generation.  Procedure formals may reference types (e.g. UInt4.T)
+;; that are not tracked by m3-map-declbuild (which requires bigint widths).
+;; Entries are (UInt . N) or (SInt . N) pairs.  Cleared at the start of
+;; cast3c-compile-all-procedures; merged into the .imports file by do-m3!.
+(define *procedure-signature-imports* '())
+
+;; Parse a M3 type string like "UInt4.T" → (UInt . 4), "SInt8.T" → (SInt . 8).
+;; Returns #f for unrecognized patterns.
+(define (m3-type-string-to-import s)
+  (cond
+    ((and (> (Text.Length s) 6)
+          (string=? (Text.Sub s 0 4) "UInt")
+          (string=? (Text.Sub s (- (Text.Length s) 2) 2) ".T"))
+     (let ((n (string->number (Text.Sub s 4 (- (Text.Length s) 6)))))
+       (if n (cons 'UInt n) #f)))
+    ((and (> (Text.Length s) 6)
+          (string=? (Text.Sub s 0 4) "SInt")
+          (string=? (Text.Sub s (- (Text.Length s) 2) 2) ".T"))
+     (let ((n (string->number (Text.Sub s 4 (- (Text.Length s) 6)))))
+       (if n (cons 'SInt n) #f)))
+    (else #f)))
+
 (define (m3-write-debug-template di3wr)
   (define (intf . x) (Wr.PutText di3wr (apply string-append x)))
 
@@ -4085,6 +4108,29 @@
 
   (let* ((the-blocks text9)
          (the-decls  (gen-decls the-blocks *proposed-types*))
+
+         ;; CHP-3: scan procedure-internal declarations for concrete
+         ;; integer widths and register them for the .imports file.
+         ;; propose-types! may have widened temporaries beyond the
+         ;; original declared widths (e.g., UInt6 → UInt7 for carry).
+         (_proc-imports
+          (if (chp3-mode?)
+              (for-each
+               (lambda (v)
+                 (if (and (pair? v) (eq? (get-stmt-type v) 'var1))
+                     (let ((ty (get-var1-type v)))
+                       (if (and (integer-type? ty)
+                                (let ((w (cadddr ty)))
+                                  (and (number? w) (integer? w) (> w 0))))
+                           (let* ((w (cadddr ty))
+                                  (entry (if (eq? (caddr ty) #t)
+                                             (cons 'SInt w)
+                                             (cons 'UInt w))))
+                             (if (not (member entry *procedure-signature-imports*))
+                                 (set! *procedure-signature-imports*
+                                       (cons entry *procedure-signature-imports*))))))))
+               the-decls)
+              #f))
 
          ;; Build scope map: all variables are block scope (bare names).
          ;; No ports, no process scope, no parallel-dummy.
@@ -4225,6 +4271,12 @@
                 ;; VAR for + and +- parameters
                 (if (memq dir '(+ +-)) (w "VAR "))
                 (w m3id " : " m3t)
+                ;; CHP-3: register formal type for .imports
+                (if (chp3-mode?)
+                    (let ((imp (m3-type-string-to-import m3t)))
+                      (if (and imp (not (member imp *procedure-signature-imports*)))
+                          (set! *procedure-signature-imports*
+                                (cons imp *procedure-signature-imports*)))))
                 (loop (cdr fs) #f)))))
     (w ")")
     ;; Return type — always use declared type (the contract).
@@ -4423,10 +4475,29 @@
           (filter
            identity
            (uniq equal?
-                 (map m3-map-declbuild
-                      (map array-base-type
-                           (map get-decl1-type
-                                (map get-var1-decl1 the-decls)))))))
+                 (if (chp3-mode?)
+                     ;; CHP-3: include plain-number widths (not just bigints).
+                     ;; m3-map-declbuild rejects non-bigint widths because FCSP
+                     ;; generates UInt modules from templates, not .imports.
+                     ;; For CHP-3, all concrete widths must be in .imports.
+                     (map (lambda (ty)
+                            (if (and (integer-type? ty)
+                                     (let ((w (cadddr ty)))
+                                       (or (bigint? w)
+                                           (and (number? w) (integer? w) (> w 0)))))
+                                (let ((w (cadddr ty)))
+                                  (if (eq? (caddr ty) #t)
+                                      (cons 'SInt w)
+                                      (cons 'UInt w)))
+                                #f))
+                          (map array-base-type
+                               (map get-decl1-type
+                                    (map get-var1-decl1 the-decls))))
+                     ;; FCSP: original behavior (bigint widths only)
+                     (map m3-map-declbuild
+                          (map array-base-type
+                               (map get-decl1-type
+                                    (map get-var1-decl1 the-decls))))))))
 
          ;; find the necessary interfaces from struct declarations:
          (sdecls    *the-struct-decls*)
@@ -4439,7 +4510,9 @@
          (all-intfs0 (set-union m3-port-data-intfs
                                 m3-var-intfs
                                 m3-port-chan-intfs
-                                m3-struct-intfs))
+                                m3-struct-intfs
+                                ;; CHP-3: include types from procedure formals
+                                (if (chp3-mode?) *procedure-signature-imports* '())))
 
          ;; but we also need the Ops generics to be built:
          (all-intfs  (set-union all-intfs0 (ops-intfs all-intfs0)))
