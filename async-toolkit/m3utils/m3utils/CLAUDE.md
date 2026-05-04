@@ -1,5 +1,9 @@
 # CLAUDE.md
 
+**Coding practices:** Read `cast3/doc/coding-practices.tex` before
+writing any code. No hardcoded paths, respect abstraction boundaries,
+use library functions, short procedures, verify before committing.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## What This Is

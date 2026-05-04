@@ -1,0 +1,254 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{Coding Practices for CAST-3 / CHP-3 / cspc}}
+\author{Mika Nystr\"om}
+\date{May 4, 2026}
+
+\begin{document}
+
+\maketitle
+
+This document defines coding practices for all code in the
+CAST-3 compiler, the cspc pipeline, and supporting tools.
+Every agent (human or automated) working on this codebase
+must follow these rules.
+
+%% ============================================================
+\section{No Hardcoded Paths}
+
+Never hardcode absolute paths.  Not in scripts, not in Scheme
+code, not in M3 code, not in documentation examples.
+
+\begin{itemize}[nosep]
+\item Use environment variables: \fn{\$M3UTILS}, \fn{\$CM3\_BIN},
+  \fn{\$PATH}.
+\item Use relative paths from known roots.
+\item The build target directory is NOT always
+  \fn{ARM64\_DARWIN}.  Use \fn{\$TARGET} or
+  \fn{(Env.Get "TARGET")} or the quake variable
+  \fn{BUILD\_DIR}.  Never write \fn{ARM64\_DARWIN}
+  literally in code that could run on another platform.
+\end{itemize}
+
+%% ============================================================
+\section{Respect Abstraction Boundaries}
+
+The most important rule.  Read Chapter~2 of
+\emph{Structure and Interpretation of Computer Programs}
+(Abelson \& Sussman) if this is unfamiliar.
+
+If the codebase provides accessor functions for a data
+structure, \textbf{use them}.  Do not reach into the
+internal representation.
+
+\subsection{Wrong}
+
+\begin{lstlisting}
+(if (and (pair? x)
+         (eq? (car x) 'var1)
+         (pair? (cadr x))
+         (eq? (car (cadr x)) 'decl1))
+    (let ((ty (caddr (cadr x))))
+      ...))
+\end{lstlisting}
+
+This code knows that a \fn{var1} node is a list whose
+\fn{car} is the symbol \fn{var1}, whose \fn{cadr} is a
+\fn{decl1} node, and whose type is the \fn{caddr} of the
+\fn{decl1}.  If the representation ever changes, this code
+breaks silently.
+
+\subsection{Right}
+
+\begin{lstlisting}
+(if (eq? (get-stmt-type x) 'var1)
+    (let ((ty (get-var1-type (get-var1-decl1 x))))
+      ...))
+\end{lstlisting}
+
+This code uses the provided accessors.  If the representation
+changes, the accessors are updated in one place and all
+callers continue to work.
+
+\subsection{Finding the right accessors}
+
+Before writing code that inspects an AST node, search the
+codebase for existing accessor functions:
+
+\begin{lstlisting}
+grep "define.*get-var1" csp/src/*.scm
+grep "define.*get-stmt-type" csp/src/*.scm
+grep "define.*get-assign" csp/src/*.scm
+\end{lstlisting}
+
+The cspc pipeline has accessors for every node type in
+\file{cspc.scm} and related files.  The CHP-3 elaborator
+has accessors in \file{elab-util.scm}.  The parser grammar
+defines the node structure; the accessors define the API.
+
+If an accessor does not exist for what you need,
+\textbf{write one} and put it with the others.  Do not
+inline the structure access.
+
+%% ============================================================
+\section{Scheme Coding Style}
+
+\subsection{Short procedures}
+
+A procedure should fit on a screen (30--40 lines).  If it
+is longer, factor it into named helper procedures.  Each
+helper should have a clear purpose expressible in a short
+comment or a self-documenting name.
+
+\subsection{Use the libraries}
+
+The mscheme environment provides extensive libraries.
+Before reimplementing something, check:
+
+\begin{itemize}[nosep]
+\item \fn{filter}, \fn{map}, \fn{for-each}, \fn{apply},
+  \fn{append}, \fn{assoc}, \fn{member} --- standard Scheme.
+\item \fn{set-union}, \fn{set-diff}, \fn{set-intersect}
+  --- set operations on lists (cspc utilities).
+\item \fn{make-hash-table}, \fn{atom-hash}, \fn{Text.Hash}
+  --- hash tables with proper equality.
+\item \fn{visit-stmt}, \fn{visit-expr} --- AST traversal
+  (never write your own recursive walker).
+\item \fn{find-stmts}, \fn{find-referenced-vars} ---
+  AST queries.
+\item \fn{stringify} --- S-expression to string.
+\end{itemize}
+
+\subsection{Use mscheme's M3 bindings}
+
+mscheme can call any Modula-3 procedure exposed via
+\fn{SchemeStubs}.  Use this when M3 provides what you need:
+
+\begin{itemize}[nosep]
+\item \fn{Fmt.Int}, \fn{Fmt.Real} --- formatting.
+\item \fn{Text.Length}, \fn{Text.Sub}, \fn{Text.Equal}
+  --- string operations.
+\item \fn{FileWr.Open}, \fn{Wr.PutText}, \fn{Wr.Close}
+  --- file I/O.
+\item \fn{Env.Get} --- environment variables.
+\item \fn{Time.Now} --- wall-clock time.
+\item \fn{Process.Exit} --- clean exit with status code.
+\end{itemize}
+
+Do NOT reimplement M3 functionality in pure Scheme.  If the
+M3 standard library has it, use it.
+
+\subsection{Naming conventions}
+
+\begin{itemize}[nosep]
+\item Predicates end in \fn{?}: \fn{integer-type?},
+  \fn{chp3-mode?}, \fn{array-port?}.
+\item Mutating procedures end in \fn{!}: \fn{compile6!},
+  \fn{set!}, \fn{register-cbr-alias!}.
+\item Global mutable state is wrapped in \fn{*asterisks*}:
+  \fn{*the-func-tbl*}, \fn{*mask-imports*}.
+\item Use \fn{kebab-case}, not \fn{camelCase} or
+  \fn{snake\_case}.
+\end{itemize}
+
+\subsection{Comments}
+
+\begin{itemize}[nosep]
+\item Every global variable: one-line comment saying what it
+  holds, when it is set, and when it is cleared.
+\item Every non-trivial procedure: one-line comment saying
+  what it does, what it takes, what it returns.
+\item Do NOT comment obvious code.  \fn{;; increment x}
+  above \fn{(set! x (+ x 1))} is noise.
+\item Do comment \emph{why}, not \emph{what}.
+\end{itemize}
+
+%% ============================================================
+\section{Build System}
+
+\subsection{No stale artifacts}
+
+The verification script (\file{verify-minimips.sh}) is the
+gate.  Every change must pass it.  The script deletes all
+derived files and rebuilds from source.  If your change
+passes incrementally but fails from clean, it is broken.
+
+\subsection{Platform independence}
+
+The target directory name comes from the platform.  Never
+write \fn{ARM64\_DARWIN} in code.  Use:
+
+\begin{itemize}[nosep]
+\item In shell: \fn{\$TARGET} or detect via \fn{cm3}.
+\item In quake: \fn{BUILD\_DIR}.
+\item In Scheme: \fn{(Env.Get "TARGET")} or pass as
+  argument.
+\end{itemize}
+
+\subsection{Dependencies}
+
+If package A imports package B, then B must be built before
+A.  The build script must reflect this.  Do not rely on
+stale \fn{.M3EXPORTS} files from previous builds.
+
+%% ============================================================
+\section{Testing}
+
+\subsection{No stale binaries}
+
+Never test against a binary that was not just built from the
+current source.  If in doubt, clean and rebuild.  The
+verification script does this automatically.
+
+\subsection{Known-good outputs}
+
+Every test must have a known-good expected output derived
+from the specification, not from whatever the tool currently
+produces.  If the tool produces wrong output, the test
+\textbf{fails} --- it does not get a new ``expected'' output.
+
+\subsection{Verification before committing}
+
+Run the verification script before every commit that touches
+code.  Documentation-only commits are exempt.
+
+%% ============================================================
+\section{Git Practices}
+
+\begin{itemize}[nosep]
+\item Commit messages start with \fn{cast3:}.
+\item Do not commit generated files (build artifacts,
+  \fn{ARM64\_DARWIN/} contents, \fn{.M3EXPORTS}).
+\item Do not commit with known test failures unless the
+  failures are pre-existing and documented.
+\item One logical change per commit.  Do not bundle
+  unrelated fixes.
+\end{itemize}
+
+\end{document}

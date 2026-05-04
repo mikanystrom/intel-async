@@ -1,5 +1,21 @@
 # CLAUDE.md — CAST-3 / CHP-3 / CDB-3 Project
 
+## Coding Practices
+
+**READ FIRST:** `cast3/doc/coding-practices.tex` defines mandatory
+coding practices for all code in this repository. Key rules:
+
+- **No hardcoded paths.** Use `$M3UTILS`, `$TARGET`, `$CM3_BIN`.
+  The target directory is NOT always `ARM64_DARWIN`.
+- **Respect abstraction boundaries.** Use accessor functions
+  (`get-stmt-type`, `get-var1-type`, etc.), never inline
+  structure access like `(car (cadr x))`.
+- **Use the libraries.** `visit-stmt`, `find-stmts`,
+  `set-union`, hash tables, M3 bindings via SchemeStubs.
+- **Short procedures.** 30-40 lines max. Factor into helpers.
+- **Verify before committing.** Run `verify-minimips.sh` for
+  any code change. No exceptions.
+
 ## Development Principles
 
 This is a **strategic, long-term effort**. Every change must be
