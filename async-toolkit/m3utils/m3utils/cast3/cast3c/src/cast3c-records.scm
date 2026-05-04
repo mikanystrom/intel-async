@@ -417,7 +417,7 @@
             (elem-width (cast3c-resolve-type-width elem)))
        (if (and (number? lo) (number? hi) (number? elem-width))
            (* elem-width (+ 1 (- hi lo)))
-           32)))
+           (error "cast3c: unresolved array type width in cast3c-resolve-type-width: " ty))))
 
     (else 32)))
 
