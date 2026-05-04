@@ -1,0 +1,9 @@
+% m3makefile -- import-proc-formal
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ImportProcFormal")
+cast3_topology("ImportProcFormalTest")
+cast3_simulation("test")

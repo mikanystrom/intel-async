@@ -1,0 +1,28 @@
+(* Test: enum type used only in procedure formal — exposes missing UInt import.
+   The enum has 9 values → UInt4 (ceil-log2(9) = 4).
+   UInt4 only appears in the procedure formal type, not in any
+   variable declaration in the process body. If the .imports file
+   doesn't include UInt4, the M3 compilation will fail. *)
+interface ImportProcFormal;
+  type color = { red, orange, yellow, green, cyan, blue, indigo, violet, white };
+  procedure color_ord(-c : color) : nat[8];
+  type T <: process ();
+end ImportProcFormal.
+
+module ImportProcFormal;
+  procedure color_ord(-c : color) : nat[8] =
+  begin
+    color_ord := ord(c)
+  end color_ord;
+
+  reveal T = process
+    chp {
+      var result : nat[8];
+      begin
+        result := color_ord(color.cyan);
+        print(result)
+      end
+    }
+  end;
+begin
+end ImportProcFormal.
