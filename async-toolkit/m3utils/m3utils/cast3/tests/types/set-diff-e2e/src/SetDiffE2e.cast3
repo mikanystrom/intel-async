@@ -1,0 +1,25 @@
+(* Set difference: {red,green,blue} - {green} = {red,blue} *)
+interface SetDiffE2e;
+  type color = { red, green, blue };
+  type colorset = set of color;
+  type T <: process ();
+end SetDiffE2e.
+
+module SetDiffE2e;
+  reveal T = process
+    chp {
+      ghost var all : colorset;
+      ghost var mid : colorset;
+      ghost var c : colorset;
+      begin
+        ghost all := set of color { color.red, color.green, color.blue };
+        ghost mid := set of color { color.green };
+        ghost c := all - mid;
+        [ color.red in c -> print(1) [] else -> print(0) ];
+        [ color.green in c -> print(1) [] else -> print(0) ];
+        [ color.blue in c -> print(1) [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end SetDiffE2e.

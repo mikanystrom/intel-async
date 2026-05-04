@@ -1,0 +1,14 @@
+interface SetLiteralE2eTest;
+  type T <: process ();
+end SetLiteralE2eTest.
+
+module SetLiteralE2eTest;
+  import SetLiteralE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetLiteralE2e.T);
+  }
+  end;
+begin
+end SetLiteralE2eTest.

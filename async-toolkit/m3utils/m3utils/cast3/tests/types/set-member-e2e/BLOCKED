@@ -1,0 +1,8 @@
+BLOCKED: cast3c codegen — unresolved type width for (set-type ...)
+
+cast3c-resolve-type-width does not handle set-type. The set is
+lowered to a bitmask integer by the elaborator, but the codegen
+width calculator doesn't recognize the set-type tag.
+
+Blocked on: add set-type case to cast3c-resolve-type-width
+  (width = number of enum values = 2^count bitmask)

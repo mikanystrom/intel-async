@@ -1,0 +1,9 @@
+% m3makefile -- repr-onehot-e2e
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReprOnehotE2e")
+cast3_topology("ReprOnehotE2eTest")
+cast3_simulation("test")

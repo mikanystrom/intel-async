@@ -1,0 +1,14 @@
+interface SetDiffE2eTest;
+  type T <: process ();
+end SetDiffE2eTest.
+
+module SetDiffE2eTest;
+  import SetDiffE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetDiffE2e.T);
+  }
+  end;
+begin
+end SetDiffE2eTest.

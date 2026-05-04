@@ -1,0 +1,14 @@
+interface ReprOrdE2eTest;
+  type T <: process ();
+end ReprOrdE2eTest.
+
+module ReprOrdE2eTest;
+  import ReprOrdE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReprOrdE2e.T);
+  }
+  end;
+begin
+end ReprOrdE2eTest.

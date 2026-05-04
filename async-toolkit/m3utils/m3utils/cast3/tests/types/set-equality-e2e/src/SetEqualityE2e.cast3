@@ -1,0 +1,23 @@
+(* Set equality: {red,blue} = {blue,red} is true *)
+interface SetEqualityE2e;
+  type color = { red, green, blue };
+  type colorset = set of color;
+  type T <: process ();
+end SetEqualityE2e.
+
+module SetEqualityE2e;
+  reveal T = process
+    chp {
+      ghost var a : colorset;
+      ghost var b : colorset;
+      begin
+        ghost a := set of color { color.red, color.blue };
+        ghost b := set of color { color.blue, color.red };
+        [ a = b -> print(1) [] else -> print(0) ];
+        ghost b := set of color { color.red };
+        [ a = b -> print(1) [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end SetEqualityE2e.

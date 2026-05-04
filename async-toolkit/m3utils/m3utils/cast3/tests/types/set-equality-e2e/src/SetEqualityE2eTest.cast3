@@ -1,0 +1,14 @@
+interface SetEqualityE2eTest;
+  type T <: process ();
+end SetEqualityE2eTest.
+
+module SetEqualityE2eTest;
+  import SetEqualityE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetEqualityE2e.T);
+  }
+  end;
+begin
+end SetEqualityE2eTest.

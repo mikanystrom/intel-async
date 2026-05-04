@@ -1,0 +1,16 @@
+(* number(color) = 3 — count of enum values *)
+interface EnumNumberE2e;
+  type color = { red, green, blue };
+  type T <: process ();
+end EnumNumberE2e.
+
+module EnumNumberE2e;
+  reveal T = process
+    chp {
+      begin
+        print(number(color))
+      end
+    }
+  end;
+begin
+end EnumNumberE2e.

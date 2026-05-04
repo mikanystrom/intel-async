@@ -1,0 +1,14 @@
+interface SetMemberE2eTest;
+  type T <: process ();
+end SetMemberE2eTest.
+
+module SetMemberE2eTest;
+  import SetMemberE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetMemberE2e.T);
+  }
+  end;
+begin
+end SetMemberE2eTest.

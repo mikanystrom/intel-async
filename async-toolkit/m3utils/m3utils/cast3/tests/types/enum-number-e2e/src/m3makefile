@@ -1,0 +1,9 @@
+% m3makefile -- enum-number-e2e
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumNumberE2e")
+cast3_topology("EnumNumberE2eTest")
+cast3_simulation("test")

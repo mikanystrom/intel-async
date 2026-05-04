@@ -1,0 +1,9 @@
+% m3makefile -- set-subset-e2e
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SetSubsetE2e")
+cast3_topology("SetSubsetE2eTest")
+cast3_simulation("test")

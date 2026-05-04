@@ -1,0 +1,14 @@
+interface SetUnionE2eTest;
+  type T <: process ();
+end SetUnionE2eTest.
+
+module SetUnionE2eTest;
+  import SetUnionE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetUnionE2e.T);
+  }
+  end;
+begin
+end SetUnionE2eTest.

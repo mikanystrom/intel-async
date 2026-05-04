@@ -1,0 +1,23 @@
+(* Represents onehot: rep(run) = 2 (bit 1), abstract(4) = halt (ord 2) *)
+interface ReprOnehotE2e;
+  type state = { idle, run, halt };
+  type state_oh = represents state as onehot;
+  type T <: process ();
+end ReprOnehotE2e.
+
+module ReprOnehotE2e;
+  reveal T = process
+    chp {
+      var s : state;
+      var e : state_oh;
+      begin
+        e := rep(state.run, state_oh);
+        print(e);
+        e := rep(state.halt, state_oh);
+        s := abstract(e);
+        print(ord(s))
+      end
+    }
+  end;
+begin
+end ReprOnehotE2e.

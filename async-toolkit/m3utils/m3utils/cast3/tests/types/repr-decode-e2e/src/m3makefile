@@ -1,0 +1,9 @@
+% m3makefile -- repr-decode-e2e
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReprDecodeE2e")
+cast3_topology("ReprDecodeE2eTest")
+cast3_simulation("test")

@@ -1,0 +1,20 @@
+(* Decode invalid pattern should abort *)
+(* decode(3, state_enc) where 3 is not in the encoding table *)
+interface ReprDecodeE2e;
+  type state = { idle, run, halt };
+  type state_enc = represents state as { state.idle = 0, state.run = 5, state.halt = 7 };
+  type T <: process ();
+end ReprDecodeE2e.
+
+module ReprDecodeE2e;
+  reveal T = process
+    chp {
+      var e : state_enc;
+      begin
+        e := decode(3, state_enc);
+        print(e)
+      end
+    }
+  end;
+begin
+end ReprDecodeE2e.

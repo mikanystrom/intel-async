@@ -1,0 +1,23 @@
+(* Represents ordinal: rep/abstract round-trip *)
+(* rep(green, state_enc) = 1, abstract(enc) = green (ord 1) *)
+interface ReprOrdE2e;
+  type state = { idle, run, halt };
+  type state_enc = represents state as ord;
+  type T <: process ();
+end ReprOrdE2e.
+
+module ReprOrdE2e;
+  reveal T = process
+    chp {
+      var s : state;
+      var e : state_enc;
+      begin
+        e := rep(state.run, state_enc);
+        print(e);
+        s := abstract(e);
+        print(ord(s))
+      end
+    }
+  end;
+begin
+end ReprOrdE2e.

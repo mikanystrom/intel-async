@@ -1,0 +1,22 @@
+(* succ(red) = green (1), pred(blue) = green (1) *)
+interface EnumSuccPredE2e;
+  type color = { red, green, blue };
+  type T <: process ();
+end EnumSuccPredE2e.
+
+module EnumSuccPredE2e;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := color.red;
+        c := succ(c);
+        print(ord(c));
+        c := color.blue;
+        c := pred(c);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end EnumSuccPredE2e.

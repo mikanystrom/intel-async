@@ -1,0 +1,9 @@
+% m3makefile -- set-empty
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SetEmpty")
+cast3_topology("SetEmptyTest")
+cast3_simulation("test")

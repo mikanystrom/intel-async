@@ -1,0 +1,9 @@
+% m3makefile -- set-union-e2e
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SetUnionE2e")
+cast3_topology("SetUnionE2eTest")
+cast3_simulation("test")

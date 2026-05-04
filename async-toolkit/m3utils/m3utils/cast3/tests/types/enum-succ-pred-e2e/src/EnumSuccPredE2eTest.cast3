@@ -1,0 +1,14 @@
+interface EnumSuccPredE2eTest;
+  type T <: process ();
+end EnumSuccPredE2eTest.
+
+module EnumSuccPredE2eTest;
+  import EnumSuccPredE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumSuccPredE2e.T);
+  }
+  end;
+begin
+end EnumSuccPredE2eTest.

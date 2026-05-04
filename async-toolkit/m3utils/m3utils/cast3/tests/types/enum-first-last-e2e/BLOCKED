@@ -1,0 +1,5 @@
+BLOCKED: cast3c codegen — "cannot compile value : (integer #f #f () ())"
+
+first(T) and last(T) return unbounded integer type. The codegen
+cannot handle this type. Blocked on: first/last should return the
+enum type, not unbounded integer.

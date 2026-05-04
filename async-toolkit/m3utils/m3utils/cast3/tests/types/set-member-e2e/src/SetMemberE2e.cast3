@@ -1,0 +1,20 @@
+(* Set membership: red in s = true, green in s = false *)
+interface SetMemberE2e;
+  type color = { red, green, blue };
+  type colorset = set of color;
+  type T <: process ();
+end SetMemberE2e.
+
+module SetMemberE2e;
+  reveal T = process
+    chp {
+      ghost var s : colorset;
+      begin
+        ghost s := set of color { color.red, color.blue };
+        [ color.red in s -> print(1) [] else -> print(0) ];
+        [ color.green in s -> print(1) [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end SetMemberE2e.

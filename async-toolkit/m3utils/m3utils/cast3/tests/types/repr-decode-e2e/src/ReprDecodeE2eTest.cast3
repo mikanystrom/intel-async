@@ -1,0 +1,14 @@
+interface ReprDecodeE2eTest;
+  type T <: process ();
+end ReprDecodeE2eTest.
+
+module ReprDecodeE2eTest;
+  import ReprDecodeE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReprDecodeE2e.T);
+  }
+  end;
+begin
+end ReprDecodeE2eTest.

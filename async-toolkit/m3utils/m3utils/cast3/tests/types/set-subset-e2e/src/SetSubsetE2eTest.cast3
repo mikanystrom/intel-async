@@ -1,0 +1,14 @@
+interface SetSubsetE2eTest;
+  type T <: process ();
+end SetSubsetE2eTest.
+
+module SetSubsetE2eTest;
+  import SetSubsetE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetSubsetE2e.T);
+  }
+  end;
+begin
+end SetSubsetE2eTest.

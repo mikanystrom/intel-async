@@ -1,0 +1,23 @@
+(* Set subset: {red} <= {red,green} = true *)
+interface SetSubsetE2e;
+  type color = { red, green, blue };
+  type colorset = set of color;
+  type T <: process ();
+end SetSubsetE2e.
+
+module SetSubsetE2e;
+  reveal T = process
+    chp {
+      ghost var a : colorset;
+      ghost var b : colorset;
+      begin
+        ghost a := set of color { color.red };
+        ghost b := set of color { color.red, color.green };
+        [ a <= b -> print(1) [] else -> print(0) ];
+        ghost a := set of color { color.red, color.blue };
+        [ a <= b -> print(1) [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end SetSubsetE2e.

@@ -1,0 +1,9 @@
+% m3makefile -- enum-comparison
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumComparison")
+cast3_topology("EnumComparisonTest")
+cast3_simulation("test")

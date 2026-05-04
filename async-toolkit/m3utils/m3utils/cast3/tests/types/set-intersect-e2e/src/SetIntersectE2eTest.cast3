@@ -1,0 +1,14 @@
+interface SetIntersectE2eTest;
+  type T <: process ();
+end SetIntersectE2eTest.
+
+module SetIntersectE2eTest;
+  import SetIntersectE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetIntersectE2e.T);
+  }
+  end;
+begin
+end SetIntersectE2eTest.

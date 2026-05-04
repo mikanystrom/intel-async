@@ -1,0 +1,9 @@
+% m3makefile -- enum-succ-pred-e2e
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumSuccPredE2e")
+cast3_topology("EnumSuccPredE2eTest")
+cast3_simulation("test")

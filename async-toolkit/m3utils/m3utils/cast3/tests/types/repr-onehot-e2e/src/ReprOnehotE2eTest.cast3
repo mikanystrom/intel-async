@@ -1,0 +1,14 @@
+interface ReprOnehotE2eTest;
+  type T <: process ();
+end ReprOnehotE2eTest.
+
+module ReprOnehotE2eTest;
+  import ReprOnehotE2e;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReprOnehotE2e.T);
+  }
+  end;
+begin
+end ReprOnehotE2eTest.

@@ -1,0 +1,20 @@
+(* first(color) = red (0), last(color) = blue (2) *)
+interface EnumFirstLastE2e;
+  type color = { red, green, blue };
+  type T <: process ();
+end EnumFirstLastE2e.
+
+module EnumFirstLastE2e;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := first(color);
+        print(ord(c));
+        c := last(color);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end EnumFirstLastE2e.

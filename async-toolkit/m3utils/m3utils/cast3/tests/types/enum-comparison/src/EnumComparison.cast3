@@ -1,0 +1,23 @@
+(* Enum equality and inequality: print 1/0 via selection *)
+interface EnumComparison;
+  type color = { red, green, blue };
+  type T <: process ();
+end EnumComparison.
+
+module EnumComparison;
+  reveal T = process
+    chp {
+      var a : color;
+      var b : color;
+      begin
+        a := color.red;
+        b := color.red;
+        [ a = b -> print(1) [] else -> print(0) ];
+        b := color.green;
+        [ a # b -> print(1) [] else -> print(0) ];
+        [ a = b -> print(1) [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end EnumComparison.
