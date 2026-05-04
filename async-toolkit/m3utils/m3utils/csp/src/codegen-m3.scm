@@ -1498,7 +1498,14 @@
   (or
    (and (integer-type? t)
         ;;(not (caddr t))  ;; would be sint  ;; can have signed big ints from CAST
-        (not (bigint? (cadddr t))))
+        (let ((w (cadddr t)))
+          (if (chp3-mode?)
+              ;; CHP-3: plain-number widths are concrete, not dynamic.
+              ;; Only empty/null widths are truly unbounded (DynamicInt).
+              (not (or (bigint? w)
+                       (and (number? w) (integer? w) (> w 0))))
+              ;; FCSP: original behavior (bigint widths are concrete)
+              (not (bigint? w)))))
    (and (array-type? t)
         (m3-dynamic-int-type? (array-elemtype t)))
    );;ro

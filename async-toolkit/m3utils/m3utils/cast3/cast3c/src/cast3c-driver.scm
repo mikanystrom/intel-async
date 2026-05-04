@@ -1562,7 +1562,29 @@
               acc
               (let* ((fd (car defs))
                      (name (cadr fd))
-                     (formals-node (caddr fd))
+                     (formals-node-raw (caddr fd))
+                     ;; Resolve named types in formals so the pipeline sees
+                     ;; concrete types (e.g., bits[32]) instead of (ident "word").
+                     ;; This enables propose-types! to narrow temporaries
+                     ;; derived from formal parameters.
+                     (formals-node
+                      (if (and (pair? formals-node-raw)
+                               (eq? (car formals-node-raw) 'formals))
+                          (cons 'formals
+                            (map (lambda (f)
+                                   ;; (formal "name" dir type) or (formal "name" type)
+                                   (let* ((parts (cdr f))
+                                          (n (length parts)))
+                                     (if (>= n 2)
+                                         (let* ((type-pos (- n 1))
+                                                (raw-type (list-ref parts type-pos))
+                                                (resolved (cast3c-convert-type raw-type)))
+                                           (append (list 'formal)
+                                                   (list-head parts type-pos)
+                                                   (list resolved)))
+                                         f)))
+                                 (cdr formals-node-raw)))
+                          formals-node-raw))
                      (ret-type (cadddr fd))
                      (body-raw (car (cdr (cdddr fd))))
                      (body-const (cast3c-substitute-constants body-raw))
