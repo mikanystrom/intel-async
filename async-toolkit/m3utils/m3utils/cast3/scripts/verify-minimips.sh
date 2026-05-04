@@ -8,7 +8,8 @@
 #
 # Usage:
 #   cd $M3UTILS
-#   bash cast3/scripts/verify-minimips.sh
+#   bash cast3/scripts/verify-minimips.sh              # test compiled binary
+#   bash cast3/scripts/verify-minimips.sh --interpreted # test with .scm from disk
 #
 # MUST be run from the $M3UTILS directory (the directory
 # containing csp/ and cast3/).  Will not work from any other
@@ -26,6 +27,14 @@ M3UTILS="$ROOT"
 CAST3="$ROOT/cast3"
 CSP="$ROOT/csp"
 TARGET="ARM64_DARWIN"
+
+# By default, test the compiled binary (no MSCHEME_INTERPRETED).
+# Pass --interpreted for development iteration using .scm from disk.
+INTERPRETED=""
+if [ "${1:-}" = "--interpreted" ]; then
+    INTERPRETED="MSCHEME_INTERPRETED=1"
+    shift
+fi
 
 TRIVIAL_HEX="$CSP/mips/tests/trivial.hex"
 EXPECTED="42"
@@ -123,7 +132,7 @@ echo ""
 echo "--- Step 10: Building MiniMIPS ---"
 cp "$TRIVIAL_HEX" "$CAST3/designs/minimips/program.hex"
 (cd "$CAST3/designs/minimips" && \
-    env M3UTILS="$M3UTILS" MSCHEME_INTERPRETED=1 \
+    env M3UTILS="$M3UTILS" $INTERPRETED \
         PATH="$CAST3/cast3c/$TARGET:$CAST3/parse/$TARGET:$(dirname "$CM3"):${PATH}" \
     cm3 -override) || {
     echo "FAIL: MiniMIPS build failed"
