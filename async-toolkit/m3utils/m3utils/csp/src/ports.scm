@@ -10,8 +10,12 @@
 
         ((and (eq? 'channel             (car  ptype))
               (eq? 'standard.channel.bd (cadr ptype)))
-         
          (caaddr ptype))
+
+        ;; CHP-3: unbounded reference channel (DynamicInt.T)
+        ((and (eq? 'channel              (car  ptype))
+              (eq? 'standard.channel.ref (cadr ptype)))
+         0)
 
         (else '*unknown-port-type*))
   )
@@ -24,6 +28,11 @@
         ((and (eq? 'channel             (car  ptype))
               (eq? 'standard.channel.bd (cadr ptype)))
          `(bd ,(caaddr ptype)))
+
+        ;; CHP-3: unbounded reference channel (DynamicInt.T)
+        ((and (eq? 'channel              (car  ptype))
+              (eq? 'standard.channel.ref (cadr ptype)))
+         '(ref 0))
 
         (else '*unknown-port-type*))
   )

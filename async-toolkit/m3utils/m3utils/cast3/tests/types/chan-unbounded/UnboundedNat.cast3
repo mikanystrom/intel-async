@@ -1,0 +1,40 @@
+(* UnboundedNat: process sends an unbounded nat on a RefChannel.
+   Tests that the codegen emits RefChan.SendDynamic / RefChan.RecvDynamic
+   instead of the packed word-array path.
+
+   The channel carries nat (unbounded) — represented as DynamicInt.T
+   at runtime via RefChannel.ig/.mg. *)
+
+interface Sender;
+  type T <: process (+Out : port nat);
+end Sender.
+
+module Sender;
+  reveal T = process
+    chp {
+      begin
+        Out!42;
+        Out!999999999999
+      end
+    }
+  end;
+begin end Sender.
+
+interface Receiver;
+  type T <: process (-In : port nat; +Done : port nat[8]);
+end Receiver.
+
+module Receiver;
+  reveal T = process
+    chp {
+      var x : nat;
+      begin
+        In?x;
+        print(x);
+        In?x;
+        print(x);
+        Done!1
+      end
+    }
+  end;
+begin end Receiver.
