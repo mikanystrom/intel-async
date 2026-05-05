@@ -4092,6 +4092,24 @@
 ;; Struct type names used in procedure signatures (for .i3 TYPE decls).
 (define *procedure-interface-struct-types* '())
 
+;; Collect UInt/SInt imports needed by struct field types in the .i3 file.
+;; These structs are declared in the .i3 via *procedure-interface-struct-types*.
+(define (m3-collect-struct-field-imports)
+  (let ((result '()))
+    (for-each
+     (lambda (sname)
+       (let ((sd (lookup-struct-decl sname)))
+         (if (structdecl? sd)
+             (for-each
+              (lambda (fd)
+                (let* ((ty  (get-decl1-type fd))
+                       (imp (m3-map-declbuild (base-type ty))))
+                  (if (and imp (not (member imp result)))
+                      (set! result (cons imp result)))))
+              (cddr sd)))))
+     *procedure-interface-struct-types*)
+    result))
+
 ;; Check if a return type represents a proper procedure (no return).
 (define (void-return-type? rt)
   (or (null? rt)
@@ -4595,7 +4613,14 @@
 
     (m3-write-debug-template di3wr)
     
-    (m3-write-imports intf m3-port-chan-intfs)
+    ;; CHP-3: include procedure-signature types AND struct field types
+    ;; in .i3 imports (same merge done for .m3 via all-intfs)
+    (m3-write-imports intf (set-union m3-port-chan-intfs
+                                      (if (chp3-mode?)
+                                          (set-union
+                                           *procedure-signature-imports*
+                                           (m3-collect-struct-field-imports))
+                                          '())))
 
     (intf "CONST Brand    = \"" root "\";" dnl
           dnl)

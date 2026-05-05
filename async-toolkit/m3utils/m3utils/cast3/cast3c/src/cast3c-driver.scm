@@ -2020,13 +2020,8 @@
         ;; Must run AFTER procedure injection (step 9) so procedure
         ;; types are included in the scan.
         ;; Patch .i3 IMPORT lines for procedure types.
-        ;; (cast3c-patch-imports! removed — imports now tracked properly
-        ;; via *procedure-signature-imports* and CHP-3 var-intfs in do-m3!.)
-        (if (chp3-mode?)
-            (let* ((root (m3-ident (string->symbol proc-name)))
-                   (i3fn (string-append (build-dir) root ".i3")))
-              (if (> (string-length proc-code) 0)
-                  (cast3c-patch-i3-imports! i3fn))))
+        ;; .i3 imports now tracked properly via *procedure-signature-imports*
+        ;; merged into the .i3 IMPORT list in do-m3! (codegen-m3.scm).
 
         (display (string-append "cast3c: M3 code generated for " proc-name))
         (newline)
@@ -3681,56 +3676,6 @@
 
 ;; Patch .i3 file imports for UIntN types referenced by procedure signatures.
 ;; Scans the .i3 file for UIntN references and injects missing IMPORT lines.
-(define (cast3c-patch-i3-imports! i3fn)
-  (let ((tmp "/tmp/cast3c-patch-i3.txt"))
-    ;; Extract unique UIntN widths from the .i3 file
-    (system (string-append
-      "grep -oE 'UInt[0-9]+' " i3fn
-      " | sed 's/UInt//' | sort -un"
-      " | tr '\\n' ' '"
-      " | sed 's/^/(/' | sed 's/$/)/' > " tmp))
-    (let ((widths (call-with-input-file tmp read)))
-      (if (pair? widths)
-          ;; Read current file, check which imports exist
-          (let* ((i3text (cast3c-read-file i3fn))
-                 (needed '()))
-            (for-each
-             (lambda (n)
-               (if (number? n)
-                   (let ((mod-name (string-append "UInt" (number->string n))))
-                     (if (not (string-search i3text
-                                (string-append "IMPORT " mod-name ";")))
-                         (set! needed (cons mod-name needed))))))
-             widths)
-            (if (not (null? needed))
-                (begin
-                  ;; Inject IMPORT lines after last existing IMPORT
-                  (let ((inject ""))
-                    (for-each
-                     (lambda (mod-name)
-                       (set! inject
-                             (string-append inject
-                                "<*NOWARN*>IMPORT " mod-name ";\\n")))
-                     needed)
-                    (system (string-append
-                      "awk '/^.*IMPORT /{last=NR} {lines[NR]=$0} END{"
-                      "for(i=1;i<=NR;i++){print lines[i];"
-                      "if(i==last){printf \"" inject "\"}}}"
-                      "' " i3fn " > " i3fn ".tmp && mv " i3fn ".tmp " i3fn)))
-                  (display (string-append "cast3c: patched .i3 imports with "
-                                          (number->string (length needed))
-                                          " type(s)"))
-                  (newline))))))
-    (system (string-append "rm -f " tmp))))
-
-;; Simple string search (returns #f if not found)
-(define (string-search haystack needle)
-  (let ((hlen (string-length haystack))
-        (nlen (string-length needle)))
-    (let loop ((i 0))
-      (cond ((> (+ i nlen) hlen) #f)
-            ((string=? (substring haystack i (+ i nlen)) needle) i)
-            (else (loop (+ i 1)))))))
 
 ;; Override m3-frame-variables to include proc-call VAR argument
 ;; variables as Frame fields in CHP-3 mode.  This ensures M3
