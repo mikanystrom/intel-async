@@ -1,0 +1,14 @@
+interface InnerTypeAliasTest;
+  type T <: process ();
+end InnerTypeAliasTest.
+
+module InnerTypeAliasTest;
+  import InnerTypeAlias;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InnerTypeAlias.T);
+  }
+  end;
+begin
+end InnerTypeAliasTest.

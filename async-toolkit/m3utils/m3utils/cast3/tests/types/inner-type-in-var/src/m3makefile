@@ -1,0 +1,9 @@
+% m3makefile -- inner-type-in-var
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InnerTypeInVar")
+cast3_topology("InnerTypeInVarTest")
+cast3_simulation("test")

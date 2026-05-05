@@ -1396,6 +1396,11 @@
     ((memq (car stmt) '(func-def func-forward))
      'skip)
 
+    ;; type-def / const-def / task-def inside a body: skip
+    ;; (already processed by the elaborator or driver's type-defs pass)
+    ((memq (car stmt) '(type-def const-def task-def))
+     'skip)
+
     ;; Eval: (eval expr) — already in cspc format (from new parser).
     ;; Convert the inner expression and pass through.
     ((eq? (car stmt) 'eval)

@@ -1,0 +1,18 @@
+interface InnerTypeAlias;
+  type T <: process ();
+end InnerTypeAlias.
+
+module InnerTypeAlias;
+  reveal T = process
+    chp {
+      type word = bits[16];
+
+      var x : word;
+      begin
+        x := 1234;
+        print(x)
+      end
+    }
+  end;
+begin
+end InnerTypeAlias.

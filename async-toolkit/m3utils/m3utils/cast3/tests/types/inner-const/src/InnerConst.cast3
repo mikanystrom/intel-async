@@ -1,0 +1,18 @@
+interface InnerConst;
+  type T <: process ();
+end InnerConst.
+
+module InnerConst;
+  reveal T = process
+    chp {
+      const MAGIC = 42;
+
+      var x : bits[8];
+      begin
+        x := MAGIC;
+        print(x)
+      end
+    }
+  end;
+begin
+end InnerConst.

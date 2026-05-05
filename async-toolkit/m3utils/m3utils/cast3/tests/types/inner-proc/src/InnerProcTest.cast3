@@ -1,0 +1,14 @@
+interface InnerProcTest;
+  type T <: process ();
+end InnerProcTest.
+
+module InnerProcTest;
+  import InnerProc;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InnerProc.T);
+  }
+  end;
+begin
+end InnerProcTest.

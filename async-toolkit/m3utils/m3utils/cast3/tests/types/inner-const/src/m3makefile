@@ -1,0 +1,9 @@
+% m3makefile -- inner-const
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InnerConst")
+cast3_topology("InnerConstTest")
+cast3_simulation("test")

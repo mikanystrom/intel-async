@@ -1,0 +1,14 @@
+interface InnerConstTest;
+  type T <: process ();
+end InnerConstTest.
+
+module InnerConstTest;
+  import InnerConst;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InnerConst.T);
+  }
+  end;
+begin
+end InnerConstTest.

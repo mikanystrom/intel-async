@@ -1,0 +1,19 @@
+interface InnerProc;
+  type T <: process ();
+end InnerProc.
+
+module InnerProc;
+  reveal T = process
+    chp {
+      procedure double(-x : bits[8]) : bits[8] =
+      begin double := x + x end double;
+
+      var r : bits[8];
+      begin
+        r := double(21);
+        print(r)
+      end
+    }
+  end;
+begin
+end InnerProc.

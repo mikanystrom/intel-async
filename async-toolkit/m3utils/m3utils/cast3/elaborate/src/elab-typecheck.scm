@@ -1139,6 +1139,37 @@
               (env-bind! type-env name
                          `(task-def ,name ,formals ,ret-type ,body))
               (type-check-chp! (list body) task-env mod-name)))
+           ;; Inner-scope type-def: register type in local scope
+           ((type-def)
+            (let ((name (cadr stmt))
+                  (texpr (caddr stmt)))
+              (env-bind! type-env name `(type-def ,name ,texpr))))
+           ;; Inner-scope const-def: evaluate and register
+           ((const-def)
+            (let* ((name (cadr stmt))
+                   (val (eval-const (caddr stmt) type-env)))
+              (env-bind! type-env name `(const-def ,name ,val))))
+           ;; func-def in var-block: same as chp-proc-def
+           ((func-def)
+            (let* ((name (cadr stmt))
+                   (formals (caddr stmt))
+                   (ret-type (cadddr stmt))
+                   (body (if (> (length stmt) 4) (car (cddddr stmt)) '()))
+                   (proc-env (make-env type-env)))
+              (env-bind! type-env name
+                         `(proc-def ,name ,formals ,ret-type ,body))
+              (check-proc-body-blocking! body name mod-name type-env)
+              (type-check-chp! (list body) proc-env mod-name)))
+           ;; task-def in var-block: same as chp-task-def
+           ((task-def)
+            (let* ((name (cadr stmt))
+                   (formals (caddr stmt))
+                   (ret-type (cadddr stmt))
+                   (body (if (> (length stmt) 4) (car (cddddr stmt)) '()))
+                   (task-env (make-env type-env)))
+              (env-bind! type-env name
+                         `(task-def ,name ,formals ,ret-type ,body))
+              (type-check-chp! (list body) task-env mod-name)))
            ;; chp-block: begin...end statement block — new scope
            ;; for variables declared inside (M3-style)
            ((chp-block)

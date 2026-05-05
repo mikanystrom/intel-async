@@ -1,0 +1,9 @@
+% m3makefile -- inner-type-alias
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InnerTypeAlias")
+cast3_topology("InnerTypeAliasTest")
+cast3_simulation("test")

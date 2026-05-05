@@ -1,0 +1,22 @@
+interface InnerTypeInVar;
+  type T <: process ();
+end InnerTypeInVar.
+
+module InnerTypeInVar;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 10;
+        var
+          type byte = bits[8];
+          y : byte;
+        begin
+          y := x + 5;
+          print(y)
+        end
+      end
+    }
+  end;
+begin
+end InnerTypeInVar.
