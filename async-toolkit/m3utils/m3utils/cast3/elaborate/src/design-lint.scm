@@ -14,6 +14,99 @@
 ;; April 14, 2026 — Agent D
 
 ;; ===================================================================
+;; Node accessors for structured S-expressions used in this file
+;; ===================================================================
+;;
+;; See coding-practices.tex: use accessors, not bare car/cdr.
+
+;; --- ident: (ident NAME) ---
+;; (ident-name e) = (cadr e) for (ident NAME)
+(define (ident-name e) (cadr e))
+
+;; --- int-lit / hex-lit: (int-lit VALUE) ---
+;; (lit-value e) = (cadr e) for (int-lit VALUE)
+(define (lit-value e) (cadr e))
+
+;; --- type-def: (type-def NAME TYPE-EXPR) ---
+;; (typedef-name d) = (cadr d) for (type-def NAME ...)
+;; (typedef-type d) = (caddr d) for (type-def name TYPE-EXPR)
+(define (typedef-name d) (cadr d))
+(define (typedef-type d) (caddr d))
+
+;; --- const-def: (const-def NAME VALUE) ---
+;; (constdef-name d) = (cadr d) for (const-def NAME ...)
+;; (constdef-value d) = (caddr d) for (const-def name VALUE)
+(define (constdef-name d) (cadr d))
+(define (constdef-value d) (caddr d))
+
+;; --- var-decl: (var-decl NAME TYPE) ---
+;; (var-decl-name s) = (cadr s) for (var-decl NAME type)
+;; (var-decl-type s) = (caddr s) for (var-decl name TYPE)
+(define (var-decl-name s) (cadr s))
+(define (var-decl-type s) (caddr s))
+
+;; --- var-decl-init: (var-decl-init NAME TYPE INIT) ---
+;; (var-decl-init-val s) = (cadddr s) for (var-decl-init name type INIT)
+(define (var-decl-init-val s) (cadddr s))
+
+;; --- assign: (assign LHS RHS) ---
+;; (assign-lhs s) = (cadr s) for (assign LHS rhs)
+;; (assign-rhs s) = (caddr s) for (assign lhs RHS)
+(define (assign-lhs s) (cadr s))
+(define (assign-rhs s) (caddr s))
+
+;; --- recv: (recv CHAN VAR) ---
+;; (recv-var s) = (caddr s) for (recv chan VAR)
+(define (recv-var s) (caddr s))
+
+;; --- formal: (formal NAME DIR TYPE ...) ---
+;; (formal-name f) = (cadr f) for (formal NAME dir ...)
+;; (formal-dir f) = (caddr f) for (formal name DIR ...)
+(define (formal-name f) (cadr f))
+(define (formal-dir f) (caddr f))
+
+;; --- Binary comparison: (OP LHS RHS) ---
+;; (binop-lhs e) = (cadr e) for (eq LHS rhs)
+;; (binop-rhs e) = (caddr e) for (eq lhs RHS)
+(define (binop-lhs e) (cadr e))
+(define (binop-rhs e) (caddr e))
+
+;; --- guard: (guard EXPR BODY...) ---
+;; (guard-expr g) = (cadr g) for (guard EXPR body...)
+(define (guard-expr g) (cadr g))
+
+;; --- Unary type constructors: (TYPE-TAG ARG) ---
+;; (unary-type-arg ty) = (cadr ty) for (bits-type ARG)
+(define (unary-type-arg ty) (cadr ty))
+
+;; --- Range types: (nat-type LO HI) / (int-type LO HI) ---
+;; (range-type-lo ty) = (cadr ty) for (nat-type LO hi)
+;; (range-type-hi ty) = (caddr ty) for (nat-type lo HI)
+(define (range-type-lo ty) (cadr ty))
+(define (range-type-hi ty) (caddr ty))
+
+;; --- named-type: (named-type NAME) ---
+;; (named-type-name ty) = (cadr ty) for (named-type NAME)
+(define (named-type-name ty) (cadr ty))
+
+;; --- Violation tuple: (SEVERITY CONTEXT MSG) ---
+;; (violation-severity v) = (car v) for (SEVERITY context msg)
+;; (violation-context v) = (cadr v) for (severity CONTEXT msg)
+;; (violation-msg v) = (caddr v) for (severity context MSG)
+(define (violation-severity v) (car v))
+(define (violation-context v) (cadr v))
+(define (violation-msg v) (caddr v))
+
+;; --- proc/func/task def: (TAG NAME ...) ---
+;; (def-name d) = (cadr d) for (func-def NAME ...)
+(define (def-name d) (cadr d))
+
+;; --- represents-decl: (represents-decl NAME ...) ---
+;; (represents-decl-name r) = (cadr r) for (represents-decl NAME ...)
+(define (represents-decl-name r) (cadr r))
+
+
+;; ===================================================================
 ;; 1. Violation collection
 ;; ===================================================================
 
@@ -82,8 +175,8 @@
                         (or (eq? (car node) 'interface)
                             (eq? (car node) 'generic-interface))
                         (> (length node) 1)
-                        (string? (cadr node)))
-                   (set! names (cons (cadr node) names))))
+                        (string? (def-name node)))
+                   (set! names (cons (def-name node) names))))
              "")
   (reverse names))
 
@@ -95,8 +188,8 @@
                (if (and (pair? node)
                         (eq? (car node) 'const-def)
                         (> (length node) 2)
-                        (string? (cadr node)))
-                   (set! consts (cons (cons (cadr node) (caddr node)) consts))))
+                        (string? (constdef-name node)))
+                   (set! consts (cons (cons (constdef-name node) (constdef-value node)) consts))))
              "")
   (reverse consts))
 
@@ -108,8 +201,8 @@
                (if (and (pair? node)
                         (eq? (car node) 'type-def)
                         (> (length node) 2)
-                        (string? (cadr node)))
-                   (set! types (cons (cons (cadr node) (caddr node)) types))))
+                        (string? (typedef-name node)))
+                   (set! types (cons (cons (typedef-name node) (typedef-type node)) types))))
              "")
   (reverse types))
 
@@ -140,11 +233,11 @@
                (if (and (pair? node)
                         (eq? (car node) 'type-def)
                         (> (length node) 2)
-                        (pair? (caddr node))
-                        (eq? (car (caddr node)) 'represents-type))
+                        (pair? (typedef-type node))
+                        (eq? (car (typedef-type node)) 'represents-type))
                    (set! reps (cons (list 'represents-decl
-                                          (cadr node)
-                                          (caddr node))
+                                          (typedef-name node)
+                                          (typedef-type node))
                                     reps))))
              "")
   (reverse reps))
@@ -160,14 +253,14 @@
                  ;; bits-type with int-lit width
                  ((and (pair? texp) (eq? (car texp) 'bits-type)
                        (> (length texp) 1)
-                       (pair? (cadr texp)) (eq? (car (cadr texp)) 'int-lit))
-                  (let ((width (cadr (cadr texp))))
+                       (pair? (unary-type-arg texp)) (eq? (car (unary-type-arg texp)) 'int-lit))
+                  (let ((width (lit-value (unary-type-arg texp))))
                     (set! mapping (cons (cons width name) mapping))))
                  ;; nat-sugar-type with int-lit width
                  ((and (pair? texp) (eq? (car texp) 'nat-sugar-type)
                        (> (length texp) 1)
-                       (pair? (cadr texp)) (eq? (car (cadr texp)) 'int-lit))
-                  (let ((width (cadr (cadr texp))))
+                       (pair? (unary-type-arg texp)) (eq? (car (unary-type-arg texp)) 'int-lit))
+                  (let ((width (lit-value (unary-type-arg texp))))
                     (set! mapping (cons (cons width name) mapping)))))))
             (collect-type-defs sexp))
   mapping)
@@ -182,7 +275,7 @@
                             (eq? (car node) 'chp-proc-def)
                             (eq? (car node) 'chp-task-def))
                         (> (length node) 1)
-                        (string? (cadr node)))
+                        (string? (def-name node)))
                    (set! procs (cons node procs))))
              "")
   (reverse procs))
@@ -196,8 +289,8 @@
                         (or (eq? (car node) 'var-decl)
                             (eq? (car node) 'var-decl-init))
                         (> (length node) 2)
-                        (string? (cadr node)))
-                   (set! vars (cons (cons (cadr node) (caddr node)) vars))))
+                        (string? (var-decl-name node)))
+                   (set! vars (cons (cons (var-decl-name node) (var-decl-type node)) vars))))
              "")
   (reverse vars))
 
@@ -218,12 +311,12 @@
                      (if (and (pair? node)
                               (eq? (car node) 'int-lit)
                               (> (length node) 1)
-                              (number? (cadr node))
-                              (not (= (cadr node) 0))
-                              (not (= (cadr node) 1)))
+                              (number? (lit-value node))
+                              (not (= (lit-value node) 0))
+                              (not (= (lit-value node) 1)))
                          (lint-warn! ctx
                                      (string-append "numeric literal "
-                                                    (number->string (cadr node))
+                                                    (number->string (lit-value node))
                                                     " -- should be a named constant"))))
                    context))))
 
@@ -236,12 +329,12 @@
                (if (and (pair? node)
                         (eq? (car node) 'int-lit)
                         (> (length node) 1)
-                        (number? (cadr node))
-                        (not (= (cadr node) 0))
-                        (not (= (cadr node) 1)))
+                        (number? (lit-value node))
+                        (not (= (lit-value node) 0))
+                        (not (= (lit-value node) 1)))
                    (lint-warn! (string-append "process " proc-name)
                                (string-append "numeric literal "
-                                              (number->string (cadr node))
+                                              (number->string (lit-value node))
                                               " -- should be a named constant"))))
              context))
 
@@ -258,10 +351,10 @@
                             (or (eq? (car node) 'bits-type)
                                 (eq? (car node) 'nat-sugar-type))
                             (> (length node) 1)
-                            (pair? (cadr node))
-                            (eq? (car (cadr node)) 'int-lit)
-                            (> (length (cadr node)) 1))
-                       (let* ((width (cadr (cadr node)))
+                            (pair? (unary-type-arg node))
+                            (eq? (car (unary-type-arg node)) 'int-lit)
+                            (> (length (unary-type-arg node)) 1))
+                       (let* ((width (lit-value (unary-type-arg node)))
                               (named (assoc width bits-map)))
                          (if named
                              (lint-warn! ctx
@@ -280,7 +373,7 @@
   (for-each
    (lambda (proc)
      (let* ((kind (car proc))
-            (name (cadr proc))
+            (name (def-name proc))
             ;; Find formals node
             (formals-node (collect-nodes proc 'formals)))
        (if (and (pair? formals-node)
@@ -306,8 +399,8 @@
                (if (and (pair? node)
                         (eq? (car node) 'ident)
                         (> (length node) 1)
-                        (string? (cadr node)))
-                   (set! reads (cons (cadr node) reads))))
+                        (string? (ident-name node)))
+                   (set! reads (cons (ident-name node) reads))))
              "")
   reads)
 
@@ -319,18 +412,18 @@
                (if (and (pair? node)
                         (eq? (car node) 'assign)
                         (> (length node) 2)
-                        (pair? (cadr node))
-                        (eq? (car (cadr node)) 'ident)
-                        (> (length (cadr node)) 1)
-                        (string? (cadr (cadr node))))
-                   (set! writes (cons (cadr (cadr node)) writes))))
+                        (pair? (assign-lhs node))
+                        (eq? (car (assign-lhs node)) 'ident)
+                        (> (length (assign-lhs node)) 1)
+                        (string? (ident-name (assign-lhs node))))
+                   (set! writes (cons (ident-name (assign-lhs node)) writes))))
              "")
   writes)
 
 (define (check-param-directions sexp context)
   (for-each
    (lambda (proc)
-     (let* ((name (cadr proc))
+     (let* ((name (def-name proc))
             (formals-nodes (collect-nodes proc 'formals))
             (body-rest (if (> (length proc) 3) (cdddr proc) '())))
        (if (and (pair? formals-nodes) (pair? (car formals-nodes)))
@@ -347,9 +440,9 @@
                 (if (and (pair? formal)
                          (eq? (car formal) 'formal)
                          (> (length formal) 2)
-                         (string? (cadr formal)))
-                    (let* ((fname (cadr formal))
-                           (dir (caddr formal))
+                         (string? (formal-name formal)))
+                    (let* ((fname (formal-name formal))
+                           (dir (formal-dir formal))
                            (is-read (member fname all-reads))
                            (is-written (member fname all-writes)))
                       (cond
@@ -387,8 +480,8 @@
                 (if (and (pair? vtype)
                          (eq? (car vtype) 'named-type)
                          (> (length vtype) 1)
-                         (string? (cadr vtype))
-                         (assoc (cadr vtype) enum-names))
+                         (string? (named-type-name vtype))
+                         (assoc (named-type-name vtype) enum-names))
                     (set! enum-vars (cons vname enum-vars)))))
             var-types)
 
@@ -399,29 +492,29 @@
                (if (and (pair? node)
                         (or (eq? (car node) 'eq) (eq? (car node) 'ne))
                         (= (length node) 3))
-                   (let ((lhs (cadr node))
-                         (rhs (caddr node)))
+                   (let ((lhs (binop-lhs node))
+                         (rhs (binop-rhs node)))
                      ;; Check lhs=ident, rhs=int-lit
                      (if (and (pair? lhs) (eq? (car lhs) 'ident)
-                              (> (length lhs) 1) (string? (cadr lhs))
-                              (member (cadr lhs) enum-vars)
+                              (> (length lhs) 1) (string? (ident-name lhs))
+                              (member (ident-name lhs) enum-vars)
                               (pair? rhs) (eq? (car rhs) 'int-lit))
                          (lint-warn! ctx
                                      (string-append "comparing enum '"
-                                                    (cadr lhs)
+                                                    (ident-name lhs)
                                                     "' to numeric "
-                                                    (number->string (cadr rhs))
+                                                    (number->string (lit-value rhs))
                                                     " -- use enum value")))
                      ;; Check rhs=ident, lhs=int-lit (reversed)
                      (if (and (pair? rhs) (eq? (car rhs) 'ident)
-                              (> (length rhs) 1) (string? (cadr rhs))
-                              (member (cadr rhs) enum-vars)
+                              (> (length rhs) 1) (string? (ident-name rhs))
+                              (member (ident-name rhs) enum-vars)
                               (pair? lhs) (eq? (car lhs) 'int-lit))
                          (lint-warn! ctx
                                      (string-append "comparing enum '"
-                                                    (cadr rhs)
+                                                    (ident-name rhs)
                                                     "' to numeric "
-                                                    (number->string (cadr lhs))
+                                                    (number->string (lit-value lhs))
                                                     " -- use enum value"))))))
              context))
 
@@ -433,8 +526,8 @@
   ;; Build set of type names that have representations
   (define represented-types '())
   (for-each (lambda (r)
-              (if (and (pair? r) (> (length r) 1) (string? (cadr r)))
-                  (set! represented-types (cons (cadr r) represented-types))))
+              (if (and (pair? r) (> (length r) 1) (string? (represents-decl-name r)))
+                  (set! represented-types (cons (represents-decl-name r) represented-types))))
             represents-list)
 
   ;; Build set of variable names whose type has a representation
@@ -445,9 +538,9 @@
                 (if (and (pair? vtype)
                          (eq? (car vtype) 'named-type)
                          (> (length vtype) 1)
-                         (string? (cadr vtype))
-                         (member (cadr vtype) represented-types))
-                    (set! repr-vars (cons (cons vname (cadr vtype)) repr-vars)))))
+                         (string? (named-type-name vtype))
+                         (member (named-type-name vtype) represented-types))
+                    (set! repr-vars (cons (cons vname (named-type-name vtype)) repr-vars)))))
             var-types)
 
   ;; Walk looking for (bit-range (ident X) ...) or (rshift (ident X) ...)
@@ -461,8 +554,8 @@
                         (pair? (cadr node))
                         (eq? (car (cadr node)) 'ident)
                         (> (length (cadr node)) 1)
-                        (string? (cadr (cadr node))))
-                   (let ((vname (cadr (cadr node))))
+                        (string? (ident-name (cadr node))))
+                   (let ((vname (ident-name (cadr node))))
                      (let ((entry (assoc vname repr-vars)))
                        (if entry
                            (lint-warn! ctx
@@ -522,8 +615,8 @@
                          (if (and (pair? node)
                                   (eq? (car node) 'ident)
                                   (> (length node) 1)
-                                  (string? (cadr node))
-                                  (equal? (cadr node) v))
+                                  (string? (ident-name node))
+                                  (equal? (ident-name node) v))
                              (set! has-use #t)))
                        ""))
           vals)
@@ -533,8 +626,8 @@
                       (if (and (pair? node)
                                (eq? (car node) 'named-type)
                                (> (length node) 1)
-                               (string? (cadr node))
-                               (equal? (cadr node) name))
+                               (string? (named-type-name node))
+                               (equal? (named-type-name node) name))
                           (set! has-use #t)))
                     "")
          (if (not has-use)
@@ -553,7 +646,7 @@
   (let ((modules (collect-nodes sexp 'module)))
     (for-each
      (lambda (mod)
-       (let ((mod-name (if (> (length mod) 1) (cadr mod) "?")))
+       (let ((mod-name (if (> (length mod) 1) (def-name mod) "?")))
          (for-each
           (lambda (td)
             (let ((name (car td))
@@ -582,9 +675,9 @@
   (cond
    ((not (pair? expr)) #f)
    ((eq? (car expr) 'int-lit)
-    (if (and (> (length expr) 1) (number? (cadr expr))) (cadr expr) #f))
+    (if (and (> (length expr) 1) (number? (lit-value expr))) (lit-value expr) #f))
    ((eq? (car expr) 'hex-lit)
-    (if (and (> (length expr) 1) (number? (cadr expr))) (cadr expr) #f))
+    (if (and (> (length expr) 1) (number? (lit-value expr))) (lit-value expr) #f))
    ((eq? (car expr) 'neg)
     (let ((v (eval-literal-int (cadr expr))))
       (if v (- v) #f)))
@@ -592,7 +685,7 @@
          (= (length expr) 3)
          (pair? (cadr expr))
          (eq? (car (cadr expr)) 'int-lit)
-         (= (cadr (cadr expr)) 0))
+         (= (lit-value (cadr expr)) 0))
     (let ((v (eval-literal-int (caddr expr))))
       (if v (- v) #f)))
    (else #f)))
@@ -605,7 +698,7 @@
    ((or (eq? (car type-expr) 'bits-type)
         (eq? (car type-expr) 'sbits-type)
         (eq? (car type-expr) 'nat-sugar-type))
-    (and (> (length type-expr) 1) (eval-literal-int (cadr type-expr))))
+    (and (> (length type-expr) 1) (eval-literal-int (unary-type-arg type-expr))))
    (else #f)))
 
 ;; Get the constant (lo . hi) range of a nat-type/int-type, or #f.
@@ -615,8 +708,8 @@
    ((or (eq? (car type-expr) 'nat-type)
         (eq? (car type-expr) 'int-type))
     (if (>= (length type-expr) 3)
-        (let ((lo (eval-literal-int (cadr type-expr)))
-              (hi (eval-literal-int (caddr type-expr))))
+        (let ((lo (eval-literal-int (range-type-lo type-expr)))
+              (hi (eval-literal-int (range-type-hi type-expr))))
           (if (and lo hi) (cons lo hi) #f))
         #f))
    (else #f)))
@@ -640,7 +733,7 @@
                 (eq? (car node) 'sbits-type)
                 (eq? (car node) 'nat-sugar-type))
             (> (length node) 1))
-       (let ((w (eval-literal-int (cadr node))))
+       (let ((w (eval-literal-int (unary-type-arg node))))
          (if (and w (= w 0))
              (lint-warn! ctx
                          (string-append
@@ -725,10 +818,10 @@
         ((and (pair? node)
               (eq? (car node) 'var-decl-init)
               (>= (length node) 4)
-              (string? (cadr node)))
-         (let ((vname (cadr node))
-               (type-expr (caddr node))
-               (init (cadddr node)))
+              (string? (var-decl-name node)))
+         (let ((vname (var-decl-name node))
+               (type-expr (var-decl-type node))
+               (init (var-decl-init-val node)))
            (let ((val (eval-literal-int init)))
              (if val (check-fit ctx vname type-expr val)))))
 
@@ -736,11 +829,11 @@
         ((and (pair? node)
               (eq? (car node) 'assign)
               (>= (length node) 3)
-              (pair? (cadr node))
-              (eq? (car (cadr node)) 'ident)
-              (string? (cadr (cadr node))))
-         (let* ((vname (cadr (cadr node)))
-                (rhs (caddr node))
+              (pair? (assign-lhs node))
+              (eq? (car (assign-lhs node)) 'ident)
+              (string? (ident-name (assign-lhs node))))
+         (let* ((vname (ident-name (assign-lhs node)))
+                (rhs (assign-rhs node))
                 (type-pair (assoc vname var-types))
                 (val (eval-literal-int rhs)))
            (if (and type-pair val)
@@ -780,21 +873,21 @@
         ((and (pair? node)
               (eq? (car node) 'var-decl-init)
               (>= (length node) 4)
-              (string? (cadr node)))
-         (let ((vname (cadr node))
-               (type-expr (caddr node))
-               (init (cadddr node)))
+              (string? (var-decl-name node)))
+         (let ((vname (var-decl-name node))
+               (type-expr (var-decl-type node))
+               (init (var-decl-init-val node)))
            (let ((val (eval-literal-int init)))
              (if val (check-fit ctx vname type-expr val)))))
 
         ((and (pair? node)
               (eq? (car node) 'assign)
               (>= (length node) 3)
-              (pair? (cadr node))
-              (eq? (car (cadr node)) 'ident)
-              (string? (cadr (cadr node))))
-         (let* ((vname (cadr (cadr node)))
-                (rhs (caddr node))
+              (pair? (assign-lhs node))
+              (eq? (car (assign-lhs node)) 'ident)
+              (string? (ident-name (assign-lhs node))))
+         (let* ((vname (ident-name (assign-lhs node)))
+                (rhs (assign-rhs node))
                 (type-pair (assoc vname var-types))
                 (val (eval-literal-int rhs)))
            (if (and type-pair val)
@@ -847,9 +940,9 @@
                   (or (eq? (car type-expr) 'bits-type)
                       (eq? (car type-expr) 'nat-sugar-type))
                   (> (length type-expr) 1)
-                  (pair? (cadr type-expr))
-                  (eq? (car (cadr type-expr)) 'int-lit)
-                  (= (cadr (cadr type-expr)) 1)
+                  (pair? (unary-type-arg type-expr))
+                  (eq? (car (unary-type-arg type-expr)) 'int-lit)
+                  (= (lit-value (unary-type-arg type-expr)) 1)
                   (looks-boolean? name))
              (lint-warn! context
                          (string-append
@@ -886,14 +979,14 @@
      (if (and (pair? node)
               (eq? (car node) 'assign)
               (>= (length node) 3)
-              (pair? (cadr node))
-              (eq? (car (cadr node)) 'ident)
-              (string? (cadr (cadr node)))
-              (pair? (caddr node))
-              (eq? (car (caddr node)) 'ident)
-              (string? (cadr (caddr node))))
-         (let* ((vname (cadr (cadr node)))
-                (rhs-name (cadr (caddr node)))
+              (pair? (assign-lhs node))
+              (eq? (car (assign-lhs node)) 'ident)
+              (string? (ident-name (assign-lhs node)))
+              (pair? (assign-rhs node))
+              (eq? (car (assign-rhs node)) 'ident)
+              (string? (ident-name (assign-rhs node))))
+         (let* ((vname (ident-name (assign-lhs node)))
+                (rhs-name (ident-name (assign-rhs node)))
                 (enum-entry (assoc rhs-name val-to-enum))
                 (var-entry (assoc vname var-types)))
            (if (and enum-entry var-entry)
@@ -925,8 +1018,8 @@
   (let ((interfaces (collect-nodes sexp 'interface)))
     (for-each
      (lambda (intf)
-       (let ((iname (if (and (> (length intf) 1) (string? (cadr intf)))
-                        (cadr intf) "?")))
+       (let ((iname (if (and (> (length intf) 1) (string? (def-name intf)))
+                        (def-name intf) "?")))
          ;; Check for func-def (has body) vs func-forward (signature only)
          (walk-sexp
           intf
@@ -936,8 +1029,8 @@
                          (eq? (car node) 'chp-proc-def)
                          (eq? (car node) 'chp-task-def)))
                 (let ((pname (if (and (> (length node) 1)
-                                      (string? (cadr node)))
-                                 (cadr node) "?")))
+                                      (string? (def-name node)))
+                                 (def-name node) "?")))
                   (lint-error! (string-append "interface " iname)
                                (string-append "executable code: procedure '"
                                               pname
@@ -948,8 +1041,8 @@
     (let ((gintfs (collect-nodes sexp 'generic-interface)))
       (for-each
        (lambda (intf)
-         (let ((iname (if (and (> (length intf) 1) (string? (cadr intf)))
-                          (cadr intf) "?")))
+         (let ((iname (if (and (> (length intf) 1) (string? (def-name intf)))
+                          (def-name intf) "?")))
            (walk-sexp
             intf
             (lambda (node ctx)
@@ -958,8 +1051,8 @@
                            (eq? (car node) 'chp-proc-def)
                            (eq? (car node) 'chp-task-def)))
                   (let ((pname (if (and (> (length node) 1)
-                                        (string? (cadr node)))
-                                   (cadr node) "?")))
+                                        (string? (def-name node)))
+                                   (def-name node) "?")))
                     (lint-error! (string-append "interface " iname)
                                  (string-append "executable code: procedure '"
                                                 pname
@@ -984,7 +1077,7 @@
   (let ((modules (collect-nodes sexp 'module)))
     (for-each
      (lambda (mod)
-       (let ((mod-name (if (> (length mod) 1) (cadr mod) "?")))
+       (let ((mod-name (if (> (length mod) 1) (def-name mod) "?")))
          (for-each
           (lambda (reveal)
             (for-each
@@ -1002,9 +1095,9 @@
                               (pair? (car stmts))
                               (or (eq? (car (car stmts)) 'var-decl)
                                   (eq? (car (car stmts)) 'var-decl-init))
-                              (string? (cadr (car stmts))))
+                              (string? (var-decl-name (car stmts))))
                          (loop (cdr stmts)
-                               (cons (cadr (car stmts)) outer-vars)
+                               (cons (var-decl-name (car stmts)) outer-vars)
                                #f))
                         ;; Found a loop — check if outer vars are
                         ;; only used inside
@@ -1028,16 +1121,16 @@
                                     ((and (pair? n)
                                           (eq? (car n) 'assign)
                                           (>= (length n) 3)
-                                          (pair? (cadr n))
-                                          (eq? (car (cadr n)) 'ident)
-                                          (equal? (cadr (cadr n)) vname))
+                                          (pair? (assign-lhs n))
+                                          (eq? (car (assign-lhs n)) 'ident)
+                                          (equal? (ident-name (assign-lhs n)) vname))
                                      (set! has-write #t))
                                     ((and (pair? n)
                                           (eq? (car n) 'recv)
                                           (>= (length n) 3)
-                                          (pair? (caddr n))
-                                          (eq? (car (caddr n)) 'ident)
-                                          (equal? (cadr (caddr n)) vname))
+                                          (pair? (recv-var n))
+                                          (eq? (car (recv-var n)) 'ident)
+                                          (equal? (ident-name (recv-var n)) vname))
                                      (set! has-write #t))))
                                  "")
                                 (if has-write
@@ -1084,19 +1177,19 @@
 (define (guard-discriminant guard-expr)
   (if (and (pair? guard-expr) (>= (length guard-expr) 3))
       (let ((op (car guard-expr))
-            (lhs (cadr guard-expr))
-            (rhs (caddr guard-expr)))
+            (lhs (binop-lhs guard-expr))
+            (rhs (binop-rhs guard-expr)))
         (cond
          ;; (op (ident X) (int-lit N))
          ((and (memq op '(eq ne lt gt le ge))
-               (pair? lhs) (eq? (car lhs) 'ident) (string? (cadr lhs))
-               (pair? rhs) (eq? (car rhs) 'int-lit) (number? (cadr rhs)))
-          (cons (cadr lhs) (cons op (cadr rhs))))
+               (pair? lhs) (eq? (car lhs) 'ident) (string? (ident-name lhs))
+               (pair? rhs) (eq? (car rhs) 'int-lit) (number? (lit-value rhs)))
+          (cons (ident-name lhs) (cons op (lit-value rhs))))
          ;; (op (int-lit N) (ident X))  — reversed
          ((and (memq op '(eq ne lt gt le ge))
-               (pair? rhs) (eq? (car rhs) 'ident) (string? (cadr rhs))
-               (pair? lhs) (eq? (car lhs) 'int-lit) (number? (cadr lhs)))
-          (cons (cadr rhs) (cons op (cadr lhs))))
+               (pair? rhs) (eq? (car rhs) 'ident) (string? (ident-name rhs))
+               (pair? lhs) (eq? (car lhs) 'int-lit) (number? (lit-value lhs)))
+          (cons (ident-name rhs) (cons op (lit-value lhs))))
          (else #f)))
       #f))
 
@@ -1163,7 +1256,7 @@
                          ((and (pair? (car a))
                                (eq? (car (car a)) 'guard)
                                (>= (length (car a)) 2))
-                          (loop (cdr a) (cons (cadr (car a)) acc)))
+                          (loop (cdr a) (cons (guard-expr (car a)) acc)))
                          (else (loop (cdr a) acc)))))
                 (discs (let loop ((gs guard-exprs) (acc '()))
                          (cond ((null? gs) (reverse acc))
@@ -1219,7 +1312,7 @@
           (let ((modules (collect-nodes sexp 'module)))
             (for-each
              (lambda (mod)
-               (let ((mod-name (if (> (length mod) 1) (cadr mod) "?")))
+               (let ((mod-name (if (> (length mod) 1) (def-name mod) "?")))
                  ;; Find reveal nodes (process bodies)
                  (for-each
                   (lambda (reveal)
@@ -1304,9 +1397,9 @@
 (define (lint-print-violations violations)
   (for-each
    (lambda (v)
-     (let ((severity (car v))
-           (context (cadr v))
-           (msg (caddr v)))
+     (let ((severity (violation-severity v))
+           (context (violation-context v))
+           (msg (violation-msg v)))
        (display (string-append "LINT "
                                (if (eq? severity 'error) "ERROR" "WARN")
                                ": " context ": " msg))
