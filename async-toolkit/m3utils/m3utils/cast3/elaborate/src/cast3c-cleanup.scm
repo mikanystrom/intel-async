@@ -10,6 +10,32 @@
 ;; April 15, 2026 — Agent D
 
 ;; ===================================================================
+;; 0. Named accessors for structured S-expression nodes
+;; ===================================================================
+
+;; Generic tag access: (TAG child...) → TAG
+(define (node-tag x) (car x))
+
+;; Statement children: (seq C...) / (par C...) / (sel G...) / (block C...) → (C...)
+(define (get-stmt-children x) (cdr x))
+
+;; Loop body: (loop BODY) → BODY
+(define (get-loop-body x) (cadr x))
+
+;; CHP body: (chp BODY) → BODY
+(define (get-chp-body x) (cadr x))
+
+;; Guard expression: (guard EXPR BODY) → EXPR
+(define (get-guard-expr g) (cadr g))
+
+;; Guard body statement: (guard EXPR BODY) → BODY
+(define (get-guard-body-stmt g) (caddr g))
+
+;; Else-guard body statement: (else-guard BODY) → BODY
+(define (get-else-guard-body-stmt g) (cadr g))
+
+
+;; ===================================================================
 ;; 1. Ghost elimination
 ;; ===================================================================
 
@@ -29,57 +55,57 @@
     ((not (pair? stmt)) stmt)
 
     ;; Ghost statements → #f (will be filtered out)
-    ((memq (car stmt) '(ghost-assign ghost-var-decl ghost-var-decl-init ghost-var))
+    ((memq (node-tag stmt) '(ghost-assign ghost-var-decl ghost-var-decl-init ghost-var))
      #f)
 
     ;; Pragma → #f (synthesis-only, skip silently)
-    ((eq? (car stmt) 'pragma)
+    ((eq? (node-tag stmt) 'pragma)
      #f)
 
     ;; Sequence/parallel: recurse and filter out #f results
-    ((eq? (car stmt) 'seq)
-     (let ((children (filter identity (map cast3c-strip-ghosts (cdr stmt)))))
+    ((eq? (node-tag stmt) 'seq)
+     (let ((children (filter identity (map cast3c-strip-ghosts (get-stmt-children stmt)))))
        (cond ((null? children) '(skip))
              ((= (length children) 1) (car children))
              (else (cons 'seq children)))))
 
-    ((eq? (car stmt) 'par)
-     (let ((children (filter identity (map cast3c-strip-ghosts (cdr stmt)))))
+    ((eq? (node-tag stmt) 'par)
+     (let ((children (filter identity (map cast3c-strip-ghosts (get-stmt-children stmt)))))
        (cond ((null? children) '(skip))
              ((= (length children) 1) (car children))
              (else (cons 'par children)))))
 
     ;; Loop: recurse into body
-    ((eq? (car stmt) 'loop)
-     (let ((body (cast3c-strip-ghosts (cadr stmt))))
+    ((eq? (node-tag stmt) 'loop)
+     (let ((body (cast3c-strip-ghosts (get-loop-body stmt))))
        (if body (list 'loop body) '(skip))))
 
     ;; Selection: recurse into guard bodies
-    ((memq (car stmt) '(sel det-sel nondet-sel))
-     (let ((guards (map cast3c-strip-ghost-guard (cdr stmt))))
-       (cons (car stmt) guards)))
+    ((memq (node-tag stmt) '(sel det-sel nondet-sel))
+     (let ((guards (map cast3c-strip-ghost-guard (get-stmt-children stmt))))
+       (cons (node-tag stmt) guards)))
 
     ;; CHP block: recurse
-    ((eq? (car stmt) 'chp)
-     (let ((body (cast3c-strip-ghosts (cadr stmt))))
+    ((eq? (node-tag stmt) 'chp)
+     (let ((body (cast3c-strip-ghosts (get-chp-body stmt))))
        (if body (list 'chp body) '(chp (skip)))))
 
     ;; Block: recurse into decls and body
-    ((eq? (car stmt) 'block)
+    ((eq? (node-tag stmt) 'block)
      (let* ((new-children
              (map (lambda (child)
                     (cond
                       ((not (pair? child)) child)
-                      ((eq? (car child) 'decls)
+                      ((eq? (node-tag child) 'decls)
                        (let ((kept (filter identity
-                                           (map cast3c-strip-ghosts (cdr child)))))
+                                           (map cast3c-strip-ghosts (get-stmt-children child)))))
                          (if (null? kept) '(decls) (cons 'decls kept))))
-                      ((eq? (car child) 'body)
+                      ((eq? (node-tag child) 'body)
                        (let ((kept (filter identity
-                                           (map cast3c-strip-ghosts (cdr child)))))
+                                           (map cast3c-strip-ghosts (get-stmt-children child)))))
                          (if (null? kept) '(body (skip)) (cons 'body kept))))
                       (else (cast3c-strip-ghosts child))))
-                  (cdr stmt))))
+                  (get-stmt-children stmt))))
        (cons 'block new-children)))
 
     ;; Everything else: pass through unchanged
@@ -88,11 +114,11 @@
 (define (cast3c-strip-ghost-guard g)
   ;; Recurse into guard bodies
   (cond
-    ((and (pair? g) (eq? (car g) 'guard))
-     (let ((body (cast3c-strip-ghosts (caddr g))))
-       (list 'guard (cadr g) (or body '(skip)))))
-    ((and (pair? g) (eq? (car g) 'else-guard))
-     (let ((body (cast3c-strip-ghosts (cadr g))))
+    ((and (pair? g) (eq? (node-tag g) 'guard))
+     (let ((body (cast3c-strip-ghosts (get-guard-body-stmt g))))
+       (list 'guard (get-guard-expr g) (or body '(skip)))))
+    ((and (pair? g) (eq? (node-tag g) 'else-guard))
+     (let ((body (cast3c-strip-ghosts (get-else-guard-body-stmt g))))
        (list 'else-guard (or body '(skip)))))
     (else g)))
 
@@ -146,9 +172,9 @@
   ;; Can be combined with strip-ghosts or run separately.
   (cond
     ((not (pair? stmt)) stmt)
-    ((memq (car stmt) '(assume guarantee invariant)) #f)
-    ((eq? (car stmt) 'seq)
-     (let ((children (filter identity (map cast3c-strip-contracts (cdr stmt)))))
+    ((memq (node-tag stmt) '(assume guarantee invariant)) #f)
+    ((eq? (node-tag stmt) 'seq)
+     (let ((children (filter identity (map cast3c-strip-contracts (get-stmt-children stmt)))))
        (cond ((null? children) '(skip))
              ((= (length children) 1) (car children))
              (else (cons 'seq children)))))
