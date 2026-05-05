@@ -107,10 +107,15 @@
 
 
 ;; ===================================================================
-;; Predicates
+;; Node-tag accessor (shared by all tagged S-expression nodes)
 ;; ===================================================================
 
 (define (type-tag t)       (and (pair? t) (car t)))
+(define (node-tag x)       (and (pair? x) (car x)))
+
+;; ===================================================================
+;; Predicates
+;; ===================================================================
 
 (define (bool-type? t)     (eq? (type-tag t) 'boolean))
 (define (string-type? t)   (eq? (type-tag t) 'string))
@@ -164,11 +169,11 @@
 ;; True for any concrete (non-reference) type
 (define (concrete-type? t)
   (and (pair? t)
-       (memq (car t) '(integer boolean string
-                        record-type enum-type set-type array-type
-                        open-array-type channel-type process-type
-                        represents-type
-                        nil-type shared-type))))
+       (memq (type-tag t) '(integer boolean string
+                             record-type enum-type set-type array-type
+                             open-array-type channel-type process-type
+                             represents-type
+                             nil-type shared-type))))
 
 
 ;; ===================================================================
@@ -201,20 +206,23 @@
 ;; Detect: if (caddr t) is a type node (pair with a *-type tag),
 ;; it's the new format; otherwise it's the old format.
 (define (array-lo t)
-  (if (and (pair? (cadr t))
-           (memq (car (cadr t)) '(subrange-type)))
-      (cadr (cadr t))    ;; new: extract lo from subrange-type
-      (cadr t)))          ;; old: lo directly
+  (let ((idx (cadr t)))
+    (if (and (pair? idx)
+             (memq (node-tag idx) '(subrange-type)))
+        (cadr idx)         ;; new: extract lo from subrange-type
+        idx)))              ;; old: lo directly
 (define (array-hi t)
-  (if (and (pair? (cadr t))
-           (memq (car (cadr t)) '(subrange-type)))
-      (caddr (cadr t))   ;; new: extract hi from subrange-type
-      (caddr t)))         ;; old: hi directly
+  (let ((idx (cadr t)))
+    (if (and (pair? idx)
+             (memq (node-tag idx) '(subrange-type)))
+        (caddr idx)        ;; new: extract hi from subrange-type
+        (caddr t))))        ;; old: hi directly
 (define (array-elem-type t)
-  (if (and (pair? (cadr t))
-           (memq (car (cadr t)) '(subrange-type)))
-      (caddr t)          ;; new: elem is 3rd element
-      (cadddr t)))        ;; old: elem is 4th element
+  (let ((idx (cadr t)))
+    (if (and (pair? idx)
+             (memq (node-tag idx) '(subrange-type)))
+        (caddr t)          ;; new: elem is 3rd element
+        (cadddr t))))       ;; old: elem is 4th element
 
 ;; open-array-type: (open-array-type element-type)
 (define (open-array-elem-type t) (cadr t))
@@ -231,10 +239,10 @@
 ;; process-type — list of (port ...) and (strap-port ...)
 ;; process-ports returns only regular port entries (not strap-port)
 (define (process-ports t)
-  (filter (lambda (x) (and (pair? x) (eq? (car x) 'port))) (cdr t)))
+  (filter (lambda (x) (and (pair? x) (eq? (node-tag x) 'port))) (cdr t)))
 ;; process-strap-ports returns only strap-port entries
 (define (process-strap-ports t)
-  (filter (lambda (x) (and (pair? x) (eq? (car x) 'strap-port))) (cdr t)))
+  (filter (lambda (x) (and (pair? x) (eq? (node-tag x) 'strap-port))) (cdr t)))
 (define (port-name p)      (cadr p))
 (define (port-dir p)       (caddr p))
 (define (port-type p)      (cadddr p))
@@ -246,10 +254,30 @@
 (define (represents-abs t)      (cadr t))
 (define (represents-encoding t) (caddr t))
 
+;; option-type
+(define (option-inner-type t) (cadr t))
+
+;; map-type
+(define (map-key-type t)   (cadr t))
+(define (map-value-type t) (caddr t))
+
+;; seq-type
+(define (seq-elem-type t)  (cadr t))
+
 ;; named-type / qualified-type
 (define (named-type-name t)      (cadr t))
 (define (qualified-type-intf t)  (cadr t))
 (define (qualified-type-name t)  (caddr t))
+
+;; encoding-named / encoding-explicit accessors
+(define (encoding-name enc)    (cadr enc))
+(define (encoding-pairs enc)   (cdr enc))
+
+;; encoding pair: (value bits-value)
+(define (encoding-pair-value p) (cadr p))
+
+;; id node: (id name)
+(define (id-node-name x)       (cadr x))
 
 
 ;; ===================================================================
@@ -350,19 +378,19 @@
           (abs (represents-abs t)))
       (cond
        ;; onehot: one bit per element
-       ((and (pair? enc) (equal? (cadr enc) "onehot"))
+       ((and (pair? enc) (equal? (encoding-name enc) "onehot"))
         (cond ((enum-type? abs) (enum-count abs))
               (else #f)))
        ;; ord / gray: ceil-log2 of element count
-       ((and (pair? enc) (member (cadr enc) '("ord" "gray")))
+       ((and (pair? enc) (member (encoding-name enc) '("ord" "gray")))
         (bitsize abs))
        ;; explicit encoding: max bit-width of the values
-       ((and (pair? enc) (eq? (car enc) 'encoding-explicit))
-        (let ((pairs (cdr enc)))
+       ((and (pair? enc) (eq? (node-tag enc) 'encoding-explicit))
+        (let ((pairs (encoding-pairs enc)))
           (if (null? pairs) 0
               (let loop ((ps pairs) (mx 0))
                 (if (null? ps) (ceiling-log2 (+ mx 1))
-                    (loop (cdr ps) (max mx (cadar ps))))))))
+                    (loop (cdr ps) (max mx (encoding-pair-value (car ps)))))))))
        (else #f))))
 
    ((named-type? t) #f)
@@ -450,7 +478,7 @@
 
    ;; (id name) — dequalified named type reference
    ((and (pair? a) (eq? (type-tag a) 'id))
-    (equal? (cadr a) (cadr b)))
+    (equal? (id-node-name a) (id-node-name b)))
 
    ((qualified-type? a)
     (and (equal? (qualified-type-intf a) (qualified-type-intf b))
@@ -615,9 +643,9 @@
    ((bits-type? t) (format "bits[~a]" (width-of t)))
    ((sbits-type? t) (format "sbits[~a]" (width-of t)))
    ((enum-type? t) (format "{~a}" (string-join (enum-values t) ", ")))
-   ((option-type? t) (format "option ~a" (type->string (cadr t))))
-   ((map-type? t) (format "map from ~a to ~a" (type->string (cadr t)) (type->string (caddr t))))
-   ((seq-type? t) (format "seq of ~a" (type->string (cadr t))))
+   ((option-type? t) (format "option ~a" (type->string (option-inner-type t))))
+   ((map-type? t) (format "map from ~a to ~a" (type->string (map-key-type t)) (type->string (map-value-type t))))
+   ((seq-type? t) (format "seq of ~a" (type->string (seq-elem-type t))))
    ((set-type? t) (format "set of ~a" (type->string (set-base-type t))))
    ((array-type? t)
     (format "array[~a..~a] of ~a"
