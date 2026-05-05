@@ -109,25 +109,145 @@
 (define (tstrap-value ts) (cadddr ts))
 
 ;; ===================================================================
+;; 1b. S-expression node accessors
+;; ===================================================================
+;;
+;; Accessors for the structured AST node types processed in this
+;; file.  These replace bare car/cdr on known node types, per
+;; coding-practices.tex.
+
+;; Generic tag accessor for any tagged S-expression node.
+;; (sexp-tag '(foo bar baz)) = (car '(foo bar baz)) = 'foo
+(define (sexp-tag node) (car node))
+
+;; flat-design node: (flat-design item1 item2 ...)
+;; (get-design-items d) = (cdr d) for (flat-design ITEM1 ITEM2 ...)
+(define (get-design-items d) (cdr d))
+
+;; process node: (process "ModName" "TypeName" (ports ...) block1 ...)
+;; (get-process-mod-name p) = (cadr p) for (process MODNAME ...)
+(define (get-process-mod-name p) (cadr p))
+;; (get-process-type-name p) = (caddr p) for (process mod TYPENAME ...)
+(define (get-process-type-name p) (caddr p))
+;; (get-process-ports-node p) = (cadddr p) for (process mod type PORTS ...)
+(define (get-process-ports-node p) (cadddr p))
+;; (get-process-blocks p) — blocks following the ports node
+(define (get-process-blocks p)
+  (if (> (length p) 4) (cdr (cdddr p)) '()))
+
+;; port node: (port "name" dir type)
+;; (get-port-name p) = (cadr p) for (port NAME dir type)
+(define (get-port-name p) (cadr p))
+;; (get-port-type p) = (cadddr p) for (port name dir TYPE)
+(define (get-port-type p) (cadddr p))
+
+;; ports container: (ports port1 port2 ...)
+;; (get-ports-items pn) = (cdr pn) for (ports P1 P2 ...)
+(define (get-ports-items pn) (cdr pn))
+
+;; chan-decl node: (chan-decl "name" chan-type-expr [(slack expr)])
+;; (get-chan-decl-name cd) = (cadr cd) for (chan-decl NAME ...)
+(define (get-chan-decl-name cd) (cadr cd))
+;; (get-chan-decl-type cd) = (caddr cd) for (chan-decl name TYPE ...)
+(define (get-chan-decl-type cd) (caddr cd))
+;; (get-chan-decl-rest cd) = (cdddr cd) for slack clause
+(define (get-chan-decl-rest cd) (cdddr cd))
+
+;; instance / new-instance node: (instance "name" type-expr children...)
+;; (get-instance-name i) = (cadr i) for (instance NAME ...)
+(define (get-instance-name i) (cadr i))
+;; (get-instance-type-expr i) = (caddr i) for (instance name TYPE ...)
+(define (get-instance-type-expr i) (caddr i))
+
+;; subcells node: (subcells item1 item2 ...)
+;; (get-subcells-items sc) = (cdr sc) for (subcells I1 I2 ...)
+(define (get-subcells-items sc) (cdr sc))
+
+;; bindings node: (bindings expr1 expr2 ...)
+;; (get-bindings-exprs b) = (cdr b) for (bindings E1 E2 ...)
+(define (get-bindings-exprs b) (cdr b))
+
+;; actuals node: (actuals expr1 expr2 ...)
+;; (get-actuals-exprs a) = (cdr a) for (actuals E1 E2 ...)
+(define (get-actuals-exprs a) (cdr a))
+
+;; topology S-expr node (not the topology record):
+;;   (topology "Name" items...)
+;; (get-topo-node-name tn) = (cadr tn) for (topology NAME ...)
+(define (get-topo-node-name tn) (cadr tn))
+;; (get-topo-node-items tn) = (cddr tn) for (topology name ITEMS...)
+(define (get-topo-node-items tn) (cddr tn))
+
+;; channel-type node: (channel-type inner-type)
+;; (get-channel-type-inner ct) = (cadr ct) for (channel-type INNER)
+(define (get-channel-type-inner ct) (cadr ct))
+
+;; Literal value nodes: (int-lit N), (hex-lit N), (bool-lit sym)
+;; (get-lit-value node) = (cadr node) for (int-lit VALUE)
+(define (get-lit-value node) (cadr node))
+
+;; ident node: (ident "name")
+;; (get-ident-name node) = (cadr node) for (ident NAME)
+(define (get-ident-name node) (cadr node))
+
+;; id node: (id sym)
+;; (get-id-name node) = (cadr node) for (id NAME)
+(define (get-id-name node) (cadr node))
+
+;; qualified node: (qualified "a" "b")
+;; (get-qualified-first q) = (cadr q) for (qualified FIRST second)
+(define (get-qualified-first q) (cadr q))
+;; (get-qualified-second q) = (caddr q) for (qualified first SECOND)
+(define (get-qualified-second q) (caddr q))
+
+;; qualified-type node: (qualified-type "Module" "Type")
+;; (get-qualified-type-module qt) = (cadr qt) for (qualified-type MODULE type)
+(define (get-qualified-type-module qt) (cadr qt))
+
+;; named-type node: (named-type "Name")
+;; (get-named-type-name nt) = (cadr nt) for (named-type NAME)
+(define (get-named-type-name nt) (cadr nt))
+
+;; field-access node: (field-access base "field")
+;; (get-field-access-base fa) = (cadr fa) for (field-access BASE field)
+(define (get-field-access-base fa) (cadr fa))
+
+;; member-access node: (member-access base field)
+;; (get-member-access-base ma) = (cadr ma) for (member-access BASE field)
+(define (get-member-access-base ma) (cadr ma))
+;; (get-member-access-field ma) = (caddr ma) for (member-access base FIELD)
+(define (get-member-access-field ma) (caddr ma))
+
+;; instantiated-type node: (instantiated-type type-expr (actuals ...))
+;; (get-instantiated-type-base it) = (cadr it) for (instantiated-type BASE actuals)
+(define (get-instantiated-type-base it) (cadr it))
+
+;; source-intf node: (source-intf "Name")
+;; (get-source-intf-name si) = (cadr si) for (source-intf NAME)
+(define (get-source-intf-name si) (cadr si))
+
+;; slack node: (slack expr)
+;; (get-slack-expr s) = (cadr s) for (slack EXPR)
+(define (get-slack-expr s) (cadr s))
+
+;; ===================================================================
 ;; 2. Extract topology from a flat-design S-expression
 ;; ===================================================================
 
 ;; Find the top-level process (the one with a subcells block).
 (define (cast3c-find-top-process design)
-  (let loop ((items (cdr design)))
+  (let loop ((items (get-design-items design)))
     (cond
       ((null? items) #f)
       ((and (pair? (car items))
-            (eq? (car (car items)) 'process))
+            (eq? (sexp-tag (car items)) 'process))
        (let ((proc (car items)))
          ;; Check if this process has a subcells block
-         (let check ((blocks (if (> (length proc) 4)
-                                 (cdr (cdddr proc))
-                                 '())))
+         (let check ((blocks (get-process-blocks proc)))
            (cond
              ((null? blocks) (loop (cdr items)))
              ((and (pair? (car blocks))
-                   (eq? (car (car blocks)) 'subcells))
+                   (eq? (sexp-tag (car blocks)) 'subcells))
               proc)
              (else (check (cdr blocks)))))))
       (else (loop (cdr items))))))
@@ -136,11 +256,11 @@
 ;; The elaborator emits this when expanding subcells into separate
 ;; process entries — the topology node preserves the wiring info.
 (define (cast3c-find-topology-node design)
-  (let loop ((items (cdr design)))
+  (let loop ((items (get-design-items design)))
     (cond
       ((null? items) #f)
       ((and (pair? (car items))
-            (eq? (car (car items)) 'topology))
+            (eq? (sexp-tag (car items)) 'topology))
        (car items))
       (else (loop (cdr items))))))
 
@@ -152,50 +272,48 @@
 (define (cast3c-find-process-by-name design name)
   (define (process-node? item)
     (and (pair? item) (> (length item) 4)
-         (symbol? (car item))
-         (string=? (symbol->string (car item)) "process")))
+         (symbol? (sexp-tag item))
+         (string=? (symbol->string (sexp-tag item)) "process")))
   ;; First pass: match by module name (cadr)
-  (let loop ((items (cdr design)))
+  (let loop ((items (get-design-items design)))
     (cond
       ((null? items)
        ;; Second pass: match by type name (caddr)
-       (let loop2 ((items (cdr design)))
+       (let loop2 ((items (get-design-items design)))
          (cond
            ((null? items) #f)
            ((and (process-node? (car items))
-                 (equal? (caddr (car items)) name))
+                 (equal? (get-process-type-name (car items)) name))
             (car items))
            (else (loop2 (cdr items))))))
       ((and (process-node? (car items))
-            (equal? (cadr (car items)) name))
+            (equal? (get-process-mod-name (car items)) name))
        (car items))
       (else (loop (cdr items))))))
 
 ;; Extract the subcells block from a process.
 (define (cast3c-get-subcells proc)
-  (let loop ((blocks (if (> (length proc) 4)
-                         (cdr (cdddr proc))
-                         '())))
+  (let loop ((blocks (get-process-blocks proc)))
     (cond
       ((null? blocks) #f)
-      ((and (pair? (car blocks)) (eq? (car (car blocks)) 'subcells))
+      ((and (pair? (car blocks)) (eq? (sexp-tag (car blocks)) 'subcells))
        (car blocks))
       (else (loop (cdr blocks))))))
 
 ;; Extract the ports list from a process.
 ;; Process: (process "Name" "TypeName" (ports (port ...) ...) ...)
 (define (cast3c-get-ports proc)
-  (let ((ports-node (cadddr proc)))
-    (if (and (pair? ports-node) (eq? (car ports-node) 'ports))
-        (cast3c-topo-filter (lambda (p) (and (pair? p) (eq? (car p) 'port)))
-                (cdr ports-node))
+  (let ((ports-node (get-process-ports-node proc)))
+    (if (and (pair? ports-node) (eq? (sexp-tag ports-node) 'ports))
+        (cast3c-topo-filter (lambda (p) (and (pair? p) (eq? (sexp-tag p) 'port)))
+                (get-ports-items ports-node))
         '())))
 
 ;; Extract port names in order from a process.
 ;; Port arrays are returned as a single name (the array port name),
 ;; matching the single port-definition entry in cellinfo.
 (define (cast3c-get-port-names proc)
-  (map (lambda (port) (cadr port))
+  (map (lambda (port) (get-port-name port))
        (cast3c-get-ports proc)))
 
 ;; Extract port names from a parsed (cast3-file ...) S-expression.
@@ -206,13 +324,13 @@
   (define (find-ports node)
     (cond
       ((not (pair? node)) #f)
-      ((and (eq? (car node) 'port) (string? (cadr node)))
-       (set! ports (cons (cadr node) ports)))
-      ((eq? (car node) 'process-type)
+      ((and (eq? (sexp-tag node) 'port) (string? (get-port-name node)))
+       (set! ports (cons (get-port-name node) ports)))
+      ((eq? (sexp-tag node) 'process-type)
        (for-each find-ports (cdr node)))
-      ((eq? (car node) 'type-opaque)
+      ((eq? (sexp-tag node) 'type-opaque)
        (for-each find-ports (cdr node)))
-      ((memq (car node) '(interface module cast3-file))
+      ((memq (sexp-tag node) '(interface module cast3-file))
        (for-each find-ports (cdr node)))
       (else #f)))
   (find-ports sexp)
@@ -222,8 +340,8 @@
 ;; (channel-type (nat-sugar-type (int-lit 8))) -> 8
 ;; (channel-type (bits-type (int-lit 32))) -> 32
 (define (cast3c-channel-type-width chan-type)
-  (if (and (pair? chan-type) (eq? (car chan-type) 'channel-type))
-      (cast3c-type-bit-width (cadr chan-type))
+  (if (and (pair? chan-type) (eq? (sexp-tag chan-type) 'channel-type))
+      (cast3c-type-bit-width (get-channel-type-inner chan-type))
       32))
 
 ;; Extract an integer slack value from a constant expression.  The
@@ -233,8 +351,8 @@
 (define (cast3c-extract-slack-value expr)
   (cond
     ((number? expr) expr)
-    ((and (pair? expr) (eq? (car expr) 'int-lit)) (cadr expr))
-    ((and (pair? expr) (eq? (car expr) 'hex-lit)) (cadr expr))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'int-lit)) (get-lit-value expr))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'hex-lit)) (get-lit-value expr))
     (else (error (string-append "cast3c-topology: slack is not a constant; "
                                 "elaborator must reduce it first")))))
 
@@ -244,34 +362,34 @@
 ;; (process-type ...) -> #f (caller must use source-intf)
 (define (cast3c-instance-proc-name type-expr)
   (cond
-    ((and (pair? type-expr) (eq? (car type-expr) 'qualified-type))
-     (cadr type-expr))
-    ((and (pair? type-expr) (eq? (car type-expr) 'named-type))
-     (cadr type-expr))
-    ((and (pair? type-expr) (eq? (car type-expr) 'process-type))
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'qualified-type))
+     (get-qualified-type-module type-expr))
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'named-type))
+     (get-named-type-name type-expr))
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'process-type))
      #f)  ;; inline process-type — caller uses source-intf
     ;; Old format: (field-access (ident "Fetch") "T")
-    ((and (pair? type-expr) (eq? (car type-expr) 'field-access))
-     (let ((base (cadr type-expr)))
-       (if (and (pair? base) (eq? (car base) 'ident))
-           (cadr base)
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'field-access))
+     (let ((base (get-field-access-base type-expr)))
+       (if (and (pair? base) (eq? (sexp-tag base) 'ident))
+           (get-ident-name base)
            (stringify base))))
     ;; New format: (member-access (id Fetch) T)
-    ((and (pair? type-expr) (eq? (car type-expr) 'member-access))
-     (let ((base (cadr type-expr)))
-       (if (and (pair? base) (eq? (car base) 'id))
-           (let ((n (cadr base)))
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'member-access))
+     (let ((base (get-member-access-base type-expr)))
+       (if (and (pair? base) (eq? (sexp-tag base) 'id))
+           (let ((n (get-id-name base)))
              (if (symbol? n) (symbol->string n) n))
            (stringify base))))
     ;; (instantiated-type type-expr (actuals ...))
-    ((and (pair? type-expr) (eq? (car type-expr) 'instantiated-type))
-     (cast3c-instance-proc-name (cadr type-expr)))
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'instantiated-type))
+     (cast3c-instance-proc-name (get-instantiated-type-base type-expr)))
     ;; Old format: bare ident
-    ((and (pair? type-expr) (eq? (car type-expr) 'ident))
-     (cadr type-expr))
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'ident))
+     (get-ident-name type-expr))
     ;; New format: (id sym)
-    ((and (pair? type-expr) (eq? (car type-expr) 'id))
-     (let ((n (cadr type-expr)))
+    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'id))
+     (let ((n (get-id-name type-expr)))
        (if (symbol? n) (symbol->string n) n)))
     ((string? type-expr) type-expr)
     (else (error (string-append "cast3c-topology: cannot extract process name from: "
@@ -284,8 +402,8 @@
     (cond
       ((null? rest) #f)
       ((and (pair? (car rest))
-            (eq? (car (car rest)) 'source-intf))
-       (cadr (car rest)))
+            (eq? (sexp-tag (car rest)) 'source-intf))
+       (get-source-intf-name (car rest)))
       (else (loop (cdr rest))))))
 
 ;; Resolve the binding expression to a channel name.
@@ -293,17 +411,18 @@
 ;; (int-lit N) -> strap (returns #f, handled by caller)
 (define (cast3c-resolve-binding expr)
   (cond
-    ((and (pair? expr) (eq? (car expr) 'ident))
-     (cadr expr))
-    ((and (pair? expr) (eq? (car expr) 'id))
-     (let ((n (cadr expr)))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'ident))
+     (get-ident-name expr))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'id))
+     (let ((n (get-id-name expr)))
        (if (symbol? n) (symbol->string n) n)))
-    ((and (pair? expr) (eq? (car expr) 'qualified))
-     (string-append (cadr expr) "." (caddr expr)))
-    ((and (pair? expr) (eq? (car expr) 'member-access))
-     (let ((base (cadr expr)) (field (caddr expr)))
-       (string-append (if (and (pair? base) (eq? (car base) 'id))
-                          (let ((n (cadr base)))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'qualified))
+     (string-append (get-qualified-first expr) "." (get-qualified-second expr)))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'member-access))
+     (let ((base (get-member-access-base expr))
+           (field (get-member-access-field expr)))
+       (string-append (if (and (pair? base) (eq? (sexp-tag base) 'id))
+                          (let ((n (get-id-name base)))
                             (if (symbol? n) (symbol->string n) n))
                           (stringify base))
                       "."
@@ -315,12 +434,12 @@
   (cond
     ((number? expr) expr)
     ((boolean? expr) (if expr 1 0))
-    ((and (pair? expr) (eq? (car expr) 'int-lit))
-     (cadr expr))
-    ((and (pair? expr) (eq? (car expr) 'hex-lit))
-     (cadr expr))
-    ((and (pair? expr) (eq? (car expr) 'bool-lit))
-     (if (eq? (cadr expr) 'true) 1 0))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'int-lit))
+     (get-lit-value expr))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'hex-lit))
+     (get-lit-value expr))
+    ((and (pair? expr) (eq? (sexp-tag expr) 'bool-lit))
+     (if (eq? (get-lit-value expr) 'true) 1 0))
     (else #f)))
 
 ;; Find a .cast3 source file by process name in the search path.
@@ -348,12 +467,12 @@
          (topo-node (if top #f (cast3c-find-topology-node design))))
     (if (and (not top) (not topo-node))
         (error "cast3c-topology: no subcells process or topology node found"))
-    (let* ((top-name (if top (cadr top)
-                         (cadr topo-node)))
+    (let* ((top-name (if top (get-process-mod-name top)
+                         (get-topo-node-name topo-node)))
            (items (cond
                     (top (let ((sc (cast3c-get-subcells top)))
-                           (if sc (cdr sc) '())))
-                    (topo-node (cddr topo-node))
+                           (if sc (get-subcells-items sc) '())))
+                    (topo-node (get-topo-node-items topo-node))
                     (else '())))
            (channels '())
            (instances '())
@@ -369,15 +488,16 @@
            ;; Slack follows FCSP semantics: Σ >= 0 is the max unconsumed
            ;; messages.  Σ = 0 is slack-zero (synchronous).  Default is 1
            ;; when omitted, matching cspc's cspbuild.scm.
-           ((and (pair? item) (eq? (car item) 'chan-decl))
-            (let* ((name (cadr item))
-                   (ctype (caddr item))
+           ((and (pair? item) (eq? (sexp-tag item) 'chan-decl))
+            (let* ((name (get-chan-decl-name item))
+                   (ctype (get-chan-decl-type item))
                    (width (cast3c-channel-type-width ctype))
-                   (slack-clause (cdddr item))
+                   (slack-clause (get-chan-decl-rest item))
                    (slack (if (and (not (null? slack-clause))
                                    (pair? (car slack-clause))
-                                   (eq? (caar slack-clause) 'slack))
-                              (cast3c-extract-slack-value (cadr (car slack-clause)))
+                                   (eq? (sexp-tag (car slack-clause)) 'slack))
+                              (cast3c-extract-slack-value
+                               (get-slack-expr (car slack-clause)))
                               *cast3c-default-slack*)))
               (if (< slack 0)
                   (error (string-append "chan-decl '" name "': slack must be non-negative, got "
@@ -387,10 +507,10 @@
 
            ;; Instance: (instance "name" type-expr (actuals ...) (bindings ...))
            ;; Also: (new-instance "name" type-expr (bindings ...))
-           ((and (pair? item) (or (eq? (car item) 'instance)
-                                  (eq? (car item) 'new-instance)))
-            (let* ((inst-name (cadr item))
-                   (type-expr (caddr item))
+           ((and (pair? item) (or (eq? (sexp-tag item) 'instance)
+                                  (eq? (sexp-tag item) 'new-instance)))
+            (let* ((inst-name (get-instance-name item))
+                   (type-expr (get-instance-type-expr item))
                    (proc-name-raw (cast3c-instance-proc-name type-expr))
                    ;; If type-expr is (process-type ...), fall back to
                    ;; (source-intf "Name") tag placed by the elaborator
@@ -421,7 +541,7 @@
                    ;;   OR extract actuals from (instantiated-type ... (actuals ...))
                    ;; For (new-instance): 3rd element directly
                    (bindings-clause
-                    (let find-bindings ((r (if (eq? (car item) 'new-instance)
+                    (let find-bindings ((r (if (eq? (sexp-tag item) 'new-instance)
                                               (cdr (cddr item))
                                               ;; (instance name type (actuals) (bindings))
                                               ;; has 5+ elements; short instances from
@@ -432,24 +552,25 @@
                       (cond
                         ((null? r) #f)
                         ((and (pair? (car r))
-                              (eq? (car (car r)) 'bindings))
+                              (eq? (sexp-tag (car r)) 'bindings))
                          (car r))
                         (else (find-bindings (cdr r))))))
                    ;; If no non-empty (bindings ...), try extracting from
                    ;; (instantiated-type type (actuals arg1 arg2 ...))
                    (binding-exprs
-                    (if (and bindings-clause (not (null? (cdr bindings-clause))))
-                        (cdr bindings-clause)
+                    (if (and bindings-clause
+                             (not (null? (get-bindings-exprs bindings-clause))))
+                        (get-bindings-exprs bindings-clause)
                         (if (and (pair? type-expr)
-                                 (eq? (car type-expr) 'instantiated-type))
+                                 (eq? (sexp-tag type-expr) 'instantiated-type))
                             (let ((actuals-node
                                    (let find-actuals ((r (cdr type-expr)))
                                      (cond ((null? r) #f)
                                            ((and (pair? (car r))
-                                                 (eq? (car (car r)) 'actuals))
+                                                 (eq? (sexp-tag (car r)) 'actuals))
                                             (car r))
                                            (else (find-actuals (cdr r)))))))
-                              (if actuals-node (cdr actuals-node) '()))
+                              (if actuals-node (get-actuals-exprs actuals-node) '()))
                             '())))
                    ;; Pair port names with binding expressions
                    (port-bindings '())
@@ -511,13 +632,13 @@
                                          (let ploop ((ps ports))
                                            (cond
                                              ((null? ps) #f)
-                                             ((equal? (cadr (car ps))
+                                             ((equal? (get-port-name (car ps))
                                                       port-name)
                                               (car ps))
                                              (else (ploop (cdr ps)))))))
                                    (if port-entry
                                        (let ((w (cast3c-type-bit-width
-                                                 (cadddr port-entry))))
+                                                 (get-port-type port-entry))))
                                          (if (and (number? w) (> w 0))
                                              (if (not (assoc chan-name
                                                              chan-width-map))
@@ -560,9 +681,10 @@
   (define sub-topos '())
   (for-each
    (lambda (node)
-     (if (and (pair? node) (eq? (car node) 'topology))
-         (set! sub-topos (cons (cons (cadr node) node) sub-topos))))
-   (cdr flat-design))
+     (if (and (pair? node) (eq? (sexp-tag node) 'topology))
+         (set! sub-topos (cons (cons (get-topo-node-name node) node)
+                               sub-topos))))
+   (get-design-items flat-design))
 
   ;; If no sub-topologies, nothing to flatten
   (if (null? sub-topos)
@@ -652,8 +774,8 @@
 ;; works on an already-extracted topology node rather than scanning
 ;; the whole design for a process with subcells.
 (define (cast3c-extract-topology-from-node topo-node flat-design)
-  (let ((name (cadr topo-node))
-        (items (cddr topo-node))
+  (let ((name (get-topo-node-name topo-node))
+        (items (get-topo-node-items topo-node))
         (channels '())
         (instances '())
         (straps '()))
@@ -662,24 +784,26 @@
      (lambda (item)
        (cond
          ;; Channel declaration
-         ((and (pair? item) (eq? (car item) 'chan-decl))
-          (let* ((cname (cadr item))
-                 (ctype (caddr item))
-                 (width (if (and (pair? ctype) (eq? (car ctype) 'channel-type))
+         ((and (pair? item) (eq? (sexp-tag item) 'chan-decl))
+          (let* ((cname (get-chan-decl-name item))
+                 (ctype (get-chan-decl-type item))
+                 (width (if (and (pair? ctype)
+                                 (eq? (sexp-tag ctype) 'channel-type))
                             (cast3c-channel-type-width ctype)
                             32))
-                 (slack-clause (cdddr item))
+                 (slack-clause (get-chan-decl-rest item))
                  (slack (if (and (not (null? slack-clause))
                                  (pair? (car slack-clause))
-                                 (eq? (caar slack-clause) 'slack))
-                            (cast3c-extract-slack-value (cadr (car slack-clause)))
+                                 (eq? (sexp-tag (car slack-clause)) 'slack))
+                            (cast3c-extract-slack-value
+                             (get-slack-expr (car slack-clause)))
                             *cast3c-default-slack*)))
             (set! channels (cons (make-topo-channel cname width slack) channels))))
 
          ;; Instance
-         ((and (pair? item) (eq? (car item) 'instance))
-          (let* ((inst-name (cadr item))
-                 (type-expr (caddr item))
+         ((and (pair? item) (eq? (sexp-tag item) 'instance))
+          (let* ((inst-name (get-instance-name item))
+                 (type-expr (get-instance-type-expr item))
                  (proc-name-raw (cast3c-instance-proc-name type-expr))
                  (proc-name (or proc-name-raw
                                 (cast3c-instance-source-intf item)
@@ -700,15 +824,15 @@
                  ;; Get binding expressions from instantiated-type actuals
                  (binding-exprs
                   (if (and (pair? type-expr)
-                           (eq? (car type-expr) 'instantiated-type))
+                           (eq? (sexp-tag type-expr) 'instantiated-type))
                       (let ((actuals-node
                              (let find-a ((r (cdr type-expr)))
                                (cond ((null? r) #f)
                                      ((and (pair? (car r))
-                                           (eq? (car (car r)) 'actuals))
+                                           (eq? (sexp-tag (car r)) 'actuals))
                                       (car r))
                                      (else (find-a (cdr r)))))))
-                        (if actuals-node (cdr actuals-node) '()))
+                        (if actuals-node (get-actuals-exprs actuals-node) '()))
                       '()))
                  ;; Pair port names with bindings
                  (port-bindings '()))
@@ -749,10 +873,12 @@
                             (let ploop ((ps ports))
                               (cond
                                 ((null? ps) #f)
-                                ((equal? (cadr (car ps)) port-name) (car ps))
+                                ((equal? (get-port-name (car ps)) port-name)
+                                 (car ps))
                                 (else (ploop (cdr ps)))))))
                       (if port-entry
-                          (let ((w (cast3c-type-bit-width (cadddr port-entry))))
+                          (let ((w (cast3c-type-bit-width
+                                    (get-port-type port-entry))))
                             (if (and (number? w) (> w 0))
                                 (if (not (assoc chan-name chan-width-map))
                                     (set! chan-width-map
@@ -1016,7 +1142,7 @@
 
 (define (cast3c-compile-design! design)
   ;; Validate input
-  (if (not (and (pair? design) (eq? (car design) 'flat-design)))
+  (if (not (and (pair? design) (eq? (sexp-tag design) 'flat-design)))
       (error "cast3c-compile-design!: expected (flat-design ...)"))
 
   ;; Step 0: Register constants FIRST, substitute them in the design,
@@ -1047,21 +1173,20 @@
           ;; cast3c-compile-sexp! directly.
           (let* ((procs (cast3c-topo-filter
                          (lambda (p)
-                           (and (pair? p) (eq? (car p) 'process)
+                           (and (pair? p) (eq? (sexp-tag p) 'process)
                                 ;; Exclude non-chp processes (type-only etc.)
-                                (let has-chp ((blocks (if (> (length p) 4)
-                                                          (cdr (cdddr p)) '())))
+                                (let has-chp ((blocks (get-process-blocks p)))
                                   (cond ((null? blocks) #f)
                                         ((and (pair? (car blocks))
-                                              (eq? (car (car blocks)) 'chp))
+                                              (eq? (sexp-tag (car blocks)) 'chp))
                                          #t)
                                         (else (has-chp (cdr blocks)))))))
-                         (cdr design)))
+                         (get-design-items design)))
                  (proc (if (pair? procs) (car procs) #f)))
             (if (not proc)
                 (error "cast3c-compile-design!: no compilable process found"))
             (display (string-append "cast3c: single-process mode (no subcells): "
-                                    (cadr proc)))
+                                    (get-process-mod-name proc)))
             (newline)
             (let* ((func-defs (cast3c-extract-proc-defs design))
                    (wrapper (cast3c-build-single-process-sexp
@@ -1145,23 +1270,21 @@
 (define (cast3c-build-single-process-sexp proc-def . extra-items)
   ;; extra-items: optional list of additional nodes (e.g. func-defs)
   ;; to include in the module alongside the process reveal.
-  (let* ((mod-name (cadr proc-def))
-         (type-name (caddr proc-def))
-         (ports-node (cadddr proc-def))
+  (let* ((mod-name (get-process-mod-name proc-def))
+         (type-name (get-process-type-name proc-def))
+         (ports-node (get-process-ports-node proc-def))
          ;; Extract blocks (chp, subcells, etc.), excluding
          ;; (process-type ...) which the elaborator inlines but
          ;; which cast3c-compile-sexp! doesn't expect here — we
          ;; reconstruct it from the (ports ...) node below.
          (blocks (cast3c-topo-filter
                   (lambda (b) (not (and (pair? b)
-                                        (eq? (car b) 'process-type))))
-                  (if (> (length proc-def) 4)
-                      (cdr (cdddr proc-def))
-                      '())))
+                                        (eq? (sexp-tag b) 'process-type))))
+                  (get-process-blocks proc-def)))
          ;; Build port list for process-type
          (port-list (if (and (pair? ports-node)
-                             (eq? (car ports-node) 'ports))
-                        (cdr ports-node)
+                             (eq? (sexp-tag ports-node) 'ports))
+                        (get-ports-items ports-node)
                         '()))
          ;; Build the process-type with ports
          (proc-type (cons 'process-type port-list))
@@ -1339,24 +1462,23 @@
         ;; Parse leaf process files to populate the parsed-files cache.
         ;; The elaborator doesn't include imported process definitions
         ;; in the flat design, so we parse them here to get port names.
-        (let parse-leaf-procs ((nodes (cdr flat)))
+        (let parse-leaf-procs ((nodes (get-design-items flat)))
           (cond
             ((null? nodes) #f)
             ((and (pair? (car nodes))
-                  (eq? (car (car nodes)) 'process))
+                  (eq? (sexp-tag (car nodes)) 'process))
              (let* ((proc (car nodes)))
                ;; Look for subcells with instances
-               (let find-sub ((blocks (if (> (length proc) 4)
-                                          (cdr (cdddr proc)) '())))
+               (let find-sub ((blocks (get-process-blocks proc)))
                  (cond
                    ((null? blocks) #f)
                    ((and (pair? (car blocks))
-                         (eq? (car (car blocks)) 'subcells))
+                         (eq? (sexp-tag (car blocks)) 'subcells))
                     (for-each
                      (lambda (item)
                        (if (and (pair? item)
-                                (eq? (car item) 'instance))
-                           (let* ((type-expr (caddr item))
+                                (eq? (sexp-tag item) 'instance))
+                           (let* ((type-expr (get-instance-type-expr item))
                                   (proc-name (cast3c-instance-proc-name type-expr)))
                              (if (and proc-name
                                       (not (cast3c-find-process-by-name flat proc-name)))
@@ -1376,7 +1498,7 @@
                                                        (*elab-parsed-files* 'insert
                                                          proc-name parsed-leaf))))
                                                (try-dir (cdr dirs)))))))))))
-                     (cdr (car blocks))))
+                     (get-subcells-items (car blocks))))
                    (else (find-sub (cdr blocks))))))
              (parse-leaf-procs (cdr nodes)))
             (else (parse-leaf-procs (cdr nodes)))))
