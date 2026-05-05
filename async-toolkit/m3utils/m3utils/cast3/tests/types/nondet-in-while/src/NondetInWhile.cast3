@@ -1,0 +1,20 @@
+interface NondetInWhile;
+  type T <: process ();
+end NondetInWhile.
+
+module NondetInWhile;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 3;
+        *[ x > 0 ->
+            [ x > 2 -> x := x - 1
+            : x <= 2 -> x := x - 1 ]
+        ];
+        print(x)
+      end
+    }
+  end;
+begin
+end NondetInWhile.

@@ -1,0 +1,14 @@
+interface NondetWithVarTest;
+  type T <: process ();
+end NondetWithVarTest.
+
+module NondetWithVarTest;
+  import NondetWithVar;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetWithVar.T);
+  }
+  end;
+begin
+end NondetWithVarTest.

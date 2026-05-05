@@ -1,0 +1,14 @@
+interface NondetInWhileTest;
+  type T <: process ();
+end NondetInWhileTest.
+
+module NondetInWhileTest;
+  import NondetInWhile;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetInWhile.T);
+  }
+  end;
+begin
+end NondetInWhileTest.

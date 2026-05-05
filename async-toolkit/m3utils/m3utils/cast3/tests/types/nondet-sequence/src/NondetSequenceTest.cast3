@@ -1,0 +1,14 @@
+interface NondetSequenceTest;
+  type T <: process ();
+end NondetSequenceTest.
+
+module NondetSequenceTest;
+  import NondetSequence;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetSequence.T);
+  }
+  end;
+begin
+end NondetSequenceTest.

@@ -1,0 +1,14 @@
+interface NondetAllFalseTest;
+  type T <: process ();
+end NondetAllFalseTest.
+
+module NondetAllFalseTest;
+  import NondetAllFalse;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetAllFalse.T);
+  }
+  end;
+begin
+end NondetAllFalseTest.

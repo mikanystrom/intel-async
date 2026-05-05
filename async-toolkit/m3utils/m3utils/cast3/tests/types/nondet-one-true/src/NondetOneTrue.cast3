@@ -1,0 +1,16 @@
+interface NondetOneTrue;
+  type T <: process ();
+end NondetOneTrue.
+
+module NondetOneTrue;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 0;
+        [ false -> print(1) : true -> print(2) ]
+      end
+    }
+  end;
+begin
+end NondetOneTrue.

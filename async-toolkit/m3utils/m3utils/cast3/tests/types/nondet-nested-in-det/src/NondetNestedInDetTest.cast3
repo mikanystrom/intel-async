@@ -1,0 +1,14 @@
+interface NondetNestedInDetTest;
+  type T <: process ();
+end NondetNestedInDetTest.
+
+module NondetNestedInDetTest;
+  import NondetNestedInDet;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetNestedInDet.T);
+  }
+  end;
+begin
+end NondetNestedInDetTest.

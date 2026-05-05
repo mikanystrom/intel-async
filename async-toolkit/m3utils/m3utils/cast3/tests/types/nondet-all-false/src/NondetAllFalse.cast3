@@ -1,0 +1,14 @@
+interface NondetAllFalse;
+  type T <: process ();
+end NondetAllFalse.
+
+module NondetAllFalse;
+  reveal T = process
+    chp {
+      begin
+        [ false -> print(1) : false -> print(2) ]
+      end
+    }
+  end;
+begin
+end NondetAllFalse.

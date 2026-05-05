@@ -1,0 +1,14 @@
+interface NondetThreeWayTest;
+  type T <: process ();
+end NondetThreeWayTest.
+
+module NondetThreeWayTest;
+  import NondetThreeWay;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetThreeWay.T);
+  }
+  end;
+begin
+end NondetThreeWayTest.

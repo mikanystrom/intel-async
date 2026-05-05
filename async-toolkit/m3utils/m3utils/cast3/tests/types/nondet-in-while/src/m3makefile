@@ -1,0 +1,9 @@
+% m3makefile -- nondet-in-while
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetInWhile")
+cast3_topology("NondetInWhileTest")
+cast3_simulation("test")

@@ -1,0 +1,14 @@
+interface NondetOneTrueTest;
+  type T <: process ();
+end NondetOneTrueTest.
+
+module NondetOneTrueTest;
+  import NondetOneTrue;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetOneTrue.T);
+  }
+  end;
+begin
+end NondetOneTrueTest.

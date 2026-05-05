@@ -1,0 +1,14 @@
+interface NondetFirstOnlyTest;
+  type T <: process ();
+end NondetFirstOnlyTest.
+
+module NondetFirstOnlyTest;
+  import NondetFirstOnly;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetFirstOnly.T);
+  }
+  end;
+begin
+end NondetFirstOnlyTest.

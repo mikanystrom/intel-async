@@ -1,0 +1,14 @@
+interface NondetSingleGuard;
+  type T <: process ();
+end NondetSingleGuard.
+
+module NondetSingleGuard;
+  reveal T = process
+    chp {
+      begin
+        [ true -> print(42) ]
+      end
+    }
+  end;
+begin
+end NondetSingleGuard.

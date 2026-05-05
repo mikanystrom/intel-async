@@ -1,0 +1,16 @@
+interface NondetNestedInDet;
+  type T <: process ();
+end NondetNestedInDet.
+
+module NondetNestedInDet;
+  reveal T = process
+    chp {
+      begin
+        [ true ->
+            [ true -> print(1) : true -> print(1) ]
+        [] false -> print(2) ]
+      end
+    }
+  end;
+begin
+end NondetNestedInDet.

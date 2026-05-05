@@ -1,0 +1,14 @@
+interface NondetArithGuardTest;
+  type T <: process ();
+end NondetArithGuardTest.
+
+module NondetArithGuardTest;
+  import NondetArithGuard;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetArithGuard.T);
+  }
+  end;
+begin
+end NondetArithGuardTest.

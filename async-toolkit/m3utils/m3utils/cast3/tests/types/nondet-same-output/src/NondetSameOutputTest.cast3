@@ -1,0 +1,14 @@
+interface NondetSameOutputTest;
+  type T <: process ();
+end NondetSameOutputTest.
+
+module NondetSameOutputTest;
+  import NondetSameOutput;
+
+  reveal T = process () =
+  subcells {
+    var p := new(NondetSameOutput.T);
+  }
+  end;
+begin
+end NondetSameOutputTest.

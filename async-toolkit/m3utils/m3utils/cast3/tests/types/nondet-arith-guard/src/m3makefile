@@ -1,0 +1,9 @@
+% m3makefile -- nondet-arith-guard
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetArithGuard")
+cast3_topology("NondetArithGuardTest")
+cast3_simulation("test")

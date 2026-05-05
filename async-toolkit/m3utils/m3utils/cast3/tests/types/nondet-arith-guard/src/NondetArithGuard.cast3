@@ -1,0 +1,19 @@
+interface NondetArithGuard;
+  type T <: process ();
+end NondetArithGuard.
+
+module NondetArithGuard;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      begin
+        a := 10; b := 3;
+        [ a - b > 10 -> print(1)
+        : a + b = 13 -> print(2)
+        : a * b > 100 -> print(3) ]
+      end
+    }
+  end;
+begin
+end NondetArithGuard.

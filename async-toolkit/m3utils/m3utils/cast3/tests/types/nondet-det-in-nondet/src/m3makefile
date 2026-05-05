@@ -1,0 +1,9 @@
+% m3makefile -- nondet-det-in-nondet
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetDetInNondet")
+cast3_topology("NondetDetInNondetTest")
+cast3_simulation("test")

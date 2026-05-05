@@ -1,0 +1,9 @@
+% m3makefile -- nondet-last-only
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetLastOnly")
+cast3_topology("NondetLastOnlyTest")
+cast3_simulation("test")

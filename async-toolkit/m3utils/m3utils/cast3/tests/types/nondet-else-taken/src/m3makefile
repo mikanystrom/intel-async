@@ -1,0 +1,9 @@
+% m3makefile -- nondet-else-taken
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetElseTaken")
+cast3_topology("NondetElseTakenTest")
+cast3_simulation("test")

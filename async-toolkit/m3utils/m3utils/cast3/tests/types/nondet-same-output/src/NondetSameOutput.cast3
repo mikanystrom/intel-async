@@ -1,0 +1,14 @@
+interface NondetSameOutput;
+  type T <: process ();
+end NondetSameOutput.
+
+module NondetSameOutput;
+  reveal T = process
+    chp {
+      begin
+        [ true -> print(42) : true -> print(42) ]
+      end
+    }
+  end;
+begin
+end NondetSameOutput.

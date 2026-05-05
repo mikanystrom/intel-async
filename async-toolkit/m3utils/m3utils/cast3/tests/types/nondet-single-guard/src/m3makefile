@@ -1,0 +1,9 @@
+% m3makefile -- nondet-single-guard
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetSingleGuard")
+cast3_topology("NondetSingleGuardTest")
+cast3_simulation("test")

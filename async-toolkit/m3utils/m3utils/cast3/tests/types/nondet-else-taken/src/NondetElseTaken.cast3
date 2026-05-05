@@ -1,0 +1,16 @@
+interface NondetElseTaken;
+  type T <: process ();
+end NondetElseTaken.
+
+module NondetElseTaken;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 99;
+        [ x = 1 -> print(1) : x = 2 -> print(2) : else -> print(99) ]
+      end
+    }
+  end;
+begin
+end NondetElseTaken.

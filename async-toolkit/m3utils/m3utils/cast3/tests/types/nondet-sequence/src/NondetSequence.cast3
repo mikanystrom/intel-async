@@ -1,0 +1,18 @@
+interface NondetSequence;
+  type T <: process ();
+end NondetSequence.
+
+module NondetSequence;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 1;
+        [ x = 1 -> x := x + 10 : x = 2 -> x := x + 20 ];
+        [ x = 11 -> x := x + 100 : x = 21 -> x := x + 200 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end NondetSequence.

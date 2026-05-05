@@ -1,0 +1,9 @@
+% m3makefile -- nondet-same-output
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetSameOutput")
+cast3_topology("NondetSameOutputTest")
+cast3_simulation("test")

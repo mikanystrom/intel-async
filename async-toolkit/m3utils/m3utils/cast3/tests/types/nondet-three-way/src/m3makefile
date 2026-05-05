@@ -1,0 +1,9 @@
+% m3makefile -- nondet-three-way
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("NondetThreeWay")
+cast3_topology("NondetThreeWayTest")
+cast3_simulation("test")

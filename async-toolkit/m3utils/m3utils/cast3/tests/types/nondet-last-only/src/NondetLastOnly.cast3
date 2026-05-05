@@ -1,0 +1,16 @@
+interface NondetLastOnly;
+  type T <: process ();
+end NondetLastOnly.
+
+module NondetLastOnly;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 3;
+        [ x = 1 -> print(10) : x = 2 -> print(20) : x = 3 -> print(30) ]
+      end
+    }
+  end;
+begin
+end NondetLastOnly.
