@@ -10,6 +10,43 @@
 ;; April 15, 2026 — Agent D
 
 ;; ===================================================================
+;; Node accessors for structured S-expressions used in this file
+;; ===================================================================
+;;
+;; See coding-practices.tex: use accessors, not bare car/cdr.
+
+;; var1: (var1 DECL)
+;; (var1-decl s) = (cadr s) for (var1 DECL)
+(define (var1-decl s) (cadr s))
+
+;; decl1: (decl1 ID TYPE DIR [INIT])
+;; (decl1-id d) = (cadr d) for (decl1 ID type dir ...)
+;; (decl1-type d) = (caddr d) for (decl1 id TYPE dir ...)
+;; (decl1-dir d) = (cadddr d) for (decl1 id type DIR ...)
+(define (decl1-id d) (cadr d))
+(define (decl1-type d) (caddr d))
+(define (decl1-dir d) (cadddr d))
+
+;; integer type: (integer BRANDED? SIGNED? WIDTH CONSTRAINTS)
+;; (integer-branded ty) = (cadr ty) for (integer BRANDED? ...)
+;; (integer-signed? ty) = (caddr ty) for (integer branded? SIGNED? ...)
+;; (integer-width ty) = (cadddr ty) for (integer branded? signed? WIDTH ...)
+(define (integer-branded ty) (cadr ty))
+(define (integer-signed? ty) (caddr ty))
+(define (integer-width ty) (cadddr ty))
+
+;; id node: (id NAME)
+;; (id-name e) = (cadr e) for (id NAME)
+(define (id-name e) (cadr e))
+
+;; guard-body pair in do/local-if: (GUARD BODY)
+;; (guard-body-guard gb) = (car gb) for (GUARD body)
+;; (guard-body-stmt gb)  = (cadr gb) for (guard BODY)
+(define (guard-body-guard gb) (car gb))
+(define (guard-body-stmt gb)  (cadr gb))
+
+
+;; ===================================================================
 ;; Optimization 1: Ensure all types have explicit widths
 ;; ===================================================================
 
@@ -43,15 +80,15 @@
 
     ;; var1 with unbounded type → assign width
     ((eq? (car stmt) 'var1)
-     (let ((decl (cadr stmt)))
+     (let ((decl (var1-decl stmt)))
        (if (and (pair? decl) (eq? (car decl) 'decl1))
-           (let* ((ty (caddr decl))
+           (let* ((ty (decl1-type decl))
                   (new-ty (cast3c-bound-type ty)))
              (if (eq? ty new-ty)
                  stmt
                  (list 'var1
-                       (list 'decl1 (cadr decl) new-ty
-                             (cadddr decl)
+                       (list 'decl1 (decl1-id decl) new-ty
+                             (decl1-dir decl)
                              (if (> (length decl) 4)
                                  (list-ref decl 4)
                                  '())))))
@@ -63,13 +100,15 @@
     ((eq? (car stmt) 'do)
      (cons 'do (map (lambda (gb)
                       (if (and (pair? gb) (>= (length gb) 2))
-                          (list (car gb) (cast3c-ensure-native-types (cadr gb)))
+                          (list (guard-body-guard gb)
+                                (cast3c-ensure-native-types (guard-body-stmt gb)))
                           gb))
                     (cdr stmt))))
     ((eq? (car stmt) 'local-if)
      (cons 'local-if (map (lambda (gb)
                             (if (and (pair? gb) (>= (length gb) 2))
-                                (list (car gb) (cast3c-ensure-native-types (cadr gb)))
+                                (list (guard-body-guard gb)
+                                      (cast3c-ensure-native-types (guard-body-stmt gb)))
                                 gb))
                           (cdr stmt))))
     (else stmt)))
@@ -81,14 +120,14 @@
     ((not (eq? (car ty) 'integer)) ty)
     ;; Check if width is specified
     ((and (> (length ty) 3)
-          (or (null? (cadddr ty))
-              (not (number? (cadddr ty)))))
+          (or (null? (integer-width ty))
+              (not (number? (integer-width ty)))))
      ;; Unbounded or non-numeric width → assign default
-     (let ((signed (caddr ty))
+     (let ((signed (integer-signed? ty))
            (constraints (if (> (length ty) 4) (list-ref ty 4) '())))
        (if signed
-           (list 'integer (cadr ty) #t *default-native-width* constraints)
-           (list 'integer (cadr ty) #f *default-native-width* constraints))))
+           (list 'integer (integer-branded ty) #t *default-native-width* constraints)
+           (list 'integer (integer-branded ty) #f *default-native-width* constraints))))
     (else ty)))
 
 
@@ -140,7 +179,7 @@
 
     ;; Identifier → check if it's a strap port
     ((eq? (car stmt) 'id)
-     (let ((entry (assq (cadr stmt) strap-bindings)))
+     (let ((entry (assq (id-name stmt) strap-bindings)))
        (if entry (cdr entry) stmt)))
 
     ;; Recurse
@@ -193,16 +232,16 @@
     (cond
       ((not (pair? node)) #f)
       ((eq? (car node) 'var1)
-       (let* ((decl (cadr node))
+       (let* ((decl (var1-decl node))
               (ty (if (and (pair? decl) (eq? (car decl) 'decl1)
                            (> (length decl) 2))
-                      (caddr decl) #f)))
+                      (decl1-type decl) #f)))
          (cond
            ((not ty) #f)
            ((not (pair? ty)) #f)
            ((not (eq? (car ty) 'integer)) #f)
-           ((and (> (length ty) 3) (number? (cadddr ty)))
-            (if (<= (cadddr ty) 63)
+           ((and (> (length ty) 3) (number? (integer-width ty)))
+            (if (<= (integer-width ty) 63)
                 (set! native (+ native 1))
                 (set! dynamic (+ dynamic 1))))
            (else (set! unbounded (+ unbounded 1))))))
