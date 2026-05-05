@@ -1,0 +1,22 @@
+(* Intersect: {red, green} * {green, blue} = {green} = 2 *)
+interface SetRtIntersect;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtIntersect.
+
+module SetRtIntersect;
+  reveal T = process
+    chp {
+      var a : set of color;
+      var b : set of color;
+      var c : set of color;
+      begin
+        a := set of color { color.red, color.green };
+        b := set of color { color.green, color.blue };
+        c := a * b;
+        R!c
+      end
+    }
+  end;
+begin
+end SetRtIntersect.

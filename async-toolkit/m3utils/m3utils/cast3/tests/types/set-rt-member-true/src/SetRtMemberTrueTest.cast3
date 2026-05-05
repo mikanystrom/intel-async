@@ -1,0 +1,13 @@
+interface SetRtMemberTrueTest;
+  type T <: process ();
+end SetRtMemberTrueTest.
+
+module SetRtMemberTrueTest;
+  import SetRtMemberTrue;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtMemberTrue.T);
+  }
+  end;
+begin
+end SetRtMemberTrueTest.

@@ -1,0 +1,24 @@
+(* Chained: (s1 + s2) * s3 = ({r} + {g,b}) * {r,g} = {r,g} = 3 *)
+interface SetRtChain;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtChain.
+
+module SetRtChain;
+  reveal T = process
+    chp {
+      var s1 : set of color;
+      var s2 : set of color;
+      var s3 : set of color;
+      var result : set of color;
+      begin
+        s1 := set of color { color.red };
+        s2 := set of color { color.green, color.blue };
+        s3 := set of color { color.red, color.green };
+        result := (s1 + s2) * s3;
+        R!result
+      end
+    }
+  end;
+begin
+end SetRtChain.

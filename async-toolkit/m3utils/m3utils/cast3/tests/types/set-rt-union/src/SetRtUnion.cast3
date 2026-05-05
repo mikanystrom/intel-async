@@ -1,0 +1,22 @@
+(* Union: {red} + {blue} = {red, blue} = 5 *)
+interface SetRtUnion;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtUnion.
+
+module SetRtUnion;
+  reveal T = process
+    chp {
+      var a : set of color;
+      var b : set of color;
+      var c : set of color;
+      begin
+        a := set of color { color.red };
+        b := set of color { color.blue };
+        c := a + b;
+        R!c
+      end
+    }
+  end;
+begin
+end SetRtUnion.

@@ -1,0 +1,20 @@
+(* Set assignment: s2 := s1 *)
+interface SetRtAssignVar;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtAssignVar.
+
+module SetRtAssignVar;
+  reveal T = process
+    chp {
+      var s1 : set of color;
+      var s2 : set of color;
+      begin
+        s1 := set of color { color.red, color.green };
+        s2 := s1;
+        R!s2
+      end
+    }
+  end;
+begin
+end SetRtAssignVar.

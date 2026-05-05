@@ -1,0 +1,13 @@
+interface SetRtEqualityTest;
+  type T <: process ();
+end SetRtEqualityTest.
+
+module SetRtEqualityTest;
+  import SetRtEquality;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtEquality.T);
+  }
+  end;
+begin
+end SetRtEqualityTest.

@@ -1,0 +1,22 @@
+(* Reassign set and verify *)
+interface SetRtReassign;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtReassign.
+
+module SetRtReassign;
+  reveal T = process
+    chp {
+      var s : set of color;
+      begin
+        s := set of color { color.red };
+        R!s;
+        s := set of color { color.blue };
+        R!s;
+        s := set of color { color.red, color.green, color.blue };
+        R!s
+      end
+    }
+  end;
+begin
+end SetRtReassign.

@@ -1,0 +1,26 @@
+(* Set membership in selection guard *)
+interface SetRtMemberInGuard;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtMemberInGuard.
+
+module SetRtMemberInGuard;
+  reveal T = process
+    chp {
+      var s : set of color;
+      begin
+        s := set of color { color.red, color.blue };
+        [ color.red in s -> R!1
+        [] else -> R!0
+        ];
+        [ color.green in s -> R!1
+        [] else -> R!0
+        ];
+        [ color.blue in s -> R!1
+        [] else -> R!0
+        ]
+      end
+    }
+  end;
+begin
+end SetRtMemberInGuard.

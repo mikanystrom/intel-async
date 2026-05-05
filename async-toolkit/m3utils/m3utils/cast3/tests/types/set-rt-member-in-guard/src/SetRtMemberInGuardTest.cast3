@@ -1,0 +1,13 @@
+interface SetRtMemberInGuardTest;
+  type T <: process ();
+end SetRtMemberInGuardTest.
+
+module SetRtMemberInGuardTest;
+  import SetRtMemberInGuard;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtMemberInGuard.T);
+  }
+  end;
+begin
+end SetRtMemberInGuardTest.

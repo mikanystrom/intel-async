@@ -1,0 +1,13 @@
+interface SetRtLiteralFullTest;
+  type T <: process ();
+end SetRtLiteralFullTest.
+
+module SetRtLiteralFullTest;
+  import SetRtLiteralFull;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtLiteralFull.T);
+  }
+  end;
+begin
+end SetRtLiteralFullTest.

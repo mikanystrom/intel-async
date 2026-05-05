@@ -1,0 +1,18 @@
+(* Membership: red in {red, blue} = true *)
+interface SetRtMemberTrue;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtMemberTrue.
+
+module SetRtMemberTrue;
+  reveal T = process
+    chp {
+      var s : set of color;
+      begin
+        s := set of color { color.red, color.blue };
+        #[ color.red in s -> R!1 ]
+      end
+    }
+  end;
+begin
+end SetRtMemberTrue.

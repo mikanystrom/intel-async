@@ -1,0 +1,13 @@
+interface SetRtUnionTest;
+  type T <: process ();
+end SetRtUnionTest.
+
+module SetRtUnionTest;
+  import SetRtUnion;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtUnion.T);
+  }
+  end;
+begin
+end SetRtUnionTest.

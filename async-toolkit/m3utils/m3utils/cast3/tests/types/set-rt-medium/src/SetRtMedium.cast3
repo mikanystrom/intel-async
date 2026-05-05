@@ -1,0 +1,18 @@
+(* 8-value enum *)
+interface SetRtMedium;
+  type day = { mon, tue, wed, thu, fri, sat, sun, hol };
+  type T <: process (+R : port nat[16]);
+end SetRtMedium.
+
+module SetRtMedium;
+  reveal T = process
+    chp {
+      var weekend : set of day;
+      begin
+        weekend := set of day { day.sat, day.sun };
+        R!weekend
+      end
+    }
+  end;
+begin
+end SetRtMedium.

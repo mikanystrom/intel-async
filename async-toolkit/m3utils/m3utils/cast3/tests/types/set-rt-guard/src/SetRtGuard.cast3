@@ -1,0 +1,26 @@
+(* Set membership as selection guard: dispatch on membership *)
+interface SetRtGuard;
+  type op = { ADD, SUB, MUL, NOP };
+  type T <: process (+R : port nat[8]);
+end SetRtGuard.
+
+module SetRtGuard;
+  reveal T = process
+    chp {
+      var arith : set of op;
+      var x : op;
+      begin
+        arith := set of op { op.ADD, op.SUB, op.MUL };
+        x := op.ADD;
+        [ x in arith -> R!1
+        [] else -> R!0
+        ];
+        x := op.NOP;
+        [ x in arith -> R!1
+        [] else -> R!0
+        ]
+      end
+    }
+  end;
+begin
+end SetRtGuard.

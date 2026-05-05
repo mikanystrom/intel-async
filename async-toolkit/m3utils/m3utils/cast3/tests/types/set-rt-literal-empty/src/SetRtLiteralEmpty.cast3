@@ -1,0 +1,18 @@
+(* Empty set literal = 0 *)
+interface SetRtLiteralEmpty;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtLiteralEmpty.
+
+module SetRtLiteralEmpty;
+  reveal T = process
+    chp {
+      var s : set of color;
+      begin
+        s := set of color {};
+        R!s
+      end
+    }
+  end;
+begin
+end SetRtLiteralEmpty.

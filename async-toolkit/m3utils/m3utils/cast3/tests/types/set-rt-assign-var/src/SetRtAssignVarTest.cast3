@@ -1,0 +1,13 @@
+interface SetRtAssignVarTest;
+  type T <: process ();
+end SetRtAssignVarTest.
+
+module SetRtAssignVarTest;
+  import SetRtAssignVar;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtAssignVar.T);
+  }
+  end;
+begin
+end SetRtAssignVarTest.

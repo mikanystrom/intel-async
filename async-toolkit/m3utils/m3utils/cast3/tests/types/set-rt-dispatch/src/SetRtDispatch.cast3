@@ -1,0 +1,35 @@
+(* Dispatch on set membership like MiniMIPS opcode sets *)
+interface SetRtDispatch;
+  type op = { ADD, SUB, LOAD, STORE, NOP };
+  type T <: process (+R : port nat[8]);
+end SetRtDispatch.
+
+module SetRtDispatch;
+  reveal T = process
+    chp {
+      var arith_ops : set of op;
+      var mem_ops : set of op;
+      var x : op;
+      begin
+        arith_ops := set of op { op.ADD, op.SUB };
+        mem_ops := set of op { op.LOAD, op.STORE };
+        x := op.SUB;
+        [ x in arith_ops -> R!1
+        [] x in mem_ops -> R!2
+        [] else -> R!0
+        ];
+        x := op.LOAD;
+        [ x in arith_ops -> R!1
+        [] x in mem_ops -> R!2
+        [] else -> R!0
+        ];
+        x := op.NOP;
+        [ x in arith_ops -> R!1
+        [] x in mem_ops -> R!2
+        [] else -> R!0
+        ]
+      end
+    }
+  end;
+begin
+end SetRtDispatch.

@@ -1,0 +1,18 @@
+(* Full set: {red, green, blue} = bits 0+1+2 = 7 *)
+interface SetRtLiteralFull;
+  type color = { red, green, blue };
+  type T <: process (+R : port nat[8]);
+end SetRtLiteralFull.
+
+module SetRtLiteralFull;
+  reveal T = process
+    chp {
+      var s : set of color;
+      begin
+        s := set of color { color.red, color.green, color.blue };
+        R!s
+      end
+    }
+  end;
+begin
+end SetRtLiteralFull.

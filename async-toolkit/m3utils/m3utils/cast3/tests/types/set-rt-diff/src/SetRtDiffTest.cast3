@@ -1,0 +1,13 @@
+interface SetRtDiffTest;
+  type T <: process ();
+end SetRtDiffTest.
+
+module SetRtDiffTest;
+  import SetRtDiff;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtDiff.T);
+  }
+  end;
+begin
+end SetRtDiffTest.

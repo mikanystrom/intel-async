@@ -1,0 +1,13 @@
+interface SetRtMediumTest;
+  type T <: process ();
+end SetRtMediumTest.
+
+module SetRtMediumTest;
+  import SetRtMedium;
+  reveal T = process () =
+  subcells {
+    var p := new(SetRtMedium.T);
+  }
+  end;
+begin
+end SetRtMediumTest.
