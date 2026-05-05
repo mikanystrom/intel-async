@@ -1,0 +1,9 @@
+% m3makefile -- repl-det-in-while
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplDetInWhile")
+cast3_topology("ReplDetInWhileTest")
+cast3_simulation("test")

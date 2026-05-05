@@ -1,0 +1,9 @@
+% m3makefile -- repl-det-dispatch
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplDetDispatch")
+cast3_topology("ReplDetDispatchTest")
+cast3_simulation("test")

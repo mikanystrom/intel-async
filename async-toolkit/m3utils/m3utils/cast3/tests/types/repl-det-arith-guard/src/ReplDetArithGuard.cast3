@@ -1,0 +1,16 @@
+interface ReplDetArithGuard;
+  type T <: process ();
+end ReplDetArithGuard.
+
+module ReplDetArithGuard;
+  reveal T = process
+    chp {
+      var target : bits[16];
+      begin
+        target := 25;
+        ([] i : 1..10 : i * i = target -> print(i))
+      end
+    }
+  end;
+begin
+end ReplDetArithGuard.

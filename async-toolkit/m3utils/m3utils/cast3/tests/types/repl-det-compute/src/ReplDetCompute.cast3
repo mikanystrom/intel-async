@@ -1,0 +1,18 @@
+interface ReplDetCompute;
+  type T <: process ();
+end ReplDetCompute.
+
+module ReplDetCompute;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var r : bits[16];
+      begin
+        x := 4; r := 0;
+        ([] i : 0..7 : i = x -> r := i * i);
+        print(r)
+      end
+    }
+  end;
+begin
+end ReplDetCompute.

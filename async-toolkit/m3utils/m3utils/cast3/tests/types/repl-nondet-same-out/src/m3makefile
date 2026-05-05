@@ -1,0 +1,9 @@
+% m3makefile -- repl-nondet-same-out
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplNondetSameOut")
+cast3_topology("ReplNondetSameOutTest")
+cast3_simulation("test")

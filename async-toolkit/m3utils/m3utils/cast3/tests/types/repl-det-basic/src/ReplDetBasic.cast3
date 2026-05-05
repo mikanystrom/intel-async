@@ -1,0 +1,16 @@
+interface ReplDetBasic;
+  type T <: process ();
+end ReplDetBasic.
+
+module ReplDetBasic;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 3;
+        ([] i : 0..4 : i = x -> print(i))
+      end
+    }
+  end;
+begin
+end ReplDetBasic.

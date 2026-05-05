@@ -1,0 +1,14 @@
+interface ReplDetArithGuardTest;
+  type T <: process ();
+end ReplDetArithGuardTest.
+
+module ReplDetArithGuardTest;
+  import ReplDetArithGuard;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplDetArithGuard.T);
+  }
+  end;
+begin
+end ReplDetArithGuardTest.

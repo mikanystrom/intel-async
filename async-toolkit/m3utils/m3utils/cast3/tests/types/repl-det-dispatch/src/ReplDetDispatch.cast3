@@ -1,0 +1,18 @@
+interface ReplDetDispatch;
+  type T <: process ();
+end ReplDetDispatch.
+
+module ReplDetDispatch;
+  reveal T = process
+    chp {
+      var cmd : bits[8];
+      var result : bits[8];
+      begin
+        cmd := 3; result := 0;
+        ([] i : 0..4 : i = cmd -> result := (i + 1) * 10);
+        print(result)
+      end
+    }
+  end;
+begin
+end ReplDetDispatch.

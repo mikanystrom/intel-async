@@ -1,0 +1,14 @@
+interface ReplNondetConstTest;
+  type T <: process ();
+end ReplNondetConstTest.
+
+module ReplNondetConstTest;
+  import ReplNondetConst;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplNondetConst.T);
+  }
+  end;
+begin
+end ReplNondetConstTest.

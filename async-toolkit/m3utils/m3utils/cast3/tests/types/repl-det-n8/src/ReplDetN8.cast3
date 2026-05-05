@@ -1,0 +1,16 @@
+interface ReplDetN8;
+  type T <: process ();
+end ReplDetN8.
+
+module ReplDetN8;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 7;
+        ([] i : 0..7 : i = x -> print(i * 10))
+      end
+    }
+  end;
+begin
+end ReplDetN8.

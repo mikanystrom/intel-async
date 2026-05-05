@@ -1,0 +1,9 @@
+% m3makefile -- repl-nondet-in-while
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplNondetInWhile")
+cast3_topology("ReplNondetInWhileTest")
+cast3_simulation("test")

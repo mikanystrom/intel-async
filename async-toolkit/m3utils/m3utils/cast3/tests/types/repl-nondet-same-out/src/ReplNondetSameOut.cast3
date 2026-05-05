@@ -1,0 +1,16 @@
+interface ReplNondetSameOut;
+  type T <: process ();
+end ReplNondetSameOut.
+
+module ReplNondetSameOut;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        (: i : 0..9 : i >= 3 -> print(42))
+      end
+    }
+  end;
+begin
+end ReplNondetSameOut.

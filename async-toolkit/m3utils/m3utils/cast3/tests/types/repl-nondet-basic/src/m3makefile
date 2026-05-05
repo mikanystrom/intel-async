@@ -1,0 +1,9 @@
+% m3makefile -- repl-nondet-basic
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplNondetBasic")
+cast3_topology("ReplNondetBasicTest")
+cast3_simulation("test")

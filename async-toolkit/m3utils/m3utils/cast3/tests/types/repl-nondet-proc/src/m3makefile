@@ -1,0 +1,9 @@
+% m3makefile -- repl-nondet-proc
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplNondetProc")
+cast3_topology("ReplNondetProcTest")
+cast3_simulation("test")

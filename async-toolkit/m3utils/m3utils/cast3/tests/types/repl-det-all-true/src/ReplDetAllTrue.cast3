@@ -1,0 +1,14 @@
+interface ReplDetAllTrue;
+  type T <: process ();
+end ReplDetAllTrue.
+
+module ReplDetAllTrue;
+  reveal T = process
+    chp {
+      begin
+        ([] i : 0..9 : true -> print(i))
+      end
+    }
+  end;
+begin
+end ReplDetAllTrue.

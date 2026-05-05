@@ -1,0 +1,14 @@
+interface ReplDetEmptyRange;
+  type T <: process ();
+end ReplDetEmptyRange.
+
+module ReplDetEmptyRange;
+  reveal T = process
+    chp {
+      begin
+        ([] i : 5..4 : true -> print(i))
+      end
+    }
+  end;
+begin
+end ReplDetEmptyRange.

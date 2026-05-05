@@ -1,0 +1,16 @@
+interface ReplNondetNoMatch;
+  type T <: process ();
+end ReplNondetNoMatch.
+
+module ReplNondetNoMatch;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 99;
+        (: i : 0..4 : i = x -> print(i))
+      end
+    }
+  end;
+begin
+end ReplNondetNoMatch.

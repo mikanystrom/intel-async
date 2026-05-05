@@ -1,0 +1,21 @@
+interface ReplDetSequence;
+  type T <: process ();
+end ReplDetSequence.
+
+module ReplDetSequence;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : bits[8];
+      begin
+        x := 2; y := 0;
+        ([] i : 0..4 : i = x -> y := i * 3);
+        print(y);
+        x := 4;
+        ([] i : 0..4 : i = x -> y := i * 5);
+        print(y)
+      end
+    }
+  end;
+begin
+end ReplDetSequence.

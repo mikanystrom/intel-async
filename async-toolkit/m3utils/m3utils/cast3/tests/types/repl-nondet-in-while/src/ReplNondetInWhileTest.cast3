@@ -1,0 +1,14 @@
+interface ReplNondetInWhileTest;
+  type T <: process ();
+end ReplNondetInWhileTest.
+
+module ReplNondetInWhileTest;
+  import ReplNondetInWhile;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplNondetInWhile.T);
+  }
+  end;
+begin
+end ReplNondetInWhileTest.

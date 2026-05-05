@@ -1,0 +1,14 @@
+interface ReplDetN1;
+  type T <: process ();
+end ReplDetN1.
+
+module ReplDetN1;
+  reveal T = process
+    chp {
+      begin
+        ([] i : 0..0 : true -> print(i))
+      end
+    }
+  end;
+begin
+end ReplDetN1.

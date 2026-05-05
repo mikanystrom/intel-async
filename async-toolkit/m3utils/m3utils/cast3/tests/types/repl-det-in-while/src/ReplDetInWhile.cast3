@@ -1,0 +1,21 @@
+interface ReplDetInWhile;
+  type T <: process ();
+end ReplDetInWhile.
+
+module ReplDetInWhile;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var sum : bits[16];
+      begin
+        x := 3; sum := 0;
+        *[ x > 0 ->
+            ([] i : 1..5 : i = x -> sum := sum + i);
+            x := x - 1
+        ];
+        print(sum)
+      end
+    }
+  end;
+begin
+end ReplDetInWhile.

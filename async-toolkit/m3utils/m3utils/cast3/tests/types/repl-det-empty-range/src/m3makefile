@@ -1,0 +1,9 @@
+% m3makefile -- repl-det-empty-range
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplDetEmptyRange")
+cast3_topology("ReplDetEmptyRangeTest")
+cast3_simulation("test")

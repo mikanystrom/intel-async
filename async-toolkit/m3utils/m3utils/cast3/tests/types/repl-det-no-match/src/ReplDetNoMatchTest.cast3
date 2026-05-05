@@ -1,0 +1,14 @@
+interface ReplDetNoMatchTest;
+  type T <: process ();
+end ReplDetNoMatchTest.
+
+module ReplDetNoMatchTest;
+  import ReplDetNoMatch;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplDetNoMatch.T);
+  }
+  end;
+begin
+end ReplDetNoMatchTest.

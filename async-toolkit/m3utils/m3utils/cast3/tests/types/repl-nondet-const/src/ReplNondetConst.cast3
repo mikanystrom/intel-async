@@ -1,0 +1,17 @@
+interface ReplNondetConst;
+  const M = 6;
+  type T <: process ();
+end ReplNondetConst.
+
+module ReplNondetConst;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 4;
+        (: i : 0..M : i = x -> print(i + 100))
+      end
+    }
+  end;
+begin
+end ReplNondetConst.

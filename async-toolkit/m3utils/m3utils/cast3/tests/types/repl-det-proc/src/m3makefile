@@ -1,0 +1,9 @@
+% m3makefile -- repl-det-proc
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplDetProc")
+cast3_topology("ReplDetProcTest")
+cast3_simulation("test")

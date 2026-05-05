@@ -1,0 +1,16 @@
+interface ReplDetFirstWins;
+  type T <: process ();
+end ReplDetFirstWins.
+
+module ReplDetFirstWins;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        ([] i : 0..9 : i >= 3 -> print(i))
+      end
+    }
+  end;
+begin
+end ReplDetFirstWins.

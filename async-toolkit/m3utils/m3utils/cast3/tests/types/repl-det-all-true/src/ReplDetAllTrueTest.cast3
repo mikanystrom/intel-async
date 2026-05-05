@@ -1,0 +1,14 @@
+interface ReplDetAllTrueTest;
+  type T <: process ();
+end ReplDetAllTrueTest.
+
+module ReplDetAllTrueTest;
+  import ReplDetAllTrue;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplDetAllTrue.T);
+  }
+  end;
+begin
+end ReplDetAllTrueTest.

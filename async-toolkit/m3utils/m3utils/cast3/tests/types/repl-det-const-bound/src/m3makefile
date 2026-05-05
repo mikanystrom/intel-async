@@ -1,0 +1,9 @@
+% m3makefile -- repl-det-const-bound
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplDetConstBound")
+cast3_topology("ReplDetConstBoundTest")
+cast3_simulation("test")

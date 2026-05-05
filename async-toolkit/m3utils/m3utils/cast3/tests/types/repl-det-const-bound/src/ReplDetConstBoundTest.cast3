@@ -1,0 +1,14 @@
+interface ReplDetConstBoundTest;
+  type T <: process ();
+end ReplDetConstBoundTest.
+
+module ReplDetConstBoundTest;
+  import ReplDetConstBound;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplDetConstBound.T);
+  }
+  end;
+begin
+end ReplDetConstBoundTest.
