@@ -1,0 +1,25 @@
+(* Test K: no capture — all formals explicit. Lambda-lifting is no-op.
+   Expected: 17 (10 + 7). *)
+interface CaptureNone;
+  type T <: process (+R : port nat[8]);
+end CaptureNone.
+
+module CaptureNone;
+  procedure add(-a : nat[8]; -b : nat[8]) : nat[8] =
+  begin
+    add := (a + b) & 16_FF
+  end add;
+
+  reveal T = process (
+    +R : port nat[8]
+  ) =
+  chp {
+    var offset : nat[8];
+    begin
+      offset := 7;
+      R ! add(10, offset)
+    end
+  }
+  end;
+begin
+end CaptureNone.

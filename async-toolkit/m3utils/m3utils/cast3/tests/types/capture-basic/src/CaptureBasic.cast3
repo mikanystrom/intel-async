@@ -1,0 +1,25 @@
+(* Test A: basic capture — procedure reads process variable.
+   Expected: 8 (3 + bias where bias = 5). *)
+interface CaptureBasic;
+  type T <: process (+R : port nat[8]);
+end CaptureBasic.
+
+module CaptureBasic;
+  procedure add_offset(-x : nat[8]) : nat[8] =
+  begin
+    add_offset := (x + bias) & 16_FF
+  end add_offset;
+
+  reveal T = process (
+    +R : port nat[8]
+  ) =
+  chp {
+    var bias : nat[8];
+    begin
+      bias := 5;
+      R ! add_offset(3)
+    end
+  }
+  end;
+begin
+end CaptureBasic.

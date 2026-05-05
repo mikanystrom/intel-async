@@ -1525,6 +1525,222 @@
             ((string=? (substring text i (+ i plen)) pattern) i)
             (else (loop (+ i 1)))))))
 
+;; ===================================================================
+;; Lambda-lifting: captured variable analysis and transformation (#48)
+;; ===================================================================
+;;
+;; CHP-3 procedures can reference process-level variables without
+;; declaring them as formals.  Lambda-lifting transforms each
+;; procedure to add captured variables as extra +- VAR formals,
+;; and updates call sites to pass them.
+;;
+;; See cast3/doc/nested-procedures-plan.tex for full design.
+
+;; Per-procedure capture table: ((name . (sym1 sym2 ...)) ...)
+(define *procedure-captures* '())
+
+;; Simple insertion sort for symbol lists (mscheme lacks sort).
+(define (cast3c-sort-symbols syms)
+  (define (insert x sorted)
+    (cond ((null? sorted) (list x))
+          ((string<? (symbol->string x) (symbol->string (car sorted)))
+           (cons x sorted))
+          (else (cons (car sorted) (insert x (cdr sorted))))))
+  (let loop ((rest syms) (acc '()))
+    (if (null? rest) acc
+        (loop (cdr rest) (insert (car rest) acc)))))
+
+;; Captured variable types: ((sym . type-sexp) ...)
+(define *procedure-capture-types* '())
+
+;; Collect process-level variable names and types from a sexp.
+;; Returns alist of (sym . type-sexp).
+(define (cast3c-collect-process-vars sexp)
+  (let ((result '()))
+    (define (walk node)
+      (cond
+        ((not (pair? node)) #f)
+        ((memq (car node) '(var-decl var-decl-init))
+         (let* ((name (cadr node))
+                (sym (if (string? name) (string->symbol name) name))
+                (ty (caddr node)))
+           (if (not (assq sym result))
+               (set! result (cons (cons sym ty) result)))))
+        ((eq? (car node) 'var1)
+         (let* ((decl (cadr node))
+                (id (cadr (cadr decl)))  ;; (id sym)
+                (sym (if (pair? id) (cadr id) id))
+                (ty (caddr decl)))
+           (if (not (assq sym result))
+               (set! result (cons (cons sym ty) result)))))
+        (else (for-each walk (cdr node)))))
+    (walk sexp)
+    result))
+
+;; Extract formal parameter names from a formals node.
+(define (cast3c-formal-names formals-node)
+  (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
+      (map (lambda (f)
+             (let ((fn (cadr f)))
+               (if (string? fn) (string->symbol fn) fn)))
+           (cdr formals-node))
+      '()))
+
+;; Extract referenced identifiers from a procedure body.
+;; Returns list of symbols.
+(define (cast3c-body-refs body)
+  (let ((refs '()))
+    (define (walk node)
+      (cond
+        ((not (pair? node)) #f)
+        ((memq (car node) '(ident named-type))
+         (let ((n (cadr node)))
+           (set! refs (cons (if (string? n) (string->symbol n) n) refs))))
+        ((eq? (car node) 'id)
+         (let ((n (cadr node)))
+           (set! refs (cons (if (symbol? n) n (string->symbol n)) refs))))
+        (else (for-each walk (cdr node)))))
+    (walk body)
+    (let loop ((r refs) (seen '()) (acc '()))
+      (cond ((null? r) acc)
+            ((memq (car r) seen) (loop (cdr r) seen acc))
+            (else (loop (cdr r) (cons (car r) seen) (cons (car r) acc)))))))
+
+;; Extract locally declared variable names from a procedure body.
+(define (cast3c-body-locals body)
+  (let ((locals '()))
+    (define (walk node)
+      (cond
+        ((not (pair? node)) #f)
+        ((memq (car node) '(var-decl var-decl-init))
+         (let ((n (cadr node)))
+           (set! locals (cons (if (string? n) (string->symbol n) n) locals))))
+        ((eq? (car node) 'var1)
+         (let* ((decl (cadr node))
+                (id-node (cadr decl))
+                (sym (if (and (pair? id-node) (eq? (car id-node) 'id))
+                         (cadr id-node) id-node)))
+           (set! locals (cons sym locals))))
+        (else (for-each walk (cdr node)))))
+    (walk body)
+    locals))
+
+;; Phase 1: compute captured variables for each procedure.
+(define (cast3c-compute-captures! func-defs process-vars)
+  (set! *procedure-captures* '())
+  (set! *procedure-capture-types* '())
+  (let ((proc-var-names (map car process-vars)))
+    ;; Direct captures: free vars that are process-level.
+    (for-each
+     (lambda (fd)
+       (let* ((name (cadr fd))
+              (sym (if (string? name) (string->symbol name) name))
+              (formals-node (caddr fd))
+              (body (car (cdr (cdddr fd))))
+              (formal-names (cast3c-formal-names formals-node))
+              (local-names (cast3c-body-locals body))
+              (all-refs (cast3c-body-refs body))
+              (bound (append formal-names local-names (list sym)))
+              (free (filter (lambda (r) (not (memq r bound))) all-refs))
+              (captures (filter (lambda (r) (memq r proc-var-names)) free))
+              (sorted (cast3c-sort-symbols captures)))
+         (set! *procedure-captures*
+               (cons (cons name sorted) *procedure-captures*))))
+     func-defs)
+    ;; Record capture types.
+    (for-each
+     (lambda (pv) (set! *procedure-capture-types*
+                        (cons pv *procedure-capture-types*)))
+     process-vars)
+    ;; Transitive closure: if A calls B and B captures v, A captures v too.
+    (let iterate ((changed #t))
+      (if changed
+          (let ((new-changed #f))
+            (for-each
+             (lambda (fd)
+               (let* ((name (cadr fd))
+                      (body (car (cdr (cdddr fd))))
+                      (my-captures (cdr (assoc name *procedure-captures*)))
+                      (formal-names (cast3c-formal-names (caddr fd)))
+                      (local-names (cast3c-body-locals body))
+                      (bound (append formal-names local-names
+                                     (list (if (string? name)
+                                               (string->symbol name) name)))))
+                 ;; Find procedures called from this procedure's body.
+                 (for-each
+                  (lambda (called-name)
+                    (let ((called-caps (assoc called-name *procedure-captures*)))
+                      (if called-caps
+                          (for-each
+                           (lambda (v)
+                             (if (and (not (memq v my-captures))
+                                      (not (memq v bound))
+                                      (memq v proc-var-names))
+                                 (begin
+                                   (set! my-captures
+                                         (cast3c-sort-symbols (cons v my-captures)))
+                                   (set! new-changed #t))))
+                           (cdr called-caps)))))
+                  (cast3c-called-procs body))
+                 ;; Update captures.
+                 (set-cdr! (assoc name *procedure-captures*) my-captures)))
+             func-defs)
+            (iterate new-changed))))))
+
+;; Find procedure names called from a body (for transitive closure).
+(define (cast3c-called-procs body)
+  (let ((procs '()))
+    (define (walk node)
+      (cond
+        ((not (pair? node)) #f)
+        ((memq (car node) '(call proc-call))
+         (let ((target (cadr node)))
+           (set! procs (cons target procs))))
+        (else (for-each walk (cdr node)))))
+    (walk body)
+    procs))
+
+;; Phase 2a: extend formals with captured variables.
+(define (cast3c-lift-formals fd captures)
+  (let* ((formals-node (caddr fd))
+         (extra-formals
+          (map (lambda (cap)
+                 (let ((ty (cdr (assq cap *procedure-capture-types*))))
+                   (list 'formal (symbol->string cap) '+- ty)))
+               captures))
+         (new-formals
+          (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
+              (append formals-node extra-formals)
+              (cons 'formals extra-formals))))
+    ;; Return modified func-def.
+    (cons (car fd) (cons (cadr fd) (cons new-formals (cdddr fd))))))
+
+;; Phase 2b: update func-tbl skeleton with extended formals.
+;; Skeleton format: (function sym-name formals ret-type body)
+(define (cast3c-update-skeleton! proc-name new-formals)
+  (let* ((sym (if (string? proc-name) (string->symbol proc-name) proc-name))
+         (entry (*the-func-tbl* 'retrieve sym)))
+    (if (not (eq? entry '*hash-table-search-failed*))
+        ;; Replace formals (3rd element) in the skeleton.
+        (let ((new-entry (list (car entry) (cadr entry) new-formals
+                               (cadddr entry) (car (cddddr entry)))))
+          (*the-func-tbl* 'add-entry! sym new-entry)))))
+
+;; Phase 2c: rewrite call sites to pass captured variables.
+(define (cast3c-rewrite-proc-calls tree)
+  (cond
+    ((not (pair? tree)) tree)
+    ((memq (car tree) '(call proc-call))
+     (let* ((target (cadr tree))
+            (caps (assoc target *procedure-captures*)))
+       (if (and caps (not (null? (cdr caps))))
+           ;; Append captured variable references as extra actuals.
+           (append tree
+                   (map (lambda (sym) (list 'ident (symbol->string sym)))
+                        (cdr caps)))
+           tree)))
+    (else (map cast3c-rewrite-proc-calls tree))))
+
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
 (define (cast3c-compile-all-procedures sexp)
@@ -1557,6 +1773,43 @@
                     func-defs)))
     (if (or (null? func-defs) (not (chp3-mode?)))
         ""
+        (begin
+        ;; Lambda-lifting: compute captures and transform procedures.
+        (let ((process-vars (cast3c-collect-process-vars sexp)))
+          (cast3c-compute-captures! func-defs process-vars)
+          ;; Lift formals and update skeletons.
+          (set! func-defs
+                (map (lambda (fd)
+                       (let* ((name (cadr fd))
+                              (caps-entry (assoc name *procedure-captures*))
+                              (caps (if caps-entry (cdr caps-entry) '())))
+                         (if (null? caps) fd
+                             (let ((lifted (cast3c-lift-formals fd caps)))
+                               (cast3c-update-skeleton! name (caddr lifted))
+                               (display (string-append "cast3c: lambda-lift "
+                                 name " captures "
+                                 (number->string (length caps)) " var(s): "
+                                 (stringify caps)))
+                               (newline)
+                               lifted))))
+                     func-defs))
+          ;; Rewrite call sites in all procedure bodies.
+          (set! func-defs
+                (map (lambda (fd)
+                       (if (null? *procedure-captures*)
+                           fd
+                           (let* ((name (cadr fd))
+                                  (body (car (cdr (cdddr fd))))
+                                  (new-body (cast3c-rewrite-proc-calls body)))
+                             (if (eq? body new-body) fd
+                                 (cons (car fd)
+                                       (cons (cadr fd)
+                                             (cons (caddr fd)
+                                                   (cons (cadddr fd)
+                                                         (list new-body)))))))))
+                     func-defs)))
+        ;; Rewrite call sites in the process body (sexp) will happen
+        ;; in the caller (cast3c-compile-sexp!) after this function returns.
         (let loop ((defs func-defs) (acc ""))
           (if (null? defs)
               acc
@@ -1674,7 +1927,7 @@
                   (newline)
                   (set! *compiling-procedure* #f)
                   (cast3c-reset-compile-state!)
-                  (loop (cdr defs) (string-append acc m3-text dnl)))))))))
+                  (loop (cdr defs) (string-append acc m3-text dnl))))))))))
 
 
 (define (cast3c-compile-sexp! sexp)
@@ -1794,6 +2047,12 @@
 
       ;; Step 3: Build cellinfo
       (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
+
+      ;; Step 3b: Rewrite process body call sites for lambda-lifting.
+      ;; If any procedures captured process-level variables, the
+      ;; call sites must pass them as extra actuals.
+      (if (not (null? *procedure-captures*))
+          (set! chp-body (cast3c-rewrite-proc-calls chp-body)))
 
       ;; Step 4: Convert CHP body via adapter (cast3c- prefix).
       (let ((cspc-body (cast3c-convert-stmt chp-body)))
