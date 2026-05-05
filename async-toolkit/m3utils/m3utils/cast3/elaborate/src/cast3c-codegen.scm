@@ -14,6 +14,62 @@
 ;; April 15, 2026 — Agent D
 
 ;; ===================================================================
+;; 0. S-expression node accessors
+;; ===================================================================
+;;
+;; Accessors for structured AST nodes processed in this file.
+;; These replace bare car/cdr on known node types, per
+;; coding-practices.tex.
+
+;; Generic tag accessor for any tagged S-expression node.
+;; (sexp-tag '(assign lhs rhs)) = (car '(assign lhs rhs)) = 'assign
+(define (sexp-tag node) (car node))
+
+;; Bounds pair from get-check-bounds: (lo hi)
+;; (get-bounds-lo b) = (car b) for (LO hi)
+(define (get-bounds-lo b) (car b))
+;; (get-bounds-hi b) = (cadr b) for (lo HI)
+(define (get-bounds-hi b) (cadr b))
+
+;; id node: (id sym)
+;; (get-id-name node) = (cadr node) for (id SYM)
+(define (get-id-name node) (cadr node))
+
+;; assign node: (assign lhs rhs)
+;; (get-assign-lhs s) = (cadr s) for (assign LHS rhs)
+(define (get-assign-lhs s) (cadr s))
+
+;; Compound statement children: (sequence s1 s2 ...), (parallel s1 s2 ...)
+;; (get-compound-stmts s) = (cdr s) for (sequence S1 S2 ...)
+(define (get-compound-stmts s) (cdr s))
+
+;; Guarded-command pairs: (do gb1 gb2 ...), (local-if gb1 gb2 ...)
+;; (get-guarded-pairs s) = (cdr s) for (do GB1 GB2 ...)
+(define (get-guarded-pairs s) (cdr s))
+
+;; Guard-body pair within do/local-if: (guard body)
+;; (get-gc-guard gb) = (car gb) for (GUARD body)
+(define (get-gc-guard gb) (car gb))
+;; (get-gc-body gb) = (cadr gb) for (guard BODY)
+(define (get-gc-body gb) (cadr gb))
+
+;; while node: (while guard body)
+;; (get-while-guard s) = (cadr s) for (while GUARD body)
+(define (get-while-guard s) (cadr s))
+;; (get-while-body s) = (caddr s) for (while guard BODY)
+(define (get-while-body s) (caddr s))
+
+;; var1 node: (var1 decl ...)
+;; (get-var1-decl s) = (cadr s) for (var1 DECL ...)
+(define (get-var1-decl s) (cadr s))
+
+;; decl1 node: (decl1 id-node type init)
+;; (get-decl1-id-node d) = (cadr d) for (decl1 ID-NODE type init)
+(define (get-decl1-id-node d) (cadr d))
+;; (get-decl1-type-expr d) = (caddr d) for (decl1 id-node TYPE init)
+(define (get-decl1-type-expr d) (caddr d))
+
+;; ===================================================================
 ;; 1. Range-check M3 code emission
 ;; ===================================================================
 
@@ -59,10 +115,10 @@
     ;; Checked type → range check
     ((checked-type? tgt-type)
      (let* ((bounds (get-check-bounds tgt-type))
-            (lo (car bounds))
-            (hi (cadr bounds))
-            (var-name (if (and (pair? lhs) (eq? (car lhs) 'id))
-                         (symbol->string (cadr lhs))
+            (lo (get-bounds-lo bounds))
+            (hi (get-bounds-hi bounds))
+            (var-name (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
+                         (symbol->string (get-id-name lhs))
                          "?")))
        (m3-range-check-assign var-name lhs-m3 rhs-m3 lo hi)))
 
@@ -138,10 +194,10 @@
     ((not (pair? stmt)) stmt)
 
     ;; Assignment: check if LHS is a checked type
-    ((eq? (car stmt) 'assign)
-     (let* ((lhs (cadr stmt))
-            (var-name (if (and (pair? lhs) (eq? (car lhs) 'id))
-                         (cadr lhs)
+    ((eq? (sexp-tag stmt) 'assign)
+     (let* ((lhs (get-assign-lhs stmt))
+            (var-name (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
+                         (get-id-name lhs)
                          #f))
             (ty (if var-name
                     (type-tbl-lookup type-tbl var-name)
@@ -154,35 +210,35 @@
                    (list 'eval
                          (list 'apply (list 'id '_range_check)
                                lhs
-                               (car bounds)
-                               (cadr bounds)))))
+                               (get-bounds-lo bounds)
+                               (get-bounds-hi bounds)))))
            ;; Not checked — leave as-is
            stmt)))
 
     ;; Recurse into compound statements
-    ((eq? (car stmt) 'sequence)
+    ((eq? (sexp-tag stmt) 'sequence)
      (cons 'sequence (map (lambda (s) (insert-range-checks s type-tbl))
-                          (cdr stmt))))
-    ((eq? (car stmt) 'parallel)
+                          (get-compound-stmts stmt))))
+    ((eq? (sexp-tag stmt) 'parallel)
      (cons 'parallel (map (lambda (s) (insert-range-checks s type-tbl))
-                          (cdr stmt))))
-    ((eq? (car stmt) 'do)
+                          (get-compound-stmts stmt))))
+    ((eq? (sexp-tag stmt) 'do)
      (cons 'do (map (lambda (gb)
                       (if (pair? gb)
-                          (list (car gb)
-                                (insert-range-checks (cadr gb) type-tbl))
+                          (list (get-gc-guard gb)
+                                (insert-range-checks (get-gc-body gb) type-tbl))
                           gb))
-                    (cdr stmt))))
-    ((eq? (car stmt) 'local-if)
+                    (get-guarded-pairs stmt))))
+    ((eq? (sexp-tag stmt) 'local-if)
      (cons 'local-if (map (lambda (gb)
                             (if (pair? gb)
-                                (list (car gb)
-                                      (insert-range-checks (cadr gb) type-tbl))
+                                (list (get-gc-guard gb)
+                                      (insert-range-checks (get-gc-body gb) type-tbl))
                                 gb))
-                          (cdr stmt))))
-    ((eq? (car stmt) 'while)
-     (list 'while (cadr stmt)
-           (insert-range-checks (caddr stmt) type-tbl)))
+                          (get-guarded-pairs stmt))))
+    ((eq? (sexp-tag stmt) 'while)
+     (list 'while (get-while-guard stmt)
+           (insert-range-checks (get-while-body stmt) type-tbl)))
 
     ;; All other statements: pass through
     (else stmt)))
@@ -206,28 +262,29 @@
   (cond
     ((not (pair? stmt)) '())
 
-    ((eq? (car stmt) 'var1)
-     (let* ((decl (cadr stmt))
-            (name (if (and (pair? decl) (eq? (car decl) 'decl1)
-                           (pair? (cadr decl)) (eq? (car (cadr decl)) 'id))
-                      (cadr (cadr decl))
+    ((eq? (sexp-tag stmt) 'var1)
+     (let* ((decl (get-var1-decl stmt))
+            (name (if (and (pair? decl) (eq? (sexp-tag decl) 'decl1)
+                           (pair? (get-decl1-id-node decl))
+                           (eq? (sexp-tag (get-decl1-id-node decl)) 'id))
+                      (get-id-name (get-decl1-id-node decl))
                       #f))
-            (ty   (if (and (pair? decl) (eq? (car decl) 'decl1)
+            (ty   (if (and (pair? decl) (eq? (sexp-tag decl) 'decl1)
                            (> (length decl) 2))
-                      (caddr decl)
+                      (get-decl1-type-expr decl)
                       #f)))
        (if (and name ty) (list (cons name ty)) '())))
 
     ;; Recurse into compound statements
-    ((memq (car stmt) '(sequence parallel))
-     (apply append (map collect-var-types (cdr stmt))))
+    ((memq (sexp-tag stmt) '(sequence parallel))
+     (apply append (map collect-var-types (get-compound-stmts stmt))))
 
-    ((eq? (car stmt) 'do)
+    ((eq? (sexp-tag stmt) 'do)
      (apply append (map (lambda (gb)
                           (if (pair? gb)
-                              (collect-var-types (cadr gb))
+                              (collect-var-types (get-gc-body gb))
                               '()))
-                        (cdr stmt))))
+                        (get-guarded-pairs stmt))))
 
     (else '())))
 
