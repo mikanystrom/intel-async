@@ -1,7 +1,7 @@
 (* Set membership as selection guard: dispatch on membership *)
 interface SetRtGuard;
   type op = { ADD, SUB, MUL, NOP };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtGuard.
 
 module SetRtGuard;
@@ -12,12 +12,12 @@ module SetRtGuard;
       begin
         arith := set of op { op.ADD, op.SUB, op.MUL };
         x := op.ADD;
-        [ x in arith -> R!1
-        [] else -> R!0
+        [ x in arith -> print(1)
+        [] else -> print(0)
         ];
         x := op.NOP;
-        [ x in arith -> R!1
-        [] else -> R!0
+        [ x in arith -> print(1)
+        [] else -> print(0)
         ]
       end
     }

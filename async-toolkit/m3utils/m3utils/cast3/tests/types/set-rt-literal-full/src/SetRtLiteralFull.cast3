@@ -1,7 +1,7 @@
 (* Full set: {red, green, blue} = bits 0+1+2 = 7 *)
 interface SetRtLiteralFull;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtLiteralFull.
 
 module SetRtLiteralFull;
@@ -10,7 +10,7 @@ module SetRtLiteralFull;
       var s : set of color;
       begin
         s := set of color { color.red, color.green, color.blue };
-        R!s
+        print(s)
       end
     }
   end;

@@ -1,7 +1,7 @@
 (* Reassign set and verify *)
 interface SetRtReassign;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtReassign.
 
 module SetRtReassign;
@@ -10,11 +10,11 @@ module SetRtReassign;
       var s : set of color;
       begin
         s := set of color { color.red };
-        R!s;
+        print(s);
         s := set of color { color.blue };
-        R!s;
+        print(s);
         s := set of color { color.red, color.green, color.blue };
-        R!s
+        print(s)
       end
     }
   end;

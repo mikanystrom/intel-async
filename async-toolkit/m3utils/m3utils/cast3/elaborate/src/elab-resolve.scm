@@ -393,25 +393,27 @@
         ;; CHP statements — recurse
         ((var-decl)
          (let ((resolved-ty (resolve-type (caddr expr) env)))
-           ;; Ghost-only type enforcement
+           ;; Ghost-only type enforcement.
+           ;; set-type is a runtime type (bitmask) per LRM §5.5,
+           ;; NOT ghost-only.  Only ghost_set/ghost_seq/ghost_map
+           ;; are ghost-only (LRM §15).
            (if (and (pair? resolved-ty)
                     (or (eq? (car resolved-ty) 'seq-type)
-                        (eq? (car resolved-ty) 'set-type)
                         (eq? (car resolved-ty) 'map-type)
                         (eq? (car resolved-ty) 'option-type)))
                (elab-error (string-append
-                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
+                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
            `(var-decl ,(cadr expr) ,resolved-ty)))
 
         ((var-decl-init)
          (let ((resolved-ty (resolve-type (caddr expr) env)))
+           ;; Same: set-type is runtime, not ghost-only.
            (if (and (pair? resolved-ty)
-                    (or (eq? (car resolved-ty) 'seq-type)
-                        (eq? (car resolved-ty) 'set-type)))
+                    (eq? (car resolved-ty) 'seq-type))
                (elab-error (string-append
-                "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'set-type) "set") (else "map"))
+                "Semantic error: type 'seq"
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (cadr expr) "'.")))
            `(var-decl-init ,(cadr expr)

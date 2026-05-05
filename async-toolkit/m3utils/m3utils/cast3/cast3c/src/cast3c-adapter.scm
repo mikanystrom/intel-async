@@ -499,12 +499,14 @@
                              (cdr td) #f))
                        set-expr))
                  set-expr))
+            ;; Runtime set variable: emit bitwise membership test directly
+            (runtime-var (and (pair? resolved-set)
+                              (memq (car resolved-set) '(ident id))))
             (members (if (and (pair? resolved-set)
                               (eq? (car resolved-set) 'set-literal))
                          (cddr resolved-set)
-                         (if (and (pair? resolved-set)
-                                  (memq (car resolved-set) '(ident id)))
-                             '()
+                         (if runtime-var
+                             '()  ;; handled below
                              (cdr resolved-set))))
             (eqs (map (lambda (m)
                         (let ((m-val
@@ -533,6 +535,12 @@
                                  (else (cast3c-convert-expr m)))))
                           (list '== test-expr m-val)))
                       members)))
+       ;; Runtime set variable: emit (s >> test-expr) & 1
+       ;; The set is a bitmask; bit N is set iff ordinal N is a member.
+       (if runtime-var
+           (list '!= (list '& (list '>> (cast3c-convert-expr resolved-set)
+                                         test-expr) 1) 0)
+       ;; Constant set: use equality checks or bitmask shift
        (let ((numeric-vals (map (lambda (eq)
                                   (if (and (pair? eq) (eq? (car eq) '==)
                                            (number? (caddr eq)))
@@ -549,7 +557,7 @@
                    ((null? (cdr eqs)) (car eqs))
                    (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
                            (if (null? rest) acc
-                               (fold (cdr rest) (list '| acc (car rest)))))))))))
+                               (fold (cdr rest) (list '| acc (car rest))))))))))))
 
     ;; -----------------------------------------------------------------
     ;; Default: recurse on all children (handles all pass-through nodes:

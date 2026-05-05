@@ -1,7 +1,7 @@
 (* Equality: {red, blue} = {red, blue} -> 1, {red} = {blue} -> 0 *)
 interface SetRtEquality;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtEquality.
 
 module SetRtEquality;
@@ -12,9 +12,9 @@ module SetRtEquality;
       begin
         a := set of color { color.red, color.blue };
         b := set of color { color.red, color.blue };
-        [ a = b -> R!1 [] else -> R!0 ];
+        [ a = b -> print(1) [] else -> R!0 ];
         b := set of color { color.green };
-        [ a = b -> R!1 [] else -> R!0 ]
+        [ a = b -> print(1) [] else -> R!0 ]
       end
     }
   end;

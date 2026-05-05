@@ -1,7 +1,7 @@
 (* Difference: {red, green, blue} - {green} = {red, blue} = 5 *)
 interface SetRtDiff;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtDiff.
 
 module SetRtDiff;
@@ -14,7 +14,7 @@ module SetRtDiff;
         a := set of color { color.red, color.green, color.blue };
         b := set of color { color.green };
         c := a - b;
-        R!c
+        print(c)
       end
     }
   end;

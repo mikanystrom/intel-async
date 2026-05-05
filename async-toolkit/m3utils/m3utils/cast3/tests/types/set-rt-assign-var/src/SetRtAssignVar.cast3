@@ -1,7 +1,7 @@
 (* Set assignment: s2 := s1 *)
 interface SetRtAssignVar;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtAssignVar.
 
 module SetRtAssignVar;
@@ -12,7 +12,7 @@ module SetRtAssignVar;
       begin
         s1 := set of color { color.red, color.green };
         s2 := s1;
-        R!s2
+        print(s2)
       end
     }
   end;

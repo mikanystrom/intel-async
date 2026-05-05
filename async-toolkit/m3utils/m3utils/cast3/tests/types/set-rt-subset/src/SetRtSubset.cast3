@@ -1,7 +1,7 @@
 (* Subset: {red} <= {red, blue} -> 1, {red, green} <= {red, blue} -> 0 *)
 interface SetRtSubset;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtSubset.
 
 module SetRtSubset;
@@ -12,9 +12,9 @@ module SetRtSubset;
       begin
         a := set of color { color.red };
         b := set of color { color.red, color.blue };
-        [ a <= b -> R!1 [] else -> R!0 ];
+        [ a <= b -> print(1) [] else -> R!0 ];
         a := set of color { color.red, color.green };
-        [ a <= b -> R!1 [] else -> R!0 ]
+        [ a <= b -> print(1) [] else -> R!0 ]
       end
     }
   end;

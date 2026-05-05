@@ -1,7 +1,7 @@
 (* Inequality: {red} # {blue} -> 1, {red} # {red} -> 0 *)
 interface SetRtInequality;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtInequality.
 
 module SetRtInequality;
@@ -12,9 +12,9 @@ module SetRtInequality;
       begin
         a := set of color { color.red };
         b := set of color { color.blue };
-        [ a # b -> R!1 [] else -> R!0 ];
+        [ a # b -> print(1) [] else -> R!0 ];
         b := set of color { color.red };
-        [ a # b -> R!1 [] else -> R!0 ]
+        [ a # b -> print(1) [] else -> R!0 ]
       end
     }
   end;

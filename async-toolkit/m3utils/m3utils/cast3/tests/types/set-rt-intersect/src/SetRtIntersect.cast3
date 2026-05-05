@@ -1,7 +1,7 @@
 (* Intersect: {red, green} * {green, blue} = {green} = 2 *)
 interface SetRtIntersect;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtIntersect.
 
 module SetRtIntersect;
@@ -14,7 +14,7 @@ module SetRtIntersect;
         a := set of color { color.red, color.green };
         b := set of color { color.green, color.blue };
         c := a * b;
-        R!c
+        print(c)
       end
     }
   end;

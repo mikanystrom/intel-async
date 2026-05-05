@@ -1,7 +1,7 @@
 (* 2-value enum: set is 1 bit wide *)
 interface SetRtSmall;
   type toggle = { off, on };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtSmall.
 
 module SetRtSmall;
@@ -10,7 +10,7 @@ module SetRtSmall;
       var s : set of toggle;
       begin
         s := set of toggle { toggle.on };
-        R!s
+        print(s)
       end
     }
   end;

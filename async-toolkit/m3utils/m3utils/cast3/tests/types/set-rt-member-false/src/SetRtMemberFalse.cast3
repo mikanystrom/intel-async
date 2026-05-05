@@ -1,7 +1,7 @@
 (* Membership: green in {red, blue} = false *)
 interface SetRtMemberFalse;
   type color = { red, green, blue };
-  type T <: process (+R : port nat[8]);
+  type T <: process ();
 end SetRtMemberFalse.
 
 module SetRtMemberFalse;
@@ -10,8 +10,8 @@ module SetRtMemberFalse;
       var s : set of color;
       begin
         s := set of color { color.red, color.blue };
-        [ color.green in s -> R!1
-        [] else -> R!0
+        [ color.green in s -> print(1)
+        [] else -> print(0)
         ]
       end
     }

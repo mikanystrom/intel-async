@@ -565,8 +565,9 @@
 (define (tc-var-decl! stmt type-env mod-name)
   (let ((var-name (cadr stmt))
         (resolved (resolve-type-fully (caddr stmt) type-env)))
-    ;; Ghost-only type enforcement
-    (if (or (seq-type? resolved) (set-type? resolved))
+    ;; Ghost-only type enforcement.
+    ;; set-type is runtime (bitmask, LRM §5.5), not ghost-only.
+    (if (seq-type? resolved)
         (elab-error (string-append
          "Semantic error: type '" (type->string resolved)
          "' may only be used in ghost declarations, not for variable '"

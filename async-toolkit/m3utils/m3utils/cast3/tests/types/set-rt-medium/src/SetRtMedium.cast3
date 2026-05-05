@@ -10,7 +10,7 @@ module SetRtMedium;
       var weekend : set of day;
       begin
         weekend := set of day { day.sat, day.sun };
-        R!weekend
+        print(weekend)
       end
     }
   end;
