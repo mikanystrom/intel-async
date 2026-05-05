@@ -1636,11 +1636,6 @@
                        (cast3c-save-proc-call-args *the-text*)))
                   (compile1!)
                   (compile2!)
-                  ;; Add else-skip to single-arm local-ifs — same fix
-                  ;; as main process body.  Without else, scan-sequence
-                  ;; stuffs subsequent opcode arms into the true arm.
-                  (if (chp3-mode?)
-                      (set! text2 (cast3c-add-else-to-local-ifs text2)))
                   (compile3!)
                   ;; Protect proc-call vars from patch-uninitialized
                   (let ((pcv (cast3c-extract-proc-call-vars text3)))
@@ -1882,13 +1877,6 @@
               (compile1!)
               (compile2!)
               ;; CHP-3: add (else skip) to single-arm local-ifs.
-              ;; The blocking pass (stuff-open-lif-clauses) stuffs
-              ;; subsequent statements into loose-end arms of local-ifs.
-              ;; Without else, a single-arm local-if is loose — the
-              ;; continuation gets stuffed into the true arm, changing
-              ;; semantics.  Adding else makes the local-if closed.
-              (if (chp3-mode?)
-                  (set! text2 (cast3c-add-else-to-local-ifs text2)))
               ;; Fix implement-local-if TYPE-as-value guards BEFORE
               ;; fold-constants (compile3!) folds them to 0.
               ;; cast3c-fix-outer-guard removed (issue #13)
@@ -3477,31 +3465,6 @@
 
 ;; Add (else skip) to local-ifs that lack an else arm.
 ;; CHP-3 selections are deterministic: if no guard is true, skip.
-;; Without an explicit else, the blocking pass (stuff-open-lif-clauses)
-;; stuffs subsequent statements into the true arm, merging unrelated
-;; code under the guard and breaking control flow.
-(define (cast3c-add-else-to-local-ifs tree)
-  (cond
-   ((not (pair? tree)) tree)
-   ((eq? (car tree) 'local-if)
-    (let* ((clauses (cdr tree))
-           (has-else (and (pair? clauses)
-                         (let loop ((cs clauses))
-                           (cond ((null? cs) #f)
-                                 ((and (pair? (car cs))
-                                       (eq? (caar cs) 'else)) #t)
-                                 (else (loop (cdr cs)))))))
-           (new-clauses (map (lambda (cl)
-                               (list (car cl)
-                                     (cast3c-add-else-to-local-ifs (cadr cl))))
-                             clauses)))
-      (if has-else
-          (cons 'local-if new-clauses)
-          (cons 'local-if (append new-clauses '((else skip)))))))
-   (else
-    (cons (cast3c-add-else-to-local-ifs (car tree))
-          (cast3c-add-else-to-local-ifs (cdr tree))))))
-
 ;; Fix false outer implement-local-if guards in procedure text.
 ;; The pipeline assigns (integer 0 0 () ()) — a TYPE expression —
 ;; to guard variables, making them always false.  Replace these

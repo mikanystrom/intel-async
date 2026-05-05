@@ -829,7 +829,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   pragma            { $$.val := "(pragma " & Q($1) & " (" & $2 & "))"; $$.cnt := 1 }
   print             { $$.val := "(eval (apply (id print) " & $1 & "))"; $$.cnt := 1 }
   sel               { IF $1.cnt = 2 THEN $$.val := "(if\n" & $1 & ")" ELSE $$.val := "(nondet-if\n" & $1 & ")" END; $$.cnt := 1 }
-  simple_if         { $$.val := "(if\n" & $1 & ")"; $$.cnt := 1 }
+  simple_if         { $$.val := "(if\n" & $1 & "\n          (else-guard (skip)))"; $$.cnt := 1 }
   loop              { $$.val := "(do\n          " & $1 & ")"; $$.cnt := 1 }
   loop_guarded      { IF $1.cnt = 1 THEN $$.val := "(nondet-do\n" & $1 & ")" ELSE $$.val := "(do\n" & $1 & ")" END; $$.cnt := 1 }
   paren             { $$.val := $1; $$.cnt := 1 }
