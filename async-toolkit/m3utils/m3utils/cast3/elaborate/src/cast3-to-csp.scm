@@ -23,6 +23,99 @@
 
 
 ;; ===================================================================
+;; Node accessors for structured S-expressions used in this file
+;; ===================================================================
+;;
+;; See coding-practices.tex: use accessors, not bare car/cdr.
+;; Port-level accessors (port-name, port-dir, port-type) live in types.scm.
+
+;; --- process: (process MOD-NAME TYPE-NAME PORTS-CLAUSE BLOCKS...) ---
+(define (process-mod-name p) (cadr p))
+(define (process-ports-clause p) (cadddr p))
+(define (process-blocks p) (cddddr p))
+
+;; --- Statement arg access: (TAG ARG1 ARG2) ---
+(define (stmt-arg1 s) (cadr s))
+(define (stmt-arg2 s) (caddr s))
+
+;; --- var-decl: (var-decl NAME TYPE) ---
+(define (var-decl-name s) (cadr s))
+(define (var-decl-type s) (caddr s))
+
+;; --- var-decl-init: (var-decl-init NAME TYPE INIT) ---
+(define (var-decl-init-val s) (cadddr s))
+
+;; --- guard: (guard COND-EXPR BODY...) ---
+(define (guard-expr g) (cadr g))
+(define (guard-body g) (cddr g))
+
+;; --- elab-loop / elab-par-loop: (TAG IDX RANGE-EXPR BODY...) ---
+(define (elab-loop-idx s) (cadr s))
+(define (elab-loop-range s) (caddr s))
+(define (elab-loop-body s) (cdddr s))
+
+;; --- range: (range LO HI) ---
+(define (range-lo r) (cadr r))
+(define (range-hi r) (caddr r))
+
+;; --- reduce ops: (TAG IDX RANGE-EXPR BODY) ---
+(define (reduce-idx e) (cadr e))
+(define (reduce-range e) (caddr e))
+(define (reduce-body e) (cadddr e))
+
+;; --- Binary expression: (OP LEFT RIGHT) ---
+(define (binop-left e) (cadr e))
+(define (binop-right e) (caddr e))
+
+;; --- Unary expression: (OP ARG) ---
+(define (unop-arg e) (cadr e))
+
+;; --- ident: (ident NAME) ---
+(define (ident-name e) (cadr e))
+
+;; --- qualified: (qualified INTF MEMBER) ---
+(define (qualified-intf e) (cadr e))
+(define (qualified-member e) (caddr e))
+
+;; --- Literal: (int-lit VALUE) / (hex-lit VALUE) / (bool-lit VALUE) / (string-lit VALUE) ---
+(define (lit-value e) (cadr e))
+
+;; --- call: (call NAME ARGS...) ---
+(define (call-name e) (cadr e))
+(define (call-args e) (cddr e))
+
+;; --- call-qualified: (call-qualified INTF FUNC ARGS...) ---
+(define (call-qualified-intf e) (cadr e))
+(define (call-qualified-func e) (caddr e))
+(define (call-qualified-args e) (cdddr e))
+
+;; --- bit-range: (bit-range EXPR HI LO) ---
+(define (bit-range-expr e) (cadr e))
+(define (bit-range-hi e) (caddr e))
+(define (bit-range-lo e) (cadddr e))
+
+;; --- array-access: (array-access BASE INDEX) ---
+(define (array-access-base e) (cadr e))
+(define (array-access-index e) (caddr e))
+
+;; --- field-access: (field-access EXPR FIELDNAME) ---
+(define (field-access-base e) (cadr e))
+(define (field-access-field e) (caddr e))
+
+;; --- Range types: (nat-type LO HI), (int-type LO HI) ---
+(define (range-type-lo ty) (cadr ty))
+(define (range-type-hi ty) (caddr ty))
+
+;; --- Unary type constructors: (bits-type W) / (sbits-type W) / (channel-type DATA) etc. ---
+(define (unary-type-arg ty) (cadr ty))
+
+;; --- Array type (old format): (array-type LO HI ELEM) ---
+(define (array-type-lo ty) (cadr ty))
+(define (array-type-hi ty) (caddr ty))
+(define (array-type-elem ty) (cadddr ty))
+
+
+;; ===================================================================
 ;; Top-level converter
 ;; ===================================================================
 
@@ -31,10 +124,10 @@
   (if (not (and (pair? flat-sexp) (eq? (car flat-sexp) 'flat-design)))
       (error "cast3-to-csp: expected (flat-design ...)"))
   (let* ((proc (cadr flat-sexp))
-         (mod-name  (cadr proc))    ;; "Mod"
-         (type-name (caddr proc))   ;; "T"
-         (ports-clause (cadddr proc))  ;; (ports ...)
-         (blocks (cddddr proc))     ;; remaining blocks: (chp ...) (subcells ...) etc.
+         (mod-name  (process-mod-name proc))    ;; "Mod"
+         (type-name (caddr proc))               ;; "T"
+         (ports-clause (process-ports-clause proc))  ;; (ports ...)
+         (blocks (process-blocks proc))         ;; remaining blocks: (chp ...) (subcells ...) etc.
          ;; Extract the CHP body
          (chp-block (find-chp-block blocks))
          (chp-body  (if chp-block (cdr chp-block) '()))
@@ -88,31 +181,31 @@
 
           ;; --- Communication ---
           ((send)
-           `(send ,(convert-expr-to-csp (cadr stmt))
-                  ,(convert-expr-to-csp (caddr stmt))))
+           `(send ,(convert-expr-to-csp (stmt-arg1 stmt))
+                  ,(convert-expr-to-csp (stmt-arg2 stmt))))
 
           ((recv)
-           `(recv ,(convert-expr-to-csp (cadr stmt))
-                  ,(convert-expr-to-csp (cadr (cdr stmt)))))
+           `(recv ,(convert-expr-to-csp (stmt-arg1 stmt))
+                  ,(convert-expr-to-csp (stmt-arg2 stmt))))
 
           ;; --- Assignment ---
           ((assign)
-           `(assign ,(convert-expr-to-csp (cadr stmt))
-                    ,(convert-expr-to-csp (caddr stmt))))
+           `(assign ,(convert-expr-to-csp (stmt-arg1 stmt))
+                    ,(convert-expr-to-csp (stmt-arg2 stmt))))
 
           ;; --- Variable declarations ---
           ((var-decl)
            ;; (var-decl "name" type) → (var1 (decl1 name type))
-           (let ((name (string->symbol (cadr stmt)))
-                 (ty   (convert-type-to-csp (caddr stmt))))
+           (let ((name (string->symbol (var-decl-name stmt)))
+                 (ty   (convert-type-to-csp (var-decl-type stmt))))
              `(var1 (decl1 (id ,name) ,ty))))
 
           ((var-decl-init)
            ;; (var-decl-init "name" type expr)
            ;;   → (sequence (var1 (decl1 name type)) (assign (id name) expr))
-           (let ((name (string->symbol (cadr stmt)))
-                 (ty   (convert-type-to-csp (caddr stmt)))
-                 (init (convert-expr-to-csp (cadddr stmt))))
+           (let ((name (string->symbol (var-decl-name stmt)))
+                 (ty   (convert-type-to-csp (var-decl-type stmt)))
+                 (init (convert-expr-to-csp (var-decl-init-val stmt))))
              `(sequence
                 (var1 (decl1 (id ,name) ,ty))
                 (assign (id ,name) ,init))))
@@ -126,8 +219,8 @@
              `(nondet-if
                ,@(map (lambda (gc)
                         (if (and (pair? gc) (eq? (car gc) 'guard))
-                            (let* ((cond-expr (convert-expr-to-csp (cadr gc)))
-                                   (body-stmts (cddr gc))
+                            (let* ((cond-expr (convert-expr-to-csp (guard-expr gc)))
+                                   (body-stmts (guard-body gc))
                                    (body (if (= (length body-stmts) 1)
                                              (convert-stmt-to-csp (car body-stmts))
                                              `(sequence
@@ -173,20 +266,20 @@
 
           ;; --- Assert: convert to eval of assertion check ---
           ((assert)
-           `(eval ,(convert-expr-to-csp (cadr stmt))))
+           `(eval ,(convert-expr-to-csp (stmt-arg1 stmt))))
 
           ;; --- Print ---
           ((print)
-           `(eval (apply (id print) ,(convert-expr-to-csp (cadr stmt)))))
+           `(eval (apply (id print) ,(convert-expr-to-csp (stmt-arg1 stmt)))))
 
           ;; --- Elab loops ---
           ((elab-loop)
            ;; (elab-loop "i" (range lo hi) stmt ...)
-           (let* ((idx (string->symbol (cadr stmt)))
-                  (range-expr (caddr stmt))
-                  (body-stmts (cdddr stmt))
-                  (lo (convert-expr-to-csp (cadr range-expr)))
-                  (hi (convert-expr-to-csp (caddr range-expr)))
+           (let* ((idx (string->symbol (elab-loop-idx stmt)))
+                  (range-expr (elab-loop-range stmt))
+                  (body-stmts (elab-loop-body stmt))
+                  (lo (convert-expr-to-csp (range-lo range-expr)))
+                  (hi (convert-expr-to-csp (range-hi range-expr)))
                   (body (if (= (length body-stmts) 1)
                             (convert-stmt-to-csp (car body-stmts))
                             `(sequence
@@ -194,11 +287,11 @@
              `(sequential-loop ,idx (range ,lo ,hi) ,body)))
 
           ((elab-par-loop)
-           (let* ((idx (string->symbol (cadr stmt)))
-                  (range-expr (caddr stmt))
-                  (body-stmts (cdddr stmt))
-                  (lo (convert-expr-to-csp (cadr range-expr)))
-                  (hi (convert-expr-to-csp (caddr range-expr)))
+           (let* ((idx (string->symbol (elab-loop-idx stmt)))
+                  (range-expr (elab-loop-range stmt))
+                  (body-stmts (elab-loop-body stmt))
+                  (lo (convert-expr-to-csp (range-lo range-expr)))
+                  (hi (convert-expr-to-csp (range-hi range-expr)))
                   (body (if (= (length body-stmts) 1)
                             (convert-stmt-to-csp (car body-stmts))
                             `(sequence
@@ -222,113 +315,113 @@
 
         ;; --- Identifier ---
         ((ident)
-         `(id ,(string->symbol (cadr expr))))
+         `(id ,(string->symbol (ident-name expr))))
 
         ;; --- Qualified name ---
         ((qualified)
          ;; (qualified "Intf" "name") → (id Intf.name)
          `(id ,(string->symbol
-                (string-append (cadr expr) "." (caddr expr)))))
+                (string-append (qualified-intf expr) "." (qualified-member expr)))))
 
         ;; --- Literals ---
-        ((int-lit)  (cadr expr))
-        ((hex-lit)  (cadr expr))
+        ((int-lit)  (lit-value expr))
+        ((hex-lit)  (lit-value expr))
         ((bool-lit)
-         (let ((v (cadr expr)))
+         (let ((v (lit-value expr)))
            (cond ((eq? v 'true)  #t)
                  ((eq? v 'false) #f)
                  ((eq? v #t) #t)
                  ((eq? v #f) #f)
                  (else v))))
-        ((string-lit) (cadr expr))
+        ((string-lit) (lit-value expr))
 
         ;; --- Binary operators: rename ---
-        ((add) `(+  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((sub) `(-  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((mul) `(*  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((div) `(/  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((mod) `(%  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((exp) `(** ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
+        ((add) `(+  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((sub) `(-  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((mul) `(*  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((div) `(/  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((mod) `(%  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((exp) `(** ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
 
-        ((eq)  `(== ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((ne)  `(!= ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((lt)  `(<  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((gt)  `(>  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((le)  `(<= ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((ge)  `(>= ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
+        ((eq)  `(== ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((ne)  `(!= ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((lt)  `(<  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((gt)  `(>  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((le)  `(<= ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((ge)  `(>= ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
 
-        ((and) `(&  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((or)  `(|  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((xor) `(^  ,(convert-expr-to-csp (cadr expr))
-                    ,(convert-expr-to-csp (caddr expr))))
-        ((lshift) `(<< ,(convert-expr-to-csp (cadr expr))
-                       ,(convert-expr-to-csp (caddr expr))))
-        ((rshift) `(>> ,(convert-expr-to-csp (cadr expr))
-                       ,(convert-expr-to-csp (caddr expr))))
+        ((and) `(&  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((or)  `(|  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((xor) `(^  ,(convert-expr-to-csp (binop-left expr))
+                    ,(convert-expr-to-csp (binop-right expr))))
+        ((lshift) `(<< ,(convert-expr-to-csp (binop-left expr))
+                       ,(convert-expr-to-csp (binop-right expr))))
+        ((rshift) `(>> ,(convert-expr-to-csp (binop-left expr))
+                       ,(convert-expr-to-csp (binop-right expr))))
 
         ;; --- Unary operators ---
-        ((neg) `(- ,(convert-expr-to-csp (cadr expr))))
-        ((not) `(not ,(convert-expr-to-csp (cadr expr))))
-        ((pos) (convert-expr-to-csp (cadr expr)))
+        ((neg) `(- ,(convert-expr-to-csp (unop-arg expr))))
+        ((not) `(not ,(convert-expr-to-csp (unop-arg expr))))
+        ((pos) (convert-expr-to-csp (unop-arg expr)))
 
         ;; --- Probe ---
-        ((probe) `(probe ,(convert-expr-to-csp (cadr expr))))
+        ((probe) `(probe ,(convert-expr-to-csp (unop-arg expr))))
 
         ;; --- Access ---
         ((array-access)
-         `(array-access ,(convert-expr-to-csp (cadr expr))
-                        ,(convert-expr-to-csp (caddr expr))))
+         `(array-access ,(convert-expr-to-csp (array-access-base expr))
+                        ,(convert-expr-to-csp (array-access-index expr))))
 
         ((field-access)
          ;; (field-access expr "fieldname") → (member-access expr fieldname)
-         `(member-access ,(convert-expr-to-csp (cadr expr))
-                         ,(string->symbol (caddr expr))))
+         `(member-access ,(convert-expr-to-csp (field-access-base expr))
+                         ,(string->symbol (field-access-field expr))))
 
         ((bit-range)
          ;; (bit-range expr hi lo) → (bits expr lo hi)
-         `(bits ,(convert-expr-to-csp (cadr expr))
-                ,(convert-expr-to-csp (cadddr expr))
-                ,(convert-expr-to-csp (caddr expr))))
+         `(bits ,(convert-expr-to-csp (bit-range-expr expr))
+                ,(convert-expr-to-csp (bit-range-lo expr))
+                ,(convert-expr-to-csp (bit-range-hi expr))))
 
         ;; --- Function calls ---
         ((call)
          ;; (call "funcname" arg ...) → (apply (id funcname) arg ...)
-         `(apply (id ,(string->symbol (cadr expr)))
-                 ,@(map convert-expr-to-csp (cddr expr))))
+         `(apply (id ,(string->symbol (call-name expr)))
+                 ,@(map convert-expr-to-csp (call-args expr))))
 
         ((call-qualified)
          ;; (call-qualified "Intf" "func" arg ...)
          ;;   → (apply (id Intf.func) arg ...)
          `(apply (id ,(string->symbol
-                       (string-append (cadr expr) "." (caddr expr))))
-                 ,@(map convert-expr-to-csp (cdddr expr))))
+                       (string-append (call-qualified-intf expr) "." (call-qualified-func expr))))
+                 ,@(map convert-expr-to-csp (call-qualified-args expr))))
 
         ;; --- Type operations: pass value through ---
-        ((succ) `(+ ,(convert-expr-to-csp (cadr expr)) 1))
-        ((pred) `(- ,(convert-expr-to-csp (cadr expr)) 1))
-        ((ord)  (convert-expr-to-csp (cadr expr)))
+        ((succ) `(+ ,(convert-expr-to-csp (unop-arg expr)) 1))
+        ((pred) `(- ,(convert-expr-to-csp (unop-arg expr)) 1))
+        ((ord)  (convert-expr-to-csp (unop-arg expr)))
 
         ;; --- Reduce loops ---
         ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
-         (let* ((idx (string->symbol (cadr expr)))
-                (range-expr (caddr expr))
-                (body (convert-expr-to-csp (cadddr expr)))
-                (lo (convert-expr-to-csp (cadr range-expr)))
-                (hi (convert-expr-to-csp (caddr range-expr)))
+         (let* ((idx (string->symbol (reduce-idx expr)))
+                (range-expr (reduce-range expr))
+                (body (convert-expr-to-csp (reduce-body expr)))
+                (lo (convert-expr-to-csp (range-lo range-expr)))
+                (hi (convert-expr-to-csp (range-hi range-expr)))
                 (op (case tag
                       ((reduce-add) '+)
                       ((reduce-mul) '*)
@@ -351,8 +444,8 @@
         (case tag
           ;; nat-type lo hi → (integer #f #f width (lo hi))
           ((nat-type)
-           (let* ((lo (cadr ty))
-                  (hi (caddr ty))
+           (let* ((lo (range-type-lo ty))
+                  (hi (range-type-hi ty))
                   (width (if (and (number? lo) (number? hi))
                              (bits-needed-unsigned hi)
                              '())))
@@ -360,8 +453,8 @@
 
           ;; int-type lo hi → (integer #f #t width (lo hi))
           ((int-type)
-           (let* ((lo (cadr ty))
-                  (hi (caddr ty))
+           (let* ((lo (range-type-lo ty))
+                  (hi (range-type-hi ty))
                   (width (if (and (number? lo) (number? hi))
                              (bits-needed-signed lo hi)
                              '())))
@@ -369,14 +462,14 @@
 
           ;; bits-type W → (integer #f #f W (0 2^W-1))
           ((bits-type)
-           (let ((w (cadr ty)))
+           (let ((w (unary-type-arg ty)))
              (if (number? w)
                  `(integer #f #f ,w (0 ,(- (expt 2 w) 1)))
                  `(integer #f #f ,w ()))))
 
           ;; sbits-type W → (integer #f #t W (...))
           ((sbits-type)
-           (let ((w (cadr ty)))
+           (let ((w (unary-type-arg ty)))
              (if (number? w)
                  `(integer #f #t ,w (,(- (expt 2 (- w 1)))
                                      ,(- (expt 2 (- w 1)) 1)))
@@ -387,9 +480,9 @@
 
           ;; array-type lo hi elem → (array (range lo hi) elem-type)
           ((array-type)
-           (let ((lo (cadr ty))
-                 (hi (caddr ty))
-                 (elem (convert-type-to-csp (cadddr ty))))
+           (let ((lo (array-type-lo ty))
+                 (hi (array-type-hi ty))
+                 (elem (convert-type-to-csp (array-type-elem ty))))
              `(array (range ,lo ,hi) ,elem)))
 
           ;; record-type → (structure #f "record") — simplified
@@ -397,7 +490,7 @@
 
           ;; channel-type data → (channeltype "anon" none data-type)
           ((channel-type)
-           `(channeltype "anon" none ,(convert-type-to-csp (cadr ty))))
+           `(channeltype "anon" none ,(convert-type-to-csp (unary-type-arg ty))))
 
           ;; enum-type → integer encoding
           ((enum-type)
@@ -417,11 +510,11 @@
           ((process-type) '(integer #f #f () ()))
 
           ;; represents-type: use the underlying abstract type
-          ((represents-type) (convert-type-to-csp (cadr ty)))
+          ((represents-type) (convert-type-to-csp (unary-type-arg ty)))
 
           ;; set-type: encode as integer
           ((set-type)
-           (let ((base (convert-type-to-csp (cadr ty))))
+           (let ((base (convert-type-to-csp (unary-type-arg ty))))
              (if (and (pair? base) (eq? (car base) 'integer))
                  (let ((w (caddr base)))
                    (if (number? w)
@@ -460,17 +553,17 @@
         `(sequence
            ,@(map (lambda (p)
                     (if (and (pair? p) (eq? (car p) 'port))
-                        (let* ((name (string->symbol (cadr p)))
-                               (dir  (caddr p))
-                               (ty   (convert-type-to-csp (cadddr p)))
+                        (let* ((pname (string->symbol (port-name p)))
+                               (dir  (port-dir p))
+                               (ty   (convert-type-to-csp (port-type p)))
                                (csp-dir (case dir
                                           ((-) 'in)
                                           ((+) 'out)
                                           ((+-) 'inout)
                                           (else 'none))))
                           ;; Ports in cspc init are channel-typed declarations
-                          `(var ((decl (id ,name)
-                                       (channeltype ,(symbol->string name)
+                          `(var ((decl (id ,pname)
+                                       (channeltype ,(symbol->string pname)
                                                     ,csp-dir ,ty)
                                        ,csp-dir ()))))
                         `(sequence)))
@@ -483,9 +576,9 @@
          (if (and (pair? ports-clause) (eq? (car ports-clause) 'ports))
              (map (lambda (p)
                     (if (and (pair? p) (eq? (car p) 'port))
-                        (let* ((name (string->symbol (cadr p)))
-                               (dir  (caddr p))
-                               (ty   (convert-type-to-csp (cadddr p)))
+                        (let* ((pname (string->symbol (port-name p)))
+                               (dir  (port-dir p))
+                               (ty   (convert-type-to-csp (port-type p)))
                                (csp-dir (case dir
                                           ((-) 'in)
                                           ((+) 'out)
@@ -497,7 +590,7 @@
                                                (number? (cadddr ty)))
                                           (cadddr ty)
                                           1)))
-                          `(port-definition ,name ,csp-dir (node #f ,width)))
+                          `(port-definition ,pname ,csp-dir (node #f ,width)))
                         '()))
                   (cdr ports-clause))
              '())))
