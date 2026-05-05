@@ -68,6 +68,93 @@
 
 
 ;; ===================================================================
+;; 1b. S-expression node accessors
+;; ===================================================================
+;;
+;; Accessors for structured AST nodes processed in this file.
+;; sexp-tag, get-port-name, get-port-type, get-lit-value, etc.
+;; are already defined by cast3c-topology.scm (loaded above).
+;; This section adds accessors used only here.
+
+;; CHP-3 port direction: (port "name" DIR type)
+;; (get-port-dir p) = (caddr p) for (port name DIR type)
+(define (get-port-dir p) (caddr p))
+
+;; Type constructors with one parameter:
+;;   (nat-sugar-type expr), (int-sugar-type expr),
+;;   (bits-type expr), (sbits-type expr)
+;; (get-type-param ty) = (cadr ty) for (tag PARAM)
+(define (get-type-param ty) (cadr ty))
+
+;; Range types: (nat-type lo hi), (int-type lo hi)
+;; (get-range-type-lo ty) = (cadr ty) for (nat-type LO hi)
+(define (get-range-type-lo ty) (cadr ty))
+;; (get-range-type-hi ty) = (caddr ty) for (nat-type lo HI)
+(define (get-range-type-hi ty) (caddr ty))
+
+;; Named/ident/id value — generic accessor for the name:
+;;   (named-type name), (ident "name"), (id sym)
+;; (get-named-value node) = (cadr node) for (tag VALUE)
+(define (get-named-value node) (cadr node))
+
+;; Enum type: (enum-type val1 val2 ...)
+;; (get-enum-values ty) = (cdr ty) for (enum-type V1 V2 ...)
+(define (get-enum-values ty) (cdr ty))
+
+;; Represents type: (represents-type inner encoding)
+;; (get-represents-inner ty) = (cadr ty) for (represents-type INNER encoding)
+(define (get-represents-inner ty) (cadr ty))
+;; (get-represents-encoding ty) = (caddr ty) for (represents-type inner ENCODING)
+(define (get-represents-encoding ty) (caddr ty))
+
+;; Encoding-named: (encoding-named "name")
+;; (get-encoding-name enc) = (cadr enc) for (encoding-named NAME)
+(define (get-encoding-name enc) (cadr enc))
+
+;; Encoding entries: (enc-kind entry1 entry2 ...) — list of mapping pairs
+;; (get-encoding-entries enc) = (cdr enc) for (enc-kind E1 E2 ...)
+(define (get-encoding-entries enc) (cdr enc))
+
+;; Encoding pair: (sym value)
+;; (get-encoding-pair-value p) = (cadr p) for (sym VALUE)
+(define (get-encoding-pair-value p) (cadr p))
+
+;; Record type: (record-type field1 field2 ...)
+;; (get-record-type-items ty) = (cdr ty) for (record-type F1 F2 ...)
+(define (get-record-type-items ty) (cdr ty))
+
+;; Field node: (field name type)
+;; (get-field-type-expr f) = (caddr f) for (field name TYPE)
+(define (get-field-type-expr f) (caddr f))
+
+;; Module node: (module "Name" children...)
+;; (get-module-name m) = (cadr m) for (module NAME ...)
+(define (get-module-name m) (cadr m))
+;; (get-module-children m) = (cddr m) for (module name CHILDREN...)
+(define (get-module-children m) (cddr m))
+
+;; CHP node: (chp body)
+;; (get-chp-body node) = (cadr node) for (chp BODY)
+(define (get-chp-body node) (cadr node))
+
+;; Process-type node: (process-type port1 port2 ...)
+;; (get-process-type-ports node) = (cdr node) for (process-type P1 P2 ...)
+(define (get-process-type-ports node) (cdr node))
+
+;; Process info tuple from cast3c-extract-process: (name ports body)
+;; (get-process-info-name info) = (car info) for (NAME ports body)
+(define (get-process-info-name info) (car info))
+;; (get-process-info-ports info) = (cadr info) for (name PORTS body)
+(define (get-process-info-ports info) (cadr info))
+;; (get-process-info-body info) = (caddr info) for (name ports BODY)
+(define (get-process-info-body info) (caddr info))
+
+;; Hash table entry name: (tag name ...) — generic for func/struct entries
+;; (get-entry-name x) = (cadr x) for (tag NAME ...)
+(define (get-entry-name x) (cadr x))
+
+
+;; ===================================================================
 ;; 2. Build cspc global state from a CHP-3 flat-design process
 ;; ===================================================================
 
@@ -83,13 +170,13 @@
   ;; and tasks (inlined by the adapter or future pass).
   (set! *the-funcs* '())
   (set! *the-func-tbl* (make-object-hash-table
-                         (lambda (x) (if (pair? x) (cadr x) ""))
+                         (lambda (x) (if (pair? x) (get-entry-name x) ""))
                          '()))
 
   ;; No FCSP structs yet — CHP-3 records handled separately
   (set! *the-structs* '())
   (set! *the-struct-tbl* (make-object-hash-table
-                           (lambda (x) (if (pair? x) (cadr x) ""))
+                           (lambda (x) (if (pair? x) (get-entry-name x) ""))
                            '()))
 
   ;; No global initialization code (CHP-3 vars are initialized inline)
@@ -120,13 +207,13 @@
   ;; System ports are always appended (matching real cspc test files).
   (let* ((user-port-defs
           (map (lambda (port)
-                 (let* ((name (string->symbol (cadr port)))
-                        (dir  (case (caddr port)
+                 (let* ((name (string->symbol (get-port-name port)))
+                        (dir  (case (get-port-dir port)
                                 ((-) 'in)
                                 ((+) 'out)
                                 ((+-) 'inout)
                                 (else 'in)))
-                        (ty   (cadddr port))
+                        (ty   (get-port-type port))
                         (width (cast3c-type-bit-width ty))
                         (chan-type
                          (if (eq? width 'unbounded)
@@ -170,45 +257,57 @@
   (cond
     ((not (pair? ty)) 32)
     ;; Unbounded types: no fixed width (DynamicInt at runtime)
-    ((memq (car ty) '(nat-unbounded int-unbounded)) 'unbounded)
-    ((eq? (car ty) 'nat-sugar-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
+    ((memq (sexp-tag ty) '(nat-unbounded int-unbounded)) 'unbounded)
+    ((eq? (sexp-tag ty) 'nat-sugar-type)
+     (if (and (pair? (get-type-param ty))
+              (eq? (sexp-tag (get-type-param ty)) 'int-lit))
+         (get-lit-value (get-type-param ty))
          32))
-    ((eq? (car ty) 'int-sugar-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
+    ((eq? (sexp-tag ty) 'int-sugar-type)
+     (if (and (pair? (get-type-param ty))
+              (eq? (sexp-tag (get-type-param ty)) 'int-lit))
+         (get-lit-value (get-type-param ty))
          32))
-    ((eq? (car ty) 'bits-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
+    ((eq? (sexp-tag ty) 'bits-type)
+     (if (and (pair? (get-type-param ty))
+              (eq? (sexp-tag (get-type-param ty)) 'int-lit))
+         (get-lit-value (get-type-param ty))
          32))
-    ((eq? (car ty) 'sbits-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
+    ((eq? (sexp-tag ty) 'sbits-type)
+     (if (and (pair? (get-type-param ty))
+              (eq? (sexp-tag (get-type-param ty)) 'int-lit))
+         (get-lit-value (get-type-param ty))
          32))
-    ((eq? (car ty) 'bool-type) 1)
+    ((eq? (sexp-tag ty) 'bool-type) 1)
     ;; nat[lo..hi]: width from range
-    ((eq? (car ty) 'nat-type)
-     (let ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                   (cadr (cadr ty)) (cadr ty)))
-           (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
-                   (cadr (caddr ty)) (caddr ty))))
+    ((eq? (sexp-tag ty) 'nat-type)
+     (let ((lo (if (and (pair? (get-range-type-lo ty))
+                        (eq? (sexp-tag (get-range-type-lo ty)) 'int-lit))
+                   (get-lit-value (get-range-type-lo ty))
+                   (get-range-type-lo ty)))
+           (hi (if (and (pair? (get-range-type-hi ty))
+                        (eq? (sexp-tag (get-range-type-hi ty)) 'int-lit))
+                   (get-lit-value (get-range-type-hi ty))
+                   (get-range-type-hi ty))))
        (if (and (number? lo) (number? hi))
            (cast3c-ceiling-log2 (+ hi 1))
            32)))
     ;; int[lo..hi]: signed width from range
-    ((eq? (car ty) 'int-type)
-     (let ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                   (cadr (cadr ty)) (cadr ty)))
-           (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
-                   (cadr (caddr ty)) (caddr ty))))
+    ((eq? (sexp-tag ty) 'int-type)
+     (let ((lo (if (and (pair? (get-range-type-lo ty))
+                        (eq? (sexp-tag (get-range-type-lo ty)) 'int-lit))
+                   (get-lit-value (get-range-type-lo ty))
+                   (get-range-type-lo ty)))
+           (hi (if (and (pair? (get-range-type-hi ty))
+                        (eq? (sexp-tag (get-range-type-hi ty)) 'int-lit))
+                   (get-lit-value (get-range-type-hi ty))
+                   (get-range-type-hi ty))))
        (if (and (number? lo) (number? hi))
            (cast3c-signed-width lo hi)
            32)))
     ;; Named type: look up in the Phase E type-width table
-    ((memq (car ty) '(named-type id ident))
-     (let* ((raw (cadr ty))
+    ((memq (sexp-tag ty) '(named-type id ident))
+     (let* ((raw (get-named-value ty))
             (name (if (symbol? raw) (symbol->string raw) raw)))
        (let ((entry (assoc name *cast3c-type-widths*)))
          (if entry (cdr entry)
@@ -218,18 +317,19 @@
                    (error "cast3c: unresolved named type width in cast3c-type-bit-width: " ty)))))))
 
     ;; Enum type: width from value count
-    ((eq? (car ty) 'enum-type)
-     (let ((count (length (cdr ty))))
+    ((eq? (sexp-tag ty) 'enum-type)
+     (let ((count (length (get-enum-values ty))))
        (cast3c-ceiling-log2 count)))
 
     ;; Represents type: width from encoding of the underlying enum
-    ((eq? (car ty) 'represents-type)
-     (let* ((inner (cadr ty))
-            (encoding (caddr ty))
+    ((eq? (sexp-tag ty) 'represents-type)
+     (let* ((inner (get-represents-inner ty))
+            (encoding (get-represents-encoding ty))
             (inner-name (cond
                          ((string? inner) inner)
-                         ((and (pair? inner) (memq (car inner) '(ident id named-type)))
-                          (let ((n (cadr inner)))
+                         ((and (pair? inner)
+                               (memq (sexp-tag inner) '(ident id named-type)))
+                          (let ((n (get-named-value inner)))
                             (if (symbol? n) (symbol->string n) n)))
                          (else #f)))
             (enum-entry (if inner-name
@@ -237,12 +337,13 @@
                             #f))
             ;; Extract encoding name even when enum-entry lookup fails
             (enc-name (if (and (pair? encoding)
-                               (eq? (car encoding) 'encoding-named))
-                          (cadr encoding) #f)))
+                               (eq? (sexp-tag encoding) 'encoding-named))
+                          (get-encoding-name encoding) #f)))
        (if (not enum-entry)
            ;; No named enum entry: use encoding + inline enum count
-           (let ((count (if (and (pair? inner) (eq? (car inner) 'enum-type))
-                            (length (cdr inner))
+           (let ((count (if (and (pair? inner)
+                                 (eq? (sexp-tag inner) 'enum-type))
+                            (length (get-enum-values inner))
                             0)))
              (cond
               ((and (equal? enc-name "onehot") (> count 0)) count)
@@ -250,14 +351,15 @@
                     (> count 0))
                (cast3c-ceiling-log2 count))
               ;; Explicit encoding: find max value in encoding list
-              ((and (pair? encoding) (pair? (cdr encoding))
-                    (pair? (cadr encoding)))
+              ((and (pair? encoding)
+                    (pair? (get-encoding-entries encoding))
+                    (pair? (car (get-encoding-entries encoding))))
                (let ((max-val (apply max
                                 (map (lambda (p)
                                        (if (and (pair? p) (pair? (cdr p))
-                                                (number? (cadr p)))
-                                           (cadr p) 0))
-                                     (cdr encoding)))))
+                                                (number? (get-encoding-pair-value p)))
+                                           (get-encoding-pair-value p) 0))
+                                     (get-encoding-entries encoding)))))
                  (cast3c-ceiling-log2 (+ max-val 1))))
               ((pair? inner) (cast3c-type-bit-width inner))
               (else (error "cast3c: unresolved represents-type in cast3c-type-bit-width: " ty))))
@@ -273,11 +375,12 @@
                  (cast3c-ceiling-log2 (+ max-val 1)))))))))
 
     ;; Record type: sum of field widths
-    ((eq? (car ty) 'record-type)
+    ((eq? (sexp-tag ty) 'record-type)
      (let ((fields (filter (lambda (f)
-                             (and (pair? f) (eq? (car f) 'field)))
-                           (cdr ty))))
-       (apply + (map (lambda (f) (cast3c-type-bit-width (caddr f))) fields))))
+                             (and (pair? f) (eq? (sexp-tag f) 'field)))
+                           (get-record-type-items ty))))
+       (apply + (map (lambda (f) (cast3c-type-bit-width (get-field-type-expr f)))
+                     fields))))
 
     (else 32)))
 
@@ -301,18 +404,18 @@
   (define (walk node)
     (cond
       ((not (pair? node)) #f)
-      ((eq? (car node) 'module)
-       (set! mod-name (cadr node))
+      ((eq? (sexp-tag node) 'module)
+       (set! mod-name (get-module-name node))
        ;; Continue walking into module body for chp/process-type nodes
        (for-each (lambda (child)
                    (if (pair? child) (walk child)))
-                 (cddr node)))
-      ((eq? (car node) 'process-type)
+                 (get-module-children node)))
+      ((eq? (sexp-tag node) 'process-type)
        (set! ports (filter (lambda (p)
-                             (and (pair? p) (eq? (car p) 'port)))
-                           (cdr node))))
-      ((eq? (car node) 'chp)
-       (set! chp-body (cadr node)))
+                             (and (pair? p) (eq? (sexp-tag p) 'port)))
+                           (get-process-type-ports node))))
+      ((eq? (sexp-tag node) 'chp)
+       (set! chp-body (get-chp-body node)))
       (else
        (for-each (lambda (child)
                    (if (pair? child) (walk child)))
@@ -349,9 +452,9 @@
 
   ;; Step 1: Extract process info
   (let* ((info (cast3c-extract-process sexp))
-         (proc-name (car info))
-         (ports (cadr info))
-         (chp-body (caddr info)))
+         (proc-name (get-process-info-name info))
+         (ports (get-process-info-ports info))
+         (chp-body (get-process-info-body info)))
 
     (display (string-append "cast3c: compiling process " proc-name))
     (newline)
