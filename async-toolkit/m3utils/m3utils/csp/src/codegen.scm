@@ -92,10 +92,15 @@
                                                  (> (cadddr decl-type) 0))
                                             (boolean-type? decl-type)
                                             (array-type? decl-type))))
-                                  ;; CHP-3: unbounded integer types must stay
-                                  ;; unbounded — the pipeline can't narrow them.
+                                  ;; CHP-3: unbounded FORMAL types must stay
+                                  ;; unbounded — they are Frame fields or procedure
+                                  ;; formals that must match caller types exactly.
+                                  ;; Pipeline temporaries (NOT in *the-initvars*)
+                                  ;; use proposed types from propose-types!.
                                   (use-unbounded
                                    (and (chp3-mode?)
+                                        (pair? *the-initvars*)
+                                        (member id *the-initvars*)
                                         (pair? decl-type)
                                         (integer-type? decl-type)
                                         (not (number? (cadddr decl-type)))))

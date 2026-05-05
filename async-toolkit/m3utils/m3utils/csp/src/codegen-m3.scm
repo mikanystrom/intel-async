@@ -1169,6 +1169,9 @@
   (w "<*NOWARN*>IMPORT NativeInt, DynamicInt;" dnl)
   (w "<*NOWARN*>IMPORT NativeInt AS NativeIntOps, DynamicInt AS DynamicIntOps;" dnl)
   (w "<*NOWARN*>IMPORT Word;" dnl)
+  ;; CHP-3: procedure bindings record
+  (if (chp3-mode?)
+      (w "<*NOWARN*>IMPORT CastChpBindings;" dnl))
   (w "<*NOWARN*>IMPORT Text;" dnl)
   (w "<*NOWARN*>IMPORT CspChannel;" dnl)
   (map (lambda(intf)(w "IMPORT " intf ";" dnl))
@@ -2766,7 +2769,7 @@
     (dis "m3-compile-assign : lty : " lty dnl)
     (dis "m3-compile-assign : rhs : " (stringify rhs) dnl)
 
-    (cond ;; CHP-3: proc-call as RHS → lhs := name(args...)
+    (cond ;; CHP-3: proc-call as RHS → lhs := name(bindings, args...)
           ((and (pair? rhs) (eq? (car rhs) 'proc-call))
            (let* ((name (cadr rhs))
                   (args (cddr rhs))
@@ -2777,10 +2780,16 @@
                   ;; temporaries before the call.
                   (m3-args (map (lambda (a)
                                  (m3-format-designator pc a))
-                                args)))
+                                args))
+                  ;; CHP-3: prepend bindings construction as first actual
+                  (pfx (m3-scratch-prefix))
+                  (all-args (if (chp3-mode?)
+                                (cons (sa "CastChpBindings.T { " pfx "a, " pfx "b, " pfx "c }")
+                                      m3-args)
+                                m3-args)))
              (sa (m3-format-designator pc lhs) " := "
                  proc-name "("
-                 (let loop ((as m3-args) (acc ""))
+                 (let loop ((as all-args) (acc ""))
                    (if (null? as) acc
                        (loop (cdr as)
                              (if (string=? acc "")
@@ -3014,7 +3023,7 @@
 (define (m3-compile-eval pc stmt)
   (dis "m3-compile-eval : " stmt dnl)
   (let ((expr (cadr stmt)))
-    ;; CHP-3: proc-call as statement → name(args...)
+    ;; CHP-3: proc-call as statement → name(bindings, args...)
     (if (and (pair? expr) (eq? (car expr) 'proc-call))
         (let* ((name (cadr expr))
                (args (cddr expr))
@@ -3023,9 +3032,15 @@
                ;; Pass args as designators.
                (m3-args (map (lambda (a)
                                (m3-format-designator pc a))
-                             args)))
+                             args))
+               ;; CHP-3: prepend bindings construction as first actual
+               (pfx (m3-scratch-prefix))
+               (all-args (if (chp3-mode?)
+                             (cons (sa "CastChpBindings.T { " pfx "a, " pfx "b, " pfx "c }")
+                                   m3-args)
+                             m3-args)))
           (sa proc-name "("
-              (let loop ((as m3-args) (acc ""))
+              (let loop ((as all-args) (acc ""))
                 (if (null? as) acc
                     (loop (cdr as)
                           (if (string=? acc "")
@@ -4083,9 +4098,12 @@
       (and (pair? rt) (eq? (car rt) 'void-type))))
 
 ;; Return the scratch variable prefix.  In process mode: "frame."
-;; In procedure mode: "" (bare local variables).
+;; In CHP-3 procedure mode: "bindings." (via READONLY formal).
+;; In FCSP procedure mode: "" (bare local variables).
 (define (m3-scratch-prefix)
-  (if *procedure-codegen-mode* "" "frame."))
+  (cond (*procedure-codegen-mode*
+         (if (chp3-mode?) "bindings." ""))
+        (else "frame.")))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;
@@ -4198,12 +4216,15 @@
 
     ;; PROCEDURE header with formals
     (w "PROCEDURE " m3-name "(")
+    ;; CHP-3: first formal is READONLY bindings (scratch Mpz pool)
+    (if (chp3-mode?)
+        (w "READONLY bindings : CastChpBindings.T"))
     ;; Emit formal parameters from cast3fe formals node
     ;; Format: (formals (formal "x" type) ...) or
     ;;         (formals (formal "x" dir type) ...)
     (if (and (pair? proc-formals)
              (eq? (car proc-formals) 'formals))
-        (let loop ((fs (cdr proc-formals)) (first #t))
+        (let loop ((fs (cdr proc-formals)) (first (not (chp3-mode?))))
           (if (not (null? fs))
               (let* ((f (car fs))
                      (fname (cadr f))
@@ -4341,8 +4362,10 @@
                                      (not (member (get-var1-id v) param-ids))))
                               v1s)))
       (w "  VAR" dnl)
-      ;; Scratch variables for dynamic int operations
-      (w "    a, b, c : DynamicInt.T;" dnl)
+      ;; Scratch variables for dynamic int operations.
+      ;; CHP-3: scratch comes via READONLY bindings formal, not local VARs.
+      (if (not (chp3-mode?))
+          (w "    a, b, c : DynamicInt.T;" dnl))
       ;; Also exclude array-typed variables that are formal parameters
       ;; (they appear as VAR formals, not local VARs)
       (let* ((non-array-vars
@@ -4371,8 +4394,10 @@
 
     ;; BEGIN
     (w "  BEGIN" dnl)
-    ;; Initialize scratch variables
-    (w "    a := Mpz.New(); b := Mpz.New(); c := Mpz.New();" dnl)
+    ;; Initialize scratch variables.
+    ;; CHP-3: scratch comes via bindings formal, not local allocation.
+    (if (not (chp3-mode?))
+        (w "    a := Mpz.New(); b := Mpz.New(); c := Mpz.New();" dnl))
     ;; Initialize DynamicInt and wide-int LOCAL variables.
     ;; Skip formal parameters — they are initialized by the caller.
     (let ((p-ids (if (and (pair? proc-formals)

@@ -1,0 +1,30 @@
+(* Test: procedure with named type formals should use native Word ops.
+   Expected: Word.And in generated M3, NOT Mpz.add. *)
+
+interface ProcNarrowWord;
+  const wordsize = 32;
+  type word = bits[wordsize];
+  type T <: process (+R : port word);
+end ProcNarrowWord.
+
+module ProcNarrowWord;
+
+  procedure add(-a : word; -b : word) : word =
+  begin
+    add := (a + b) & 16_FFFFFFFF
+  end add;
+
+  reveal T = process (
+    +R : port word
+  ) =
+  chp {
+    var x : word;
+    begin
+      x := add(10, 20);
+      R ! x
+    end
+  }
+  end;
+
+begin
+end ProcNarrowWord.

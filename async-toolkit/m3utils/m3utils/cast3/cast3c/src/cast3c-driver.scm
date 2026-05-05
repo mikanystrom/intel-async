@@ -1609,7 +1609,12 @@
                                     (if (string? fn) (string->symbol fn) fn)))
                                 (cdr formals-node))
                            '())))
-                  (set! *the-initvars* param-names))
+                  ;; Also add return variable to initvars so gen-decls
+                  ;; keeps its declared type (must match procedure signature).
+                  (let ((ret-sym (if (string? name)
+                                     (string->symbol name) name)))
+                    (set! *the-initvars*
+                          (cons ret-sym param-names))))
                 ;; Build program text: return-var decl + body
                 (set! *the-text*
                       (simplify-stmt
