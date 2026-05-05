@@ -385,6 +385,25 @@
 
 
 ;; ===================================================================
+;; 3a. AST node accessors for func-def / func-external
+;; ===================================================================
+;;
+;; func-def:      (func-def "name" (formals ...) ret-type body)
+;; func-external: (func-external "name" (formals ...) ret-type (binding "lang" "M3.Proc"))
+;; proc-table entry: (name formals-node ret-type body)
+
+(define (get-func-def-name fd)      (cadr fd))      ;; "name" string
+(define (get-func-def-formals fd)   (caddr fd))      ;; (formals (formal ...) ...)
+(define (get-func-def-ret-type fd)  (cadddr fd))     ;; return type node or ()
+(define (get-func-def-body fd)      (car (cddddr fd))) ;; body node
+
+;; proc-table entry: (name formals-node ret-type body)
+(define (get-proc-entry-name pe)    (car pe))
+(define (get-proc-entry-formals pe) (cadr pe))
+(define (get-proc-entry-ret-type pe)(caddr pe))
+(define (get-proc-entry-body pe)    (cadddr pe))
+
+;; ===================================================================
 ;; 4. Main compilation flow
 ;; ===================================================================
 
@@ -423,10 +442,10 @@
         (begin
           (for-each
            (lambda (fd)
-             (let* ((name (cadr fd))
-                    (formals-node (caddr fd))
-                    (ret-type (cadddr fd))
-                    (body-raw (car (cdr (cdddr fd))))
+             (let* ((name (get-func-def-name fd))
+                    (formals-node (get-func-def-formals fd))
+                    (ret-type (get-func-def-ret-type fd))
+                    (body-raw (get-func-def-body fd))
                     (body (cast3c-substitute-constants body-raw)))
                (set! *cast3c-proc-table*
                      (cons (list name formals-node ret-type body)
@@ -436,7 +455,7 @@
               (begin
                 (display (string-append "cast3c: registered "
                                         (number->string (length *cast3c-proc-table*))
-                                        " function(s) for inlining"))
+                                        " procedure(s) for inlining"))
                 (newline))))
         ;; CHP-3: register procedure skeletons in cspc's func-tbl.
         ;; Skeletons have (procedure-skeleton) as body -- the inliner
@@ -455,11 +474,11 @@
               (begin
                 (for-each
                  (lambda (fd)
-                   (let* ((name (cadr fd))
+                   (let* ((name (get-func-def-name fd))
                           (sym-name (if (string? name)
                                         (string->symbol name) name))
-                          (formals (caddr fd))
-                          (ret-type-raw (cadddr fd))
+                          (formals (get-func-def-formals fd))
+                          (ret-type-raw (get-func-def-ret-type fd))
                           (is-void-raw (or (null? ret-type-raw)
                                           (and (pair? ret-type-raw)
                                                (eq? (car ret-type-raw) 'void-type))))
@@ -479,10 +498,10 @@
     (let ((ext-defs (cast3c-extract-proc-externals sexp)))
       (for-each
        (lambda (fd)
-         (let* ((name (cadr fd))
-                (formals-node (caddr fd))
-                (ret-type (cadddr fd))
-                (rest (cdr (cdddr fd)))
+         (let* ((name (get-func-def-name fd))
+                (formals-node (get-func-def-formals fd))
+                (ret-type (get-func-def-ret-type fd))
+                (rest (cddddr fd))
                 ;; Look for (binding "lang" "Module.Proc") in the rest
                 (binding-node (if (and (pair? rest) (pair? (car rest))
                                        (eq? (car (car rest)) 'binding))
@@ -1633,10 +1652,10 @@
     ;; Direct captures: free vars that are process-level.
     (for-each
      (lambda (fd)
-       (let* ((name (cadr fd))
+       (let* ((name (get-func-def-name fd))
               (sym (if (string? name) (string->symbol name) name))
-              (formals-node (caddr fd))
-              (body (car (cdr (cdddr fd))))
+              (formals-node (get-func-def-formals fd))
+              (body (get-func-def-body fd))
               (formal-names (cast3c-formal-names formals-node))
               (local-names (cast3c-body-locals body))
               (all-refs (cast3c-body-refs body))
@@ -1658,10 +1677,10 @@
           (let ((new-changed #f))
             (for-each
              (lambda (fd)
-               (let* ((name (cadr fd))
-                      (body (car (cdr (cdddr fd))))
+               (let* ((name (get-func-def-name fd))
+                      (body (get-func-def-body fd))
                       (my-captures (cdr (assoc name *procedure-captures*)))
-                      (formal-names (cast3c-formal-names (caddr fd)))
+                      (formal-names (cast3c-formal-names (get-func-def-formals fd)))
                       (local-names (cast3c-body-locals body))
                       (bound (append formal-names local-names
                                      (list (if (string? name)
@@ -1702,7 +1721,7 @@
 
 ;; Phase 2a: extend formals with captured variables.
 (define (cast3c-lift-formals fd captures)
-  (let* ((formals-node (caddr fd))
+  (let* ((formals-node (get-func-def-formals fd))
          (extra-formals
           (map (lambda (cap)
                  (let ((ty (cdr (assq cap *procedure-capture-types*))))
@@ -1712,8 +1731,8 @@
           (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
               (append formals-node extra-formals)
               (cons 'formals extra-formals))))
-    ;; Return modified func-def.
-    (cons (car fd) (cons (cadr fd) (cons new-formals (cdddr fd))))))
+    ;; Return modified func-def: (func-def name new-formals ret-type body ...)
+    (cons (car fd) (cons (get-func-def-name fd) (cons new-formals (cdddr fd))))))
 
 ;; Phase 2b: update func-tbl skeleton with extended formals.
 ;; Skeleton format: (function sym-name formals ret-type body)
@@ -1766,7 +1785,7 @@
     (let ((seen '()))
       (set! func-defs
             (filter (lambda (fd)
-                      (let ((name (cadr fd)))
+                      (let ((name (get-func-def-name fd)))
                         (if (member name seen)
                             #f
                             (begin (set! seen (cons name seen)) #t))))
@@ -1780,12 +1799,12 @@
           ;; Lift formals and update skeletons.
           (set! func-defs
                 (map (lambda (fd)
-                       (let* ((name (cadr fd))
+                       (let* ((name (get-func-def-name fd))
                               (caps-entry (assoc name *procedure-captures*))
                               (caps (if caps-entry (cdr caps-entry) '())))
                          (if (null? caps) fd
                              (let ((lifted (cast3c-lift-formals fd caps)))
-                               (cast3c-update-skeleton! name (caddr lifted))
+                               (cast3c-update-skeleton! name (get-func-def-formals lifted))
                                (display (string-append "cast3c: lambda-lift "
                                  name " captures "
                                  (number->string (length caps)) " var(s): "
@@ -1798,15 +1817,16 @@
                 (map (lambda (fd)
                        (if (null? *procedure-captures*)
                            fd
-                           (let* ((name (cadr fd))
-                                  (body (car (cdr (cdddr fd))))
+                           (let* ((name (get-func-def-name fd))
+                                  (body (get-func-def-body fd))
                                   (new-body (cast3c-rewrite-proc-calls body)))
                              (if (eq? body new-body) fd
-                                 (cons (car fd)
-                                       (cons (cadr fd)
-                                             (cons (caddr fd)
-                                                   (cons (cadddr fd)
-                                                         (list new-body)))))))))
+                                 ;; Reconstruct func-def with new body
+                                 (list (car fd)
+                                       (get-func-def-name fd)
+                                       (get-func-def-formals fd)
+                                       (get-func-def-ret-type fd)
+                                       new-body)))))
                      func-defs)))
         ;; Rewrite call sites in the process body (sexp) will happen
         ;; in the caller (cast3c-compile-sexp!) after this function returns.
@@ -1814,8 +1834,8 @@
           (if (null? defs)
               acc
               (let* ((fd (car defs))
-                     (name (cadr fd))
-                     (formals-node-raw (caddr fd))
+                     (name (get-func-def-name fd))
+                     (formals-node-raw (get-func-def-formals fd))
                      ;; Resolve named types in formals so the pipeline sees
                      ;; concrete types (e.g., bits[32]) instead of (ident "word").
                      ;; This enables propose-types! to narrow temporaries
@@ -1838,8 +1858,8 @@
                                          f)))
                                  (cdr formals-node-raw)))
                           formals-node-raw))
-                     (ret-type (cadddr fd))
-                     (body-raw (car (cdr (cdddr fd))))
+                     (ret-type (get-func-def-ret-type fd))
+                     (body-raw (get-func-def-body fd))
                      (body-const (cast3c-substitute-constants body-raw))
                      (cspc-body (cast3c-convert-stmt body-const))
                      )
