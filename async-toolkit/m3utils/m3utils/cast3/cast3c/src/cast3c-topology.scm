@@ -1026,14 +1026,14 @@
   ;; inlined function bodies retain (ident "MASK32") references that
   ;; the per-process compilation can't resolve (the per-process
   ;; wrapper has no const-defs).
-  (set! *cast3c-func-table* '())
+  (set! *cast3c-proc-table* '())
   (set! *cast3c-constants* '())
   (set! *cast3c-iface-constants* '())
   (cast3c-register-constants! design)
   (let ((design (if (null? *cast3c-constants*)
                     design
                     (cast3c-substitute-constants design))))
-    (cast3c-register-funcs! design)
+    (cast3c-register-procs! design)
     (cast3c-reset-records!)
     (cast3c-process-type-defs! design)
 
@@ -1063,7 +1063,7 @@
             (display (string-append "cast3c: single-process mode (no subcells): "
                                     (cadr proc)))
             (newline)
-            (let* ((func-defs (cast3c-extract-func-defs design))
+            (let* ((func-defs (cast3c-extract-proc-defs design))
                    (wrapper (cast3c-build-single-process-sexp
                              proc func-defs)))
               (cast3c-compile-sexp! wrapper)))
