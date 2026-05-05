@@ -38,6 +38,29 @@
 ;; are small (typically < 50 bindings per scope) and alists are
 ;; simpler to debug and serialize.
 
+;; ===================================================================
+;; Node accessors for structured S-expressions used in this file
+;; ===================================================================
+;;
+;; See coding-practices.tex: use accessors, not bare car/cdr.
+
+;; --- Interface sexp: (interface NAME BODY...) ---
+;; (intf-sexp-name s) = (cadr s) for (interface NAME ...)
+;; (intf-sexp-body s) = (cddr s) for (interface name BODY...)
+(define (intf-sexp-name s) (cadr s))
+(define (intf-sexp-body s) (cddr s))
+
+;; --- Declaration sexp: (type-def NAME ...) / (const-def NAME ...) ---
+;; (decl-name d) = (cadr d) for (type-def NAME ...)
+(define (decl-name d) (cadr d))
+
+;; --- Generic formal param: (param-interface NAME) / (param-nat NAME) ---
+;; (formal-param-kind f) = (car f) for (KIND name)
+;; (formal-param-name f) = (cadr f) for (kind NAME)
+(define (formal-param-kind f) (car f))
+(define (formal-param-name f) (cadr f))
+
+
 (define *env-tag* 'env)
 
 (define (make-env parent)
@@ -212,10 +235,10 @@
                                       const-def func-def func-external
                                       assume guarantee invariant
                                       ghost-var))))
-                       (cddr intf-sexp))))
+                       (intf-sexp-body intf-sexp))))
     (for-each
      (lambda (decl)
-       (let ((name (cadr decl)))
+       (let ((name (decl-name decl)))
          (env-bind! env name decl)))
      decls)))
 
@@ -266,8 +289,8 @@
   (let ((child (make-env env)))
     (for-each
      (lambda (formal actual)
-       (let ((kind (car formal))
-             (name (cadr formal)))
+       (let ((kind (formal-param-kind formal))
+             (name (formal-param-name formal)))
          (case kind
            ((param-interface)
             ;; actual should be an interface-record; bind as import
@@ -296,8 +319,8 @@
 ;; suitable for import.  Extracts type-def, const-def, func-def, etc.
 
 (define (interface-sexp->record intf-sexp)
-  (let ((name (cadr intf-sexp))
-        (body (cddr intf-sexp)))
+  (let ((name (intf-sexp-name intf-sexp))
+        (body (intf-sexp-body intf-sexp)))
     (let ((bindings
            (let loop ((items body) (acc '()))
              (if (null? items) (reverse acc)
@@ -309,6 +332,6 @@
                                     assume guarantee invariant
                                     ghost-var)))
                        (loop (cdr items)
-                             (cons (cons (cadr item) item) acc))
+                             (cons (cons (decl-name item) item) acc))
                        (loop (cdr items) acc)))))))
       (make-interface-record name bindings))))
