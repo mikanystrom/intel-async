@@ -1,0 +1,13 @@
+interface TimingElapsedTest;
+  type T <: process ();
+end TimingElapsedTest.
+
+module TimingElapsedTest;
+  import TimingElapsed;
+  reveal T = process () =
+  subcells {
+    var p := new(TimingElapsed.T);
+  }
+  end;
+begin
+end TimingElapsedTest.

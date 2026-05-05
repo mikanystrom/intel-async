@@ -1,0 +1,21 @@
+(* Print elapsed nanoseconds between two walltime() calls *)
+interface TimingElapsed;
+  type T <: process ();
+end TimingElapsed.
+
+module TimingElapsed;
+  reveal T = process
+    chp {
+      var t0 : nat;
+      var t1 : nat;
+      var elapsed : nat;
+      begin
+        t0 := walltime();
+        t1 := walltime();
+        elapsed := t1 - t0;
+        print(elapsed)
+      end
+    }
+  end;
+begin
+end TimingElapsed.
