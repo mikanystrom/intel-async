@@ -1,0 +1,385 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+\usepackage{listings}
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=none,
+  xleftmargin=2em,
+}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,
+            urlcolor=blue]{hyperref}
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{Code Quality Audit: CAST-3 Scheme Codebase}}
+\author{Mika Nystr\"om}
+\date{May 5, 2026}
+
+\begin{document}
+\maketitle
+
+%% ============================================================
+\section{Executive Summary}
+
+\subsection{Scope}
+
+\begin{longtable}{lrl}
+\toprule
+\textbf{Component} & \textbf{Files} & \textbf{Lines} \\
+\midrule
+cast3c compiler (\file{cast3/cast3c/src/}) & 8 & 9,325 \\
+Elaborator (\file{cast3/elaborate/src/}) & 30 & 25,503 \\
+\midrule
+\textbf{Total} & \textbf{38} & \textbf{34,828} \\
+\bottomrule
+\end{longtable}
+
+\subsection{Overall Conformance}
+
+\begin{longtable}{llrl}
+\toprule
+\textbf{File} & \textbf{Grade} & \textbf{Lines} & \textbf{Key Issue} \\
+\midrule
+\file{cast3c-adapter.scm} & D & 1,767 & 2 procedures over 390 lines \\
+\file{cast3c-driver.scm} & D & 3,969 & 24 oversized procedures, hardcoded path \\
+\file{cast3c-topology.scm} & C & 1,425 & 6 oversized, hardcoded ARM64\_DARWIN \\
+\file{cast3c-records.scm} & C+ & 812 & 3 oversized, some accessor violations \\
+\file{cast3c-generics.scm} & B & 468 & 2 borderline, few violations \\
+\file{cast3c-rangecheck.scm} & A & 136 & No significant violations \\
+\file{cast3c.scm} & C & 462 & Duplicated type-width resolver \\
+\file{setup.scm} & C & 302 & Undocumented globals, hardcoded paths \\
+\midrule
+\file{interp.scm} & F & 4,908 & 1064-line procedure, 40+ undoc globals \\
+\file{elab-typecheck.scm} & D & 3,234 & 4 procedures over 100 lines \\
+\file{elaborate.scm} & D & 1,301 & 921-line monolith \\
+\file{types.scm} & A & 822 & Excellent documentation and naming \\
+\file{env.scm} & A & 314 & Well-structured, fully documented \\
+\bottomrule
+\end{longtable}
+
+\subsection{Top 3 Systemic Issues}
+
+\begin{enumerate}
+\item \textbf{Oversized procedures.}  57+ procedures exceed the
+  40-line limit.  Seven exceed 200 lines.  The worst is
+  \fn{eval-expr} in \file{interp.scm} at 1,064 lines.
+
+\item \textbf{Abstraction boundary violations.}  120+ instances
+  of inline \fn{car}/\fn{cadr}/\fn{caddr} chains on AST nodes
+  where accessor functions exist or should exist.
+
+\item \textbf{Undocumented global state.}  50+ global
+  \fn{*asterisk*} variables without documentation explaining
+  purpose, initialization, or lifecycle.
+\end{enumerate}
+
+
+%% ============================================================
+\section{Procedure Length}
+
+\subsection{Worst offenders}
+
+\begin{longtable}{llrr}
+\toprule
+\textbf{File} & \textbf{Procedure} & \textbf{Lines} & \textbf{Ratio} \\
+\midrule
+interp.scm & \fn{eval-expr} & 1,064 & 27x \\
+elaborate.scm & \fn{elaborate} & 921 & 23x \\
+interp.scm & \fn{interp-stmt} & 648 & 16x \\
+cast3c-adapter.scm & \fn{cast3c-convert-stmt} & 432 & 11x \\
+cast3c-adapter.scm & \fn{cast3c-convert-expr} & 393 & 10x \\
+cast3c-driver.scm & \fn{cast3c-compile-sexp!} & 355 & 9x \\
+cast3c-adapter.scm & \fn{cast3c-convert-type} & 269 & 7x \\
+elab-typecheck.scm & \fn{static-type-of} & 263 & 7x \\
+elab-typecheck.scm & \fn{check-expr-names!} & 245 & 6x \\
+elab-typecheck.scm & \fn{type-check-chp!} & 230 & 6x \\
+elab-typecheck.scm & \fn{build-interface-record} & 229 & 6x \\
+cast3c-driver.scm & \fn{cast3c-compile-all-procedures} & 185 & 5x \\
+cast3c-topology.scm & \fn{cast3c-emit-toplevel-m3} & 185 & 5x \\
+cast3c-records.scm & \fn{cast3c-resolve-type-width} & 178 & 4x \\
+elab-typecheck.scm & \fn{tc-assign!} & 165 & 4x \\
+cast3c-driver.scm & \fn{cast3c-compile-external-process} & 155 & 4x \\
+extract-lean.scm & \fn{emit-expr} & 153 & 4x \\
+elab-typecheck.scm & \fn{tc-call-site!} & 131 & 3x \\
+synth-rtl.scm & \fn{extract-seq} & 128 & 3x \\
+cast3c-driver.scm & \fn{cast3c-insert-proc-call-temps} & 124 & 3x \\
+\bottomrule
+\end{longtable}
+
+``Ratio'' is the factor by which the procedure exceeds the
+40-line limit.  All 20 procedures listed here should be
+factored into 3--10 smaller helpers each.
+
+\subsection{Size distribution (cast3c only)}
+
+\begin{longtable}{lrr}
+\toprule
+\textbf{Lines} & \textbf{Count} & \textbf{Conformance} \\
+\midrule
+1--10 & $\sim$120 & OK \\
+11--20 & $\sim$60 & OK \\
+21--40 & $\sim$40 & OK \\
+41--80 & 18 & VIOLATION \\
+81--160 & 8 & HIGH \\
+161--400 & 5 & CRITICAL \\
+400+ & 3 & SEVERE \\
+\bottomrule
+\end{longtable}
+
+
+%% ============================================================
+\section{Abstraction Boundary Violations}
+
+The coding standard forbids inline \fn{car}/\fn{cadr}/\fn{caddr}
+chains on AST nodes.  120+ violations were found.
+
+\subsection{By file (cast3c)}
+
+\begin{longtable}{lr}
+\toprule
+\textbf{File} & \textbf{Violations} \\
+\midrule
+cast3c-driver.scm & 71 \\
+cast3c-adapter.scm & 17 \\
+cast3c-topology.scm & 12 \\
+cast3c-records.scm & 7 \\
+cast3c-generics.scm & 5 \\
+cast3c.scm & 6 \\
+setup.scm & 3 \\
+cast3c-rangecheck.scm & 1 \\
+\midrule
+\textbf{Total (cast3c)} & \textbf{122} \\
+\bottomrule
+\end{longtable}
+
+\subsection{By file (elaborator)}
+
+\begin{longtable}{lr}
+\toprule
+\textbf{File} & \textbf{Violations} \\
+\midrule
+interp-debug.scm & 50+ \\
+design-lint.scm & 13 \\
+extract-lean.scm & 10 \\
+synth-rtl.scm & 8 \\
+marked-graph.scm & 6 \\
+run-mips.scm & 5 \\
+\midrule
+\textbf{Total (elab)} & \textbf{$\sim$92} \\
+\bottomrule
+\end{longtable}
+
+\subsection{Worst examples}
+
+\begin{lstlisting}
+(* cast3c-driver.scm:429 *)
+(car (cdr (cdddr fd)))     (* 5-level nesting *)
+
+(* cast3c-driver.scm:2957 *)
+(car (cadr (cadr sexp)))   (* 3-level qualified name access *)
+
+(* interp-debug.scm:81 *)
+(string-append (pp-expr (cadr e)) "." (caddr e))
+
+(* design-lint.scm:264 *)
+(let* ((width (cadr (cadr node))))  (* magic position *)
+\end{lstlisting}
+
+
+%% ============================================================
+\section{Documentation}
+
+\subsection{Undocumented globals}
+
+\begin{longtable}{lr}
+\toprule
+\textbf{File} & \textbf{Undocumented \fn{*...*} vars} \\
+\midrule
+interp.scm & 15 \\
+elab-typecheck.scm & 1 \\
+synth-rtl.scm & 4 \\
+elab-util.scm & 3 \\
+cdb-emit.scm & 1 \\
+interp-mips.scm & 4 \\
+marked-graph.scm & 3 \\
+design-lint.scm & 2 \\
+cast3c-topology.scm & 2 \\
+cast3c.scm & 2 \\
+setup.scm & 4 \\
+\midrule
+\textbf{Total} & \textbf{41} \\
+\bottomrule
+\end{longtable}
+
+\subsection{Files with excellent documentation}
+
+\file{types.scm} and \file{env.scm} in the elaborator are
+exemplary: every type, every accessor, every constructor
+documented with purpose and format.  These should be the
+template for all other files.
+
+\subsection{Files with poor documentation}
+
+\file{interp.scm} (4,908 lines) has 15 undocumented globals
+and its largest procedure (\fn{eval-expr}, 1,064 lines) has
+no header comment explaining the dispatch strategy.
+\file{elaborate.scm} has a 921-line procedure with no
+introductory comment.
+
+
+%% ============================================================
+\section{Naming}
+
+Naming conformance is generally good.  Kebab-case is used
+consistently.  Predicates end in \fn{?}, mutators end in \fn{!}.
+
+\subsection{Issues found}
+
+\begin{itemize}[nosep]
+\item \fn{cddddr} defined independently in 3 files
+  (\file{interp.scm}, \file{elab-resolve.scm},
+  \file{cast3-to-csp.scm}).  Should be in a shared utility.
+\item \file{setup.scm}: \fn{*orig-m3-convert-vardecl*} ---
+  ``orig'' prefix suggests a temporary backup rather than a
+  named binding.
+\item \file{cast3c.scm}: \fn{cast3c-extract-process} ---
+  unclear scope; should be
+  \fn{cast3c-extract-process-from-sexp}.
+\end{itemize}
+
+
+%% ============================================================
+\section{Library Usage}
+
+\subsection{Duplicate definitions}
+
+\fn{cddddr} is defined in 3 separate files.  It should be
+in a shared utility module.
+
+\subsection{Hand-rolled traversals}
+
+Several files in the elaborator implement recursive AST walkers
+that should use \fn{visit-stmt}/\fn{visit-expr}:
+\begin{itemize}[nosep]
+\item \file{design-lint.scm}: custom recursive walk
+\item \file{interp-debug.scm}: custom pretty-printer walk
+\item \file{extract-lean.scm}: custom recursive emission
+\end{itemize}
+
+
+%% ============================================================
+\section{Hardcoded Values}
+
+\begin{longtable}{lll}
+\toprule
+\textbf{File:Line} & \textbf{Value} & \textbf{Issue} \\
+\midrule
+cast3c-driver.scm:3488 & \fn{"ARM64\_DARWIN"} & Hardcoded platform \\
+cast3c-topology.scm:1316 & \fn{"ARM64\_DARWIN"} & Hardcoded platform \\
+setup.scm:237 & \fn{"build/src/"} & Hardcoded output path \\
+setup.scm:256--263 & Module paths & Hardcoded load paths \\
+cast3c.scm:404 & \fn{"mkdir -p build/src"} & Hardcoded path \\
+interp.scm:377 & \fn{70000} & Magic array size \\
+interp-mips.scm:19 & \fn{70000} & Duplicate magic size \\
+interp.scm:469 & \fn{12345} & Magic RNG seed \\
+cast3c.scm:100 & \fn{16} & Magic hash table size \\
+\bottomrule
+\end{longtable}
+
+The \fn{ARM64\_DARWIN} violations are the most critical ---
+they break portability to \fn{AMD64\_LINUX} and any future
+platform.
+
+
+%% ============================================================
+\section{Duplicated Code}
+
+\fn{cast3c-type-bit-width} is defined in both
+\file{cast3c-driver.scm} (108 lines) and \file{cast3c.scm}
+(114 lines).  The two copies have diverged: the driver version
+handles more type tags.  One copy should be deleted and the
+other used exclusively.
+
+\fn{cast3c-resolve-type-width} in \file{cast3c-records.scm}
+(178 lines) is a third variant of the same function with
+slightly different semantics.  All three should be unified.
+
+
+%% ============================================================
+\section{Recommendations}
+
+\subsection{Priority 0 --- immediate}
+
+\begin{enumerate}
+\item \textbf{Fix hardcoded \fn{ARM64\_DARWIN}} in
+  \file{cast3c-driver.scm:3488} and
+  \file{cast3c-topology.scm:1316}.  Use \fn{(Env.Get "TARGET")}
+  or a computed variable.
+
+\item \textbf{Eliminate duplicated \fn{cast3c-type-bit-width}}.
+  Delete the copy in \file{cast3c.scm}, keep the driver version.
+
+\item \textbf{Factor the 5 largest procedures} (each over 200
+  lines) into named helpers.  Each helper should be under 40
+  lines with a one-line purpose comment.
+\end{enumerate}
+
+\subsection{Priority 1 --- short term}
+
+\begin{enumerate}[resume]
+\item \textbf{Define missing AST accessors.}  Create 20--30
+  accessor functions for the most commonly accessed node types
+  and replace all \fn{car}/\fn{cadr} chains.
+
+\item \textbf{Document all 41 undocumented globals.}  Each needs
+  a one-line comment: what it holds, when set, when cleared.
+
+\item \textbf{Factor the 15 procedures} between 80 and 200 lines.
+\end{enumerate}
+
+\subsection{Priority 2 --- medium term}
+
+\begin{enumerate}[resume]
+\item \textbf{Factor the remaining 30+ procedures} between 40
+  and 80 lines.
+
+\item \textbf{Replace magic numbers} with named constants in a
+  shared constants module.
+
+\item \textbf{Add procedure metrics to CI.}  Fail if any
+  procedure exceeds 50 lines; warn if any file exceeds 1,000.
+\end{enumerate}
+
+\subsection{Effort estimates}
+
+\begin{longtable}{llll}
+\toprule
+\textbf{File} & \textbf{Effort} & \textbf{Risk} & \textbf{Dependency} \\
+\midrule
+cast3c-rangecheck.scm & None & None & --- \\
+cast3c-generics.scm & Small & Low & --- \\
+cast3c-records.scm & Small & Low & --- \\
+cast3c.scm & Small & Low & driver (dedup) \\
+setup.scm & Small & Low & --- \\
+cast3c-topology.scm & Medium & Medium & --- \\
+cast3c-adapter.scm & Medium & Medium & --- \\
+cast3c-driver.scm & Large & High & adapter, topology \\
+types.scm & None & None & --- \\
+env.scm & None & None & --- \\
+interp.scm & Very Large & High & types, env \\
+elab-typecheck.scm & Large & High & types \\
+elaborate.scm & Large & High & elab-resolve \\
+\bottomrule
+\end{longtable}
+
+
+\end{document}
