@@ -223,9 +223,9 @@ capture mechanism is needed.
 module.  Module-level variables are accessible by name.
 
 \begin{lstlisting}
-(* CHP-3 *)
-procedure min(-a : nat; -b : nat) : nat =
-var r : nat;
+(* CHP-3 — bounded types *)
+procedure min(-a : bits[32]; -b : bits[32]) : bits[32] =
+var r : bits[32];
 begin
   [ a <= b -> r := a [] a > b -> r := b ];
   min := r
@@ -234,8 +234,8 @@ end min;
 
 \begin{lstlisting}
 (* Compiled M3 *)
-PROCEDURE min(a : Word.T; b : Word.T) : Word.T =
-  VAR r : Word.T;
+PROCEDURE min(a : UInt32.T; b : UInt32.T) : UInt32.T =
+  VAR r : UInt32.T;
   BEGIN
     IF (a <= b) THEN r := a
     ELSIF (a > b) THEN r := b
@@ -326,14 +326,14 @@ No restructuring needed.
 
 \begin{lstlisting}
 (* Compiled M3 -- Option A *)
-PROCEDURE outer(frame : Frame; a : Word.T) : Word.T =
-  VAR y : Word.T;
-  VAR outer_result : Word.T;
+PROCEDURE outer(frame : Frame; a : DynamicInt.T) : DynamicInt.T =
+  VAR y : DynamicInt.T;
+  VAR outer_result : DynamicInt.T;
 
   BEGIN
-    VAR z : Word.T;
+    VAR z : DynamicInt.T;
     BEGIN
-      PROCEDURE inner(b : Word.T) : Word.T =
+      PROCEDURE inner(b : DynamicInt.T) : DynamicInt.T =
         BEGIN
           RETURN b + frame.x + y + z
         END inner;
@@ -440,37 +440,136 @@ the procedure is an M3 nested \m{PROCEDURE} inside it.
 %% ============================================================
 \section{Parameter Compilation}
 
+\subsection{Parameter Type Rule}
+
+The M3 type of a formal parameter is determined by its
+declared CHP-3 type.  It is \textbf{never} narrowed by
+\fn{propose-types!} or any other pipeline analysis
+(but see \S\ref{sec:dual-version} for a possible future
+optimization).  The declared type is the contract between
+caller and callee.
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{CHP-3 declared type} & \textbf{M3 type} \\
+\midrule
+\m{bits[W]} & \m{UIntW.T} \\
+\m{sbits[W]} & \m{SIntW.T} \\
+\m{nat[W]} & \m{UIntW.T} \\
+\m{nat[lo..hi]} & \m{UIntW.T} ($W = \lceil\log_2(\m{hi}+1)\rceil$) \\
+\m{int[lo..hi]} & \m{SIntW.T} \\
+\m{nat} (unbounded) & \m{DynamicInt.T} \\
+\m{int} (unbounded) & \m{DynamicInt.T} \\
+\m{bool} & \m{CspBoolean.T} \\
+\m{record} & struct type \\
+\m{array} & M3 \m{ARRAY} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\fn{propose-types!} may narrow \emph{temporaries} inside the
+procedure body (e.g., \m{a + b} where \m{a : bits[32]} and
+\m{b : bits[32]} produces a 33-bit temporary).  But the formal
+parameters themselves always use the declared type.
+
+\subsection{Temporary Narrowing}
+
+The 9-pass pipeline runs on each procedure body independently.
+\fn{compile6!} runs \fn{seed-integer-ranges!},
+\fn{close-integer-ranges!}, and \fn{propose-types!} on the
+procedure's AST.  The interval analysis seeds the range table
+from the formal parameters' declared types.  For bounded
+formals (\m{bits[32]} $\to$ $[0, 2^{32}-1]$), the ranges are
+finite and the analysis narrows temporaries to concrete widths:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Expression} & \textbf{Range} & \textbf{Proposed M3 type} \\
+\midrule
+\m{a} (\m{bits[32]}) & $[0, 2^{32}-1]$ & \m{UInt32.T} (declared) \\
+\m{a + b} & $[0, 2^{33}-2]$ & \m{UInt33.T} (narrowed) \\
+\m{a \& 16rFF} & $[0, 255]$ & \m{UInt8.T} (narrowed) \\
+\m{a >> 16} & $[0, 2^{16}-1]$ & \m{UInt16.T} (narrowed) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All narrowed temporaries use native \m{Word} operations.  Only
+temporaries whose ranges exceed 63~bits (unsigned) or 64~bits
+(signed) use \m{DynamicInt.T}.
+
+For unbounded formals (\m{nat} $\to$ $[0, +\infty)$), the
+analysis narrows based on the \emph{expression}, not just
+the operand types.  Some expressions produce bounded results
+even from unbounded inputs:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Expression} & \textbf{Range} & \textbf{M3 type} \\
+\midrule
+\m{a + b} (\m{a, b : nat}) & $[0, +\infty)$ & \m{DynamicInt.T} \\
+\m{a \% 5} & $[0, 4]$ & \m{UInt3.T} (native) \\
+\m{a \& 16rFF} & $[0, 255]$ & \m{UInt8.T} (native) \\
+\m{a < b} & $\{0, 1\}$ & \m{CspBoolean.T} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Only expressions that inherit the unbounded range (addition,
+multiplication, shifts by unbounded amounts) remain
+\m{DynamicInt.T}.
+
+\textbf{Key requirement:} for narrowing to work, the formal's
+declared type must be resolved to a concrete type before the
+procedure body enters the pipeline.  Named type aliases
+(e.g., \m{word} $=$ \m{bits[32]}) must be resolved to
+\m{(integer \#f \#f 32 ())} so that \fn{get-type-range}
+returns a finite range.  If the type reaches the pipeline as
+\m{(ident "word")} (unresolved), the range defaults to
+$(-\infty, +\infty)$ and no narrowing occurs.
+
+\subsection{Parameter Passing Modes}
+
 \begin{longtable}{@{}llll@{}}
 \toprule
 \textbf{Direction} & \textbf{CHP-3} & \textbf{M3 mode} & \textbf{Notes} \\
 \midrule
-\m{-} (value/in) & \m{-a : nat} & \m{VALUE a : Word.T} &
+\m{-} (value/in) & \m{-a : bits[32]} & \m{VALUE a : UInt32.T} &
   Callee gets a copy; may modify locally. \\
-\m{+} (out) & \m{+r : nat} & \m{VAR r : Word.T} &
+\m{+} (out) & \m{+r : bits[32]} & \m{VAR r : UInt32.T} &
   Exact type match.  Prolog: \m{r := 0}. \\
-\m{+-} (in-out) & \m{+-m : nat} & \m{VAR m : Word.T} &
+\m{+-} (in-out) & \m{+-m : bits[32]} & \m{VAR m : UInt32.T} &
   Exact type match.  No prolog init. \\
+\m{-} (unbounded) & \m{-x : nat} & \m{VALUE x : DynamicInt.T} &
+  Callee gets a copy (Mpz). \\
+\m{+-} (unbounded) & \m{+-y : nat} & \m{VAR y : DynamicInt.T} &
+  Exact type match. \\
 \bottomrule
 \end{longtable}
 
 M3 \m{VALUE} is the default mode, so the \m{VALUE} keyword can be
 omitted for \m{-}~parameters.
 
-\textbf{Default values.}  A \m{-}~parameter with a default
-(\m{-x : nat := 0}) compiles to an M3 overloaded procedure or a
-wrapper that supplies the default.  M3 does not have default
-parameter values natively; the compiler must generate the
-dispatch.
+\textbf{Default values.}  CHP-3 supports default parameter
+values on \m{-}~parameters (LRM~\S19).  M3 also has default
+parameter values.  Whether M3's native default parameter
+mechanism can be used directly depends on whether the default
+expression is a simple constant compatible with the M3 type
+mapping---this needs investigation.  If not, the compiler
+must generate a wrapper.
 
 \textbf{Out-parameter prolog.}  For \m{+}~parameters, the procedure
 prolog initializes the formal to the type's default value:
 
 \begin{lstlisting}
-PROCEDURE foo(VAR r : Word.T) =
+PROCEDURE reset(VAR r : UInt32.T) =   (* type matches declared type *)
   BEGIN
     r := 0;   (* out-parameter prolog *)
     ...
-  END foo;
+  END reset;
 \end{lstlisting}
 
 %% ============================================================
@@ -483,7 +582,7 @@ the procedure's own name (\m{min := r}).
 value and emit \m{RETURN} at the end of the body.
 
 \begin{lstlisting}
-(* CHP-3 *)
+(* CHP-3 — unbounded types *)
 procedure abs(-x : int) : nat =
 begin
   [ x >= 0 -> abs := x
@@ -493,12 +592,13 @@ end abs;
 \end{lstlisting}
 
 \begin{lstlisting}
-(* Compiled M3 *)
-PROCEDURE abs(x : INTEGER) : Word.T =
-  VAR abs_result : Word.T;
+(* Compiled M3 — int and nat are both DynamicInt.T *)
+PROCEDURE abs(x : DynamicInt.T) : DynamicInt.T =
+  VAR abs_result : DynamicInt.T;
   BEGIN
-    IF (x >= 0) THEN abs_result := x
-    ELSIF (x < 0) THEN abs_result := ( - x )
+    abs_result := Mpz.New();
+    IF (Mpz.IsNonNeg(x)) THEN Mpz.set(abs_result, x)
+    ELSIF (Mpz.IsNeg(x)) THEN Mpz.neg(abs_result, x)
     ELSE Process.Halt("no guard true")
     END;
     RETURN abs_result
@@ -544,7 +644,7 @@ Completion &
   \m{RETURN result} or fall through \\
 Dynamic int scratch &
   \m{frame.a}, \m{frame.b}, \m{frame.c} &
-  Local \m{VAR a, b, c : DynamicInt.T} (if needed) \\
+  Via \m{READONLY bindings : CastChpBindings.T} first parameter \\
 \bottomrule
 \end{longtable}
 
@@ -575,10 +675,10 @@ for every procedure call---the function body is not expanded.  The
 codegen needs a handler for these nodes:
 
 \begin{itemize}[nosep]
-\item As statement: \m{name(arg1, arg2, \ldots);}
-\item As RHS of assignment: \m{lhs := name(arg1, arg2, \ldots);}
-\item Process-local procedures: \m{name(frame, arg1, arg2, \ldots);}
-  (if using Option~A).
+\item As statement: \m{name(bindings, arg1, arg2, \ldots);}
+\item As RHS of assignment: \m{lhs := name(bindings, arg1, arg2, \ldots);}
+\item Process-local procedures (Option~A): \m{name(bindings, frame, arg1, \ldots);}
+  --- bindings first (see~\S\ref{sec:bindings}), then frame parameter.
 \end{itemize}
 
 The arguments are compiled using the existing expression compiler.
@@ -641,7 +741,7 @@ MODULE Foo;
 REVEAL Frame = PubFrame BRANDED ... OBJECT ... END;
 ...
 (* Process-local procedures *)
-PROCEDURE double(frame : Frame; x : Word.T) : Word.T =
+PROCEDURE double(frame : Frame; x : UInt32.T) : UInt32.T =
   BEGIN ... END double;
 
 (* Block procedures *)
@@ -656,35 +756,41 @@ procedure body, before the \m{BEGIN}.
 
 %% ============================================================
 \section{Dynamic Integers in Procedures}
+\label{sec:bindings}
 
 Process compilation uses frame-allocated \m{DynamicInt.T} scratchpads
 (\m{frame.a}, \m{frame.b}, \m{frame.c}) for intermediate GMP
-results.  The current procedure codegen allocates fresh scratchpads
-on every call (line~4392 of \file{codegen-m3.scm}), costing 171+
-\fn{Mpz.New()} allocations per MIPS instruction cycle.  This is
-a design bug, not an optimization opportunity.
+results.  Procedures must not allocate fresh scratchpads on every
+call --- this is prohibitively expensive.
 
-\subsection{CastChpProcedureBindings}
+\subsection{CastChpBindings}
 
-Every CHP-3 procedure receives a \m{READONLY} first parameter
-containing the caller's scratch \m{Mpz.T} temporaries:
+The \m{CastChpBindings} interface lives in \file{cspsimlib}:
 
 \begin{lstlisting}
-TYPE CastChpProcedureBindings = RECORD
-  a, b, c : Mpz.T;
+(* CastChpBindings.i3 in cspsimlib *)
+INTERFACE CastChpBindings;
+IMPORT DynamicInt;
+TYPE T = RECORD
+  a, b, c : DynamicInt.T;
 END;
+END CastChpBindings.
+\end{lstlisting}
 
-PROCEDURE foo(READONLY bindings : CastChpProcedureBindings;
-              x : UInt32.T) : UInt32.T =
+Every CHP-3 procedure receives a \m{READONLY} first parameter
+of type \m{CastChpBindings.T}:
+
+\begin{lstlisting}
+PROCEDURE add_offset(READONLY bindings : CastChpBindings.T;
+                     x : UInt32.T) : UInt32.T =
 BEGIN
   Mpz.set_si(bindings.a, x);
   ...
-END foo;
+END add_offset;
 \end{lstlisting}
 
 \m{READONLY} means pass-by-reference: the callee cannot assign to
-the formal (preventing accidental replacement of the bindings
-object), but it CAN mutate the \m{Mpz.T} fields (which are
+the formal, but CAN mutate the \m{DynamicInt.T} fields (which are
 reference types --- \fn{Mpz.set} mutates in place).  This is
 correct because \m{a}, \m{b}, \m{c} are scratch with
 intra-expression lifetimes.
@@ -694,91 +800,70 @@ flags, profiler hooks, or additional scratch registers.
 
 \subsection{Caller Obligations}
 
-The caller decides how to provide the bindings:
-
-\begin{description}[nosep]
-\item[Sequential context:]
-  Pass the process's existing bindings from the Frame.
-  These are allocated once in \fn{Build}/\fn{Start} and reused
-  for the lifetime of the process.  Zero allocation cost.
+The caller always constructs the bindings record from the
+process's existing scratch variables:
 
 \begin{lstlisting}
-(* In process body, sequential: *)
-result := foo(frame.bindings, frame.x);
+(* At every call site --- sequential or parallel: *)
+result := add_offset(
+    CastChpBindings.T { frame.a, frame.b, frame.c },
+    frame.x);
 \end{lstlisting}
 
-\item[Parallel context (\m{<, i : N : body>}):]
-  Each parallel branch allocates a fresh bindings record.
-  This prevents aliasing between branches that may execute
-  concurrently.
+The record is stack-allocated by M3 for the duration of the
+call.  Zero heap allocation.
+
+This is safe even in parallel contexts (\m{<, i : N : body>})
+because the CSP scheduler uses \emph{frame affinity}: all
+closures derived from the same \m{Frame} are dispatched to
+the same scheduler thread
+(\fn{CspCompiledScheduler.mg}, \fn{RunMulti}).
+Parallel branches within a process never execute
+concurrently.\footnote{%
+  If the execution model were ever changed to allow true
+  intra-process concurrency (e.g., for multi-core simulation),
+  scratch would need to be privatized per-closure at fork time.
+  The current cooperative model with frame affinity guarantees
+  safety.}
+
+When a procedure calls another procedure, it passes through
+its own bindings:
 
 \begin{lstlisting}
-(* In parallel fork: *)
-VAR branch_bindings : CastChpProcedureBindings;
+PROCEDURE scale(READONLY bindings : CastChpBindings.T;
+                x : UInt32.T) : UInt32.T =
 BEGIN
-  branch_bindings.a := Mpz.New();
-  branch_bindings.b := Mpz.New();
-  branch_bindings.c := Mpz.New();
-  result := foo(branch_bindings, x);
-END;
+  RETURN add_offset(bindings, x + 1);
+END scale;
 \end{lstlisting}
-
-\item[Procedure calling another procedure:]
-  Pass through the caller's own bindings.  Since CHP-3
-  procedures are sequential (no internal parallelism, no
-  blocking), the scratch lifetimes do not overlap.
-
-\begin{lstlisting}
-PROCEDURE bar(READONLY bindings : CastChpProcedureBindings;
-              x : UInt32.T) : UInt32.T =
-BEGIN
-  (* Pass our bindings to the callee: *)
-  RETURN foo(bindings, x + 1);
-END bar;
-\end{lstlisting}
-\end{description}
 
 \subsection{External Procedures (FFI)}
 
 External procedures (\m{external procedure}) also receive
 bindings as the first argument.  The FFI bridge passes the
-process's bindings to the external function.  If the external
-function is implemented in Scheme (via mscheme), the bindings
-record is available as the first argument to the Scheme stub.
+caller's bindings to the external function.
 
-\subsection{Frame Integration}
+\subsection{No Frame Changes}
 
-The Frame gains a \m{bindings} field:
-
-\begin{lstlisting}
-Frame = PubFrame BRANDED ... OBJECT
-  ...
-  bindings : CastChpProcedureBindings;
-  ...
-END;
-\end{lstlisting}
-
-Allocated once in \fn{Build}/\fn{Start}:
-
-\begin{lstlisting}
-frame.bindings.a := Mpz.New();
-frame.bindings.b := Mpz.New();
-frame.bindings.c := Mpz.New();
-\end{lstlisting}
+The bindings record is \textbf{not} stored in the Frame.
+The process's existing \m{frame.a}, \m{frame.b}, \m{frame.c}
+(used by block procedures) are wrapped into a
+\m{CastChpBindings.T} at each call site.  No new Frame fields.
+FCSP is completely unaffected.
 
 \subsection{Implementation}
 
 \begin{enumerate}[nosep]
-\item \fn{do-m3!}: emit \m{CastChpProcedureBindings} TYPE,
-  add \m{bindings} field to Frame, allocate in \fn{Build}.
-\item \fn{do-m3-procedure!}: add \m{READONLY bindings} as first
-  formal.  Replace local \m{VAR a, b, c} and \fn{Mpz.New()}
-  with \m{bindings.a}, \m{bindings.b}, \m{bindings.c}.
-\item Proc-call codegen: prepend \m{frame.bindings} as first
-  actual in sequential context.
-\item Parallel fork codegen: allocate fresh bindings per branch.
-\item \fn{m3-scratch-prefix}: return \m{"bindings."} in
-  procedure context (currently returns \m{""}).
+\item \file{cspsimlib}: \m{CastChpBindings.i3} interface.
+\item \fn{do-m3-procedure!}: add \m{READONLY bindings :
+  CastChpBindings.T} as first formal.  Procedure body uses
+  \m{bindings.a}, \m{bindings.b}, \m{bindings.c} for scratch.
+\item Proc-call codegen: construct
+  \m{CastChpBindings.T \{ frame.a, frame.b, frame.c \}}
+  inline at each call site (sequential context).
+  Use \m{bindings.a}, etc.\ when calling from within a procedure.
+\item Parallel fork codegen: allocate fresh \m{Mpz.T}s per
+  branch and construct bindings from them.
 \end{enumerate}
 
 %% ============================================================
@@ -2062,7 +2147,7 @@ changing the semantics: code that should execute unconditionally now
 executes only when the guard is true.
 
 \textbf{Example:} in the main process loop, a single-arm guard
-\fn{[\,syscall\_pending \to \text{handle syscall}\,]} followed by
+\fn{[ syscall\_pending -> handle\_syscall ]} followed by
 exception handling and PC advance.  Without an \fn{else} arm, the
 blocking pass stuffs the exception handling and PC advance into the
 \fn{syscall\_pending} true arm.  When \fn{syscall\_pending} = 0,
@@ -2197,7 +2282,7 @@ procedure-modified VAR parameters dead.
 \item \textbf{Unconditional capture:} \fn{syscall\_num := reg[2]}
   is set unconditionally at the top of \fn{decode\_and\_execute},
   before the opcode dispatch.  This avoids the guarded form
-  \fn{[\,syscall\_pending \to syscall\_num := reg[2]\,]} which
+  \fn{[ syscall\_pending -> syscall\_num := reg[2] ]} which
   fold-constants kills.
 \item \textbf{Wide-int initialization (fixed):} the procedure codegen
   now initializes both dynamic \emph{and} wide-int temporaries with
@@ -2261,8 +2346,12 @@ returns $[0, 2^{32}-1]$, the intersection clamps all temporaries,
 and \fn{propose-types!} assigns finite widths throughout.
 
 %% ============================================================
-\section{Dual-Version Procedure Compilation}
+\section{Future Work: Dual-Version Procedure Compilation}
 \label{sec:dual-version}
+
+\textbf{Status: deferred.}  This is a future optimization,
+not required for correctness.  The current single-version
+compilation is correct for all types.
 
 CHP-3 allows unbounded types (\m{nat}, \m{int}) in procedure
 signatures.  A procedure declared as:
@@ -2278,10 +2367,8 @@ But most \emph{call sites} pass bounded values: if the caller
 knows \m{a} is \m{nat[32]} and \m{b} is \m{nat[32]}, the result
 fits in 33 bits --- native \m{Word} arithmetic, no GMP.
 
-\subsection{Design}
-
-For each procedure with one or more unbounded formals, emit
-\textbf{two} M3 \m{PROCEDURE}s:
+A future optimization could emit \textbf{two} M3 \m{PROCEDURE}s
+for such procedures:
 
 \begin{enumerate}[nosep]
 \item \textbf{Bounded version}: every unbounded \m{nat} formal
@@ -2289,92 +2376,13 @@ For each procedure with one or more unbounded formals, emit
   becomes \m{int[64]} (\m{SInt64.T}).  The body compiles with
   native \m{Word} operations throughout.
 \item \textbf{Unbounded version}: formals stay \m{DynamicInt.T}.
-  The body compiles with GMP operations (current behavior).
+  The body compiles with GMP operations.
 \end{enumerate}
 
-Both versions have the same logic; only the types differ.  The
-pipeline compiles the procedure body twice, once with bounded
-declared types and once with unbounded.
+The caller would select the bounded version when all actuals
+fit in 64~bits, and the unbounded version otherwise.
 
-\subsection{Call Site Dispatch}
-
-When the caller's \fn{propose-types!} determines that all actual
-arguments to a procedure call fit within 64 bits (their proposed
-types have width $\le 64$), the codegen emits a call to the
-bounded version.  Otherwise, it emits a call to the unbounded
-version.
-
-\begin{lstlisting}
-(* Caller has: x : bits[32], y : bits[32] *)
-(* propose-types! proposes: x -> UInt32, y -> UInt32 *)
-(* Both fit in 64 bits -> call bounded version *)
-result := big_add_bounded(x, y);
-
-(* Caller has: x : nat (unbounded), y : nat (unbounded) *)
-(* propose-types! proposes: x -> DynamicInt, y -> DynamicInt *)
-(* One or more unbounded -> call unbounded version *)
-result := big_add_unbounded(x, y);
-\end{lstlisting}
-
-\subsection{Naming Convention}
-
-\begin{center}
-\begin{tabular}{ll}
-\toprule
-Version & M3 name \\
-\midrule
-Bounded & \m{m3\_\_procname} (default) \\
-Unbounded & \m{m3\_\_procname\_\_dyn} \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-The bounded version is the default because most call sites will
-use it.  The unbounded version is the fallback for genuinely
-large values.
-
-\subsection{Implementation}
-
-\begin{enumerate}[nosep]
-\item \textbf{Signature analysis} (\file{cast3c-driver.scm}):
-  scan the procedure's formals.  If any formal has unbounded type,
-  mark the procedure for dual compilation.
-\item \textbf{Dual compilation} (\fn{cast3c-compile-all-procedures}):
-  for marked procedures, run the 9-pass pipeline twice ---
-  once with bounded formals (substitute \m{nat[64]}/\m{int[64]}
-  for unbounded), once with original formals.
-\item \textbf{Dual codegen} (\fn{do-m3-procedure!}):
-  emit two \m{PROCEDURE} declarations with distinct names.
-\item \textbf{Call-site selection} (\fn{codegen-m3.scm},
-  proc-call emission at line~2810):
-  check proposed types of actuals.  If all fit in 64 bits,
-  emit bounded call.  Otherwise, emit unbounded call.
-\item \textbf{Interface declaration}: both versions appear in
-  the \m{.i3} file so they can be called cross-module.
-\end{enumerate}
-
-\subsection{Interaction with Type Resolution Bug}
-
-Once the formal type resolution bug (\S\ref{sec:formal-type-bug})
-is fixed, procedures with \emph{bounded} formals (\m{bits[32]},
-\m{nat[8]}, etc.)\ compile natively without dual versioning.
-Dual versioning is only needed for procedures with genuinely
-unbounded formals (\m{nat}, \m{int} without brackets).
-
-For MiniMIPS, all procedures use bounded types (\m{word~=~bits[32]}).
-Fixing the type resolution bug eliminates the 100x slowdown without
-dual versioning.  Dual versioning is a future optimization for
-designs that use unbounded arithmetic.
-
-\subsection{Cost}
-
-\begin{itemize}[nosep]
-\item Code size: bounded procedures are typically smaller (no GMP
-  boilerplate), so the total increase is modest.
-\item Compilation time: two pipeline runs per dual procedure.
-  Acceptable for the 10--20 procedures in a typical design.
-\item Complexity: the call-site dispatch is a single \m{if} on
-  the proposed-type widths.  No runtime dispatch.
-\end{itemize}
+This optimization is tracked as issue~\#47.  It is not needed
+for MiniMIPS (all procedures use bounded types).
 
 \end{document}
