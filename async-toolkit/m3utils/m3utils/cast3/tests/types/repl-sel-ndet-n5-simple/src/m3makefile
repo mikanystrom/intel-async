@@ -1,0 +1,9 @@
+% m3makefile -- repl-sel-ndet-n5-simple
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplSelNdetN5Simple")
+cast3_topology("ReplSelNdetN5SimpleTest")
+cast3_simulation("test")

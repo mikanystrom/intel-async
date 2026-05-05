@@ -1,0 +1,16 @@
+interface ReplSelDetN0rSimple;
+  type T <: process ();
+end ReplSelDetN0rSimple.
+
+module ReplSelDetN0rSimple;
+  reveal T = process
+    chp {
+      var hi : bits[8];
+      begin
+        hi := 0;
+        ([] i : 1..hi : true -> print(i))
+      end
+    }
+  end;
+begin
+end ReplSelDetN0rSimple.

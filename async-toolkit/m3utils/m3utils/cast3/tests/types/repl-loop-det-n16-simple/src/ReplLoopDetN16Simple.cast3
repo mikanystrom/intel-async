@@ -1,0 +1,18 @@
+interface ReplLoopDetN16Simple;
+  type T <: process ();
+end ReplLoopDetN16Simple.
+
+module ReplLoopDetN16Simple;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var count : bits[8];
+      begin
+        x := 10; count := 0;
+        *[ ([] i : 0..15 : i = x -> x := x - 1; count := count + 1) ];
+        print(count)
+      end
+    }
+  end;
+begin
+end ReplLoopDetN16Simple.

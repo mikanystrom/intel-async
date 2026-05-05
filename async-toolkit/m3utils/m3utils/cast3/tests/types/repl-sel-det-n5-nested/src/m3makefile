@@ -1,0 +1,9 @@
+% m3makefile -- repl-sel-det-n5-nested
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplSelDetN5Nested")
+cast3_topology("ReplSelDetN5NestedTest")
+cast3_simulation("test")

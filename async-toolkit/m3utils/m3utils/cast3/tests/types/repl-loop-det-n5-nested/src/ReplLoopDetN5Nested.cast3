@@ -1,0 +1,20 @@
+interface ReplLoopDetN5Nested;
+  type T <: process ();
+end ReplLoopDetN5Nested.
+
+module ReplLoopDetN5Nested;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var total : bits[16];
+      begin
+        x := 3; total := 0;
+        *[ ([] i : 0..0 : x > 0 ->
+            ([] j : 1..x : j = x -> total := total + j);
+            x := x - 1) ];
+        print(total)
+      end
+    }
+  end;
+begin
+end ReplLoopDetN5Nested.

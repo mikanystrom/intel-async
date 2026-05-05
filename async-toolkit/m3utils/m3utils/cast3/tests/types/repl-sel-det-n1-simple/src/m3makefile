@@ -1,0 +1,9 @@
+% m3makefile -- repl-sel-det-n1-simple
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplSelDetN1Simple")
+cast3_topology("ReplSelDetN1SimpleTest")
+cast3_simulation("test")

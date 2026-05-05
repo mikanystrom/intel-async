@@ -1,0 +1,14 @@
+interface ReplSelNdetN16NestedTest;
+  type T <: process ();
+end ReplSelNdetN16NestedTest.
+
+module ReplSelNdetN16NestedTest;
+  import ReplSelNdetN16Nested;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplSelNdetN16Nested.T);
+  }
+  end;
+begin
+end ReplSelNdetN16NestedTest.

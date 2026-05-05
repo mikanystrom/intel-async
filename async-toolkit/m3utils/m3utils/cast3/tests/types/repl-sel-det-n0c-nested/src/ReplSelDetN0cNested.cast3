@@ -1,0 +1,15 @@
+interface ReplSelDetN0cNested;
+  const HI = 0;
+  type T <: process ();
+end ReplSelDetN0cNested.
+
+module ReplSelDetN0cNested;
+  reveal T = process
+    chp {
+      begin
+        ([] i : 1..HI : true -> ([] j : 0..3 : j = 0 -> print(j)))
+      end
+    }
+  end;
+begin
+end ReplSelDetN0cNested.

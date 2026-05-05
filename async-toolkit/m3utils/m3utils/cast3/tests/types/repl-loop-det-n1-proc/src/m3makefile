@@ -1,0 +1,9 @@
+% m3makefile -- repl-loop-det-n1-proc
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplLoopDetN1Proc")
+cast3_topology("ReplLoopDetN1ProcTest")
+cast3_simulation("test")

@@ -1,0 +1,17 @@
+interface ReplSelDetN1Proc;
+  type T <: process ();
+end ReplSelDetN1Proc.
+
+module ReplSelDetN1Proc;
+  reveal T = process
+    chp {
+      begin
+        procedure dbl(-x : bits[8]) : bits[8] = begin dbl := x + x end dbl;
+        var r : bits[8]; begin
+        ([] i : 5..5 : true -> r := dbl(i));
+        print(r)
+      end
+    }
+  end;
+begin
+end ReplSelDetN1Proc.

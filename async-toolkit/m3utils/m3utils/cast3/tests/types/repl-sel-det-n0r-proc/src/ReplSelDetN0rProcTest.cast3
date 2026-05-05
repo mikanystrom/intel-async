@@ -1,0 +1,14 @@
+interface ReplSelDetN0rProcTest;
+  type T <: process ();
+end ReplSelDetN0rProcTest.
+
+module ReplSelDetN0rProcTest;
+  import ReplSelDetN0rProc;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplSelDetN0rProc.T);
+  }
+  end;
+begin
+end ReplSelDetN0rProcTest.

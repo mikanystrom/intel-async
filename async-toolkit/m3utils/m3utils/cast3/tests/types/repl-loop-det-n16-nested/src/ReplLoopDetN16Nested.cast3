@@ -1,0 +1,20 @@
+interface ReplLoopDetN16Nested;
+  type T <: process ();
+end ReplLoopDetN16Nested.
+
+module ReplLoopDetN16Nested;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var sum : bits[8];
+      begin
+        x := 5; sum := 0;
+        *[ ([] i : 0..15 : i = x ->
+            ([] j : 0..3 : j = (x & 3) -> sum := sum + j);
+            x := x - 1) ];
+        print(sum)
+      end
+    }
+  end;
+begin
+end ReplLoopDetN16Nested.

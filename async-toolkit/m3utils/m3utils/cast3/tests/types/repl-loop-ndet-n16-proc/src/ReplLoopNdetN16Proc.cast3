@@ -1,0 +1,18 @@
+interface ReplLoopNdetN16Proc;
+  type T <: process ();
+end ReplLoopNdetN16Proc.
+
+module ReplLoopNdetN16Proc;
+  reveal T = process
+    chp {
+      begin
+        procedure half(-x : bits[8]) : bits[8] = begin half := x / 2 end half;
+        var x : bits[8]; var steps : bits[8]; begin
+        x := 8; steps := 0;
+        *[ (: i : 1..15 : i = x -> x := half(x); steps := steps + 1) ];
+        print(steps)
+      end
+    }
+  end;
+begin
+end ReplLoopNdetN16Proc.

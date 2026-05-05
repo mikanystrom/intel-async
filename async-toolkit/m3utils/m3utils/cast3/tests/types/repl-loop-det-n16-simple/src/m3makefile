@@ -1,0 +1,9 @@
+% m3makefile -- repl-loop-det-n16-simple
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplLoopDetN16Simple")
+cast3_topology("ReplLoopDetN16SimpleTest")
+cast3_simulation("test")

@@ -1,0 +1,14 @@
+interface ReplLoopDetN1ProcTest;
+  type T <: process ();
+end ReplLoopDetN1ProcTest.
+
+module ReplLoopDetN1ProcTest;
+  import ReplLoopDetN1Proc;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplLoopDetN1Proc.T);
+  }
+  end;
+begin
+end ReplLoopDetN1ProcTest.

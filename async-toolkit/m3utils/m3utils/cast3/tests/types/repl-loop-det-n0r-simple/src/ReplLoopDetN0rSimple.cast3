@@ -1,0 +1,18 @@
+interface ReplLoopDetN0rSimple;
+  type T <: process ();
+end ReplLoopDetN0rSimple.
+
+module ReplLoopDetN0rSimple;
+  reveal T = process
+    chp {
+      var hi : bits[8];
+      var x : bits[8];
+      begin
+        hi := 0; x := 88;
+        *[ ([] i : 1..hi : false -> x := 0) ];
+        print(x)
+      end
+    }
+  end;
+begin
+end ReplLoopDetN0rSimple.

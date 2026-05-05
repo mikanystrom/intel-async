@@ -1,0 +1,9 @@
+% m3makefile -- repl-loop-ndet-n0c-nested
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReplLoopNdetN0cNested")
+cast3_topology("ReplLoopNdetN0cNestedTest")
+cast3_simulation("test")

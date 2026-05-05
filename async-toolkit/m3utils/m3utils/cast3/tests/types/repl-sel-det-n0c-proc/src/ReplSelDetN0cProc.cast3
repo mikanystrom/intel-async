@@ -1,0 +1,18 @@
+interface ReplSelDetN0cProc;
+  const HI = 0;
+  type T <: process ();
+end ReplSelDetN0cProc.
+
+module ReplSelDetN0cProc;
+  reveal T = process
+    chp {
+      begin
+        procedure f(-x : bits[8]) : bits[8] = begin f := x end f;
+        var r : bits[8]; begin
+        ([] i : 1..HI : true -> r := f(i));
+        print(r)
+      end
+    }
+  end;
+begin
+end ReplSelDetN0cProc.

@@ -1,0 +1,14 @@
+interface ReplSelDetN1Nested;
+  type T <: process ();
+end ReplSelDetN1Nested.
+
+module ReplSelDetN1Nested;
+  reveal T = process
+    chp {
+      begin
+        ([] i : 3..3 : true -> ([] j : 0..0 : true -> print(i + j)))
+      end
+    }
+  end;
+begin
+end ReplSelDetN1Nested.

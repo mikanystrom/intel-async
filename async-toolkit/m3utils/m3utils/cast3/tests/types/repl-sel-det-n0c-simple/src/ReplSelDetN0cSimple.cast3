@@ -1,0 +1,15 @@
+interface ReplSelDetN0cSimple;
+  const HI = 0;
+  type T <: process ();
+end ReplSelDetN0cSimple.
+
+module ReplSelDetN0cSimple;
+  reveal T = process
+    chp {
+      begin
+        ([] i : 1..HI : true -> print(i))
+      end
+    }
+  end;
+begin
+end ReplSelDetN0cSimple.

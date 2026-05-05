@@ -1,0 +1,14 @@
+interface ReplLoopNdetN5NestedTest;
+  type T <: process ();
+end ReplLoopNdetN5NestedTest.
+
+module ReplLoopNdetN5NestedTest;
+  import ReplLoopNdetN5Nested;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReplLoopNdetN5Nested.T);
+  }
+  end;
+begin
+end ReplLoopNdetN5NestedTest.

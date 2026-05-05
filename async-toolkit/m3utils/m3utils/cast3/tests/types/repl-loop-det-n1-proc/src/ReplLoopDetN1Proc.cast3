@@ -1,0 +1,18 @@
+interface ReplLoopDetN1Proc;
+  type T <: process ();
+end ReplLoopDetN1Proc.
+
+module ReplLoopDetN1Proc;
+  reveal T = process
+    chp {
+      begin
+        procedure dec(-x : bits[8]) : bits[8] = begin dec := x - 1 end dec;
+        var x : bits[8]; begin
+        x := 3;
+        *[ ([] i : 0..0 : x > 0 -> x := dec(x)) ];
+        print(x)
+      end
+    }
+  end;
+begin
+end ReplLoopDetN1Proc.

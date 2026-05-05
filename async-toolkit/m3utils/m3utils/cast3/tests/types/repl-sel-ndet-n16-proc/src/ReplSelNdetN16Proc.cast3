@@ -1,0 +1,18 @@
+interface ReplSelNdetN16Proc;
+  type T <: process ();
+end ReplSelNdetN16Proc.
+
+module ReplSelNdetN16Proc;
+  reveal T = process
+    chp {
+      begin
+        procedure neg(-x : bits[8]) : bits[8] = begin neg := 100 - x end neg;
+        var x : bits[8]; var r : bits[8]; begin
+        x := 11;
+        (: i : 0..15 : i = x -> r := neg(i));
+        print(r)
+      end
+    }
+  end;
+begin
+end ReplSelNdetN16Proc.

@@ -1,0 +1,16 @@
+interface ReplSelDetN16Nested;
+  type T <: process ();
+end ReplSelDetN16Nested.
+
+module ReplSelDetN16Nested;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 10;
+        ([] i : 0..15 : i = x -> ([] j : 0..3 : j = 2 -> print(i + j)))
+      end
+    }
+  end;
+begin
+end ReplSelDetN16Nested.

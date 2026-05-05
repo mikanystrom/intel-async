@@ -1,0 +1,14 @@
+interface ReplSelNdetN1Simple;
+  type T <: process ();
+end ReplSelNdetN1Simple.
+
+module ReplSelNdetN1Simple;
+  reveal T = process
+    chp {
+      begin
+        (: i : 7..7 : true -> print(i))
+      end
+    }
+  end;
+begin
+end ReplSelNdetN1Simple.
