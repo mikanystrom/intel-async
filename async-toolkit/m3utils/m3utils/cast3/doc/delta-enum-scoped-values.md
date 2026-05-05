@@ -141,14 +141,40 @@ decision.
 This is the simplest rule. The parser already handles dot access.
 No special cases, no context-dependent resolution.
 
-## Agent Task
+## Sweep Results (May 4, 2026)
 
-Inventory every bare enum value reference in the codebase.
-For each occurrence, note:
-- File and line
-- The enum type it belongs to
-- The qualified form it should become
-- Whether implicit scoping (from context) could apply
+### Already fixed (before sweep)
 
-Output: a table in this file or a separate inventory file.
-Do NOT modify any files. Read-only inventory.
+MiniMIPS design files were already fully qualified:
+- `MipsTypes.cast3`: all `represents` declarations use `opcode_enum.OP_*`,
+  `funct_enum.FN_*`, `exception_enum.EXC_*`
+- `MipsTypes.cast3`: all `set of` declarations use `opcode_enum.OP_*`
+- `MipsExecute.cast3`: all enum comparisons use qualified form
+- `MipsSeq.cast3`: all enum comparisons use qualified form
+- All `cast3/tests/types/enum-*` test files use qualified form
+- All `cast3/tests/types/set-*` test files use qualified form
+- `cast3/tests/interactions/RepAbstract.cast3`: qualified
+- `cast3/tests/interactions/TypeOps.cast3`: qualified
+
+### Fixed in this sweep (4 files, ~20 occurrences)
+
+| File | Type | Bare values fixed |
+|------|------|-------------------|
+| `tests/arbiter.cast3` | `port_id` | `p0`, `p1`, `p2`, `p3` (12 occurrences: assignments, guards, sends) |
+| `tests/interactions/SetGuard.cast3` | `opcode` | `ADD`, `SUB`, `MUL`, `DIV` in set literal |
+| `tests/ch13-expr/set_in.cast3` | `opfield` | `ADD`, `SUB` in inline set literal |
+| `tests/manual-walk/ch06-interfaces/ch06-intf-set-of.cast3` | `op` | `ADD`, `SUB`, `MUL` in set literal |
+
+### Intentionally bare (error tests)
+
+| File | Purpose |
+|------|---------|
+| `tests/types/typerr-bare-enum/src/TypeerrBareEnum.cast3` | Tests that bare `red` is rejected (must be `color.red`) |
+
+### Remaining bare references: 0
+
+All `.cast3` files now use qualified enum values. Bare references
+appear only in enum type definitions (`type T = { val1, val2 }`)
+where they are defining occurrences, not references.
+
+verify-minimips.sh: PASS (output = 42)

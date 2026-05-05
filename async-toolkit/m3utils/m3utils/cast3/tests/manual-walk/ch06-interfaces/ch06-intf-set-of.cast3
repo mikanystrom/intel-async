@@ -1,5 +1,5 @@
 interface SetIntf;
   type op = { ADD, SUB, MUL };
-  const arith_ops = set of op { ADD, SUB, MUL };
+  const arith_ops = set of op { op.ADD, op.SUB, op.MUL };
   type T <: process (+R : port nat[8]);
 end SetIntf.

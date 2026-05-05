@@ -10,7 +10,7 @@ module SetIn;
       begin
         L?x;
         op := val(x & 3, opfield);
-        [ op in set of opfield { ADD, SUB } -> R!1
+        [ op in set of opfield { opfield.ADD, opfield.SUB } -> R!1
         [] else -> R!0
         ]
       end

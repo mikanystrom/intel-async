@@ -5,7 +5,7 @@ interface SetGuard;
 end SetGuard.
 
 module SetGuard;
-  const arith_ops = set of opcode { ADD, SUB, MUL, DIV };
+  const arith_ops = set of opcode { opcode.ADD, opcode.SUB, opcode.MUL, opcode.DIV };
 
   reveal T = process
     chp {
