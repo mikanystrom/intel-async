@@ -1,5 +1,53 @@
 ; elab-resolve.scm — Type and expression resolution
 ; Depends on: elab-util.scm, elab-const.scm, types.scm, env.scm
+
+;; ===================================================================
+;; 0. S-expression node accessors
+;; ===================================================================
+;;
+;; Accessors for structured AST nodes processed in this file.
+;; These replace bare car/cdr on known node types, per
+;; coding-practices.tex.
+
+;; Generic tag accessor for any tagged S-expression node.
+;; (sexp-tag '(foo bar)) = (car '(foo bar)) = 'foo
+(define (sexp-tag node) (car node))
+
+;; Generic 2nd/3rd/4th/5th element accessors for tagged nodes:
+;;   (node-arg1 '(tag A B C)) = A = (cadr node)
+;;   (node-arg2 '(tag A B C)) = B = (caddr node)
+;;   (node-arg3 '(tag A B C)) = C = (cadddr node)
+;;   (node-arg4 '(tag A B C D)) = D = (car (cddddr node))
+;; Used when a node has positional fields.
+(define (node-arg1 n) (cadr n))
+(define (node-arg2 n) (caddr n))
+(define (node-arg3 n) (cadddr n))
+(define (node-arg4 n) (car (cddddr n)))
+
+;; Node children (everything after tag):
+;; (node-children '(tag A B C)) = (A B C) = (cdr node)
+(define (node-children n) (cdr n))
+
+;; Node rest after position 3: (tag a b c REST...)
+;; (node-rest3 n) = (cdddr n)
+(define (node-rest3 n) (cdddr n))
+
+;; type-def / type-opaque / const-def: (tag "Name" body)
+;; (get-def-name d) = (cadr d)
+(define (get-def-name d) (cadr d))
+;; (get-def-body d) = (caddr d)
+(define (get-def-body d) (caddr d))
+
+;; id node: (id name-or-sym)
+;; (get-id-name node) = (cadr node) for (id NAME)
+(define (get-id-name node) (cadr node))
+
+;; range node: (range lo hi)
+;; (get-range-lo r) = (cadr r) for (range LO hi)
+(define (get-range-lo r) (cadr r))
+;; (get-range-hi r) = (caddr r) for (range lo HI)
+(define (get-range-hi r) (caddr r))
+
 ;; ===================================================================
 ;; Type resolver — concretize type expressions
 ;; ===================================================================
@@ -15,7 +63,7 @@
   (cond
    ((not (pair? texpr)) texpr)
    (else
-    (let ((tag (car texpr)))
+    (let ((tag (sexp-tag texpr)))
       (case tag
         ((boolean)  texpr)
         ((string)   texpr)
@@ -44,7 +92,7 @@
 
         ((record-type)
          `(record-type ,@(map (lambda (f)
-                                (if (and (pair? f) (eq? (car f) 'field))
+                                (if (and (pair? f) (eq? (sexp-tag f) 'field))
                                     `(field ,(cadr f)
                                             ,(resolve-type (caddr f) env))
                                     f))
@@ -90,13 +138,13 @@
          ;; Resolve port/strap types.
          `(process-type ,@(map (lambda (p)
                                  (cond
-                                  ((and (pair? p) (eq? (car p) 'port))
+                                  ((and (pair? p) (eq? (sexp-tag p) 'port))
                                    `(port ,(cadr p) ,(caddr p)
                                           ,(resolve-type (cadddr p) env)))
-                                  ((and (pair? p) (eq? (car p) 'strap-port))
+                                  ((and (pair? p) (eq? (sexp-tag p) 'strap-port))
                                    `(strap-port ,(cadr p) ,(caddr p)
                                                 ,(resolve-type (cadddr p) env)))
-                                  ((and (pair? p) (eq? (car p) 'strap-port-array))
+                                  ((and (pair? p) (eq? (sexp-tag p) 'strap-port-array))
                                    p)  ;; pass through for now
                                   (else p)))
                                (cdr texpr))))
@@ -117,11 +165,11 @@
            (cond
             ((not v) texpr)
             ;; If it resolves to a type-def, extract the type
-            ((and (pair? v) (eq? (car v) 'type-def))
-             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (sexp-tag v) 'type-def))
+             (resolve-type (get-def-body v) env))
             ;; If it resolves to a type-opaque, keep as process-type
-            ((and (pair? v) (eq? (car v) 'type-opaque))
-             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
+             (resolve-type (get-def-body v) env))
             ;; If it's already a concrete type, return it
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
@@ -130,10 +178,10 @@
          (let ((v (env-lookup-qualified env (cadr texpr) (caddr texpr))))
            (cond
             ((not v) texpr)
-            ((and (pair? v) (eq? (car v) 'type-def))
-             (resolve-type (caddr v) env))
-            ((and (pair? v) (eq? (car v) 'type-opaque))
-             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (sexp-tag v) 'type-def))
+             (resolve-type (get-def-body v) env))
+            ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
+             (resolve-type (get-def-body v) env))
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
 
@@ -144,12 +192,12 @@
                 (v (env-lookup env name)))
            (cond
             ((not v) texpr)
-            ((and (pair? v) (eq? (car v) 'type-def))
-             (resolve-type (caddr v) env))
-            ((and (pair? v) (eq? (car v) 'type-opaque))
-             (resolve-type (caddr v) env))
+            ((and (pair? v) (eq? (sexp-tag v) 'type-def))
+             (resolve-type (get-def-body v) env))
+            ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
+             (resolve-type (get-def-body v) env))
             ;; Module used as type — error
-            ((and (pair? v) (eq? (car v) 'module))
+            ((and (pair? v) (eq? (sexp-tag v) 'module))
              (elab-error (string-append
               "Type error: '" name "' is a module, not a type."))
              texpr)
@@ -200,10 +248,10 @@
                           intf-name "'."))
                          texpr)
                         (else texpr))))
-                    ((and (pair? v) (eq? (car v) 'type-def))
-                     (resolve-type (caddr v) env))
-                    ((and (pair? v) (eq? (car v) 'type-opaque))
-                     (resolve-type (caddr v) env))
+                    ((and (pair? v) (eq? (sexp-tag v) 'type-def))
+                     (resolve-type (get-def-body v) env))
+                    ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
+                     (resolve-type (get-def-body v) env))
                     (else texpr)))))))
 
         ;; inst-qualified-type / inst-type: Interface(params).T
@@ -224,7 +272,7 @@
                                       (string-append "generic-interface:" intf-name))
                                     (env-lookup env intf-name))))
                    (if (and generic (pair? generic)
-                            (eq? (car generic) 'generic-interface))
+                            (eq? (sexp-tag generic) 'generic-interface))
                        ;; Instantiate generic, look up the type member
                        (let* ((params-clause (caddr generic))
                               (formals (cdr params-clause))
@@ -244,7 +292,7 @@
                                      (let ((ir (env-lookup env
                                                  (if (string? actual) actual
                                                      (if (and (pair? actual)
-                                                              (eq? (car actual) 'id))
+                                                              (eq? (sexp-tag actual) 'id))
                                                          (let ((rn (cadr actual)))
                                                            (if (symbol? rn) (symbol->string rn) rn))
                                                          "")))))
@@ -294,7 +342,7 @@
   (if (and (pair? formals-clause) (eq? (car formals-clause) 'formals))
       `(formals
         ,@(map (lambda (f)
-                 (if (and (pair? f) (eq? (car f) 'formal))
+                 (if (and (pair? f) (eq? (sexp-tag f) 'formal))
                      (let* ((name (cadr f))
                             (dir (caddr f))
                             (ty (cadddr f))
@@ -324,7 +372,7 @@
   (cond
    ((not (pair? expr)) expr)
    (else
-    (let ((tag (car expr)))
+    (let ((tag (sexp-tag expr)))
       (case tag
         ;; Ident — try to resolve if it's a const
         ((id)
@@ -336,16 +384,16 @@
             ((number? v) v)
             ((boolean? v) v)
             ;; Set-literal bound directly
-            ((and (pair? v) (eq? (car v) 'set-literal)) v)
-            ((and (pair? v) (eq? (car v) 'const-def))
+            ((and (pair? v) (eq? (sexp-tag v) 'set-literal)) v)
+            ((and (pair? v) (eq? (sexp-tag v) 'const-def))
              (let ((cv (eval-const (caddr v) env)))
                (cond ((number? cv) cv)
                      ((boolean? cv) cv)
                      ;; Set-literal: return as-is (used by set-member)
-                     ((and (pair? cv) (eq? (car cv) 'set-literal)) cv)
+                     ((and (pair? cv) (eq? (sexp-tag cv) 'set-literal)) cv)
                      ;; Raw value might be a set-literal
                      (else (let ((raw (caddr v)))
-                             (if (and (pair? raw) (eq? (car raw) 'set-literal))
+                             (if (and (pair? raw) (eq? (sexp-tag raw) 'set-literal))
                                  raw
                                  expr))))))
             (else expr))))
@@ -357,7 +405,7 @@
             ((not v) expr)
             ((number? v) v)
             ((boolean? v) v)
-            ((and (pair? v) (eq? (car v) 'const-def))
+            ((and (pair? v) (eq? (sexp-tag v) 'const-def))
              (let ((cv (eval-const (caddr v) env)))
                (cond ((number? cv) cv)
                      ((boolean? cv) cv)
@@ -424,7 +472,7 @@
         ;; New format: (const (id name) value) — extract name from (id ...)
         ((const-def const)
          (let* ((raw-name (cadr expr))
-                (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                (name (if (and (pair? raw-name) (eq? (sexp-tag raw-name) 'id))
                           (let ((n (cadr raw-name)))
                             (if (symbol? n) (symbol->string n) n))
                           raw-name))
@@ -443,11 +491,11 @@
         ((assign ghost-assign)
          ;; Check: assignment to const is an error
          (let ((lhs (cadr expr)))
-           (if (and (pair? lhs) (eq? (car lhs) 'id))
+           (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
                (let* ((raw-n (cadr lhs))
                       (n (if (symbol? raw-n) (symbol->string raw-n) raw-n))
                       (v (env-lookup env n)))
-                 (if (and v (pair? v) (eq? (car v) 'const-def))
+                 (if (and v (pair? v) (eq? (sexp-tag v) 'const-def))
                      (elab-error (string-append
                       "Semantic error: assignment to constant '"
                       n "'."))))))
@@ -663,7 +711,7 @@
          (let* ((base (cadr expr))
                 (raw-field (caddr expr))
                 (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
-                (base-name (and (pair? base) (eq? (car base) 'id)
+                (base-name (and (pair? base) (eq? (sexp-tag base) 'id)
                                 (let ((rn (cadr base)))
                                   (if (symbol? rn) (symbol->string rn) rn))))
                 (ir (and base-name (env-lookup env base-name))))
@@ -775,14 +823,14 @@
                 (proc-name (cond
                             ((string? callee) callee)
                             ((symbol? callee) (symbol->string callee))
-                            ((and (pair? callee) (eq? (car callee) 'id))
+                            ((and (pair? callee) (eq? (sexp-tag callee) 'id))
                              (let ((rn (cadr callee)))
                                (if (symbol? rn) (symbol->string rn) rn)))
                             (else #f)))
                 (proc-def (and proc-name (env-lookup env proc-name)))
                 (actuals (cddr expr))
                 (n-actuals (length actuals)))
-           (if (and proc-def (pair? proc-def) (eq? (car proc-def) 'func-def))
+           (if (and proc-def (pair? proc-def) (eq? (sexp-tag proc-def) 'func-def))
                (let* ((formals-clause (caddr proc-def))
                       (formals (if (and (pair? formals-clause)
                                         (eq? (car formals-clause) 'formals))
@@ -889,7 +937,7 @@
         (let ((item (car items)))
           (if (not (pair? item))
               (loop (cdr items) acc)
-              (case (car item)
+              (case (sexp-tag item)
                 ((chan-decl)
                  ;; New format: (chan-decl "name" (slack expr))
                  ;; Old format: (chan-decl "name" type-expr [(slack expr)])
@@ -960,7 +1008,7 @@
                    (let ((orig-intf-name
                            (cond
                             ((and (pair? proc-type-expr)
-                                  (eq? (car proc-type-expr) 'qualified-type))
+                                  (eq? (sexp-tag proc-type-expr) 'qualified-type))
                              (cadr proc-type-expr))
                             ((and (pair? proc-type-expr)
                                   (memq (car proc-type-expr)
@@ -968,10 +1016,10 @@
                              (cadr proc-type-expr))
                             ;; Structured name: (member-access (id Mod) field)
                             ((and (pair? proc-type-expr)
-                                  (eq? (car proc-type-expr) 'member-access)
+                                  (eq? (sexp-tag proc-type-expr) 'member-access)
                                   (pair? (cadr proc-type-expr))
-                                  (eq? (car (cadr proc-type-expr)) 'id))
-                             (let ((n (cadr (cadr proc-type-expr))))
+                                  (eq? (sexp-tag (node-arg1 proc-type-expr)) 'id))
+                             (let ((n (get-id-name (node-arg1 proc-type-expr))))
                                (if (symbol? n) (symbol->string n) n)))
                             (else #f))))
                    (loop (cdr items)
@@ -1037,7 +1085,7 @@
   (if (not (and (pair? proc-type) (eq? (car proc-type) 'process-type)))
       (cons '() bindings)
       (let* ((strap-ports
-              (filter (lambda (p) (and (pair? p) (eq? (car p) 'strap-port)))
+              (filter (lambda (p) (and (pair? p) (eq? (sexp-tag p) 'strap-port)))
                       (cdr proc-type)))
              (n-straps (length strap-ports)))
         (if (= n-straps 0)
@@ -1150,7 +1198,7 @@
 (define (check-no-var-refs! decl-name body var-names)
   (if (and (pair? body) (not (null? var-names)))
       (cond
-        ((and (eq? (car body) 'id)
+        ((and (eq? (sexp-tag body) 'id)
               (let ((rn (cadr body)))
                 (member (if (symbol? rn) (symbol->string rn) rn) var-names)))
          (let ((rn (cadr body)))
@@ -1174,7 +1222,7 @@
   ;; body is a list of blocks: (chp ...), (subcells ...), (prs ...), (env ...)
   (map (lambda (block)
          (if (not (pair? block)) block
-             (case (car block)
+             (case (sexp-tag block)
                ((chp)
                 ;; A CHP block has top-level task/proc decls followed by
                 ;; a chp-block with var declarations and executable code.
@@ -1220,7 +1268,7 @@
 ;; downstream tools (interpreter, synthesis) can see them.
 (define (resolve-chp-item item env)
   (if (not (pair? item)) item
-      (case (car item)
+      (case (sexp-tag item)
         ((chp-proc-def)
          ;; (chp-proc-def name formals ret-type body-stmt)
          (let* ((name (cadr item))
@@ -1273,7 +1321,7 @@
 ;; Adds bindings to the block's env and returns resolved decl.
 (define (resolve-block-decl decl env)
   (if (not (pair? decl)) decl
-      (case (car decl)
+      (case (sexp-tag decl)
         ((var-decl)
          (let ((resolved `(var-decl ,(cadr decl) ,(resolve-type (caddr decl) env))))
            (env-bind! env (cadr decl) (resolve-type (caddr decl) env))
@@ -1297,7 +1345,7 @@
          ;; Constant declaration inside block scope — evaluate at elaboration time
          ;; New format: (const (id name) value) — extract name from (id ...)
          (let* ((raw-name (cadr decl))
-                (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
+                (name (if (and (pair? raw-name) (eq? (sexp-tag raw-name) 'id))
                           (let ((n (cadr raw-name)))
                             (if (symbol? n) (symbol->string n) n))
                           raw-name))
@@ -1357,7 +1405,7 @@
      (cond
       ((string? name-spec)
        (env-from-import! env ir name-spec))
-      ((and (pair? name-spec) (eq? (car name-spec) 'as))
+      ((and (pair? name-spec) (eq? (sexp-tag name-spec) 'as))
        (env-from-import! env ir (cadr name-spec) (caddr name-spec)))
       (else
        (elab-error (string-append
