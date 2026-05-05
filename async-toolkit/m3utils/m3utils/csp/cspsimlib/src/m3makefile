@@ -78,6 +78,7 @@ template("intops")
 
 Interface ("CspRemoteChannel")
 Interface ("CastChpBindings")
+Module    ("MpzStack")
 
 Table ("TextRemoteChannel", "Text", "CspRemoteChannel")
 
