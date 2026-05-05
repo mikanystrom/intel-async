@@ -14,6 +14,72 @@
 ;;; SPDX-License-Identifier: Apache-2.0
 
 ;; ====================================================================
+;; Node accessors for structured S-expressions used in this file
+;; ====================================================================
+;;
+;; See coding-practices.tex: use accessors, not bare car/cdr.
+
+;; --- ident: (ident NAME) ---
+(define (ident-name e) (cadr e))
+;; --- Literal: (int-lit VALUE) / (hex-lit VALUE) / (bool-lit VALUE) / (string-lit VALUE) ---
+(define (lit-value e) (cadr e))
+;; --- Binary expression: (OP LEFT RIGHT) ---
+(define (binop-left e) (cadr e))
+(define (binop-right e) (caddr e))
+;; --- Unary expression: (OP ARG) ---
+(define (unop-arg e) (cadr e))
+;; --- field-access: (field-access BASE FIELD) ---
+(define (field-access-base e) (cadr e))
+(define (field-access-field e) (caddr e))
+;; --- array-access: (array-access BASE INDEX) ---
+(define (array-access-base e) (cadr e))
+(define (array-access-index e) (caddr e))
+;; --- array-slice: (array-slice BASE LO HI) ---
+(define (array-slice-base e) (cadr e))
+(define (array-slice-lo e) (caddr e))
+(define (array-slice-hi e) (cadddr e))
+;; --- bit-range: (bit-range EXPR HI LO) ---
+(define (bit-range-base e) (cadr e))
+(define (bit-range-hi e) (caddr e))
+(define (bit-range-lo e) (cadddr e))
+;; --- call: (call NAME ARGS...) ---
+(define (call-name e) (cadr e))
+(define (call-args e) (cddr e))
+;; --- call-qualified: (call-qualified INTF FUNC ARGS...) ---
+(define (call-qualified-intf e) (cadr e))
+(define (call-qualified-func e) (caddr e))
+(define (call-qualified-args e) (cdddr e))
+;; --- cond-expr: (cond-expr TEST THEN ELSE) ---
+(define (cond-expr-test e) (cadr e))
+(define (cond-expr-then e) (caddr e))
+(define (cond-expr-else e) (cadddr e))
+;; --- assign: (assign LHS RHS) --- also ghost-assign
+(define (assign-lhs s) (cadr s))
+(define (assign-rhs s) (caddr s))
+;; --- send: (send CHAN VAL) ---
+(define (send-chan s) (cadr s))
+(define (send-val s) (caddr s))
+;; --- recv: (recv CHAN VAR) ---
+(define (recv-chan s) (cadr s))
+(define (recv-var s) (caddr s))
+;; --- var-decl: (var-decl NAME ...) ---
+(define (var-decl-name s) (cadr s))
+;; --- var-decl-init: (var-decl-init NAME TYPE INIT) ---
+(define (var-decl-init-val s) (cadddr s))
+;; --- def-name: (chp-proc-def NAME ...) etc. ---
+(define (def-name d) (cadr d))
+;; --- breakpoint: (PRED LABEL) ---
+(define (breakpoint-pred bp) (car bp))
+(define (breakpoint-label bp) (cadr bp))
+;; --- result: (done ENV) ---
+(define (result-env r) (cadr r))
+;; --- vec-array: (vec-array TYPE VECTOR) ---
+(define (vec-array-vector va) (caddr va))
+;; --- design-first-proc: (flat-design PROC ...) ---
+(define (design-first-proc d) (cadr d))
+
+
+;; ====================================================================
 ;; Phase 1: Core hook and trace
 ;; ====================================================================
 
@@ -49,71 +115,71 @@
    (else
     (let ((tag (car e)))
       (case tag
-        ((ident)      (cadr e))
-        ((int-lit)    (number->string (cadr e)))
-        ((hex-lit)    (string-append "0x" (number->string (cadr e) 16)))
-        ((bool-lit)   (if (cadr e) "true" "false"))
-        ((string-lit) (cadr e))
-        ((add)  (string-append (pp-expr (cadr e)) " + "  (pp-expr (caddr e))))
-        ((sub)  (string-append (pp-expr (cadr e)) " - "  (pp-expr (caddr e))))
-        ((mul)  (string-append (pp-expr (cadr e)) " * "  (pp-expr (caddr e))))
-        ((div)  (string-append (pp-expr (cadr e)) " / "  (pp-expr (caddr e))))
-        ((mod)  (string-append (pp-expr (cadr e)) " % "  (pp-expr (caddr e))))
-        ((exp)  (string-append (pp-expr (cadr e)) " ** " (pp-expr (caddr e))))
-        ((eq)   (string-append (pp-expr (cadr e)) " = "  (pp-expr (caddr e))))
-        ((ne)   (string-append (pp-expr (cadr e)) " # "  (pp-expr (caddr e))))
-        ((lt)   (string-append (pp-expr (cadr e)) " < "  (pp-expr (caddr e))))
-        ((gt)   (string-append (pp-expr (cadr e)) " > "  (pp-expr (caddr e))))
-        ((le)   (string-append (pp-expr (cadr e)) " <= " (pp-expr (caddr e))))
-        ((ge)   (string-append (pp-expr (cadr e)) " >= " (pp-expr (caddr e))))
-        ((bit-and) (string-append (pp-expr (cadr e)) " & "  (pp-expr (caddr e))))
-        ((bit-or)  (string-append (pp-expr (cadr e)) " | "  (pp-expr (caddr e))))
-        ((bit-xor) (string-append (pp-expr (cadr e)) " ^ "  (pp-expr (caddr e))))
-        ((lshift)  (string-append (pp-expr (cadr e)) " << " (pp-expr (caddr e))))
-        ((rshift)  (string-append (pp-expr (cadr e)) " >> " (pp-expr (caddr e))))
-        ((&&)   (string-append (pp-expr (cadr e)) " && " (pp-expr (caddr e))))
-        ((||)   (string-append (pp-expr (cadr e)) " || " (pp-expr (caddr e))))  ;; |
-        ((neg)      (string-append "-" (pp-expr (cadr e))))
-        ((bit-not)  (string-append "~" (pp-expr (cadr e))))
-        ((not)      (string-append "~" (pp-expr (cadr e))))
-        ((pos)      (pp-expr (cadr e)))
+        ((ident)      (ident-name e))
+        ((int-lit)    (number->string (lit-value e)))
+        ((hex-lit)    (string-append "0x" (number->string (lit-value e) 16)))
+        ((bool-lit)   (if (lit-value e) "true" "false"))
+        ((string-lit) (lit-value e))
+        ((add)  (string-append (pp-expr (binop-left e)) " + "  (pp-expr (binop-right e))))
+        ((sub)  (string-append (pp-expr (binop-left e)) " - "  (pp-expr (binop-right e))))
+        ((mul)  (string-append (pp-expr (binop-left e)) " * "  (pp-expr (binop-right e))))
+        ((div)  (string-append (pp-expr (binop-left e)) " / "  (pp-expr (binop-right e))))
+        ((mod)  (string-append (pp-expr (binop-left e)) " % "  (pp-expr (binop-right e))))
+        ((exp)  (string-append (pp-expr (binop-left e)) " ** " (pp-expr (binop-right e))))
+        ((eq)   (string-append (pp-expr (binop-left e)) " = "  (pp-expr (binop-right e))))
+        ((ne)   (string-append (pp-expr (binop-left e)) " # "  (pp-expr (binop-right e))))
+        ((lt)   (string-append (pp-expr (binop-left e)) " < "  (pp-expr (binop-right e))))
+        ((gt)   (string-append (pp-expr (binop-left e)) " > "  (pp-expr (binop-right e))))
+        ((le)   (string-append (pp-expr (binop-left e)) " <= " (pp-expr (binop-right e))))
+        ((ge)   (string-append (pp-expr (binop-left e)) " >= " (pp-expr (binop-right e))))
+        ((bit-and) (string-append (pp-expr (binop-left e)) " & "  (pp-expr (binop-right e))))
+        ((bit-or)  (string-append (pp-expr (binop-left e)) " | "  (pp-expr (binop-right e))))
+        ((bit-xor) (string-append (pp-expr (binop-left e)) " ^ "  (pp-expr (binop-right e))))
+        ((lshift)  (string-append (pp-expr (binop-left e)) " << " (pp-expr (binop-right e))))
+        ((rshift)  (string-append (pp-expr (binop-left e)) " >> " (pp-expr (binop-right e))))
+        ((&&)   (string-append (pp-expr (binop-left e)) " && " (pp-expr (binop-right e))))
+        ((||)   (string-append (pp-expr (binop-left e)) " || " (pp-expr (binop-right e))))  ;; |
+        ((neg)      (string-append "-" (pp-expr (unop-arg e))))
+        ((bit-not)  (string-append "~" (pp-expr (unop-arg e))))
+        ((not)      (string-append "~" (pp-expr (unop-arg e))))
+        ((pos)      (pp-expr (unop-arg e)))
         ((field-access)
-         (string-append (pp-expr (cadr e)) "." (caddr e)))
+         (string-append (pp-expr (field-access-base e)) "." (field-access-field e)))
         ((array-access)
-         (string-append (pp-expr (cadr e)) "[" (pp-expr (caddr e)) "]"))
+         (string-append (pp-expr (array-access-base e)) "[" (pp-expr (array-access-index e)) "]"))
         ((array-slice)
-         (string-append (pp-expr (cadr e)) "["
-                        (pp-expr (caddr e)) ".." (pp-expr (cadddr e)) "]"))
+         (string-append (pp-expr (array-slice-base e)) "["
+                        (pp-expr (array-slice-lo e)) ".." (pp-expr (array-slice-hi e)) "]"))
         ((bit-range)
-         (string-append (pp-expr (cadr e)) "{"
-                        (pp-expr (caddr e)) ":" (pp-expr (cadddr e)) "}"))
-        ((probe)  (string-append "#" (pp-expr (cadr e))))
-        ((number) (string-append "number(" (pp-expr (cadr e)) ")"))
+         (string-append (pp-expr (bit-range-base e)) "{"
+                        (pp-expr (bit-range-hi e)) ":" (pp-expr (bit-range-lo e)) "}"))
+        ((probe)  (string-append "#" (pp-expr (unop-arg e))))
+        ((number) (string-append "number(" (pp-expr (unop-arg e)) ")"))
         ((call)
-         (let ((name (cadr e))
-               (args (cddr e)))
+         (let ((name (call-name e))
+               (args (call-args e)))
            (string-append name "("
                           (pp-expr-list args) ")")))
         ((call-qualified)
-         (string-append (cadr e) "." (caddr e) "("
-                        (pp-expr-list (cdddr e)) ")"))
+         (string-append (call-qualified-intf e) "." (call-qualified-func e) "("
+                        (pp-expr-list (call-qualified-args e)) ")"))
         ((nondet) "_")
         ((none)   "none")
         ((cond-expr)
-         (string-append "(? " (pp-expr (cadr e)) " -> "
-                        (pp-expr (caddr e)) " : "
-                        (pp-expr (cadddr e)) ")"))
-        ((first)    (string-append "first(" (pp-expr (cadr e)) ")"))
-        ((last)     (string-append "last(" (pp-expr (cadr e)) ")"))
-        ((bitsize)  (string-append "bitsize(" (pp-expr (cadr e)) ")"))
-        ((bytesize) (string-append "bytesize(" (pp-expr (cadr e)) ")"))
-        ((abstract) (string-append "abstract(" (pp-expr (cadr e)) ")"))
-        ((val)     (string-append "val(" (pp-expr (cadr e)) ", "
-                                  (pp-expr (caddr e)) ")"))
-        ((rep)     (string-append "rep(" (pp-expr (cadr e)) ", "
-                                  (pp-expr (caddr e)) ")"))
-        ((decode)  (string-append "decode(" (pp-expr (cadr e)) ", "
-                                  (pp-expr (caddr e)) ")"))
+         (string-append "(? " (pp-expr (cond-expr-test e)) " -> "
+                        (pp-expr (cond-expr-then e)) " : "
+                        (pp-expr (cond-expr-else e)) ")"))
+        ((first)    (string-append "first(" (pp-expr (unop-arg e)) ")"))
+        ((last)     (string-append "last(" (pp-expr (unop-arg e)) ")"))
+        ((bitsize)  (string-append "bitsize(" (pp-expr (unop-arg e)) ")"))
+        ((bytesize) (string-append "bytesize(" (pp-expr (unop-arg e)) ")"))
+        ((abstract) (string-append "abstract(" (pp-expr (unop-arg e)) ")"))
+        ((val)     (string-append "val(" (pp-expr (binop-left e)) ", "
+                                  (pp-expr (binop-right e)) ")"))
+        ((rep)     (string-append "rep(" (pp-expr (binop-left e)) ", "
+                                  (pp-expr (binop-right e)) ")"))
+        ((decode)  (string-append "decode(" (pp-expr (binop-left e)) ", "
+                                  (pp-expr (binop-right e)) ")"))
         (else (stringify e)))))))
 
 (define (pp-expr-list exprs)
@@ -132,48 +198,48 @@
       (let ((tag (car stmt)))
         (case tag
           ((assign)
-           (string-append "assign " (pp-lhs (cadr stmt))
-                          " := " (pp-expr (caddr stmt))))
+           (string-append "assign " (pp-lhs (assign-lhs stmt))
+                          " := " (pp-expr (assign-rhs stmt))))
           ((send)
-           (string-append (pp-expr (cadr stmt)) "!"
-                          (pp-expr (caddr stmt))))
+           (string-append (pp-expr (send-chan stmt)) "!"
+                          (pp-expr (send-val stmt))))
           ((recv)
-           (string-append (pp-expr (cadr stmt)) "?"
-                          (pp-lhs (caddr stmt))))
+           (string-append (pp-expr (recv-chan stmt)) "?"
+                          (pp-lhs (recv-var stmt))))
           ((recv-discard)
            (string-append (pp-expr (cadr stmt)) "?"))
           ((skip) "skip")
           ((abort) "abort")
           ((print)
-           (string-append "print(" (pp-expr (cadr stmt)) ")"))
+           (string-append "print(" (pp-expr (unop-arg stmt)) ")"))
           ((assert)
-           (string-append "assert(" (pp-expr (cadr stmt)) ")"))
+           (string-append "assert(" (pp-expr (unop-arg stmt)) ")"))
           ((var-decl)
-           (string-append "var " (cadr stmt)))
+           (string-append "var " (var-decl-name stmt)))
           ((var-decl-init)
-           (string-append "var " (cadr stmt) " := "
-                          (pp-expr (cadddr stmt))))
+           (string-append "var " (var-decl-name stmt) " := "
+                          (pp-expr (var-decl-init-val stmt))))
           ((ghost-assign)
-           (string-append "ghost " (pp-lhs (cadr stmt))
-                          " := " (pp-expr (caddr stmt))))
+           (string-append "ghost " (pp-lhs (assign-lhs stmt))
+                          " := " (pp-expr (assign-rhs stmt))))
           ((call)
-           (string-append (cadr stmt) "("
-                          (pp-expr-list (cddr stmt)) ")"))
+           (string-append (call-name stmt) "("
+                          (pp-expr-list (call-args stmt)) ")"))
           ((seq) "seq { ... }")
           ((par) "par { ... }")
           ((loop) "loop { ... }")
           ((sel det-sel ndet-sel) "selection [ ... ]")
           ((simple-if) "if [ ... ]")
           ((chp-proc-def)
-           (string-append "procedure " (cadr stmt)))
+           (string-append "procedure " (def-name stmt)))
           ((chp-task-def)
-           (string-append "task " (cadr stmt)))
+           (string-append "task " (def-name stmt)))
           ((chp-block) "begin ... end")
           ((block)     "begin ... end")
           ((post-inc)
-           (string-append (pp-expr (cadr stmt)) "++"))
+           (string-append (pp-expr (unop-arg stmt)) "++"))
           ((post-dec)
-           (string-append (pp-expr (cadr stmt)) "--"))
+           (string-append (pp-expr (unop-arg stmt)) "--"))
           (else (stringify stmt))))))
 
 ;; ====================================================================
@@ -228,8 +294,8 @@
 (define (debug-trace-value stmt env)
   ;; After an assign, show the resulting value
   (if (and *debug-trace-on* (pair? stmt) (eq? (car stmt) 'assign))
-      (let* ((lhs (cadr stmt))
-             (name (cond ((and (pair? lhs) (eq? (car lhs) 'ident)) (cadr lhs))
+      (let* ((lhs (assign-lhs stmt))
+             (name (cond ((and (pair? lhs) (eq? (car lhs) 'ident)) (ident-name lhs))
                          (else #f))))
         (if name
             (let ((val (env-lookup-or-not-found env name)))
@@ -328,7 +394,7 @@
   ;; Format a value for display, with compact array formatting.
   (cond
    ((vec-array? val)
-    (let* ((vec (caddr val))
+    (let* ((vec (vec-array-vector val))
            (len (vector-length vec)))
       (if (<= len 32)
           ;; Small array: show all elements
@@ -368,8 +434,8 @@
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'assign)
-          (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident)
-          (equal? (cadr (cadr stmt)) varname)))
+          (pair? (assign-lhs stmt)) (eq? (car (assign-lhs stmt)) 'ident)
+          (equal? (ident-name (assign-lhs stmt)) varname)))
    (string-append "write " varname)))
 
 (define (debug-break-at-step n)
@@ -381,23 +447,23 @@
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'call)
-          (equal? (cadr stmt) procname)))
+          (equal? (call-name stmt) procname)))
    (string-append "call " procname)))
 
 (define (debug-break-on-send chan)
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'send)
-          (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident)
-          (equal? (cadr (cadr stmt)) chan)))
+          (pair? (send-chan stmt)) (eq? (car (send-chan stmt)) 'ident)
+          (equal? (ident-name (send-chan stmt)) chan)))
    (string-append "send " chan)))
 
 (define (debug-break-on-recv chan)
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'recv)
-          (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident)
-          (equal? (cadr (cadr stmt)) chan)))
+          (pair? (recv-chan stmt)) (eq? (car (recv-chan stmt)) 'ident)
+          (equal? (ident-name (recv-chan stmt)) chan)))
    (string-append "recv " chan)))
 
 (define (debug-check-breakpoints stmt env)
@@ -405,7 +471,7 @@
   (let loop ((bps *debug-breakpoints*))
     (cond
      ((null? bps) #f)
-     (((car (car bps)) stmt env) (cadr (car bps)))
+     (((breakpoint-pred (car bps)) stmt env) (breakpoint-label (car bps)))
      (else (loop (cdr bps))))))
 
 ;; ====================================================================
@@ -493,7 +559,7 @@
 
         ;; Track call entry/exit
         (if (and (pair? stmt) (eq? (car stmt) 'call))
-            (debug-push-call (cadr stmt)))
+            (debug-push-call (call-name stmt)))
 
         ;; Trace output (before execution)
         (debug-trace-stmt stmt env)
@@ -582,8 +648,8 @@
           ;; Post-execution: show value for assigns
           (if (and (pair? result) (eq? (car result) 'done))
               (begin
-                (debug-trace-value stmt (cadr result))
-                (debug-check-watches (cadr result))))
+                (debug-trace-value stmt (result-env result))
+                (debug-check-watches (result-env result))))
 
           ;; Track call exit
           (if (and (pair? stmt) (eq? (car stmt) 'call)
@@ -630,8 +696,8 @@
 
 (define (debug-run-single-process design channel-inputs max-steps . opt)
   ;; Extract process name from design
-  (let ((proc (cadr design)))
-    (set! *debug-process-name* (if (pair? proc) (cadr proc) "?"))
+  (let ((proc (design-first-proc design)))
+    (set! *debug-process-name* (if (pair? proc) (def-name proc) "?"))
     (apply *original-run-single-process*
            (cons design (cons channel-inputs (cons max-steps opt))))))
 
@@ -687,7 +753,7 @@
   ;; Compact value formatting for trace output.
   (cond
    ((vec-array? v)
-    (string-append "<array[" (number->string (vector-length (caddr v))) "]>"))
+    (string-append "<array[" (number->string (vector-length (vec-array-vector v))) "]>"))
    ((array-slice-view? v)
     (string-append "<slice[" (number->string (array-slice-view-length v)) "]>"))
    ((and (pair? v) (pair? (car v)) (string? (caar v)))
@@ -726,8 +792,8 @@
            (or (eq? *debug-trace-mode* 'all)
                (eq? *debug-trace-mode* 'calls)))
       (if (and (pair? stmt) (eq? (car stmt) 'call))
-          (let* ((proc-name (cadr stmt))
-                 (raw-args (cddr stmt))
+          (let* ((proc-name (call-name stmt))
+                 (raw-args (call-args stmt))
                  (step-s (let ((s (number->string *debug-step-counter*)))
                            (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s))))))
                  (arg-strs (map (lambda (a)
@@ -752,7 +818,7 @@
                (pair? result) (eq? (car result) 'done))
           (let ((step-s (let ((s (number->string *debug-step-counter*)))
                           (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
-            (display (string-append "[" step-s ":return] " (cadr stmt) " => done"))
+            (display (string-append "[" step-s ":return] " (call-name stmt) " => done"))
             (newline)))))
 
 ;; ====================================================================
@@ -799,19 +865,19 @@
       (let ((tag (car stmt)))
         (cond
          ((eq? tag 'send)
-          (let ((chan-name (if (and (pair? (cadr stmt))
-                                   (eq? (car (cadr stmt)) 'ident))
-                              (cadr (cadr stmt)) #f)))
+          (let ((chan-name (if (and (pair? (send-chan stmt))
+                                   (eq? (car (send-chan stmt)) 'ident))
+                              (ident-name (send-chan stmt)) #f)))
             (if (and chan-name (member chan-name *debug-channel-watches*))
-                (let ((val (*original-eval-expr-debug* (caddr stmt) env channels))
+                (let ((val (*original-eval-expr-debug* (send-val stmt) env channels))
                       (step-s (let ((s (number->string *debug-step-counter*)))
                                 (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
                   (display (string-append "[" step-s ":chan] " chan-name " ! " (debug-format-val val)))
                   (newline)))))
          ((eq? tag 'recv)
-          (let ((chan-name (if (and (pair? (cadr stmt))
-                                   (eq? (car (cadr stmt)) 'ident))
-                              (cadr (cadr stmt)) #f)))
+          (let ((chan-name (if (and (pair? (recv-chan stmt))
+                                   (eq? (car (recv-chan stmt)) 'ident))
+                              (ident-name (recv-chan stmt)) #f)))
             (if (and chan-name (member chan-name *debug-channel-watches*))
                 (let ((step-s (let ((s (number->string *debug-step-counter*)))
                                 (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
@@ -873,7 +939,7 @@
         ;; Track call entry
         (if (and (pair? stmt) (eq? (car stmt) 'call))
             (begin
-              (debug-push-call (cadr stmt))
+              (debug-push-call (call-name stmt))
               (debug-trace-call-entry stmt env channels)))
 
         ;; Channel watch
@@ -963,8 +1029,8 @@
           ;; Post-execution: show value for assigns
           (if (and (pair? result) (eq? (car result) 'done))
               (begin
-                (debug-trace-value stmt (cadr result))
-                (debug-check-watches (cadr result))))
+                (debug-trace-value stmt (result-env result))
+                (debug-check-watches (result-env result))))
 
           ;; Track call exit + return trace
           (if (and (pair? stmt) (eq? (car stmt) 'call))
