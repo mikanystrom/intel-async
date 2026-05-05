@@ -12,6 +12,10 @@
 
 set -euo pipefail
 
+# Tmux socket — agents run on this server
+TMUX_SOCK="${TMUX_SOCK:-/private/tmp/tmux-501/manager}"
+TMUX="tmux -S $TMUX_SOCK"
+
 AGENT_USER="cast3dev"
 AGENT_HOME="/Users/${AGENT_USER}"
 AGENT_REPO="${AGENT_HOME}/repo/async-toolkit/m3utils/m3utils"
@@ -31,19 +35,19 @@ start)
     for agent in $AGENTS; do
         SESSION="agent-${agent}"
         REPO_DIR="$(agent_dir "$agent")"
-        if tmux has-session -t "$SESSION" 2>/dev/null; then
+        if $TMUX has-session -t "$SESSION" 2>/dev/null; then
             echo "Session $SESSION already exists, skipping."
         else
-            tmux new-session -d -s "$SESSION" -c "$REPO_DIR"
+            $TMUX new-session -d -s "$SESSION" -c "$REPO_DIR"
             # Long scrollback for debugging
-            tmux set-option -t "$SESSION" history-limit 50000
+            $TMUX set-option -t "$SESSION" history-limit 50000
             # Log all output to file for post-mortem analysis
             local logdir="${TMPDIR:-/tmp}/cast3-agent-logs"
             mkdir -p "$logdir"
-            tmux pipe-pane -t "$SESSION" "cat >> ${logdir}/agent-${agent}.log"
+            $TMUX pipe-pane -t "$SESSION" "cat >> ${logdir}/agent-${agent}.log"
             # Small delay to let the session initialize
             sleep 0.5
-            tmux send-keys -t "$SESSION" "$CLAUDE_CMD" Enter
+            $TMUX send-keys -t "$SESSION" "$CLAUDE_CMD" Enter
             echo "Started $SESSION (worktree: $REPO_DIR, log: ${logdir}/agent-${agent}.log)"
         fi
     done
@@ -57,8 +61,8 @@ start)
 stop)
     for agent in $AGENTS; do
         SESSION="agent-${agent}"
-        if tmux has-session -t "$SESSION" 2>/dev/null; then
-            tmux kill-session -t "$SESSION"
+        if $TMUX has-session -t "$SESSION" 2>/dev/null; then
+            $TMUX kill-session -t "$SESSION"
             echo "Killed $SESSION"
         else
             echo "$SESSION not running"
@@ -70,11 +74,11 @@ status)
     echo "=== Agent Sessions ==="
     for agent in $AGENTS; do
         SESSION="agent-${agent}"
-        if tmux has-session -t "$SESSION" 2>/dev/null; then
+        if $TMUX has-session -t "$SESSION" 2>/dev/null; then
             echo ""
             echo "--- Agent ${agent^^} ($SESSION) ---"
             # Show last 5 lines of the pane
-            tmux capture-pane -t "$SESSION" -p | tail -5
+            $TMUX capture-pane -t "$SESSION" -p | tail -5
         else
             echo "Agent ${agent^^}: not running"
         fi
@@ -97,7 +101,7 @@ send)
         exit 1
     fi
     SESSION="agent-${AGENT}"
-    if ! tmux has-session -t "$SESSION" 2>/dev/null; then
+    if ! $TMUX has-session -t "$SESSION" 2>/dev/null; then
         echo "Session $SESSION not running. Start with: bash scripts/tmux-agents.sh start"
         exit 1
     fi
@@ -107,10 +111,10 @@ send)
     # "[Pasted text +N lines]" requiring Enter to confirm.
     # We need a delay between paste and Enter so Claude Code has
     # time to process the paste event.
-    echo "$PROMPT" | tmux load-buffer -
-    tmux paste-buffer -t "$SESSION"
+    echo "$PROMPT" | $TMUX load-buffer -
+    $TMUX paste-buffer -t "$SESSION"
     sleep 3
-    tmux send-keys -t "$SESSION" Enter
+    $TMUX send-keys -t "$SESSION" Enter
     echo "Sent prompt to Agent ${AGENT^^}"
     ;;
 
@@ -122,14 +126,14 @@ send-file)
         exit 1
     fi
     SESSION="agent-${AGENT}"
-    if ! tmux has-session -t "$SESSION" 2>/dev/null; then
+    if ! $TMUX has-session -t "$SESSION" 2>/dev/null; then
         echo "Session $SESSION not running."
         exit 1
     fi
     # Load the file content and paste it
-    tmux load-buffer "$FILE"
-    tmux paste-buffer -t "$SESSION"
-    tmux send-keys -t "$SESSION" Enter
+    $TMUX load-buffer "$FILE"
+    $TMUX paste-buffer -t "$SESSION"
+    $TMUX send-keys -t "$SESSION" Enter
     echo "Sent contents of $FILE to Agent ${AGENT^^}"
     ;;
 
@@ -146,9 +150,9 @@ dispatch)
         FILE="${DIR}/agent-${agent}.txt"
         if [ -f "$FILE" ]; then
             SESSION="agent-${agent}"
-            tmux load-buffer "$FILE"
-            tmux paste-buffer -t "$SESSION"
-            tmux send-keys -t "$SESSION" Enter
+            $TMUX load-buffer "$FILE"
+            $TMUX paste-buffer -t "$SESSION"
+            $TMUX send-keys -t "$SESSION" Enter
             echo "Dispatched to Agent ${agent^^}"
         else
             echo "No prompt for Agent ${agent^^} ($FILE not found)"

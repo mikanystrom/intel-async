@@ -55,13 +55,16 @@ log() {
     echo "[$(date '+%H:%M:%S')] $*" | tee -a "$LOG_FILE" >&2
 }
 
+TMUX_SOCK="${TMUX_SOCK:-/private/tmp/tmux-501/manager}"
+TMUX_CMD="tmux -S $TMUX_SOCK"
+
 agent_is_busy() {
     local agent="$1"
     local session="agent-${agent}"
-    if ! tmux has-session -t "$session" 2>/dev/null; then
+    if ! $TMUX_CMD has-session -t "$session" 2>/dev/null; then
         return 1
     fi
-    tmux capture-pane -t "$session" -p 2>/dev/null \
+    $TMUX_CMD capture-pane -t "$session" -p 2>/dev/null \
         | grep -q "esc to interrupt"
 }
 
@@ -284,12 +287,11 @@ trap 'log "queue-runner stopping"; exit 0' INT TERM
 log "queue-runner starting (poll=${POLL_INTERVAL}s cooldown=${COOLDOWN}s mode=${MODE} notify=${NOTIFY_INTERVAL}s pid=$$)"
 
 # Track busy/idle state per agent for transition logging
-declare -A PREV_STATE
+# (no associative arrays — macOS bash 3.x doesn't support them)
+PREV_a="idle"; PREV_b="idle"; PREV_c="idle"; PREV_d="idle"
 for a in $AGENTS; do
     if agent_is_busy "$a"; then
-        PREV_STATE[$a]="busy"
-    else
-        PREV_STATE[$a]="idle"
+        eval "PREV_${a}=busy"
     fi
 done
 
@@ -301,9 +303,10 @@ while true; do
         else
             cur="idle"
         fi
-        if [[ "${PREV_STATE[$a]}" != "$cur" ]]; then
-            log "agent $a: ${PREV_STATE[$a]} -> $cur"
-            PREV_STATE[$a]="$cur"
+        prev=$(eval "echo \$PREV_${a}")
+        if [[ "$prev" != "$cur" ]]; then
+            log "agent $a: $prev -> $cur"
+            eval "PREV_${a}=$cur"
         fi
     done
 
