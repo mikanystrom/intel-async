@@ -1,0 +1,21 @@
+(* ghost_option: none and is_none/is_some *)
+interface GhostOptionNone;
+  type T <: process ();
+end GhostOptionNone.
+
+module GhostOptionNone;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var o : ghost option nat;
+      ghost var empty : bool;
+      begin
+        x := 33;
+        ghost o := none;
+        ghost empty := is_none(o);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostOptionNone.

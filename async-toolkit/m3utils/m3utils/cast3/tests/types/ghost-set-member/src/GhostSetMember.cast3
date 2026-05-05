@@ -1,0 +1,21 @@
+(* ghost_set: membership test in ghost context *)
+interface GhostSetMember;
+  type T <: process ();
+end GhostSetMember.
+
+module GhostSetMember;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var s : ghost set of nat;
+      ghost var found : bool;
+      begin
+        x := 42;
+        ghost s := set_insert(s, x);
+        ghost found := member(x, s);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostSetMember.

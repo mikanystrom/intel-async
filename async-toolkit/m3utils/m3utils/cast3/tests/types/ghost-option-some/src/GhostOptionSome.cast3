@@ -1,0 +1,21 @@
+(* ghost_option: some and unwrap *)
+interface GhostOptionSome;
+  type T <: process ();
+end GhostOptionSome.
+
+module GhostOptionSome;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var o : ghost option nat;
+      ghost var v : nat;
+      begin
+        x := 77;
+        ghost o := some(x);
+        ghost v := unwrap(o);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostOptionSome.

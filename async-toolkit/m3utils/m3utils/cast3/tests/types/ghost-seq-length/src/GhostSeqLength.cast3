@@ -1,0 +1,22 @@
+(* ghost_seq: len and concat operations *)
+interface GhostSeqLength;
+  type T <: process ();
+end GhostSeqLength.
+
+module GhostSeqLength;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var s : ghost seq of nat;
+      ghost var t : ghost seq of nat;
+      begin
+        x := 1;
+        ghost s := append(s, x);
+        ghost s := append(s, x);
+        ghost t := concat(s, s);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostSeqLength.

@@ -1,0 +1,21 @@
+(* ghost_seq: append elements and verify real computation *)
+interface GhostSeqAppend;
+  type T <: process ();
+end GhostSeqAppend.
+
+module GhostSeqAppend;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var trace : ghost seq of nat;
+      begin
+        x := 10;
+        ghost trace := append(trace, x);
+        x := x + 20;
+        ghost trace := append(trace, x);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostSeqAppend.

@@ -1,0 +1,23 @@
+(* ghost var: ghost vars with initialization *)
+interface GhostVarScope;
+  type T <: process ();
+end GhostVarScope.
+
+module GhostVarScope;
+  reveal T = process
+    chp {
+      var counter : nat;
+      ghost var total : nat := 0;
+      begin
+        counter := 1;
+        ghost total := total + counter;
+        counter := counter + 1;
+        ghost total := total + counter;
+        counter := counter + 1;
+        ghost total := total + counter;
+        print(counter)
+      end
+    }
+  end;
+begin
+end GhostVarScope.

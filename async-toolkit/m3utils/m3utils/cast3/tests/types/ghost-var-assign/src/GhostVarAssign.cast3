@@ -1,0 +1,21 @@
+(* ghost var: ghost assignment reads real vars *)
+interface GhostVarAssign;
+  type T <: process ();
+end GhostVarAssign.
+
+module GhostVarAssign;
+  reveal T = process
+    chp {
+      var x : nat;
+      var y : nat;
+      ghost var sum : nat;
+      begin
+        x := 3;
+        y := 4;
+        ghost sum := x + y;
+        print(x + y)
+      end
+    }
+  end;
+begin
+end GhostVarAssign.

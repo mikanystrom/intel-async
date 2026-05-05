@@ -1,0 +1,21 @@
+(* ghost_map: get and has operations *)
+interface GhostMapGet;
+  type T <: process ();
+end GhostMapGet.
+
+module GhostMapGet;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var m : ghost map from nat to nat;
+      ghost var hit : bool;
+      begin
+        x := 99;
+        ghost m := map_put(m, 1, x);
+        ghost hit := map_has(m, 1);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostMapGet.

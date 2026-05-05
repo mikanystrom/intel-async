@@ -1,0 +1,21 @@
+(* ghost_map: put key-value pair *)
+interface GhostMapPut;
+  type T <: process ();
+end GhostMapPut.
+
+module GhostMapPut;
+  reveal T = process
+    chp {
+      var addr : nat;
+      var data : nat;
+      ghost var cache : ghost map from nat to nat;
+      begin
+        addr := 100;
+        data := 255;
+        ghost cache := map_put(cache, addr, data);
+        print(data)
+      end
+    }
+  end;
+begin
+end GhostMapPut.

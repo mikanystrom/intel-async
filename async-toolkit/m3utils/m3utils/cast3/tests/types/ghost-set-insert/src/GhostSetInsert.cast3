@@ -1,0 +1,21 @@
+(* ghost_set: insert elements *)
+interface GhostSetInsert;
+  type T <: process ();
+end GhostSetInsert.
+
+module GhostSetInsert;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var s : ghost set of nat;
+      begin
+        x := 5;
+        ghost s := set_insert(s, x);
+        x := 10;
+        ghost s := set_insert(s, x);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostSetInsert.

@@ -1,0 +1,22 @@
+(* ghost_set: set_remove, set_empty, card *)
+interface GhostSetOps;
+  type T <: process ();
+end GhostSetOps.
+
+module GhostSetOps;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var s : ghost set of nat;
+      begin
+        x := 7;
+        ghost s := set_empty();
+        ghost s := set_insert(s, x);
+        ghost s := set_insert(s, 8);
+        ghost s := set_remove(s, x);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostSetOps.
