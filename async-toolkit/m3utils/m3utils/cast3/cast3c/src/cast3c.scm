@@ -234,16 +234,36 @@
                          (else #f)))
             (enum-entry (if inner-name
                             (assoc inner-name *cast3c-enum-types*)
-                            #f)))
+                            #f))
+            ;; Extract encoding name even when enum-entry lookup fails
+            (enc-name (if (and (pair? encoding)
+                               (eq? (car encoding) 'encoding-named))
+                          (cadr encoding) #f)))
        (if (not enum-entry)
-           (if (pair? inner)
-               (cast3c-type-bit-width inner)
-               (error "cast3c: unresolved represents-type in cast3c-type-bit-width: " ty))
+           ;; No named enum entry: use encoding + inline enum count
+           (let ((count (if (and (pair? inner) (eq? (car inner) 'enum-type))
+                            (length (cdr inner))
+                            0)))
+             (cond
+              ((and (equal? enc-name "onehot") (> count 0)) count)
+              ((and (or (equal? enc-name "ord") (equal? enc-name "gray"))
+                    (> count 0))
+               (cast3c-ceiling-log2 count))
+              ;; Explicit encoding: find max value in encoding list
+              ((and (pair? encoding) (pair? (cdr encoding))
+                    (pair? (cadr encoding)))
+               (let ((max-val (apply max
+                                (map (lambda (p)
+                                       (if (and (pair? p) (pair? (cdr p))
+                                                (number? (cadr p)))
+                                           (cadr p) 0))
+                                     (cdr encoding)))))
+                 (cast3c-ceiling-log2 (+ max-val 1))))
+              ((pair? inner) (cast3c-type-bit-width inner))
+              (else (error "cast3c: unresolved represents-type in cast3c-type-bit-width: " ty))))
+           ;; Named enum entry found: use registered encoding values
            (let* ((values (cdr enum-entry))
-                  (count  (length values))
-                  (enc-name (if (and (pair? encoding)
-                                     (eq? (car encoding) 'encoding-named))
-                                (cadr encoding) #f)))
+                  (count  (length values)))
              (cond
               ((equal? enc-name "onehot") count)
               ((or (equal? enc-name "ord") (equal? enc-name "gray"))

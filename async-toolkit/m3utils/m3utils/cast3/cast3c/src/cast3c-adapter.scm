@@ -101,6 +101,52 @@
            (if (symbol? field) (symbol->string field) #f))))
     (else #f)))
 
+;; Variable → represents-type name map.
+;; Populated during var-decl conversion so that abstract(x) with one
+;; argument can find the encoding type of variable x.
+(define *cast3c-var-repr-types* '())
+
+(define (cast3c-register-var-repr-type! var-name type-name-expr)
+  ;; If type-name-expr is a represents-type or resolves to a registered
+  ;; non-ordinal enum, record the variable → type-name mapping.
+  (define (find-repr-enum inner-enum)
+    ;; Given an inline (enum-type v1 v2 ...), find the registered
+    ;; non-ordinal enum whose value names match.
+    (let ((names (if (and (pair? inner-enum) (eq? (car inner-enum) 'enum-type))
+                     (map (lambda (v) (if (symbol? v) (symbol->string v) v))
+                          (cdr inner-enum))
+                     '())))
+      (let loop ((types *cast3c-enum-types*))
+        (cond ((null? types) #f)
+              ((and (not (cast3c-enum-is-ordinal? (caar types)))
+                    (equal? (map car (cdar types)) names))
+               (caar types))
+              (else (loop (cdr types)))))))
+  (let ((tname (cond
+                ;; Direct named type reference: (id state_oh)
+                ((let ((n (cast3c-resolve-type-name type-name-expr)))
+                   (and n (assoc n *cast3c-enum-types*)
+                        (not (cast3c-enum-is-ordinal? n))
+                        n)) => (lambda (n) n))
+                ;; Inline represents-type
+                ((and (pair? type-name-expr)
+                      (eq? (car type-name-expr) 'represents-type))
+                 (find-repr-enum (cadr type-name-expr)))
+                (else #f))))
+    (if tname
+        (set! *cast3c-var-repr-types*
+              (cons (cons var-name tname) *cast3c-var-repr-types*)))))
+
+(define (cast3c-lookup-var-repr-type var-expr)
+  ;; Given an expression like (id e), return the represents type name
+  ;; if the variable was declared with a represents type.
+  (if (and (pair? var-expr) (eq? (car var-expr) 'id))
+      (let* ((sym (cadr var-expr))
+             (name (if (symbol? sym) (symbol->string sym) sym)))
+        (let ((entry (assoc name *cast3c-var-repr-types*)))
+          (if entry (cdr entry) #f)))
+      #f))
+
 (define (cast3c-emit-encoding-chain val-expr table)
   (cons 'if
     (append
@@ -322,16 +368,21 @@
 
     ((eq? (car expr) 'abstract)
      (let ((val-expr (cast3c-convert-expr (cadr expr))))
-       (if (> (length expr) 2)
-           (let ((type-name (cast3c-resolve-type-name (caddr expr))))
-             (if (or (not type-name) (cast3c-enum-is-ordinal? type-name))
-                 val-expr
-                 (let ((table (cast3c-enum-encoding-table type-name)))
-                   (if (number? val-expr)
-                       (let ((ord (cast3c-enum-encoding-to-ordinal type-name val-expr)))
-                         (if ord ord val-expr))
-                       (cast3c-emit-decoding-chain val-expr table)))))
-           val-expr)))
+       (let ((type-name
+              (if (> (length expr) 2)
+                  (cast3c-resolve-type-name (caddr expr))
+                  ;; One-arg abstract: infer type from variable
+                  (cast3c-lookup-var-repr-type (cadr expr)))))
+         (if (or (not type-name) (cast3c-enum-is-ordinal? type-name))
+             val-expr
+             (let ((table (cast3c-enum-encoding-table type-name)))
+               (if (number? val-expr)
+                   ;; Constant: resolve at compile time
+                   (let ((ord (cast3c-enum-encoding-to-ordinal type-name val-expr)))
+                     (if ord ord val-expr))
+                   ;; Non-constant: return value unchanged in expression context.
+                   ;; Decoding is handled at statement level (assign handler).
+                   val-expr))))))
 
     ((eq? (car expr) 'decode)
      (let* ((val-expr (cast3c-convert-expr (cadr expr)))
@@ -340,9 +391,16 @@
            val-expr
            (let ((table (cast3c-enum-encoding-table type-name)))
              (if (number? val-expr)
+                 ;; Constant: resolve at compile time (abort if invalid)
                  (let ((ord (cast3c-enum-encoding-to-ordinal type-name val-expr)))
-                   (if ord ord val-expr))
-                 (cast3c-emit-decoding-chain val-expr table))))))
+                   (if ord ord
+                       ;; Invalid encoding value: mark for runtime abort
+                       (list 'call-intrinsic 'assert #f
+                             (string-append "decode: invalid encoding "
+                                            (number->string val-expr)))))
+                 ;; Non-constant: return value unchanged in expression context.
+                 ;; Decoding is handled at statement level (assign handler).
+                 val-expr)))))
 
     ((eq? (car expr) 'some)
      (cast3c-convert-expr (cadr expr)))
@@ -917,10 +975,36 @@
        (list 'integer #f #f
              (if (= count 0) 1 (cast3c-ceiling-log2 count)) '())))
 
-    ;; Represents type: (represents-type inner encoding) → convert inner
-    ;; The representation is how the type is stored; convert the inner type.
+    ;; Represents type: (represents-type inner encoding)
+    ;; Width depends on the encoding, not the inner enum's ordinal range.
     ((eq? (car ty) 'represents-type)
-     (cast3c-convert-type (cadr ty)))
+     (let* ((inner (cadr ty))
+            (encoding (caddr ty))
+            (enc-name (if (and (pair? encoding)
+                               (eq? (car encoding) 'encoding-named))
+                          (cadr encoding) #f))
+            (count (if (and (pair? inner) (eq? (car inner) 'enum-type))
+                       (length (cdr inner)) 0))
+            (width (cond
+                    ((and (equal? enc-name "onehot") (> count 0)) count)
+                    ((and (or (equal? enc-name "ord") (equal? enc-name "gray"))
+                          (> count 0))
+                     (cast3c-ceiling-log2 count))
+                    ;; Explicit encoding: max value determines width
+                    ((and (pair? encoding) (pair? (cdr encoding))
+                          (pair? (cadr encoding)))
+                     (let ((max-val (apply max
+                                     (map (lambda (p)
+                                            (if (and (pair? p) (pair? (cdr p))
+                                                     (number? (cadr p)))
+                                                (cadr p) 0))
+                                          (cdr encoding)))))
+                       (cast3c-ceiling-log2 (+ max-val 1))))
+                    ;; Fallback: use inner type's width
+                    (else (let ((inner-ty (cast3c-convert-type inner)))
+                            (if (and (pair? inner-ty) (eq? (car inner-ty) 'integer))
+                                (cadddr inner-ty) '()))))))
+       (list 'integer #f #f width '())))
 
     ;; Channel type: (channel-type data) → convert data type
     ;; cspc uses the channel data type directly.
@@ -1174,6 +1258,8 @@
     ;; Assignment: (assign lhs rhs) → (assign lhs' rhs')
     ;; Special case: (assign lhs (unpack rhs)) → (eval (call-intrinsic unpack lhs' rhs'))
     ;; Special case: (assign lhs (pack rhs))   → (assign lhs' (call-intrinsic pack rhs'))
+    ;; Special case: (assign lhs (abstract/decode var)) with non-ordinal encoding
+    ;;   → (local-if ((== var enc0) (assign lhs 0)) ... (else (assign lhs 0)))
     ;; cspc's codegen-m3 expects unpack as (call-intrinsic unpack STRUCT-DEST RAW-SRC)
     ;; and pack as (call-intrinsic pack ...).
     ((eq? (car stmt) 'assign)
@@ -1190,6 +1276,40 @@
                 (cast3c-convert-expr (cadr stmt))
                 (list 'call-intrinsic 'pack
                       (cast3c-convert-expr (cadr rhs)))))
+         ;; abstract/decode with non-literal arg → local-if decoding chain
+         ;; Guards use (== val enc) which m3-compile-value handles as M3
+         ;; BOOLEAN (via the comparison support added to m3-compile-value).
+         ((and (pair? rhs)
+               (memq (car rhs) '(abstract decode))
+               (let ((type-name
+                      (if (> (length rhs) 2)
+                          (cast3c-resolve-type-name (caddr rhs))
+                          (cast3c-lookup-var-repr-type (cadr rhs)))))
+                 (and type-name
+                      (not (cast3c-enum-is-ordinal? type-name))
+                      type-name)))
+          => (lambda (type-name)
+               (let* ((val-expr (cast3c-convert-expr (cadr rhs)))
+                      (m3-lhs  (cast3c-convert-expr (cadr stmt)))
+                      (table   (cast3c-enum-encoding-table type-name)))
+                 (if (number? val-expr)
+                     ;; Constant: resolve statically
+                     (let ((ord (cast3c-enum-encoding-to-ordinal type-name val-expr)))
+                       (if ord
+                           (list 'assign m3-lhs ord)
+                           ;; Invalid encoding: emit runtime assert(false)
+                           (list 'eval (list 'call-intrinsic 'assert #f
+                                        (string-append "decode: invalid encoding "
+                                                       (number->string val-expr))))))
+                     ;; Variable: emit local-if with comparison guards
+                     (cons 'local-if
+                           (append
+                            (map (lambda (entry)
+                                   (list (list '== val-expr (cdr entry))
+                                         (list 'assign m3-lhs (car entry))))
+                                 table)
+                            (list (list 'else
+                                        (list 'assign m3-lhs 0)))))))))
          ;; Normal assignment
          (else
           (list 'assign
@@ -1204,6 +1324,8 @@
     ((eq? (car stmt) 'var-decl)
      (let ((name (string->symbol (cadr stmt)))
            (ty   (cast3c-convert-type (caddr stmt))))
+       ;; Track represents-type variables for abstract() inference
+       (cast3c-register-var-repr-type! (cadr stmt) (caddr stmt))
        (list 'var1 (list 'decl1 (list 'id name) ty 'none))))
 
     ;; Variable declaration with init: (var-decl-init "name" type val)

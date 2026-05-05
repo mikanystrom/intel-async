@@ -427,16 +427,24 @@
                          (else #f)))
             (enum-entry (if inner-name
                             (assoc inner-name *cast3c-enum-types*)
-                            #f)))
+                            #f))
+            (enc-name (if (and (pair? encoding)
+                               (eq? (car encoding) 'encoding-named))
+                          (cadr encoding) #f)))
        (if (not enum-entry)
-           (if (pair? inner)
-               (cast3c-resolve-type-width inner)
-               (error "cast3c: unresolved represents-type in cast3c-resolve-type-width: " ty))
+           ;; No named entry: compute width from inline enum + encoding
+           (let ((count (if (and (pair? inner) (eq? (car inner) 'enum-type))
+                            (length (cdr inner))
+                            0)))
+             (cond
+              ((and (equal? enc-name "onehot") (> count 0)) count)
+              ((and (or (equal? enc-name "ord") (equal? enc-name "gray"))
+                    (> count 0))
+               (cast3c-ceiling-log2 count))
+              ((pair? inner) (cast3c-resolve-type-width inner))
+              (else (error "cast3c: unresolved represents-type in cast3c-resolve-type-width: " ty))))
            (let* ((values (cdr enum-entry))
-                  (count  (length values))
-                  (enc-name (if (and (pair? encoding)
-                                     (eq? (car encoding) 'encoding-named))
-                                (cadr encoding) #f)))
+                  (count  (length values)))
              (cond
               ((equal? enc-name "onehot") count)
               ((or (equal? enc-name "ord") (equal? enc-name "gray"))
@@ -795,6 +803,7 @@
   (set! *cast3c-enum-types* '())
   (set! *cast3c-type-widths* '())
   (set! *cast3c-type-defs-table* '())
+  (set! *cast3c-var-repr-types* '())
   'ok)
 
 

@@ -2360,6 +2360,16 @@
 
         ((designator? x) (m3-format-designator pc x))
 
+        ;; CHP-3: comparison expressions in guard context → BOOLEAN
+        ((and (chp3-mode?) (pair? x) (memq (car x) '(== != < > <= >=)))
+         (let ((a (m3-compile-value pc 'native (cadr x)))
+               (b (m3-compile-value pc 'native (caddr x)))
+               (op (case (car x)
+                     ((==) "=") ((!=) "#")
+                     ((<) "<") ((>) ">")
+                     ((<=) "<=") ((>=) ">="))))
+           (sa "( " a " " op " " b " )")))
+
         ;; CHP-3: regular integers (from pack/unpack bit masks)
         ((and (number? x) (integer? x) (eq? int-class 'native))
          (number->string x))
@@ -3549,9 +3559,10 @@
            )
           
           (else
-           ;; Guard values are BOOLEAN — use directly.
-           ;; CHP-3 guard variables have boolean type (from
-           ;; implement-local-if).  No integer conversion needed.
+           ;; Guard values: in CHP-3 mode, guards may be either:
+           ;; - Designators (boolean vars from implement-local-if)
+           ;; - Comparison expressions (from abstract/decode chains)
+           ;; Both compile to M3 BOOLEAN directly via m3-compile-value.
            (let ((guard-val (m3-compile-value pc 'x (caar p))))
              (w "ELSIF " guard-val " THEN" dnl))
            (command)
