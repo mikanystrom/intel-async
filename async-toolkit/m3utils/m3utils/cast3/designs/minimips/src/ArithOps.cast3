@@ -5,19 +5,19 @@ interface ArithOps(N : nat);
   const MASK = 2**N - 1;
   const SIGN_BIT = 2**(N - 1);
 
-  procedure sign_ext(-x : nat; -n : nat) : nat;
-  procedure signed_lt(-a : nat; -b : nat) : nat;
-  procedure arith_shr(-x : nat; -amt : nat) : nat;
-  procedure add_overflows(-a : nat; -b : nat) : bool;
-  procedure sub_overflows(-a : nat; -b : nat) : bool;
+  procedure sign_ext(-x : bits[N]; -n : nat[6]) : bits[N];
+  procedure signed_lt(-a : bits[N]; -b : bits[N]) : bits[N];
+  procedure arith_shr(-x : bits[N]; -amt : nat[6]) : bits[N];
+  procedure add_overflows(-a : bits[N]; -b : bits[N]) : bool;
+  procedure sub_overflows(-a : bits[N]; -b : bits[N]) : bool;
 end ArithOps.
 
 module ArithOps;
 
-  procedure sign_ext(-x : nat; -n : nat) : nat =
+  procedure sign_ext(-x : bits[N]; -n : nat[6]) : bits[N] =
   (* Sign-extend the low n bits of x to N bits. *)
-  var mask     : nat;
-  var sign_bit : nat;
+  var mask     : bits[N];
+  var sign_bit : bits[N];
   begin
     mask := (1 << n) - 1;
     sign_bit := 1 << (n - 1);
@@ -26,7 +26,7 @@ module ArithOps;
     ]
   end sign_ext;
 
-  procedure signed_lt(-a : nat; -b : nat) : nat =
+  procedure signed_lt(-a : bits[N]; -b : bits[N]) : bits[N] =
   (* Signed less-than: return 1 if a <_s b, else 0. *)
   begin
     [ a >= SIGN_BIT & b < SIGN_BIT -> signed_lt := 1
@@ -36,7 +36,7 @@ module ArithOps;
     ]
   end signed_lt;
 
-  procedure arith_shr(-x : nat; -amt : nat) : nat =
+  procedure arith_shr(-x : bits[N]; -amt : nat[6]) : bits[N] =
   (* Arithmetic right shift: sign-extend if bit N-1 is set. *)
   begin
     [ x >= SIGN_BIT ->
@@ -45,9 +45,9 @@ module ArithOps;
     ]
   end arith_shr;
 
-  procedure add_overflows(-a : nat; -b : nat) : bool =
+  procedure add_overflows(-a : bits[N]; -b : bits[N]) : bool =
   (* Two's complement signed addition overflow detection. *)
-  var sum : nat;
+  var sum : bits[N];
   begin
     sum := (a + b) & MASK;
     [ a >= SIGN_BIT & b >= SIGN_BIT & sum < SIGN_BIT ->
@@ -58,7 +58,7 @@ module ArithOps;
     ]
   end add_overflows;
 
-  procedure sub_overflows(-a : nat; -b : nat) : bool =
+  procedure sub_overflows(-a : bits[N]; -b : bits[N]) : bool =
   (* Signed subtraction overflow: sub(a,b) overflows iff add(a,-b) does. *)
   begin
     sub_overflows := add_overflows(a, (0 - b) & MASK)
