@@ -1,0 +1,14 @@
+interface WhileFactorialTest;
+  type T <: process ();
+end WhileFactorialTest.
+
+module WhileFactorialTest;
+  import WhileFactorial;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileFactorial.T);
+  }
+  end;
+begin
+end WhileFactorialTest.

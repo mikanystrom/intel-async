@@ -1,0 +1,14 @@
+interface DetOrder4Test;
+  type T <: process ();
+end DetOrder4Test.
+
+module DetOrder4Test;
+  import DetOrder4;
+
+  reveal T = process () =
+  subcells {
+    var p := new(DetOrder4.T);
+  }
+  end;
+begin
+end DetOrder4Test.

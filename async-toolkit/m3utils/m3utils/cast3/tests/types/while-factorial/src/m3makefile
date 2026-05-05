@@ -1,0 +1,9 @@
+% m3makefile -- while-factorial
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileFactorial")
+cast3_topology("WhileFactorialTest")
+cast3_simulation("test")

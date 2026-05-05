@@ -1,0 +1,9 @@
+% m3makefile -- assert-true
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("AssertTrue")
+cast3_topology("AssertTrueTest")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- while-euclid-div
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileEuclidDiv")
+cast3_topology("WhileEuclidDivTest")
+cast3_simulation("test")

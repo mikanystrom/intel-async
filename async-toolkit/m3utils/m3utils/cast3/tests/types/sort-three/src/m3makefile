@@ -1,0 +1,9 @@
+% m3makefile -- sort-three
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SortThree")
+cast3_topology("SortThreeTest")
+cast3_simulation("test")

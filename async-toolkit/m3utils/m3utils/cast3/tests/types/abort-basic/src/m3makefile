@@ -1,0 +1,9 @@
+% m3makefile -- abort-basic
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("AbortBasic")
+cast3_topology("AbortBasicTest")
+cast3_simulation("test")

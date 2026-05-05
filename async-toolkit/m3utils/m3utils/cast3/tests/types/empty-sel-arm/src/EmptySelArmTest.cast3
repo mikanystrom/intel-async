@@ -1,0 +1,14 @@
+interface EmptySelArmTest;
+  type T <: process ();
+end EmptySelArmTest.
+
+module EmptySelArmTest;
+  import EmptySelArm;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EmptySelArm.T);
+  }
+  end;
+begin
+end EmptySelArmTest.

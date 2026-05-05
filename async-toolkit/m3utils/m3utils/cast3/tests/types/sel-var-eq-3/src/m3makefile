@@ -1,0 +1,9 @@
+% m3makefile -- sel-var-eq-3
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelVarEq3")
+cast3_topology("SelVarEq3Test")
+cast3_simulation("test")

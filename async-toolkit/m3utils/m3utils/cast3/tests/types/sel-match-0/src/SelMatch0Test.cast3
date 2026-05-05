@@ -1,0 +1,14 @@
+interface SelMatch0Test;
+  type T <: process ();
+end SelMatch0Test.
+
+module SelMatch0Test;
+  import SelMatch0;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelMatch0.T);
+  }
+  end;
+begin
+end SelMatch0Test.

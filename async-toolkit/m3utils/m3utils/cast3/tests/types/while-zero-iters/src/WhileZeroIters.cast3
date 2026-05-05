@@ -1,0 +1,17 @@
+interface WhileZeroIters;
+  type T <: process ();
+end WhileZeroIters.
+
+module WhileZeroIters;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 0;
+        *[ x > 0 -> x := x - 1 ];
+        print(99)
+      end
+    }
+  end;
+begin
+end WhileZeroIters.

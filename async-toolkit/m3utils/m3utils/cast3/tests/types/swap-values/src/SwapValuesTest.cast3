@@ -1,0 +1,14 @@
+interface SwapValuesTest;
+  type T <: process ();
+end SwapValuesTest.
+
+module SwapValuesTest;
+  import SwapValues;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SwapValues.T);
+  }
+  end;
+begin
+end SwapValuesTest.

@@ -1,0 +1,14 @@
+interface SelVarEq1Test;
+  type T <: process ();
+end SelVarEq1Test.
+
+module SelVarEq1Test;
+  import SelVarEq1;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelVarEq1.T);
+  }
+  end;
+begin
+end SelVarEq1Test.

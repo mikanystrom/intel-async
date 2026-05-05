@@ -1,0 +1,9 @@
+% m3makefile -- if-in-while
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("IfInWhile")
+cast3_topology("IfInWhileTest")
+cast3_simulation("test")

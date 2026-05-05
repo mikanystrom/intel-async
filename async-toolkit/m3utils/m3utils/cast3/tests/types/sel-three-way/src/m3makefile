@@ -1,0 +1,9 @@
+% m3makefile -- sel-three-way
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelThreeWay")
+cast3_topology("SelThreeWayTest")
+cast3_simulation("test")

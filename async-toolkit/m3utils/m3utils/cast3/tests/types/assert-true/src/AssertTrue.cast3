@@ -1,0 +1,15 @@
+interface AssertTrue;
+  type T <: process ();
+end AssertTrue.
+
+module AssertTrue;
+  reveal T = process
+    chp {
+      begin
+        assert(true);
+        print(1)
+      end
+    }
+  end;
+begin
+end AssertTrue.

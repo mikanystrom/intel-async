@@ -1,0 +1,22 @@
+interface StateMachine;
+  type T <: process ();
+end StateMachine.
+
+module StateMachine;
+  reveal T = process
+    chp {
+      var state : bits[8];
+      var count : bits[8];
+      begin
+        state := 0; count := 0;
+        *[ state < 3 ->
+            [ state = 0 -> count := count + 1; state := 1
+            [] state = 1 -> count := count + 2; state := 2
+            [] state = 2 -> count := count + 4; state := 3 ]
+        ];
+        print(count)
+      end
+    }
+  end;
+begin
+end StateMachine.

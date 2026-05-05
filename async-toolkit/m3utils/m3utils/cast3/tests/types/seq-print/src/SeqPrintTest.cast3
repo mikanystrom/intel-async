@@ -1,0 +1,14 @@
+interface SeqPrintTest;
+  type T <: process ();
+end SeqPrintTest.
+
+module SeqPrintTest;
+  import SeqPrint;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SeqPrint.T);
+  }
+  end;
+begin
+end SeqPrintTest.

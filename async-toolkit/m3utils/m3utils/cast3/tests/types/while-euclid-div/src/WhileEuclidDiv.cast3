@@ -1,0 +1,20 @@
+interface WhileEuclidDiv;
+  type T <: process ();
+end WhileEuclidDiv.
+
+module WhileEuclidDiv;
+  reveal T = process
+    chp {
+      var n : bits[16];
+      var d : bits[8];
+      var q : bits[8];
+      var r : bits[16];
+      begin
+        n := 100; d := 7; q := 0; r := n;
+        *[ r >= d -> r := r - d; q := q + 1 ];
+        print(q); print(r)
+      end
+    }
+  end;
+begin
+end WhileEuclidDiv.

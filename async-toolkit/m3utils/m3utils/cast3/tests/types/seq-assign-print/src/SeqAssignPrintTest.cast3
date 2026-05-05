@@ -1,0 +1,14 @@
+interface SeqAssignPrintTest;
+  type T <: process ();
+end SeqAssignPrintTest.
+
+module SeqAssignPrintTest;
+  import SeqAssignPrint;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SeqAssignPrint.T);
+  }
+  end;
+begin
+end SeqAssignPrintTest.

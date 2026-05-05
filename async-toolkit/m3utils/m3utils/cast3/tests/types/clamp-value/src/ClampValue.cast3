@@ -1,0 +1,18 @@
+interface ClampValue;
+  type T <: process ();
+end ClampValue.
+
+module ClampValue;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 250;
+        [ x > 200 -> x := 200 [] else -> skip ];
+        [ x < 10 -> x := 10 [] else -> skip ];
+        print(x)
+      end
+    }
+  end;
+begin
+end ClampValue.

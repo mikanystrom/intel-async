@@ -1,0 +1,14 @@
+interface AssertExprTest;
+  type T <: process ();
+end AssertExprTest.
+
+module AssertExprTest;
+  import AssertExpr;
+
+  reveal T = process () =
+  subcells {
+    var p := new(AssertExpr.T);
+  }
+  end;
+begin
+end AssertExprTest.

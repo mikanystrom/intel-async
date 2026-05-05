@@ -1,0 +1,14 @@
+interface WhileTriangularTest;
+  type T <: process ();
+end WhileTriangularTest.
+
+module WhileTriangularTest;
+  import WhileTriangular;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileTriangular.T);
+  }
+  end;
+begin
+end WhileTriangularTest.

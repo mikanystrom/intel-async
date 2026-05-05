@@ -1,0 +1,17 @@
+interface AbsValue;
+  type T <: process ();
+end AbsValue.
+
+module AbsValue;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      var r : bits[16];
+      begin
+        x := 100; r := 200;
+        [ r > x -> print(r - x) [] else -> print(x - r) ]
+      end
+    }
+  end;
+begin
+end AbsValue.

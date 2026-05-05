@@ -1,0 +1,19 @@
+interface SeqMultiVar;
+  type T <: process ();
+end SeqMultiVar.
+
+module SeqMultiVar;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var c : bits[8];
+      begin
+        a := 1; b := 2; c := 3;
+        a := a + b + c;
+        print(a)
+      end
+    }
+  end;
+begin
+end SeqMultiVar.

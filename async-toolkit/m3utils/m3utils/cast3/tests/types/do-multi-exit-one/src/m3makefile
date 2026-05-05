@@ -1,0 +1,9 @@
+% m3makefile -- do-multi-exit-one
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("DoMultiExitOne")
+cast3_topology("DoMultiExitOneTest")
+cast3_simulation("test")

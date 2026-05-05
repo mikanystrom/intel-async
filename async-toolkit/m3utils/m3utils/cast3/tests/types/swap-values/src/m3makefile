@@ -1,0 +1,9 @@
+% m3makefile -- swap-values
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SwapValues")
+cast3_topology("SwapValuesTest")
+cast3_simulation("test")

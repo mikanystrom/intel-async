@@ -1,0 +1,17 @@
+interface WhileModifyGuard;
+  type T <: process ();
+end WhileModifyGuard.
+
+module WhileModifyGuard;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 10;
+        *[ x > 0 -> x := x - 3 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end WhileModifyGuard.

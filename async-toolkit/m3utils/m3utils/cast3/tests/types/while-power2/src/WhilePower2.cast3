@@ -1,0 +1,18 @@
+interface WhilePower2;
+  type T <: process ();
+end WhilePower2.
+
+module WhilePower2;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      var n : bits[8];
+      begin
+        x := 1; n := 8;
+        *[ n > 0 -> x := x + x; n := n - 1 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end WhilePower2.

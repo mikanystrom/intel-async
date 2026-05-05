@@ -1,0 +1,9 @@
+% m3makefile -- state-machine
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("StateMachine")
+cast3_topology("StateMachineTest")
+cast3_simulation("test")

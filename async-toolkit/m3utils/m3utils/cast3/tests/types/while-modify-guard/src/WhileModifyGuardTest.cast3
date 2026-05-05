@@ -1,0 +1,14 @@
+interface WhileModifyGuardTest;
+  type T <: process ();
+end WhileModifyGuardTest.
+
+module WhileModifyGuardTest;
+  import WhileModifyGuard;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileModifyGuard.T);
+  }
+  end;
+begin
+end WhileModifyGuardTest.

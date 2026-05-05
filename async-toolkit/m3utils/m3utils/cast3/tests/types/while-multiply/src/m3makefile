@@ -1,0 +1,9 @@
+% m3makefile -- while-multiply
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileMultiply")
+cast3_topology("WhileMultiplyTest")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- while-in-while-in-sel
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileWhileSel")
+cast3_topology("WhileWhileSelTest")
+cast3_simulation("test")

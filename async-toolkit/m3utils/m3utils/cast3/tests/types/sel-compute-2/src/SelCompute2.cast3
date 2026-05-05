@@ -1,0 +1,18 @@
+interface SelCompute2;
+  type T <: process ();
+end SelCompute2.
+
+module SelCompute2;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : bits[8];
+      begin
+        x := 13; y := 0;
+        [ x % 3 = 0 -> y := 1 [] else -> y := 0 ];
+        print(y)
+      end
+    }
+  end;
+begin
+end SelCompute2.

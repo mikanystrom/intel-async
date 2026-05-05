@@ -1,0 +1,18 @@
+interface SimpleIfVar;
+  type T <: process ();
+end SimpleIfVar.
+
+module SimpleIfVar;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : bits[8];
+      begin
+        x := 5; y := 0;
+        #[ x > 3 -> y := 1 ];
+        print(y)
+      end
+    }
+  end;
+begin
+end SimpleIfVar.

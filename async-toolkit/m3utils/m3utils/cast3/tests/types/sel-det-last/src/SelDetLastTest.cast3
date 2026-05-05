@@ -1,0 +1,14 @@
+interface SelDetLastTest;
+  type T <: process ();
+end SelDetLastTest.
+
+module SelDetLastTest;
+  import SelDetLast;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelDetLast.T);
+  }
+  end;
+begin
+end SelDetLastTest.

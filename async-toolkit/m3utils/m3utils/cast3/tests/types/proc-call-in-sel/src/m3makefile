@@ -1,0 +1,9 @@
+% m3makefile -- proc-call-in-sel
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcCallInSel")
+cast3_topology("ProcCallInSelTest")
+cast3_simulation("test")

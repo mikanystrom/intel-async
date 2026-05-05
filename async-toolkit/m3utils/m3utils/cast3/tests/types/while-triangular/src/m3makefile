@@ -1,0 +1,9 @@
+% m3makefile -- while-triangular
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileTriangular")
+cast3_topology("WhileTriangularTest")
+cast3_simulation("test")

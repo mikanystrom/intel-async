@@ -1,0 +1,9 @@
+% m3makefile -- skip-in-while
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SkipInWhile")
+cast3_topology("SkipInWhileTest")
+cast3_simulation("test")

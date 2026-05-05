@@ -1,0 +1,23 @@
+interface ProcCallInSel;
+  type T <: process ();
+end ProcCallInSel.
+
+module ProcCallInSel;
+  reveal T = process
+    chp {
+      begin
+        procedure double(-x : bits[8]) : bits[8] =
+        begin double := x + x end double;
+        
+        var x : bits[8];
+        var r : bits[8];
+        begin
+          x := 3;
+          [ x > 2 -> r := double(x)
+          [] else -> r := 0 ];
+          print(r)
+      end
+    }
+  end;
+begin
+end ProcCallInSel.

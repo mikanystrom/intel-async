@@ -1,0 +1,18 @@
+interface SeqAssignPrint;
+  type T <: process ();
+end SeqAssignPrint.
+
+module SeqAssignPrint;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 10;
+        x := x + 5;
+        x := x * 2;
+        print(x)
+      end
+    }
+  end;
+begin
+end SeqAssignPrint.

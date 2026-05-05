@@ -1,0 +1,14 @@
+interface ClampValueTest;
+  type T <: process ();
+end ClampValueTest.
+
+module ClampValueTest;
+  import ClampValue;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ClampValue.T);
+  }
+  end;
+begin
+end ClampValueTest.

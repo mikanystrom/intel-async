@@ -1,0 +1,22 @@
+interface SelCascade;
+  type T <: process ();
+end SelCascade.
+
+module SelCascade;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var grade : bits[8];
+      begin
+        x := 73;
+        [ x >= 90 -> grade := 4
+        [] x >= 80 -> grade := 3
+        [] x >= 70 -> grade := 2
+        [] x >= 60 -> grade := 1
+        [] else -> grade := 0 ];
+        print(grade)
+      end
+    }
+  end;
+begin
+end SelCascade.

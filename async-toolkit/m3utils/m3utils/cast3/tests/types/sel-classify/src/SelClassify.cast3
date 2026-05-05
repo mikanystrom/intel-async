@@ -1,0 +1,21 @@
+interface SelClassify;
+  type T <: process ();
+end SelClassify.
+
+module SelClassify;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var c : bits[8];
+      begin
+        x := 42;
+        [ x < 10 -> c := 0
+        [] x < 50 -> c := 1
+        [] x < 100 -> c := 2
+        [] else -> c := 3 ];
+        print(c)
+      end
+    }
+  end;
+begin
+end SelClassify.

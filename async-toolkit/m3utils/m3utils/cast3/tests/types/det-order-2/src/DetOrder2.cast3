@@ -1,0 +1,21 @@
+interface DetOrder2;
+  type T <: process ();
+end DetOrder2.
+
+module DetOrder2;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 0;
+        [ false -> print(1)
+        [] true -> print(2)
+        [] true -> print(3)
+        [] true -> print(4)
+        [] true -> print(5)
+        ]
+      end
+    }
+  end;
+begin
+end DetOrder2.

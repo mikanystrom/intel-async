@@ -1,0 +1,14 @@
+interface AssertFalseTest;
+  type T <: process ();
+end AssertFalseTest.
+
+module AssertFalseTest;
+  import AssertFalse;
+
+  reveal T = process () =
+  subcells {
+    var p := new(AssertFalse.T);
+  }
+  end;
+begin
+end AssertFalseTest.

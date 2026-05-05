@@ -1,0 +1,21 @@
+interface WhileGcd;
+  type T <: process ();
+end WhileGcd.
+
+module WhileGcd;
+  reveal T = process
+    chp {
+      var a : bits[16];
+      var b : bits[16];
+      begin
+        a := 48; b := 18;
+        *[ a # b ->
+            [ a > b -> a := a - b
+            [] b > a -> b := b - a ]
+        ];
+        print(a)
+      end
+    }
+  end;
+begin
+end WhileGcd.

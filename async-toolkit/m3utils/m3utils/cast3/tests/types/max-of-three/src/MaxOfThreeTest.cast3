@@ -1,0 +1,14 @@
+interface MaxOfThreeTest;
+  type T <: process ();
+end MaxOfThreeTest.
+
+module MaxOfThreeTest;
+  import MaxOfThree;
+
+  reveal T = process () =
+  subcells {
+    var p := new(MaxOfThree.T);
+  }
+  end;
+begin
+end MaxOfThreeTest.

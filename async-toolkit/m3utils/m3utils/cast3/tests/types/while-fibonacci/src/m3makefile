@@ -1,0 +1,9 @@
+% m3makefile -- while-fibonacci
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileFibonacci")
+cast3_topology("WhileFibonacciTest")
+cast3_simulation("test")

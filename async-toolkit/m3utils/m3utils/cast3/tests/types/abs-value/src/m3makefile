@@ -1,0 +1,9 @@
+% m3makefile -- abs-value
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("AbsValue")
+cast3_topology("AbsValueTest")
+cast3_simulation("test")

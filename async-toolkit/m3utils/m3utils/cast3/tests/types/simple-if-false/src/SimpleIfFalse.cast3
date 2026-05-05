@@ -1,0 +1,17 @@
+interface SimpleIfFalse;
+  type T <: process ();
+end SimpleIfFalse.
+
+module SimpleIfFalse;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 7;
+        #[ false -> x := 42 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end SimpleIfFalse.

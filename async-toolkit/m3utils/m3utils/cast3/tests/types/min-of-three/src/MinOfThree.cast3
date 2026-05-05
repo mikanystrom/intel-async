@@ -1,0 +1,21 @@
+interface MinOfThree;
+  type T <: process ();
+end MinOfThree.
+
+module MinOfThree;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var c : bits[8];
+      var m : bits[8];
+      begin
+        a := 5; b := 9; c := 3;
+        [ a <= b -> m := a [] else -> m := b ];
+        [ c < m -> m := c [] else -> skip ];
+        print(m)
+      end
+    }
+  end;
+begin
+end MinOfThree.

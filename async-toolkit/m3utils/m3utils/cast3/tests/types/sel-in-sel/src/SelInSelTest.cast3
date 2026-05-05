@@ -1,0 +1,14 @@
+interface SelInSelTest;
+  type T <: process ();
+end SelInSelTest.
+
+module SelInSelTest;
+  import SelInSel;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelInSel.T);
+  }
+  end;
+begin
+end SelInSelTest.

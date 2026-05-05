@@ -1,0 +1,14 @@
+interface WhileZeroItersTest;
+  type T <: process ();
+end WhileZeroItersTest.
+
+module WhileZeroItersTest;
+  import WhileZeroIters;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileZeroIters.T);
+  }
+  end;
+begin
+end WhileZeroItersTest.

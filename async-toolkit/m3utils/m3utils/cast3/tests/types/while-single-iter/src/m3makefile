@@ -1,0 +1,9 @@
+% m3makefile -- while-single-iter
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileSingleIter")
+cast3_topology("WhileSingleIterTest")
+cast3_simulation("test")

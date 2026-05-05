@@ -1,0 +1,17 @@
+interface WhileBasic;
+  type T <: process ();
+end WhileBasic.
+
+module WhileBasic;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        *[ x > 0 -> x := x - 1 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end WhileBasic.

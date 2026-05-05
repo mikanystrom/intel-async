@@ -1,0 +1,26 @@
+interface ProcWhile;
+  type T <: process ();
+end ProcWhile.
+
+module ProcWhile;
+  reveal T = process
+    chp {
+      begin
+        procedure sum_to(-n : bits[8]) : bits[16] =
+        begin
+          var i : bits[8];
+          begin
+            sum_to := 0; i := n;
+            *[ i > 0 -> sum_to := sum_to + i; i := i - 1 ]
+          end
+        end sum_to;
+        
+        var r : bits[16];
+        begin
+          r := sum_to(10);
+          print(r)
+      end
+    }
+  end;
+begin
+end ProcWhile.

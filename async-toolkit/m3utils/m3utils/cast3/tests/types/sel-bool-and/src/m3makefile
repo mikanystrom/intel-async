@@ -1,0 +1,9 @@
+% m3makefile -- sel-bool-and
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelBoolAnd")
+cast3_topology("SelBoolAndTest")
+cast3_simulation("test")

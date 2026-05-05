@@ -1,0 +1,14 @@
+interface AbortBasicTest;
+  type T <: process ();
+end AbortBasicTest.
+
+module AbortBasicTest;
+  import AbortBasic;
+
+  reveal T = process () =
+  subcells {
+    var p := new(AbortBasic.T);
+  }
+  end;
+begin
+end AbortBasicTest.

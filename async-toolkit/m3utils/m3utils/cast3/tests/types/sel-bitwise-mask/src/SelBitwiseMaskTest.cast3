@@ -1,0 +1,14 @@
+interface SelBitwiseMaskTest;
+  type T <: process ();
+end SelBitwiseMaskTest.
+
+module SelBitwiseMaskTest;
+  import SelBitwiseMask;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelBitwiseMask.T);
+  }
+  end;
+begin
+end SelBitwiseMaskTest.

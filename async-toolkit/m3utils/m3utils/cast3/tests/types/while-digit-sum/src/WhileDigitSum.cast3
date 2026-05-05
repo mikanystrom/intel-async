@@ -1,0 +1,18 @@
+interface WhileDigitSum;
+  type T <: process ();
+end WhileDigitSum.
+
+module WhileDigitSum;
+  reveal T = process
+    chp {
+      var n : bits[16];
+      var s : bits[8];
+      begin
+        n := 1234; s := 0;
+        *[ n > 0 -> s := s + (n % 10); n := n / 10 ];
+        print(s)
+      end
+    }
+  end;
+begin
+end WhileDigitSum.

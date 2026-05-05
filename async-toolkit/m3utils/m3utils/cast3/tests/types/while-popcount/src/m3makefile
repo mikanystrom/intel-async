@@ -1,0 +1,9 @@
+% m3makefile -- while-popcount
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhilePopcount")
+cast3_topology("WhilePopcountTest")
+cast3_simulation("test")

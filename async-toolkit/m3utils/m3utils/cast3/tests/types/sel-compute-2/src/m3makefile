@@ -1,0 +1,9 @@
+% m3makefile -- sel-compute-2
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelCompute2")
+cast3_topology("SelCompute2Test")
+cast3_simulation("test")

@@ -1,0 +1,19 @@
+interface WhileMultiply;
+  type T <: process ();
+end WhileMultiply.
+
+module WhileMultiply;
+  reveal T = process
+    chp {
+      var a : bits[16];
+      var b : bits[8];
+      var r : bits[16];
+      begin
+        a := 7; b := 6; r := 0;
+        *[ b > 0 -> r := r + a; b := b - 1 ];
+        print(r)
+      end
+    }
+  end;
+begin
+end WhileMultiply.

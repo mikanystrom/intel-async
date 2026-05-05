@@ -1,0 +1,17 @@
+interface SelBoolAnd;
+  type T <: process ();
+end SelBoolAnd.
+
+module SelBoolAnd;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      begin
+        a := 5; b := 3;
+        [ (a > 3) & (b > 2) -> print(1) [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end SelBoolAnd.

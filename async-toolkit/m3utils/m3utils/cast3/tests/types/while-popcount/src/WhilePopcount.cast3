@@ -1,0 +1,18 @@
+interface WhilePopcount;
+  type T <: process ();
+end WhilePopcount.
+
+module WhilePopcount;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      var c : bits[8];
+      begin
+        x := 16rAAAA; c := 0;
+        *[ x > 0 -> c := c + (x & 1); x := x >> 1 ];
+        print(c)
+      end
+    }
+  end;
+begin
+end WhilePopcount.

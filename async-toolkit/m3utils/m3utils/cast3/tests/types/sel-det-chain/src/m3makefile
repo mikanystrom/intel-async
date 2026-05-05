@@ -1,0 +1,9 @@
+% m3makefile -- sel-det-chain
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelDetChain")
+cast3_topology("SelDetChainTest")
+cast3_simulation("test")

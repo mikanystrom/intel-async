@@ -1,0 +1,14 @@
+interface SelThreeWayTest;
+  type T <: process ();
+end SelThreeWayTest.
+
+module SelThreeWayTest;
+  import SelThreeWay;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelThreeWay.T);
+  }
+  end;
+begin
+end SelThreeWayTest.

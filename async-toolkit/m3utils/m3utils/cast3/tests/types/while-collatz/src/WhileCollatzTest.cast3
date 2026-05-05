@@ -1,0 +1,14 @@
+interface WhileCollatzTest;
+  type T <: process ();
+end WhileCollatzTest.
+
+module WhileCollatzTest;
+  import WhileCollatz;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileCollatz.T);
+  }
+  end;
+begin
+end WhileCollatzTest.

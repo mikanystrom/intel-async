@@ -1,0 +1,18 @@
+interface WhileDivide;
+  type T <: process ();
+end WhileDivide.
+
+module WhileDivide;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      var count : bits[8];
+      begin
+        x := 1024; count := 0;
+        *[ x > 1 -> x := x / 2; count := count + 1 ];
+        print(count)
+      end
+    }
+  end;
+begin
+end WhileDivide.

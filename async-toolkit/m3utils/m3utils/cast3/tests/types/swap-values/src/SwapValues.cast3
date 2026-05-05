@@ -1,0 +1,19 @@
+interface SwapValues;
+  type T <: process ();
+end SwapValues.
+
+module SwapValues;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var t : bits[8];
+      begin
+        a := 10; b := 20;
+        t := a; a := b; b := t;
+        print(a); print(b)
+      end
+    }
+  end;
+begin
+end SwapValues.

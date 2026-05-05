@@ -1,0 +1,9 @@
+% m3makefile -- while-accumulate
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileAccumulate")
+cast3_topology("WhileAccumulateTest")
+cast3_simulation("test")

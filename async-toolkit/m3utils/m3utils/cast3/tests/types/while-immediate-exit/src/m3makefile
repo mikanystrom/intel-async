@@ -1,0 +1,9 @@
+% m3makefile -- while-immediate-exit
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileImmediateExit")
+cast3_topology("WhileImmediateExitTest")
+cast3_simulation("test")

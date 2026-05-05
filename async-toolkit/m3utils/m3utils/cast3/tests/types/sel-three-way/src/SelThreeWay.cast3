@@ -1,0 +1,19 @@
+interface SelThreeWay;
+  type T <: process ();
+end SelThreeWay.
+
+module SelThreeWay;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      begin
+        a := 5; b := 5;
+        [ a > b -> print(1)
+        [] a < b -> print(2)
+        [] a = b -> print(0) ]
+      end
+    }
+  end;
+begin
+end SelThreeWay.

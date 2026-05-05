@@ -1,0 +1,9 @@
+% m3makefile -- sel-bitwise-mask
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelBitwiseMask")
+cast3_topology("SelBitwiseMaskTest")
+cast3_simulation("test")

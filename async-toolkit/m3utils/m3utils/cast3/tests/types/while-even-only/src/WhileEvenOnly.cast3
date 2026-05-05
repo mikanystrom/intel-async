@@ -1,0 +1,18 @@
+interface WhileEvenOnly;
+  type T <: process ();
+end WhileEvenOnly.
+
+module WhileEvenOnly;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      begin
+        i := 0;
+        *[ i < 10 ->
+            #[ (i & 1) = 0 -> print(i) ];
+            i := i + 1 ]
+      end
+    }
+  end;
+begin
+end WhileEvenOnly.

@@ -1,0 +1,14 @@
+interface WhilePopcountTest;
+  type T <: process ();
+end WhilePopcountTest.
+
+module WhilePopcountTest;
+  import WhilePopcount;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhilePopcount.T);
+  }
+  end;
+begin
+end WhilePopcountTest.

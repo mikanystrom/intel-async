@@ -1,0 +1,16 @@
+interface SelVarRange;
+  type T <: process ();
+end SelVarRange.
+
+module SelVarRange;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 7;
+        [ x < 5 -> print(0) [] x >= 5 -> print(1) ]
+      end
+    }
+  end;
+begin
+end SelVarRange.

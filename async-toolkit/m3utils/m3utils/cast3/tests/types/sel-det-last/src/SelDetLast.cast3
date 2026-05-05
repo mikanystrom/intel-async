@@ -1,0 +1,18 @@
+interface SelDetLast;
+  type T <: process ();
+end SelDetLast.
+
+module SelDetLast;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        [ x > 10 -> print(1)
+        [] x > 8 -> print(2)
+        [] x > 4 -> print(3) ]
+      end
+    }
+  end;
+begin
+end SelDetLast.

@@ -1,0 +1,14 @@
+interface SeqMultiVarTest;
+  type T <: process ();
+end SeqMultiVarTest.
+
+module SeqMultiVarTest;
+  import SeqMultiVar;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SeqMultiVar.T);
+  }
+  end;
+begin
+end SeqMultiVarTest.

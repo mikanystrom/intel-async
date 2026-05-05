@@ -1,0 +1,14 @@
+interface WhileSequenceTest;
+  type T <: process ();
+end WhileSequenceTest.
+
+module WhileSequenceTest;
+  import WhileSequence;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileSequence.T);
+  }
+  end;
+begin
+end WhileSequenceTest.

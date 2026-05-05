@@ -1,0 +1,9 @@
+% m3makefile -- seq-multi-var
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SeqMultiVar")
+cast3_topology("SeqMultiVarTest")
+cast3_simulation("test")

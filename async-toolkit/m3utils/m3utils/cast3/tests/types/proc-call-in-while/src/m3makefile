@@ -1,0 +1,9 @@
+% m3makefile -- proc-call-in-while
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcCallInWhile")
+cast3_topology("ProcCallInWhileTest")
+cast3_simulation("test")

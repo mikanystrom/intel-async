@@ -1,0 +1,14 @@
+interface AssertTrueTest;
+  type T <: process ();
+end AssertTrueTest.
+
+module AssertTrueTest;
+  import AssertTrue;
+
+  reveal T = process () =
+  subcells {
+    var p := new(AssertTrue.T);
+  }
+  end;
+begin
+end AssertTrueTest.

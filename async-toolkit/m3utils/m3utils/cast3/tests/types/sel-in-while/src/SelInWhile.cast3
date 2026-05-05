@@ -1,0 +1,22 @@
+interface SelInWhile;
+  type T <: process ();
+end SelInWhile.
+
+module SelInWhile;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var sum : bits[16];
+      begin
+        x := 5; sum := 0;
+        *[ x > 0 ->
+            [ x > 3 -> sum := sum + 10
+            [] x <= 3 -> sum := sum + 1 ];
+            x := x - 1
+        ];
+        print(sum)
+      end
+    }
+  end;
+begin
+end SelInWhile.

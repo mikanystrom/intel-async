@@ -1,0 +1,14 @@
+interface WhileInWhileTest;
+  type T <: process ();
+end WhileInWhileTest.
+
+module WhileInWhileTest;
+  import WhileInWhile;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileInWhile.T);
+  }
+  end;
+begin
+end WhileInWhileTest.

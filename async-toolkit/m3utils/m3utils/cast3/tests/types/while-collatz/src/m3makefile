@@ -1,0 +1,9 @@
+% m3makefile -- while-collatz
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileCollatz")
+cast3_topology("WhileCollatzTest")
+cast3_simulation("test")

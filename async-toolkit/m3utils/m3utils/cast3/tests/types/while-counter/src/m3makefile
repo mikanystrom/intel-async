@@ -1,0 +1,9 @@
+% m3makefile -- while-counter
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileCounter")
+cast3_topology("WhileCounterTest")
+cast3_simulation("test")

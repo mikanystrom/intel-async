@@ -1,0 +1,9 @@
+% m3makefile -- min-of-three
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("MinOfThree")
+cast3_topology("MinOfThreeTest")
+cast3_simulation("test")

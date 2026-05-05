@@ -1,0 +1,18 @@
+interface SelDetAllTrue;
+  type T <: process ();
+end SelDetAllTrue.
+
+module SelDetAllTrue;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        [ x > 0 -> print(1)
+        [] x > 1 -> print(2)
+        [] x > 2 -> print(3) ]
+      end
+    }
+  end;
+begin
+end SelDetAllTrue.

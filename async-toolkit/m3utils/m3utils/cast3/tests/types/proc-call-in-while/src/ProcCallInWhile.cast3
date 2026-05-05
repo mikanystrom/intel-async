@@ -1,0 +1,21 @@
+interface ProcCallInWhile;
+  type T <: process ();
+end ProcCallInWhile.
+
+module ProcCallInWhile;
+  reveal T = process
+    chp {
+      begin
+        procedure inc(-x : bits[8]) : bits[8] =
+        begin inc := x + 1 end inc;
+        
+        var x : bits[8];
+        begin
+          x := 0;
+          *[ x < 5 -> x := inc(x) ];
+          print(x)
+      end
+    }
+  end;
+begin
+end ProcCallInWhile.

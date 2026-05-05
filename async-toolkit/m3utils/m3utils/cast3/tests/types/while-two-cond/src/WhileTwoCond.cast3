@@ -1,0 +1,18 @@
+interface WhileTwoCond;
+  type T <: process ();
+end WhileTwoCond.
+
+module WhileTwoCond;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      var s : bits[16];
+      begin
+        i := 0; s := 0;
+        *[ (i < 100) & (s < 50) -> s := s + i; i := i + 1 ];
+        print(i); print(s)
+      end
+    }
+  end;
+begin
+end WhileTwoCond.

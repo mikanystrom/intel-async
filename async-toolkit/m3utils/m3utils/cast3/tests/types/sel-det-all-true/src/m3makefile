@@ -1,0 +1,9 @@
+% m3makefile -- sel-det-all-true
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelDetAllTrue")
+cast3_topology("SelDetAllTrueTest")
+cast3_simulation("test")

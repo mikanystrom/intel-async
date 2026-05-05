@@ -1,0 +1,16 @@
+interface SelDetSecond;
+  type T <: process ();
+end SelDetSecond.
+
+module SelDetSecond;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 2;
+        [ x = 1 -> print(10) [] x = 2 -> print(20) ]
+      end
+    }
+  end;
+begin
+end SelDetSecond.

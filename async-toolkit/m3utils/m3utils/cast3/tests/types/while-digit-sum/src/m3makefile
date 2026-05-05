@@ -1,0 +1,9 @@
+% m3makefile -- while-digit-sum
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileDigitSum")
+cast3_topology("WhileDigitSumTest")
+cast3_simulation("test")

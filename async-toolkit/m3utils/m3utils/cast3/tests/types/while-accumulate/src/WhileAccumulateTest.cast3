@@ -1,0 +1,14 @@
+interface WhileAccumulateTest;
+  type T <: process ();
+end WhileAccumulateTest.
+
+module WhileAccumulateTest;
+  import WhileAccumulate;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileAccumulate.T);
+  }
+  end;
+begin
+end WhileAccumulateTest.

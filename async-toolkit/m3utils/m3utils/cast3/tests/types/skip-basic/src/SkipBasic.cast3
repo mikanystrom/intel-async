@@ -1,0 +1,15 @@
+interface SkipBasic;
+  type T <: process ();
+end SkipBasic.
+
+module SkipBasic;
+  reveal T = process
+    chp {
+      begin
+        skip;
+        print(1)
+      end
+    }
+  end;
+begin
+end SkipBasic.

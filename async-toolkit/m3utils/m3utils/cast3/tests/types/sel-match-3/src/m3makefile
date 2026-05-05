@@ -1,0 +1,9 @@
+% m3makefile -- sel-match-3
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelMatch3")
+cast3_topology("SelMatch3Test")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- while-even-only
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileEvenOnly")
+cast3_topology("WhileEvenOnlyTest")
+cast3_simulation("test")

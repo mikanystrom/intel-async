@@ -1,0 +1,20 @@
+interface WhileInSel;
+  type T <: process ();
+end WhileInSel.
+
+module WhileInSel;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var sum : bits[8];
+      begin
+        x := 3; sum := 0;
+        [ x > 0 ->
+            *[ x > 0 -> sum := sum + x; x := x - 1 ]
+        [] else -> sum := 99 ];
+        print(sum)
+      end
+    }
+  end;
+begin
+end WhileInSel.

@@ -1,0 +1,14 @@
+interface WhileCountUpTest;
+  type T <: process ();
+end WhileCountUpTest.
+
+module WhileCountUpTest;
+  import WhileCountUp;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileCountUp.T);
+  }
+  end;
+begin
+end WhileCountUpTest.

@@ -1,0 +1,21 @@
+interface SelInSel;
+  type T <: process ();
+end SelInSel.
+
+module SelInSel;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var r : bits[8];
+      begin
+        a := 2; b := 3; r := 0;
+        [ a > 1 ->
+            [ b > 2 -> r := 1 [] else -> r := 2 ]
+        [] else -> r := 3 ];
+        print(r)
+      end
+    }
+  end;
+begin
+end SelInSel.

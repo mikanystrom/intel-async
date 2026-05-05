@@ -1,0 +1,20 @@
+interface SelMatch0;
+  type T <: process ();
+end SelMatch0.
+
+module SelMatch0;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 0;
+        [ x = 0 -> print(100)
+        [] x = 1 -> print(101)
+        [] x = 2 -> print(102)
+        [] x = 3 -> print(103)
+        [] x = 4 -> print(104) ]
+      end
+    }
+  end;
+begin
+end SelMatch0.

@@ -1,0 +1,9 @@
+% m3makefile -- empty-sel-arm
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EmptySelArm")
+cast3_topology("EmptySelArmTest")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- clamp-value
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ClampValue")
+cast3_topology("ClampValueTest")
+cast3_simulation("test")

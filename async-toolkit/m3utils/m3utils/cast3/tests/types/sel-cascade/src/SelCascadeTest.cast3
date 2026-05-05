@@ -1,0 +1,14 @@
+interface SelCascadeTest;
+  type T <: process ();
+end SelCascadeTest.
+
+module SelCascadeTest;
+  import SelCascade;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelCascade.T);
+  }
+  end;
+begin
+end SelCascadeTest.

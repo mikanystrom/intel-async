@@ -1,0 +1,16 @@
+interface SelBitwiseMask;
+  type T <: process ();
+end SelBitwiseMask.
+
+module SelBitwiseMask;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 16rAB;
+        [ (x & 16rF0) = 16rA0 -> print(1) [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end SelBitwiseMask.

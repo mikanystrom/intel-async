@@ -1,0 +1,17 @@
+interface WhileModulo;
+  type T <: process ();
+end WhileModulo.
+
+module WhileModulo;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 100;
+        *[ x >= 7 -> x := x - 7 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end WhileModulo.

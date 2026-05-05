@@ -1,0 +1,14 @@
+interface SelDetElseTest;
+  type T <: process ();
+end SelDetElseTest.
+
+module SelDetElseTest;
+  import SelDetElse;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelDetElse.T);
+  }
+  end;
+begin
+end SelDetElseTest.

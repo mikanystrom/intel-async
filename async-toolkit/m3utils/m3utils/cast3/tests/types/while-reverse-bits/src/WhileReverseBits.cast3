@@ -1,0 +1,19 @@
+interface WhileReverseBits;
+  type T <: process ();
+end WhileReverseBits.
+
+module WhileReverseBits;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var r : bits[8];
+      var i : bits[8];
+      begin
+        x := 16rA5; r := 0; i := 8;
+        *[ i > 0 -> r := (r << 1) | (x & 1); x := x >> 1; i := i - 1 ];
+        print(r)
+      end
+    }
+  end;
+begin
+end WhileReverseBits.

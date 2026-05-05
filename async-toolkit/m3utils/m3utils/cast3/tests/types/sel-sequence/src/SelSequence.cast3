@@ -1,0 +1,20 @@
+interface SelSequence;
+  type T <: process ();
+end SelSequence.
+
+module SelSequence;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var r : bits[8];
+      begin
+        x := 7; r := 0;
+        [ x > 5 -> r := r + 1 [] else -> skip ];
+        [ x > 3 -> r := r + 10 [] else -> skip ];
+        [ x > 1 -> r := r + 100 [] else -> skip ];
+        print(r)
+      end
+    }
+  end;
+begin
+end SelSequence.

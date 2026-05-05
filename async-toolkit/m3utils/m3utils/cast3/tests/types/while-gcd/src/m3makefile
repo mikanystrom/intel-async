@@ -1,0 +1,9 @@
+% m3makefile -- while-gcd
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileGcd")
+cast3_topology("WhileGcdTest")
+cast3_simulation("test")

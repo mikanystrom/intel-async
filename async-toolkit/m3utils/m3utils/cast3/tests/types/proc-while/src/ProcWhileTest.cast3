@@ -1,0 +1,14 @@
+interface ProcWhileTest;
+  type T <: process ();
+end ProcWhileTest.
+
+module ProcWhileTest;
+  import ProcWhile;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcWhile.T);
+  }
+  end;
+begin
+end ProcWhileTest.

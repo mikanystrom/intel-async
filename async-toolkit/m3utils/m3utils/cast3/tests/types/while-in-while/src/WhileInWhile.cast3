@@ -1,0 +1,23 @@
+interface WhileInWhile;
+  type T <: process ();
+end WhileInWhile.
+
+module WhileInWhile;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      var j : bits[8];
+      var prod : bits[16];
+      begin
+        i := 4; prod := 1;
+        *[ i > 0 ->
+            j := i;
+            *[ j > 1 -> prod := prod + 1; j := j - 1 ];
+            i := i - 1
+        ];
+        print(prod)
+      end
+    }
+  end;
+begin
+end WhileInWhile.

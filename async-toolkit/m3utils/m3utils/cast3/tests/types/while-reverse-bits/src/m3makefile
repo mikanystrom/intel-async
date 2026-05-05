@@ -1,0 +1,9 @@
+% m3makefile -- while-reverse-bits
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileReverseBits")
+cast3_topology("WhileReverseBitsTest")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- seq-assign-print
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SeqAssignPrint")
+cast3_topology("SeqAssignPrintTest")
+cast3_simulation("test")

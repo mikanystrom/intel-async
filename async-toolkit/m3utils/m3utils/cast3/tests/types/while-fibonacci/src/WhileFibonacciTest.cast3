@@ -1,0 +1,14 @@
+interface WhileFibonacciTest;
+  type T <: process ();
+end WhileFibonacciTest.
+
+module WhileFibonacciTest;
+  import WhileFibonacci;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileFibonacci.T);
+  }
+  end;
+begin
+end WhileFibonacciTest.

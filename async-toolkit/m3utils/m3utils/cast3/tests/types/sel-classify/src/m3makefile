@@ -1,0 +1,9 @@
+% m3makefile -- sel-classify
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelClassify")
+cast3_topology("SelClassifyTest")
+cast3_simulation("test")

@@ -1,0 +1,14 @@
+interface WhileEuclidDivTest;
+  type T <: process ();
+end WhileEuclidDivTest.
+
+module WhileEuclidDivTest;
+  import WhileEuclidDiv;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileEuclidDiv.T);
+  }
+  end;
+begin
+end WhileEuclidDivTest.

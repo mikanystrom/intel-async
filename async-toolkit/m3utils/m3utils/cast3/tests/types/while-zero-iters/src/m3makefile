@@ -1,0 +1,9 @@
+% m3makefile -- while-zero-iters
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileZeroIters")
+cast3_topology("WhileZeroItersTest")
+cast3_simulation("test")

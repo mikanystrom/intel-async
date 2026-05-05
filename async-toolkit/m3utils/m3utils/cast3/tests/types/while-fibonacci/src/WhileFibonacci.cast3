@@ -1,0 +1,25 @@
+interface WhileFibonacci;
+  type T <: process ();
+end WhileFibonacci.
+
+module WhileFibonacci;
+  reveal T = process
+    chp {
+      var a : bits[16];
+      var b : bits[16];
+      var t : bits[16];
+      var n : bits[8];
+      begin
+        a := 0; b := 1; n := 10;
+        *[ n > 0 ->
+            t := b;
+            b := a + b;
+            a := t;
+            n := n - 1
+        ];
+        print(a)
+      end
+    }
+  end;
+begin
+end WhileFibonacci.

@@ -1,0 +1,20 @@
+interface SelDetChain;
+  type T <: process ();
+end SelDetChain.
+
+module SelDetChain;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var c : bits[8];
+      begin
+        a := 2; b := 3; c := 0;
+        [ a = 1 -> c := 10 [] a = 2 -> c := 20 ];
+        [ b = 3 -> c := c + 1 [] else -> c := c + 2 ];
+        print(c)
+      end
+    }
+  end;
+begin
+end SelDetChain.

@@ -1,0 +1,17 @@
+interface EmptySelArm;
+  type T <: process ();
+end EmptySelArm.
+
+module EmptySelArm;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 1;
+        [ x = 1 -> skip [] else -> x := 99 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end EmptySelArm.

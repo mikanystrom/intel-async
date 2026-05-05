@@ -1,0 +1,17 @@
+interface WhileSafeDecr;
+  type T <: process ();
+end WhileSafeDecr.
+
+module WhileSafeDecr;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 10;
+        *[ x >= 3 -> x := x - 3 ];
+        print(x)
+      end
+    }
+  end;
+begin
+end WhileSafeDecr.

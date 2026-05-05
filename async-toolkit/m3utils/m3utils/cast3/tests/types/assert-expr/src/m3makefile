@@ -1,0 +1,9 @@
+% m3makefile -- assert-expr
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("AssertExpr")
+cast3_topology("AssertExprTest")
+cast3_simulation("test")

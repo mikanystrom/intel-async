@@ -1,0 +1,22 @@
+interface WhileRunningMax;
+  type T <: process ();
+end WhileRunningMax.
+
+module WhileRunningMax;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      var mx : bits[8];
+      var v : bits[8];
+      begin
+        i := 0; mx := 0;
+        *[ i < 5 ->
+            v := (i * 7 + 3) % 20;
+            [ v > mx -> mx := v [] else -> skip ];
+            i := i + 1 ];
+        print(mx)
+      end
+    }
+  end;
+begin
+end WhileRunningMax.

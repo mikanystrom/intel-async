@@ -1,0 +1,17 @@
+interface AssertExpr;
+  type T <: process ();
+end AssertExpr.
+
+module AssertExpr;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        assert(x > 0);
+        print(x)
+      end
+    }
+  end;
+begin
+end AssertExpr.

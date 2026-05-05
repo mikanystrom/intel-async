@@ -1,0 +1,22 @@
+interface SortThree;
+  type T <: process ();
+end SortThree.
+
+module SortThree;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var c : bits[8];
+      var t : bits[8];
+      begin
+        a := 30; b := 10; c := 20;
+        [ a > b -> t := a; a := b; b := t [] else -> skip ];
+        [ b > c -> t := b; b := c; c := t [] else -> skip ];
+        [ a > b -> t := a; a := b; b := t [] else -> skip ];
+        print(a); print(b); print(c)
+      end
+    }
+  end;
+begin
+end SortThree.

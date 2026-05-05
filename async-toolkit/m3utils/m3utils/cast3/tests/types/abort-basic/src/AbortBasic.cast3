@@ -1,0 +1,14 @@
+interface AbortBasic;
+  type T <: process ();
+end AbortBasic.
+
+module AbortBasic;
+  reveal T = process
+    chp {
+      begin
+        abort
+      end
+    }
+  end;
+begin
+end AbortBasic.

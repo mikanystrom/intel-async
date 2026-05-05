@@ -1,0 +1,14 @@
+interface WhileSafeDecrTest;
+  type T <: process ();
+end WhileSafeDecrTest.
+
+module WhileSafeDecrTest;
+  import WhileSafeDecr;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileSafeDecr.T);
+  }
+  end;
+begin
+end WhileSafeDecrTest.

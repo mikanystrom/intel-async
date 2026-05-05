@@ -1,0 +1,14 @@
+interface WhileRunningMaxTest;
+  type T <: process ();
+end WhileRunningMaxTest.
+
+module WhileRunningMaxTest;
+  import WhileRunningMax;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileRunningMax.T);
+  }
+  end;
+begin
+end WhileRunningMaxTest.

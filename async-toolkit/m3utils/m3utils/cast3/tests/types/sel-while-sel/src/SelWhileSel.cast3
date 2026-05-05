@@ -1,0 +1,23 @@
+interface SelWhileSel;
+  type T <: process ();
+end SelWhileSel.
+
+module SelWhileSel;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var r : bits[8];
+      begin
+        x := 4; r := 0;
+        [ x > 2 ->
+            *[ x > 0 ->
+                [ x > 2 -> r := r + 2
+                [] else -> r := r + 1 ];
+                x := x - 1 ]
+        [] else -> r := 99 ];
+        print(r)
+      end
+    }
+  end;
+begin
+end SelWhileSel.

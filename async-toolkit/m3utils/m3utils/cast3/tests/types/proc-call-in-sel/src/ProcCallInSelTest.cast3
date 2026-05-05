@@ -1,0 +1,14 @@
+interface ProcCallInSelTest;
+  type T <: process ();
+end ProcCallInSelTest.
+
+module ProcCallInSelTest;
+  import ProcCallInSel;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcCallInSel.T);
+  }
+  end;
+begin
+end ProcCallInSelTest.

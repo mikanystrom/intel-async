@@ -1,0 +1,14 @@
+interface WhileCounterTest;
+  type T <: process ();
+end WhileCounterTest.
+
+module WhileCounterTest;
+  import WhileCounter;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileCounter.T);
+  }
+  end;
+begin
+end WhileCounterTest.

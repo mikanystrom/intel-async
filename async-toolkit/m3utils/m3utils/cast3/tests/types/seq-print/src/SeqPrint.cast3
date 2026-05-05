@@ -1,0 +1,14 @@
+interface SeqPrint;
+  type T <: process ();
+end SeqPrint.
+
+module SeqPrint;
+  reveal T = process
+    chp {
+      begin
+        print(1); print(2); print(3)
+      end
+    }
+  end;
+begin
+end SeqPrint.

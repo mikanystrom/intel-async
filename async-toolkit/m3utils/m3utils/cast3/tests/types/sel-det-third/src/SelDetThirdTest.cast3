@@ -1,0 +1,14 @@
+interface SelDetThirdTest;
+  type T <: process ();
+end SelDetThirdTest.
+
+module SelDetThirdTest;
+  import SelDetThird;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelDetThird.T);
+  }
+  end;
+begin
+end SelDetThirdTest.

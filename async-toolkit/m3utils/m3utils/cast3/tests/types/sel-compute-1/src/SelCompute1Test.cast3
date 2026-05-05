@@ -1,0 +1,14 @@
+interface SelCompute1Test;
+  type T <: process ();
+end SelCompute1Test.
+
+module SelCompute1Test;
+  import SelCompute1;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelCompute1.T);
+  }
+  end;
+begin
+end SelCompute1Test.

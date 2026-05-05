@@ -1,0 +1,9 @@
+% m3makefile -- max-of-three
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("MaxOfThree")
+cast3_topology("MaxOfThreeTest")
+cast3_simulation("test")

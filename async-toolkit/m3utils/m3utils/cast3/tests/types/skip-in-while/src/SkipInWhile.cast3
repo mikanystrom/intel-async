@@ -1,0 +1,18 @@
+interface SkipInWhile;
+  type T <: process ();
+end SkipInWhile.
+
+module SkipInWhile;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var c : bits[8];
+      begin
+        x := 3; c := 0;
+        *[ x > 0 -> skip; c := c + 1; x := x - 1 ];
+        print(c)
+      end
+    }
+  end;
+begin
+end SkipInWhile.

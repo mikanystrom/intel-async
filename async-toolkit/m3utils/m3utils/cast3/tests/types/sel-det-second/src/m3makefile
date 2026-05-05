@@ -1,0 +1,9 @@
+% m3makefile -- sel-det-second
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelDetSecond")
+cast3_topology("SelDetSecondTest")
+cast3_simulation("test")

@@ -1,0 +1,14 @@
+interface DoMultiGuardTest;
+  type T <: process ();
+end DoMultiGuardTest.
+
+module DoMultiGuardTest;
+  import DoMultiGuard;
+
+  reveal T = process () =
+  subcells {
+    var p := new(DoMultiGuard.T);
+  }
+  end;
+begin
+end DoMultiGuardTest.

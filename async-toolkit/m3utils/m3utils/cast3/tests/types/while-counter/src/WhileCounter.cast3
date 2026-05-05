@@ -1,0 +1,18 @@
+interface WhileCounter;
+  type T <: process ();
+end WhileCounter.
+
+module WhileCounter;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      var sum : bits[16];
+      begin
+        i := 10; sum := 0;
+        *[ i > 0 -> sum := sum + i; i := i - 1 ];
+        print(sum)
+      end
+    }
+  end;
+begin
+end WhileCounter.

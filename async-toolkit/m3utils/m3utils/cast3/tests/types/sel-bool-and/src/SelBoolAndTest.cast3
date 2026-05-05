@@ -1,0 +1,14 @@
+interface SelBoolAndTest;
+  type T <: process ();
+end SelBoolAndTest.
+
+module SelBoolAndTest;
+  import SelBoolAnd;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SelBoolAnd.T);
+  }
+  end;
+begin
+end SelBoolAndTest.

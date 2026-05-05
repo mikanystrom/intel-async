@@ -1,0 +1,23 @@
+interface Nest3Deep;
+  type T <: process ();
+end Nest3Deep.
+
+module Nest3Deep;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      var c : bits[8];
+      begin
+        a := 1; b := 2; c := 3;
+        [ a = 1 ->
+            [ b = 2 ->
+                [ c = 3 -> print(123)
+                [] else -> print(0) ]
+            [] else -> print(0) ]
+        [] else -> print(0) ]
+      end
+    }
+  end;
+begin
+end Nest3Deep.

@@ -1,0 +1,14 @@
+interface WhileImmediateExitTest;
+  type T <: process ();
+end WhileImmediateExitTest.
+
+module WhileImmediateExitTest;
+  import WhileImmediateExit;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileImmediateExit.T);
+  }
+  end;
+begin
+end WhileImmediateExitTest.

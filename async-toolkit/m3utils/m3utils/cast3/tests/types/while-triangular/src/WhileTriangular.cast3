@@ -1,0 +1,20 @@
+interface WhileTriangular;
+  type T <: process ();
+end WhileTriangular.
+
+module WhileTriangular;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      var j : bits[8];
+      begin
+        i := 1;
+        *[ i <= 4 ->
+            j := 0;
+            *[ j < i -> print(i); j := j + 1 ];
+            i := i + 1 ]
+      end
+    }
+  end;
+begin
+end WhileTriangular.

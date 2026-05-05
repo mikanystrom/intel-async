@@ -1,0 +1,9 @@
+% m3makefile -- simple-if-var
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SimpleIfVar")
+cast3_topology("SimpleIfVarTest")
+cast3_simulation("test")

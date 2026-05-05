@@ -1,0 +1,18 @@
+interface WhileFactorial;
+  type T <: process ();
+end WhileFactorial.
+
+module WhileFactorial;
+  reveal T = process
+    chp {
+      var n : bits[8];
+      var f : bits[16];
+      begin
+        n := 6; f := 1;
+        *[ n > 1 -> f := f * n; n := n - 1 ];
+        print(f)
+      end
+    }
+  end;
+begin
+end WhileFactorial.

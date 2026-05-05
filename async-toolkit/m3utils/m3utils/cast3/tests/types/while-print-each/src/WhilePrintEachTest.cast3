@@ -1,0 +1,14 @@
+interface WhilePrintEachTest;
+  type T <: process ();
+end WhilePrintEachTest.
+
+module WhilePrintEachTest;
+  import WhilePrintEach;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhilePrintEach.T);
+  }
+  end;
+begin
+end WhilePrintEachTest.

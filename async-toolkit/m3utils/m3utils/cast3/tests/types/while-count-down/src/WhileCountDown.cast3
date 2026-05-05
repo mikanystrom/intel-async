@@ -1,0 +1,16 @@
+interface WhileCountDown;
+  type T <: process ();
+end WhileCountDown.
+
+module WhileCountDown;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      begin
+        i := 5;
+        *[ i > 0 -> print(i); i := i - 1 ]
+      end
+    }
+  end;
+begin
+end WhileCountDown.

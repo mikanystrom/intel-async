@@ -1,0 +1,9 @@
+% m3makefile -- sel-arith-guard
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SelArithGuard")
+cast3_topology("SelArithGuardTest")
+cast3_simulation("test")

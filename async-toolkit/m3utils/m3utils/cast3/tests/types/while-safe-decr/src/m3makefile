@@ -1,0 +1,9 @@
+% m3makefile -- while-safe-decr
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhileSafeDecr")
+cast3_topology("WhileSafeDecrTest")
+cast3_simulation("test")

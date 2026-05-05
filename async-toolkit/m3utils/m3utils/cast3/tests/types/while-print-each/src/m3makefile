@@ -1,0 +1,9 @@
+% m3makefile -- while-print-each
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("WhilePrintEach")
+cast3_topology("WhilePrintEachTest")
+cast3_simulation("test")

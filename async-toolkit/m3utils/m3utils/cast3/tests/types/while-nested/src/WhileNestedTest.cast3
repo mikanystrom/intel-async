@@ -1,0 +1,14 @@
+interface WhileNestedTest;
+  type T <: process ();
+end WhileNestedTest.
+
+module WhileNestedTest;
+  import WhileNested;
+
+  reveal T = process () =
+  subcells {
+    var p := new(WhileNested.T);
+  }
+  end;
+begin
+end WhileNestedTest.

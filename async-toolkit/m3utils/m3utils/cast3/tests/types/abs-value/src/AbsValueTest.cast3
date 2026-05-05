@@ -1,0 +1,14 @@
+interface AbsValueTest;
+  type T <: process ();
+end AbsValueTest.
+
+module AbsValueTest;
+  import AbsValue;
+
+  reveal T = process () =
+  subcells {
+    var p := new(AbsValue.T);
+  }
+  end;
+begin
+end AbsValueTest.

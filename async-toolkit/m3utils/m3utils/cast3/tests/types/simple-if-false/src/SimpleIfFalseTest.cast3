@@ -1,0 +1,14 @@
+interface SimpleIfFalseTest;
+  type T <: process ();
+end SimpleIfFalseTest.
+
+module SimpleIfFalseTest;
+  import SimpleIfFalse;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SimpleIfFalse.T);
+  }
+  end;
+begin
+end SimpleIfFalseTest.

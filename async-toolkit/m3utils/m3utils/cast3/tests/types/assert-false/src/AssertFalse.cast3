@@ -1,0 +1,14 @@
+interface AssertFalse;
+  type T <: process ();
+end AssertFalse.
+
+module AssertFalse;
+  reveal T = process
+    chp {
+      begin
+        assert(false)
+      end
+    }
+  end;
+begin
+end AssertFalse.
