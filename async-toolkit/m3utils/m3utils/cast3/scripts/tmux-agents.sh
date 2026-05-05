@@ -35,10 +35,16 @@ start)
             echo "Session $SESSION already exists, skipping."
         else
             tmux new-session -d -s "$SESSION" -c "$REPO_DIR"
+            # Long scrollback for debugging
+            tmux set-option -t "$SESSION" history-limit 50000
+            # Log all output to file for post-mortem analysis
+            local logdir="${TMPDIR:-/tmp}/cast3-agent-logs"
+            mkdir -p "$logdir"
+            tmux pipe-pane -t "$SESSION" "cat >> ${logdir}/agent-${agent}.log"
             # Small delay to let the session initialize
             sleep 0.5
             tmux send-keys -t "$SESSION" "$CLAUDE_CMD" Enter
-            echo "Started $SESSION (worktree: $REPO_DIR)"
+            echo "Started $SESSION (worktree: $REPO_DIR, log: ${logdir}/agent-${agent}.log)"
         fi
     done
     echo ""

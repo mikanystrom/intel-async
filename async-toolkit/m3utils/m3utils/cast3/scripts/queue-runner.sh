@@ -283,7 +283,30 @@ trap 'log "queue-runner stopping"; exit 0' INT TERM
 
 log "queue-runner starting (poll=${POLL_INTERVAL}s cooldown=${COOLDOWN}s mode=${MODE} notify=${NOTIFY_INTERVAL}s pid=$$)"
 
+# Track busy/idle state per agent for transition logging
+declare -A PREV_STATE
+for a in $AGENTS; do
+    if agent_is_busy "$a"; then
+        PREV_STATE[$a]="busy"
+    else
+        PREV_STATE[$a]="idle"
+    fi
+done
+
 while true; do
+    # Log busy/idle transitions
+    for a in $AGENTS; do
+        if agent_is_busy "$a"; then
+            cur="busy"
+        else
+            cur="idle"
+        fi
+        if [[ "${PREV_STATE[$a]}" != "$cur" ]]; then
+            log "agent $a: ${PREV_STATE[$a]} -> $cur"
+            PREV_STATE[$a]="$cur"
+        fi
+    done
+
     for agent in $AGENTS; do
         dispatch_one "$agent" || true
     done
