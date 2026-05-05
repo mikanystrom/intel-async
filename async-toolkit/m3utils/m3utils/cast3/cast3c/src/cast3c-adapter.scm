@@ -1165,26 +1165,47 @@
     ;; cspc's (do (guard body)...) with guard=#t (always true) is the same.
     ((memq (car stmt) '(loop do nondet-do))
      (let ((body (cast3c-convert-stmt (cadr stmt))))
-       ;; If the body is a sel (now converted to if), wrap it in (do ...)
-       ;; with the guards from the if.  If it's just a sequence, wrap as
-       ;; (do (#t body)).
-       (if (and (pair? body) (eq? (car body) 'if))
-           ;; *[g1 -> s1 [] g2 -> s2] → (do (g1 s1) (g2 s2))
-           (cons 'do (cdr body))
-           ;; *[body] → (do (#t body))
-           (list 'do (list #t body)))))
+       (cond
+         ;; N=0: body is skip or abort (zero guards).  Do-loop with no
+         ;; guards exits immediately — all guards are vacuously false.
+         ((eq? body 'skip) 'skip)
+         ((and (pair? body) (eq? (car body) 'eval)
+               (pair? (cadr body)) (eq? (car (cadr body)) 'call-intrinsic))
+          'skip)  ;; abort in selection context → skip in loop context
+         ;; Body is a sel (if): extract guards for do-loop.
+         ((and (pair? body) (eq? (car body) 'if))
+          (cons 'do (cdr body)))
+         ;; Body is something else: wrap as infinite loop.
+         (else (list 'do (list #t body))))))
 
     ;; Deterministic selection: (if (guard cond body) ...)
     ;; Guard lists may contain repl-det-guard / repl-nondet-guard elements
     ;; which are expanded inline before conversion.
     ((eq? (car stmt) 'if)
-     (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
-       (cons 'if guards)))
+     (let ((runtime-repl (cast3c-check-single-runtime-repl (cdr stmt))))
+       (if runtime-repl
+           (cast3c-emit-runtime-repl-sel
+            (cadr runtime-repl) (caddr runtime-repl)
+            (cadddr runtime-repl) 'if)
+           (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
+             (if (null? guards)
+                 ;; N=0: zero guards.  Selection with no guards aborts
+                 ;; (no guard can become true).  Do-loop context catches
+                 ;; this and converts to skip (loop exits immediately).
+                 (list 'eval (list 'call-intrinsic 'assert #f))
+                 (cons 'if guards))))))
 
     ;; Nondeterministic selection: treat as deterministic if.
     ((eq? (car stmt) 'nondet-if)
-     (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
-       (cons 'if guards)))
+     (let ((runtime-repl (cast3c-check-single-runtime-repl (cdr stmt))))
+       (if runtime-repl
+           (cast3c-emit-runtime-repl-sel
+            (cadr runtime-repl) (caddr runtime-repl)
+            (cadddr runtime-repl) 'if)
+           (let ((guards (cast3c-expand-and-convert-guards (cdr stmt))))
+             (if (null? guards)
+                 (list 'eval (list 'call-intrinsic 'assert #f))
+                 (cons 'if guards))))))
 
     ;; Replicated selection (single-guard, treated as deterministic):
     ;; New format: repl-if
@@ -1192,52 +1213,84 @@
      (let* ((idx-name (cadr stmt))
             (range-node (caddr stmt))
             (guard-template (cadddr stmt))
-            (lo (cast3c-lit-value (cadr range-node) 0))
-            (hi (cast3c-lit-value (caddr range-node) 0))
-            (guards
-             (let loop ((i lo) (acc '()))
-               (if (> i hi) (reverse acc)
-                   (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
-                          (converted (cast3c-convert-guard substituted)))
-                     (loop (+ i 1) (cons converted acc)))))))
-       (cons 'if guards)))
+            (lo (cast3c-lit-value (cadr range-node) #f))
+            (hi (cast3c-lit-value (caddr range-node) #f)))
+       (if (and lo hi)
+           (if (> lo hi)
+               (list 'eval (list 'call-intrinsic 'assert #f))  ;; N=0: abort
+               (let ((guards
+                      (let loop ((i lo) (acc '()))
+                        (if (> i hi) (reverse acc)
+                            (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                                   (converted (cast3c-convert-guard substituted)))
+                              (loop (+ i 1) (cons converted acc)))))))
+                 (cons 'if guards)))
+           (cast3c-emit-runtime-repl-sel
+            idx-name range-node guard-template 'if))))
 
     ;; Replicated deterministic selection:
     ;; (repl-det-sel "i" (range lo hi) (guard expr body))
-    ;; Unroll at adapter time.
-    ;; Produces: (if (guard[lo] body[lo]) (guard[lo+1] body[lo+1]) ...)
     ((memq (car stmt) '(repl-det-sel))
      (let* ((idx-name (cadr stmt))
             (range-node (caddr stmt))
             (guard-template (cadddr stmt))
-            (lo (cast3c-lit-value (cadr range-node) 0))
-            (hi (cast3c-lit-value (caddr range-node) 0))
-            ;; Unroll: substitute idx-name with each value lo..hi
-            (guards
-             (let loop ((i lo) (acc '()))
-               (if (> i hi) (reverse acc)
-                   (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
-                          (converted (cast3c-convert-guard substituted)))
-                     (loop (+ i 1) (cons converted acc)))))))
-       (cons 'if guards)))
+            (lo (cast3c-lit-value (cadr range-node) #f))
+            (hi (cast3c-lit-value (caddr range-node) #f)))
+       (if (and lo hi)
+           (if (> lo hi)
+               (list 'eval (list 'call-intrinsic 'assert #f))  ;; N=0: abort
+               (let ((guards
+                      (let loop ((i lo) (acc '()))
+                        (if (> i hi) (reverse acc)
+                            (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                                   (converted (cast3c-convert-guard substituted)))
+                              (loop (+ i 1) (cons converted acc)))))))
+                 (cons 'if guards)))
+           (cast3c-emit-runtime-repl-sel
+            idx-name range-node guard-template 'if))))
 
     ;; Replicated nondeterministic selection:
     ;; (repl-nondet-sel "i" (range lo hi) (guard expr body))
-    ;; Same unrolling as det-sel; cspc uses (if ...) for both
-    ;; (nondeterminism is a semantic contract, not a codegen difference).
     ((memq (car stmt) '(repl-nondet-sel repl-nondet-if))
      (let* ((idx-name (cadr stmt))
             (range-node (caddr stmt))
             (guard-template (cadddr stmt))
-            (lo (cast3c-lit-value (cadr range-node) 0))
-            (hi (cast3c-lit-value (caddr range-node) 0))
-            (guards
-             (let loop ((i lo) (acc '()))
-               (if (> i hi) (reverse acc)
-                   (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
-                          (converted (cast3c-convert-guard substituted)))
-                     (loop (+ i 1) (cons converted acc)))))))
-       (cons 'nondet-if guards)))
+            (lo (cast3c-lit-value (cadr range-node) #f))
+            (hi (cast3c-lit-value (caddr range-node) #f)))
+       (if (and lo hi)
+           (if (> lo hi)
+               (list 'eval (list 'call-intrinsic 'assert #f))  ;; N=0: abort
+               (let ((guards
+                      (let loop ((i lo) (acc '()))
+                        (if (> i hi) (reverse acc)
+                            (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                                   (converted (cast3c-convert-guard substituted)))
+                              (loop (+ i 1) (cons converted acc)))))))
+                 (cons 'nondet-if guards)))
+           (cast3c-emit-runtime-repl-sel
+            idx-name range-node guard-template 'nondet-if))))
+
+    ;; Bare replicated guard as statement (appears in do-loop bodies):
+    ;; (repl-det-guard "i" range (guard expr body))
+    ;; Treat as a single-guard replicated selection.
+    ((memq (car stmt) '(repl-det-guard repl-nondet-guard))
+     (let* ((idx-name (cadr stmt))
+            (range-node (caddr stmt))
+            (guard-template (cadddr stmt))
+            (lo (cast3c-lit-value (cadr range-node) #f))
+            (hi (cast3c-lit-value (caddr range-node) #f)))
+       (if (and lo hi)
+           (if (> lo hi)
+               (list 'eval (list 'call-intrinsic 'assert #f))  ;; N=0: abort
+               (let ((guards
+                      (let loop ((i lo) (acc '()))
+                        (if (> i hi) (reverse acc)
+                            (let* ((substituted (cast3c-subst-ident guard-template idx-name i))
+                                   (converted (cast3c-convert-guard substituted)))
+                              (loop (+ i 1) (cons converted acc)))))))
+                 (cons 'if guards)))
+           (cast3c-emit-runtime-repl-sel
+            idx-name range-node guard-template 'if))))
 
     ;; Send: (send port-expr val-expr) → (send port' val')
     ;; Port-array: (send (array-access (ident "R") (int-lit K)) val)
