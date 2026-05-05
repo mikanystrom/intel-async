@@ -29,6 +29,81 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
 ;; ===================================================================
+;; 0. S-expression node accessors
+;; ===================================================================
+;;
+;; Accessors for structured AST nodes processed in this file.
+;; These replace bare car/cdr on known node types, per
+;; coding-practices.tex.
+;; Note: sexp-tag is defined in elab-resolve.scm (loaded before this).
+
+;; Formal param node: (param-nat "name"), (param-int "name"), etc.
+;; (get-formal-kind f) = (car f) for (KIND name)
+(define (get-formal-kind f) (car f))
+;; (get-formal-name f) = (cadr f) for (kind NAME)
+(define (get-formal-name f) (cadr f))
+
+;; Literal value nodes: (int-lit N), (bool-lit val)
+;; (get-lit-value node) = (cadr node) for (int-lit VALUE)
+(define (get-lit-value node) (cadr node))
+
+;; Definition wrappers: (type-def "Name" body), (const-def "Name" val),
+;;                       (type-opaque "Name" body)
+;; (get-def-body-gen d) = (caddr d) for (type-def name BODY)
+(define (get-def-body-gen d) (caddr d))
+
+;; qualified reference: (qualified "Intf" "member")
+;; (get-qualified-intf q) = (cadr q) for (qualified INTF member)
+(define (get-qualified-intf q) (cadr q))
+;; (get-qualified-member q) = (caddr q) for (qualified intf MEMBER)
+(define (get-qualified-member q) (caddr q))
+
+;; named-type: (named-type "name")
+;; (get-named-type-name nt) = (cadr nt) for (named-type NAME)
+(define (get-named-type-name nt) (cadr nt))
+
+;; ident: (ident "name")
+;; (get-ident-name node) = (cadr node) for (ident NAME)
+(define (get-ident-name node) (cadr node))
+
+;; generic-interface / generic-module:
+;;   (generic-interface "Name" (params ...) body...)
+;; (get-generic-name g) = (cadr g) for (generic-interface NAME ...)
+(define (get-generic-name g) (cadr g))
+;; (get-generic-params-clause g) = (caddr g) for (... PARAMS ...)
+(define (get-generic-params-clause g) (caddr g))
+;; (get-generic-body g) = (cdddr g) for (... params BODY...)
+(define (get-generic-body g) (cdddr g))
+
+;; params clause: (params param1 param2 ...)
+;; (get-params-formals pc) = (cdr pc) for (params F1 F2 ...)
+(define (get-params-formals pc) (cdr pc))
+
+;; interface-inst: (interface-inst "Name" "Generic" (actuals ...))
+;; (get-iface-inst-name ii) = (cadr ii) for (interface-inst NAME ...)
+(define (get-iface-inst-name ii) (cadr ii))
+;; (get-iface-inst-generic ii) = (caddr ii) for (... GENERIC ...)
+(define (get-iface-inst-generic ii) (caddr ii))
+;; (get-iface-inst-actuals-clause ii) = (cadddr ii) for (... ACTUALS)
+(define (get-iface-inst-actuals-clause ii) (cadddr ii))
+
+;; actuals clause: (actuals a1 a2 ...)
+;; (get-actuals-exprs ac) = (cdr ac) for (actuals A1 A2 ...)
+(define (get-actuals-exprs ac) (cdr ac))
+
+;; cast3-file: (cast3-file decl1 decl2 ...)
+;; (get-cast3-file-decls sf) = (cdr sf) for (cast3-file D1 D2 ...)
+(define (get-cast3-file-decls sf) (cdr sf))
+
+;; Declaration name (shared by interface, module, generic-*, interface-inst):
+;; (get-decl-name d) = (cadr d) for (tag NAME ...)
+(define (get-decl-name d) (cadr d))
+
+;; Declaration body (after tag + name): (interface "Name" body...)
+;; (get-decl-body d) = (cddr d) for (tag name BODY...)
+(define (get-decl-body d) (cddr d))
+
+;; ===================================================================
 ;; Memoization table
 ;; ===================================================================
 
@@ -99,8 +174,8 @@
       (error "prepare-actuals: formal/actual count mismatch"
              (length formals) (length raw-actuals)))
   (map (lambda (formal actual)
-         (let ((kind (car formal))
-               (name (cadr formal)))
+         (let ((kind (get-formal-kind formal))
+               (name (get-formal-name formal)))
            (case kind
              ((param-interface)
               (cond
@@ -135,10 +210,10 @@
               (cond
                ((number? actual) actual)
                ((boolean? actual) actual)
-               ((and (pair? actual) (eq? (car actual) 'int-lit))
-                (cadr actual))
-               ((and (pair? actual) (eq? (car actual) 'bool-lit))
-                (cadr actual))
+               ((and (pair? actual) (eq? (sexp-tag actual) 'int-lit))
+                (get-lit-value actual))
+               ((and (pair? actual) (eq? (sexp-tag actual) 'bool-lit))
+                (get-lit-value actual))
                ;; Try evaluating as a constant expression in env
                ((string? actual)
                 (let ((v (env-lookup env actual)))
@@ -169,10 +244,10 @@
 
 ;; Unwrap type-def / type-opaque / const-def wrappers to get the value
 (define (unwrap-decl v)
-  (if (and (pair? v) (memq (car v) '(type-def type-opaque)))
-      (caddr v)    ;; extract the type body from (type-def "Name" type-body)
-      (if (and (pair? v) (eq? (car v) 'const-def))
-          (caddr v)  ;; extract the value from (const-def "Name" value)
+  (if (and (pair? v) (memq (sexp-tag v) '(type-def type-opaque)))
+      (get-def-body-gen v)
+      (if (and (pair? v) (eq? (sexp-tag v) 'const-def))
+          (get-def-body-gen v)
           v)))
 
 (define (sexp-substitute sexp subst-env formals)
@@ -180,28 +255,28 @@
    ((not (pair? sexp)) sexp)
 
    ;; qualified reference: (qualified "Intf" "name")
-   ((eq? (car sexp) 'qualified)
-    (let* ((intf-name (cadr sexp))
-           (member-name (caddr sexp))
+   ((eq? (sexp-tag sexp) 'qualified)
+    (let* ((intf-name (get-qualified-intf sexp))
+           (member-name (get-qualified-member sexp))
            (resolved (env-lookup-qualified subst-env intf-name member-name)))
       (if resolved (unwrap-decl resolved) sexp)))
 
    ;; qualified type reference
-   ((eq? (car sexp) 'qualified-type)
-    (let* ((intf-name (cadr sexp))
-           (member-name (caddr sexp))
+   ((eq? (sexp-tag sexp) 'qualified-type)
+    (let* ((intf-name (get-qualified-intf sexp))
+           (member-name (get-qualified-member sexp))
            (resolved (env-lookup-qualified subst-env intf-name member-name)))
       (if resolved (unwrap-decl resolved) sexp)))
 
    ;; named-type: might be a value param name
-   ((eq? (car sexp) 'named-type)
-    (let* ((name (cadr sexp))
+   ((eq? (sexp-tag sexp) 'named-type)
+    (let* ((name (get-named-type-name sexp))
            (resolved (env-lookup-local-formal name formals subst-env)))
       (if resolved resolved sexp)))
 
    ;; ident: might be a value param name
-   ((eq? (car sexp) 'ident)
-    (let* ((name (cadr sexp))
+   ((eq? (sexp-tag sexp) 'ident)
+    (let* ((name (get-ident-name sexp))
            (resolved (env-lookup-local-formal name formals subst-env)))
       (if resolved resolved sexp)))
 
@@ -215,15 +290,15 @@
 (define (env-lookup-local-formal name formals subst-env)
   (let ((formal (find-formal name formals)))
     (if (and formal
-             (memq (car formal) '(param-nat param-int param-bool
-                                  param-function)))
+             (memq (get-formal-kind formal) '(param-nat param-int param-bool
+                                              param-function)))
         (env-lookup subst-env name)
         #f)))
 
 (define (find-formal name formals)
   (cond
    ((null? formals) #f)
-   ((equal? (cadr (car formals)) name) (car formals))
+   ((equal? (get-formal-name (car formals)) name) (car formals))
    (else (find-formal name (cdr formals)))))
 
 
@@ -242,11 +317,11 @@
 ;; all formal references replaced by actuals).
 
 (define (instantiate-generic generic-sexp actuals env)
-  (let* ((gen-kind (car generic-sexp))
-         (gen-name (cadr generic-sexp))
-         (params-clause (caddr generic-sexp))
-         (formals (cdr params-clause))   ;; skip the 'params tag
-         (body (cdddr generic-sexp))     ;; everything after params
+  (let* ((gen-kind (sexp-tag generic-sexp))
+         (gen-name (get-generic-name generic-sexp))
+         (params-clause (get-generic-params-clause generic-sexp))
+         (formals (get-params-formals params-clause))
+         (body (get-generic-body generic-sexp))
          ;; Prepare actuals first, then use evaluated values for memo key
          (prepared (prepare-actuals formals actuals env))
          (key (memo-key gen-name prepared)))
@@ -289,19 +364,19 @@
 ;; The result is re-tagged with the new name.
 
 (define (instantiate-interface-inst inst-sexp env)
-  (let* ((inst-name (cadr inst-sexp))
-         (gen-name (caddr inst-sexp))
-         (actuals-clause (cadddr inst-sexp))
-         (raw-actuals (cdr actuals-clause))  ;; skip 'actuals tag
+  (let* ((inst-name (get-iface-inst-name inst-sexp))
+         (gen-name (get-iface-inst-generic inst-sexp))
+         (actuals-clause (get-iface-inst-actuals-clause inst-sexp))
+         (raw-actuals (get-actuals-exprs actuals-clause))
          (generic (env-lookup env gen-name)))
     (if (not generic)
         (error "instantiate-interface-inst: generic not found" gen-name))
     (if (not (and (pair? generic)
-                  (memq (car generic) '(generic-interface generic-module))))
+                  (memq (sexp-tag generic) '(generic-interface generic-module))))
         (error "instantiate-interface-inst: not a generic" gen-name generic))
     (let ((result (instantiate-generic generic raw-actuals env)))
       ;; Re-tag with the instance name
-      `(,(car result) ,inst-name ,@(cddr result)))))
+      `(,(sexp-tag result) ,inst-name ,@(get-decl-body result)))))
 
 
 ;; ===================================================================
@@ -312,29 +387,29 @@
 ;; a new file sexp with generics replaced by concrete interfaces.
 
 (define (instantiate-all-generics file-sexp env)
-  (if (not (and (pair? file-sexp) (eq? (car file-sexp) 'cast3-file)))
+  (if (not (and (pair? file-sexp) (eq? (sexp-tag file-sexp) 'cast3-file)))
       (error "instantiate-all-generics: expected cast3-file" file-sexp))
 
   ;; First pass: register all generics in env
   (for-each
    (lambda (decl)
      (when (and (pair? decl)
-                (memq (car decl) '(generic-interface generic-module)))
-       (env-bind! env (cadr decl) decl)))
-   (cdr file-sexp))
+                (memq (sexp-tag decl) '(generic-interface generic-module)))
+       (env-bind! env (get-decl-name decl) decl)))
+   (get-cast3-file-decls file-sexp))
 
   ;; Second pass: instantiate all interface-inst forms
   (let ((new-decls
          (map (lambda (decl)
-                (if (and (pair? decl) (eq? (car decl) 'interface-inst))
+                (if (and (pair? decl) (eq? (sexp-tag decl) 'interface-inst))
                     (let ((result (instantiate-interface-inst decl env)))
                       ;; Register the result in env for later references
                       (let ((ir (interface-sexp->record result)))
-                        (env-bind! env (cadr result) ir)
+                        (env-bind! env (get-decl-name result) ir)
                         (env-import! env ir))
                       result)
                     decl))
-              (cdr file-sexp))))
+              (get-cast3-file-decls file-sexp))))
     `(cast3-file ,@new-decls)))
 
 ;; Portable `when` — uses mscheme's non-hygienic macro form
