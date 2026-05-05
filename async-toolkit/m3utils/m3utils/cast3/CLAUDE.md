@@ -16,6 +16,21 @@ coding practices for all code in this repository. Key rules:
 - **Verify before committing.** Run `verify-minimips.sh` for
   any code change. No exceptions.
 
+## Worktree Setup (one-time)
+
+If your worktree has never been built, run this ONCE before
+anything else:
+
+```
+cd $M3UTILS
+env CM3=yes RTA_CM3_HOME=/Users/mika/cm3/install PATH=/Users/mika/cm3/install/bin:$PATH make
+```
+
+This builds all base libraries (simpletoken, mscheme, cspgrammar,
+cspsimlib, etc.). Without this, `verify-minimips.sh` will fail
+because deep dependencies are missing. You only need to do this
+once per worktree.
+
 ## Development Principles
 
 This is a **strategic, long-term effort**. Every change must be
