@@ -2445,13 +2445,13 @@
                         (list 'done (env-pop-to-marker (cadr result) marker)
                               (caddr result))
                         result)))
-                 ;; normal guard
+                 ;; normal guard (cspc bare-pair or legacy tagged)
                  (else
-                  (let* ((guard-expr (cadr g))
-                         (guard-val (eval-expr guard-expr env channels)))
+                  (let* ((gexpr (guard-expr g))
+                         (guard-val (eval-expr gexpr env channels)))
                     (if (not (= guard-val 0))
                         (let* ((marker (env-scope-marker env))
-                               (result (interp-seq (cddr g) marker channels trace)))
+                               (result (interp-seq (guard-body g) marker channels trace)))
                           (if (eq? (car result) 'done)
                               (list 'done (env-pop-to-marker (cadr result) marker)
                                     (caddr result))
@@ -3081,12 +3081,12 @@
                     result))
               (list 'sel-none env trace))
           (let* ((g (car gs))
-                 (guard-expr (cadr g))
-                 (guard-val (eval-expr guard-expr env channels)))
+                 (gexpr (guard-expr g))
+                 (guard-val (eval-expr gexpr env channels)))
             (if (not (= guard-val 0))
                 ;; Guard true — execute body in a new scope
                 (let* ((marker (env-scope-marker env))
-                       (result (interp-seq (cddr g) marker channels trace)))
+                       (result (interp-seq (guard-body g) marker channels trace)))
                   (cond
                     ((eq? (car result) 'done)
                      (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3098,10 +3098,19 @@
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
 ;; If 0 true and else-guard present, execute else branch.
 ;; If 0 true and no else, return sel-none.
+;; Guard accessors: handle both cspc bare-pair and legacy tagged format.
+;; cspc:    (guard-expr body...)   — bare pair, (car g) is the expression
+;; legacy:  (guard guard-expr body...)  — tagged, (cadr g) is the expression
+(define (guard-expr g)
+  (if (eq? (car g) 'guard) (cadr g) (car g)))
+(define (guard-body g)
+  (if (eq? (car g) 'guard) (cddr g) (cdr g)))
+
 ;; Check if a guard is an else-guard:
-;;   (else-guard ...) OR (guard #t ...)
+;;   (else-guard ...) OR (else ...) OR (#t ...) OR (guard #t ...)
 (define (is-else-guard? g)
   (or (memq (car g) '(else-guard else))
+      (eq? (car g) #t)
       (and (eq? (car g) 'guard)
            (pair? (cdr g))
            (eq? (cadr g) #t))))
@@ -3122,9 +3131,8 @@
                ;; No guard true — try else, or sel-none
                (if else-g
                    (let* ((marker (env-scope-marker env))
-                          ;; else-guard/else body: (cdr g) for else-guard/else, (cddr g) for guard
-                          (body (if (memq (car else-g) '(else-guard else))
-                                    (cdr else-g) (cddr else-g)))
+                          ;; Use guard-body accessor for both formats
+                          (body (guard-body else-g))
                           (result (interp-seq body marker channels trace)))
                      (if (eq? (car result) 'done)
                          (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3136,7 +3144,7 @@
                (let* ((entry (car true-list))
                       (g (cadr entry))
                       (marker (env-scope-marker env))
-                      (result (interp-seq (cddr g) marker channels trace)))
+                      (result (interp-seq (guard-body g) marker channels trace)))
                  (cond
                    ((eq? (car result) 'done)
                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3156,9 +3164,10 @@
                            "— must be mutually exclusive)")))
                  (list 'error msg)))))
           ;; Evaluate next guard
+          ;; Evaluate next guard (cspc bare-pair or legacy tagged)
           (let* ((g (car gs))
-                 (guard-expr (cadr g))
-                 (guard-val (eval-expr guard-expr env channels))
+                 (gexpr (guard-expr g))
+                 (guard-val (eval-expr gexpr env channels))
                  (new-true (if (not (= guard-val 0))
                                (cons (list idx g) true-list)
                                true-list)))

@@ -537,32 +537,38 @@
         ((sel det-sel ndet-sel if nondet-if)
          `(,(car expr) ,@(map (lambda (g)
                                 (cond
-                                  ((memq (car g) '(else-guard else))
-                                   ;; else-guard/else: no guard expression, just body
-                                   `(,(car g) ,@(map (lambda (s) (resolve-expr s env))
-                                                     (cdr g))))
-                                  ((memq (car g) '(repl-det-guard repl-nondet-guard
-                                                   repl-if repl-nondet-if))
+                                  ((memq (sexp-tag g) '(else-guard else))
+                                   ;; else: emit cspc (else body...)
+                                   `(else ,@(map (lambda (s) (resolve-expr s env))
+                                                 (cdr g))))
+                                  ((memq (sexp-tag g) '(repl-det-guard repl-nondet-guard
+                                                        repl-if repl-nondet-if))
                                    ;; Replicated guard: resolve range and inner guard
                                    (let* ((var-name (cadr g))
                                           (range-expr (caddr g))
                                           (inner-guard (cadddr g))
                                           (loop-env (make-env env)))
                                      (env-bind! loop-env var-name `(loop-var ,var-name))
-                                     `(,(car g) ,var-name
+                                     `(,(sexp-tag g) ,var-name
                                        (range ,(resolve-expr (cadr range-expr) env)
                                               ,(resolve-expr (caddr range-expr) env))
-                                       ,(if (memq (car inner-guard) '(else-guard else))
-                                            `(,(car inner-guard) ,@(map (lambda (s) (resolve-expr s loop-env))
-                                                                (cdr inner-guard)))
-                                            `(guard ,(resolve-expr (cadr inner-guard) loop-env)
-                                                    ,@(map (lambda (s) (resolve-expr s loop-env))
-                                                           (cddr inner-guard)))))))
+                                       ,(if (memq (sexp-tag inner-guard) '(else-guard else))
+                                            `(else ,@(map (lambda (s) (resolve-expr s loop-env))
+                                                          (cdr inner-guard)))
+                                            ;; cspc bare pair (expr body...)
+                                            (cons (resolve-expr (cadr inner-guard) loop-env)
+                                                  (map (lambda (s) (resolve-expr s loop-env))
+                                                       (cddr inner-guard)))))))
+                                  ((eq? (sexp-tag g) 'guard)
+                                   ;; legacy guard: emit cspc bare pair (expr body...)
+                                   (cons (resolve-expr (cadr g) env)
+                                         (map (lambda (s) (resolve-expr s env))
+                                              (cddr g))))
                                   (else
-                                   ;; normal guard: resolve expr + body
-                                   `(guard ,(resolve-expr (cadr g) env)
-                                           ,@(map (lambda (s) (resolve-expr s env))
-                                                  (cddr g))))))
+                                   ;; already a bare-pair guard or unknown
+                                   (cons (resolve-expr (car g) env)
+                                         (map (lambda (s) (resolve-expr s env))
+                                              (cdr g))))))
                               (cdr expr))))
 
         ;; Replicated selection (standalone statement):
@@ -582,20 +588,20 @@
                     ,(resolve-expr (caddr range-expr) env))
              ,@(map (lambda (g)
                       (cond
-                        ((memq (car g) '(else-guard else))
-                         `(,(car g) ,@(map (lambda (s) (resolve-expr s loop-env))
-                                           (cdr g))))
-                        ((eq? (car g) 'guard)
-                         `(guard ,(resolve-expr (cadr g) loop-env)
-                                 ,@(map (lambda (s) (resolve-expr s loop-env))
-                                        (cddr g))))
+                        ((memq (sexp-tag g) '(else-guard else))
+                         `(else ,@(map (lambda (s) (resolve-expr s loop-env))
+                                       (cdr g))))
+                        ((eq? (sexp-tag g) 'guard)
+                         (cons (resolve-expr (cadr g) loop-env)
+                               (map (lambda (s) (resolve-expr s loop-env))
+                                    (cddr g))))
                         (else (resolve-expr g loop-env))))
                     template-guards))))
 
         ((loop do nondet-do)
          ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
          ;; If body is already a selection (det-sel/sel/if/nondet-if), keep as-is.
-         ;; Otherwise wrap in (det-sel (guard #t body)).
+         ;; Otherwise wrap in (if (#t body...)) — cspc bare-pair guard.
          ;; Preserves the original tag (loop, do, or nondet-do).
          (let ((resolved-body (map (lambda (s) (resolve-expr s env)) (cdr expr))))
            (if (and (= (length resolved-body) 1)
@@ -603,7 +609,7 @@
                     (memq (car (car resolved-body))
                           '(det-sel sel ndet-sel if nondet-if)))
                `(,(car expr) ,(car resolved-body))
-               `(,(car expr) (if (guard #t ,@resolved-body))))))
+               `(,(car expr) (if (#t ,@resolved-body))))))
 
         ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
         ;; <i:N:body> — N evaluated once at entry, i scoped to body.

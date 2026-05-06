@@ -1583,11 +1583,22 @@
 ;; cspc:  (cond-expr' body-stmt') or (else body-stmt')
 (define (cast3c-convert-guard g)
   (cond
+    ;; Legacy tagged guard: (guard expr body)
     ((and (pair? g) (eq? (car g) 'guard))
      (list (cast3c-convert-expr (cadr g))
            (cast3c-convert-stmt (caddr g))))
+    ;; Else guard (both legacy and cspc): (else-guard body) or (else body)
     ((and (pair? g) (memq (car g) '(else-guard else)))
      (list 'else (cast3c-convert-stmt (cadr g))))
+    ;; cspc bare-pair guard: (expr body) — already in target format,
+    ;; just recurse into sub-expressions
+    ((and (pair? g) (pair? (car g)))
+     (list (cast3c-convert-expr (car g))
+           (cast3c-convert-stmt (cadr g))))
+    ;; cspc bare-pair guard with atomic expr: (#t body) or (sym body)
+    ((and (pair? g) (pair? (cdr g))
+          (or (boolean? (car g)) (symbol? (car g)) (number? (car g))))
+     (list (car g) (cast3c-convert-stmt (cadr g))))
     (else
      (list #t (cast3c-convert-stmt g)))))
 
