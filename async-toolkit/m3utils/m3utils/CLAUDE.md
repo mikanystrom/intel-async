@@ -115,6 +115,12 @@ right so it can be built on tomorrow. NO SHORTCUTS.
    the task you were given. If one part is blocked, do the
    parts that aren't. Do not stop after one item in a list
    and ask for permission to continue.
+7. **Do the whole task.** You will be tempted to break a task
+   into invented "phases" and then do only the first one.
+   Don't. If you were asked to do 10 things, do 10 things.
+   If the task is genuinely too large for one session, say
+   so up front — do not silently reduce scope and declare
+   victory on a subset.
 
 ## Platform Notes
 
