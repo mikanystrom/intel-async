@@ -2800,7 +2800,7 @@
     (dis "m3-compile-assign : rhs : " (stringify rhs) dnl)
 
     (cond ;; CHP-3: proc-call as RHS → lhs := name(bindings, args...)
-          ((and (pair? rhs) (eq? (car rhs) 'proc-call))
+          ((proc-call? rhs)
            (let* ((name (cadr rhs))
                   (args (cddr rhs))
                   (proc-name (if (string? name) (m3-ident (string->symbol name))
@@ -2828,7 +2828,7 @@
                  ")")))
 
           ;; CHP-3: real procedure call (not inlined)
-          ((and (pair? rhs) (eq? (car rhs) 'proc-call))
+          ((proc-call? rhs)
            (let* ((name (cadr rhs))
                   (args (cddr rhs))
                   (compiled-args (map (lambda (a) (m3-compile-v pc a)) args)))
@@ -3129,7 +3129,7 @@
   (dis "m3-compile-eval : " stmt dnl)
   (let ((expr (cadr stmt)))
     ;; CHP-3: proc-call as statement → name(bindings, args...)
-    (if (and (pair? expr) (eq? (car expr) 'proc-call))
+    (if (proc-call? expr)
         (let* ((name (cadr expr))
                (args (cddr expr))
                (proc-name (if (string? name) (m3-ident (string->symbol name))

@@ -79,7 +79,7 @@
          (if (not (equal? rhs lhs))
              (add-entry! lhs))
          ;; CHP-3: if RHS is a proc-call, its VAR args may be modified.
-         (if (and (pair? rhs) (eq? (car rhs) 'proc-call))
+         (if (proc-call? rhs)
              (add-var-arg-entries! rhs)))
        )
 

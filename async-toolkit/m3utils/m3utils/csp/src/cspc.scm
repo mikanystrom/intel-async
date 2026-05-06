@@ -1677,6 +1677,9 @@
 (define (apply? x)
   (and (pair? x) (eq? 'apply (car x))))
 
+(define (proc-call? x)
+  (and (pair? x) (eq? 'proc-call (car x))))
+
 (define (call-intrinsic? x)
   (and (pair? x) (eq? 'call-intrinsic (car x))))
 

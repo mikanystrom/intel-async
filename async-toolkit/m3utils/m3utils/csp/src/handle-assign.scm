@@ -176,7 +176,7 @@
 
      ((or (apply? rhs)
           (call-intrinsic? rhs)
-          (and (pair? rhs) (eq? (car rhs) 'proc-call)))
+          (proc-call? rhs))
       (handle-assign-dbg "handle-assign-rhs : function application : " (stringify rhs) dnl)
       
       (let* ((call-type (car rhs))

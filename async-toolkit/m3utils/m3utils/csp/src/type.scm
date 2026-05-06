@@ -123,7 +123,7 @@
                  )
 
                 ;; CHP-3: proc-call — same as apply but name is bare symbol
-                ((and (pair? x) (eq? (car x) 'proc-call))
+                ((proc-call? x)
                  (let* ((fnam (cadr x))
                         (fdef (func-tbl 'retrieve fnam))
                         (failed (eq? fdef '*hash-table-search-failed*)))

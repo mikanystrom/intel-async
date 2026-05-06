@@ -290,8 +290,8 @@
        (set! *eval-syms* (cons syms *eval-syms*))
        (cond
         ;; proc-call: never inline, pass through as-is
-        ((eq? (caadr s) 'proc-call) s)
-        ((eq? (caadr s) 'apply)
+        ((proc-call? (cadr s)) s)
+        ((apply? (cadr s))
          (let* ((fnam      (cadadadr s))
                 (fres      (handle-func fnam (cddadr s) '()))
                 )
@@ -304,8 +304,8 @@
              (rhs (get-assign-rhs s)))
          (cond
           ;; proc-call: never inline, pass through as-is
-          ((and (pair? rhs) (eq? (car rhs) 'proc-call)) s)
-          ((and (pair? rhs) (eq? (car rhs) 'apply))
+          ((proc-call? rhs) s)
+          ((apply? rhs)
            (let* ((fnam (cadadr rhs))
                   (fres (handle-func fnam (cddr rhs) lhs))
                   )

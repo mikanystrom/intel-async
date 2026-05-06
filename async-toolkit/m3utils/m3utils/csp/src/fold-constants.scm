@@ -470,7 +470,7 @@
              res))
           
           ;; CHP-3 procedure calls: pass through with visited args
-          ((and (pair? x) (eq? (car x) 'proc-call))
+          ((proc-call? x)
            (cons 'proc-call
                  (cons (cadr x)
                        (map (lambda (xx)
