@@ -1,0 +1,8 @@
+% m3makefile -- err-proc-send (error rejection test)
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrProcSend")
+cast3_simulation("test")

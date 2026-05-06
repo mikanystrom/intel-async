@@ -1,0 +1,10 @@
+% m3makefile -- task-calls-proc
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TaskCallsProcSource")
+cast3_process("TaskCallsProc")
+cast3_topology("TaskCallsProcTest")
+cast3_simulation("test")

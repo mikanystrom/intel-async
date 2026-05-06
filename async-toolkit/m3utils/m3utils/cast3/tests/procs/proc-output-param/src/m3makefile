@@ -1,0 +1,9 @@
+% m3makefile -- proc-output-param
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcOutputParam")
+cast3_topology("ProcOutputParamTest")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- proc-calls-proc
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcCallsProc")
+cast3_topology("ProcCallsProcTest")
+cast3_simulation("test")

@@ -1,0 +1,11 @@
+interface ProcNestedCallTest;
+  type T <: process ();
+end ProcNestedCallTest.
+
+module ProcNestedCallTest;
+  import ProcNestedCall;
+  reveal T = process () =
+  subcells { var p := new(ProcNestedCall.T); }
+  end;
+begin
+end ProcNestedCallTest.

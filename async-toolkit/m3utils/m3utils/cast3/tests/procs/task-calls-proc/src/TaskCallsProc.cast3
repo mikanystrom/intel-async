@@ -18,7 +18,7 @@ module TaskCallsProc;
         P?v;
         v := double(v);
         print(v)
-      end recv_double_print;
+      end;
       begin
         recv_double_print(L);
         recv_double_print(L)

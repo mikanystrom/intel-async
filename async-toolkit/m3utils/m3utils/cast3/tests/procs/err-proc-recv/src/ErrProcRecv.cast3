@@ -1,0 +1,21 @@
+(* ERROR: Procedure body contains recv — should be rejected *)
+interface ErrProcRecv;
+  type T <: process (-L : port nat[8]);
+end ErrProcRecv.
+
+module ErrProcRecv;
+  reveal T = process
+    chp {
+      procedure bad_recv(-P : port nat[8]) : nat[8] =
+        var x : nat[8];
+      begin
+        P?x;
+        bad_recv := x
+      end;
+      begin
+        print(bad_recv(L))
+      end
+    }
+  end;
+begin
+end ErrProcRecv.

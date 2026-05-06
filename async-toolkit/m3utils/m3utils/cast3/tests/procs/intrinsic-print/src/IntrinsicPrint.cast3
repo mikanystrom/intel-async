@@ -1,0 +1,26 @@
+(* print() intrinsic as statement in various contexts *)
+interface IntrinsicPrint;
+  type T <: process ();
+end IntrinsicPrint.
+
+module IntrinsicPrint;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        (* integer *)
+        print(42);
+        (* variable *)
+        x := 99;
+        print(x);
+        (* expression *)
+        print(x + 1);
+        (* zero *)
+        print(0);
+        (* string *)
+        print("hello")
+      end
+    }
+  end;
+begin
+end IntrinsicPrint.

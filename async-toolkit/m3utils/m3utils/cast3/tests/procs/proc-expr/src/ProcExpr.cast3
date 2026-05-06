@@ -1,0 +1,33 @@
+(* Procedure call in expression: x := f(a) + g(b) *)
+interface ProcExpr;
+  procedure square(-x : nat[16]) : nat[16];
+  procedure inc(-x : nat[16]) : nat[16];
+  type T <: process ();
+end ProcExpr.
+
+module ProcExpr;
+  procedure square(-x : nat[16]) : nat[16] =
+  begin
+    square := x * x
+  end square;
+
+  procedure inc(-x : nat[16]) : nat[16] =
+  begin
+    inc := x + 1
+  end inc;
+
+  reveal T = process
+    chp {
+      var r : nat[16];
+      begin
+        (* 3*3 + 4+1 = 9 + 5 = 14 *)
+        r := square(3) + inc(4);
+        print(r);
+        (* 0*0 + 0+1 = 0 + 1 = 1 *)
+        r := square(0) + inc(0);
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcExpr.

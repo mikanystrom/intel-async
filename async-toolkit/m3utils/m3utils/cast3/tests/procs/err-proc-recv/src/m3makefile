@@ -1,0 +1,8 @@
+% m3makefile -- err-proc-recv (error rejection test)
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrProcRecv")
+cast3_simulation("test")

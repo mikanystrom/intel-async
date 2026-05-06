@@ -1,0 +1,30 @@
+(* Procedure call in while-loop guard: *[ f(x) > 0 -> S ] *)
+interface ProcWhileGuard;
+  procedure remaining(-x : nat[8]; -limit : nat[8]) : nat[8];
+  type T <: process ();
+end ProcWhileGuard.
+
+module ProcWhileGuard;
+  procedure remaining(-x : nat[8]; -limit : nat[8]) : nat[8] =
+  begin
+    [ x < limit -> remaining := limit - x
+    [] else -> remaining := 0
+    ]
+  end remaining;
+
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := 0;
+        (* remaining(0,5)=5, remaining(1,5)=4, ... remaining(5,5)=0 -> exit *)
+        *[ remaining(x, 5) > 0 ->
+          print(x);
+          x := x + 1
+        ];
+        print(x)
+      end
+    }
+  end;
+begin
+end ProcWhileGuard.

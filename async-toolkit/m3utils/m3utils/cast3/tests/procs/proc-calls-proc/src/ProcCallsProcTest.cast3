@@ -1,0 +1,11 @@
+interface ProcCallsProcTest;
+  type T <: process ();
+end ProcCallsProcTest.
+
+module ProcCallsProcTest;
+  import ProcCallsProc;
+  reveal T = process () =
+  subcells { var p := new(ProcCallsProc.T); }
+  end;
+begin
+end ProcCallsProcTest.

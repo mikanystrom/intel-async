@@ -1,0 +1,11 @@
+interface ProcVoidStmtTest;
+  type T <: process ();
+end ProcVoidStmtTest.
+
+module ProcVoidStmtTest;
+  import ProcVoidStmt;
+  reveal T = process () =
+  subcells { var p := new(ProcVoidStmt.T); }
+  end;
+begin
+end ProcVoidStmtTest.

@@ -1,0 +1,8 @@
+% m3makefile -- err-proc-parallel (error rejection test)
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrProcParallel")
+cast3_simulation("test")

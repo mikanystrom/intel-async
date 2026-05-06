@@ -1,0 +1,10 @@
+% m3makefile -- task-stmt
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TaskStmtSource")
+cast3_process("TaskStmt")
+cast3_topology("TaskStmtTest")
+cast3_simulation("test")

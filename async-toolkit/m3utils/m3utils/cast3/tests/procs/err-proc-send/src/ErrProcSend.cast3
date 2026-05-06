@@ -1,0 +1,19 @@
+(* ERROR: Procedure body contains send — should be rejected *)
+interface ErrProcSend;
+  type T <: process (+R : port nat[8]);
+end ErrProcSend.
+
+module ErrProcSend;
+  reveal T = process
+    chp {
+      procedure bad_send(+P : port nat[8]; -v : nat[8]) =
+      begin
+        P!v
+      end;
+      begin
+        bad_send(R, 42)
+      end
+    }
+  end;
+begin
+end ErrProcSend.

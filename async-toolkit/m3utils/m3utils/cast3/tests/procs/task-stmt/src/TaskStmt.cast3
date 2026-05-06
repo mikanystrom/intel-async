@@ -11,7 +11,7 @@ module TaskStmt;
       begin
         P?v;
         print(v)
-      end recv_and_print;
+      end;
       begin
         recv_and_print(L);
         recv_and_print(L)

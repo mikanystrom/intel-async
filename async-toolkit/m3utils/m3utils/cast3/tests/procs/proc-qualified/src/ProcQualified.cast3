@@ -1,0 +1,37 @@
+(* Qualified procedure call: Mod.proc(x) *)
+interface MathLib;
+  procedure abs_val(-x : int[16]) : nat[16];
+end MathLib.
+
+module MathLib;
+  procedure abs_val(-x : int[16]) : nat[16] =
+  begin
+    [ x >= 0 -> abs_val := x
+    [] x < 0 -> abs_val := 0 - x
+    ]
+  end abs_val;
+begin
+end MathLib.
+
+interface ProcQualified;
+  type T <: process ();
+end ProcQualified.
+
+module ProcQualified;
+  import MathLib;
+
+  reveal T = process
+    chp {
+      var r : nat[16];
+      begin
+        r := MathLib.abs_val(42);
+        print(r);
+        r := MathLib.abs_val(-7);
+        print(r);
+        r := MathLib.abs_val(0);
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcQualified.

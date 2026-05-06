@@ -1,0 +1,9 @@
+% m3makefile -- proc-assign
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcAssign")
+cast3_topology("ProcAssignTest")
+cast3_simulation("test")

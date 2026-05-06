@@ -1,0 +1,29 @@
+(* Procedure calling another procedure *)
+interface ProcCallsProc;
+  procedure add1(-x : nat[8]) : nat[8];
+  procedure add3(-x : nat[8]) : nat[8];
+  type T <: process ();
+end ProcCallsProc.
+
+module ProcCallsProc;
+  procedure add1(-x : nat[8]) : nat[8] =
+  begin
+    add1 := x + 1
+  end add1;
+
+  procedure add3(-x : nat[8]) : nat[8] =
+  begin
+    add3 := add1(add1(add1(x)))
+  end add3;
+
+  reveal T = process
+    chp {
+      begin
+        print(add3(0));
+        print(add3(10));
+        print(add3(add3(0)))
+      end
+    }
+  end;
+begin
+end ProcCallsProc.

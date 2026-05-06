@@ -1,0 +1,27 @@
+(* Procedure call in assignment RHS *)
+interface ProcAssign;
+  procedure double(-x : nat[8]) : nat[8];
+  type T <: process ();
+end ProcAssign.
+
+module ProcAssign;
+  procedure double(-x : nat[8]) : nat[8] =
+  begin
+    double := x + x
+  end double;
+
+  reveal T = process
+    chp {
+      var a : nat[8];
+      begin
+        a := double(21);
+        print(a);
+        a := double(0);
+        print(a);
+        a := double(1);
+        print(a)
+      end
+    }
+  end;
+begin
+end ProcAssign.

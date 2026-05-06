@@ -1,0 +1,11 @@
+interface ProcInoutParamTest;
+  type T <: process ();
+end ProcInoutParamTest.
+
+module ProcInoutParamTest;
+  import ProcInoutParam;
+  reveal T = process () =
+  subcells { var p := new(ProcInoutParam.T); }
+  end;
+begin
+end ProcInoutParamTest.

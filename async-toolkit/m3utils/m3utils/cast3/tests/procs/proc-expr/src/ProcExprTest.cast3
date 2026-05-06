@@ -1,0 +1,11 @@
+interface ProcExprTest;
+  type T <: process ();
+end ProcExprTest.
+
+module ProcExprTest;
+  import ProcExpr;
+  reveal T = process () =
+  subcells { var p := new(ProcExpr.T); }
+  end;
+begin
+end ProcExprTest.

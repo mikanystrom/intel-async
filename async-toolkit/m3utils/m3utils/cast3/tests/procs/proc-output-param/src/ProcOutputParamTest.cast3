@@ -1,0 +1,11 @@
+interface ProcOutputParamTest;
+  type T <: process ();
+end ProcOutputParamTest.
+
+module ProcOutputParamTest;
+  import ProcOutputParam;
+  reveal T = process () =
+  subcells { var p := new(ProcOutputParam.T); }
+  end;
+begin
+end ProcOutputParamTest.

@@ -1,0 +1,33 @@
+(* Procedure call in selection guard: [ f(x) -> S [] else -> T ] *)
+interface ProcSelGuard;
+  procedure is_positive(-x : int[8]) : bool;
+  type T <: process ();
+end ProcSelGuard.
+
+module ProcSelGuard;
+  procedure is_positive(-x : int[8]) : bool =
+  begin
+    is_positive := x > 0
+  end is_positive;
+
+  reveal T = process
+    chp {
+      var x : int[8];
+      begin
+        x := 5;
+        [ is_positive(x) -> print(1)
+        [] else -> print(0)
+        ];
+        x := -3;
+        [ is_positive(x) -> print(1)
+        [] else -> print(0)
+        ];
+        x := 0;
+        [ is_positive(x) -> print(1)
+        [] else -> print(0)
+        ]
+      end
+    }
+  end;
+begin
+end ProcSelGuard.

@@ -1,0 +1,11 @@
+interface ProcWhileGuardTest;
+  type T <: process ();
+end ProcWhileGuardTest.
+
+module ProcWhileGuardTest;
+  import ProcWhileGuard;
+  reveal T = process () =
+  subcells { var p := new(ProcWhileGuard.T); }
+  end;
+begin
+end ProcWhileGuardTest.

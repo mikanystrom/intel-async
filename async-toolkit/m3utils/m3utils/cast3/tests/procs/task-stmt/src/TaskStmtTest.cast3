@@ -1,0 +1,27 @@
+interface TaskStmtSource;
+  type T <: process (+Out : port nat[8]);
+end TaskStmtSource.
+
+module TaskStmtSource;
+  reveal T = process
+    chp { Out!10; Out!20 }
+  end;
+begin
+end TaskStmtSource.
+
+interface TaskStmtTest;
+  type T <: process ();
+end TaskStmtTest.
+
+module TaskStmtTest;
+  import TaskStmt;
+  import TaskStmtSource;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var src := new(TaskStmtSource.T(c));
+    var dut := new(TaskStmt.T(c));
+  }
+  end;
+begin
+end TaskStmtTest.

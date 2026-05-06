@@ -1,0 +1,36 @@
+(* Procedure call as argument to another call: f(g(x)) *)
+interface ProcNestedCall;
+  procedure double(-x : nat[16]) : nat[16];
+  procedure inc(-x : nat[16]) : nat[16];
+  type T <: process ();
+end ProcNestedCall.
+
+module ProcNestedCall;
+  procedure double(-x : nat[16]) : nat[16] =
+  begin
+    double := x + x
+  end double;
+
+  procedure inc(-x : nat[16]) : nat[16] =
+  begin
+    inc := x + 1
+  end inc;
+
+  reveal T = process
+    chp {
+      var r : nat[16];
+      begin
+        (* double(inc(3)) = double(4) = 8 *)
+        r := double(inc(3));
+        print(r);
+        (* inc(double(5)) = inc(10) = 11 *)
+        r := inc(double(5));
+        print(r);
+        (* double(double(2)) = double(4) = 8 *)
+        r := double(double(2));
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcNestedCall.

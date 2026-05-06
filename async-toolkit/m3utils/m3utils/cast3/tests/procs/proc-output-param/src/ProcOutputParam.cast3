@@ -1,0 +1,29 @@
+(* Procedure with output parameter: proc(x, +y) *)
+interface ProcOutputParam;
+  procedure divmod(-a : nat[8]; -b : nat[8]; +q : nat[8]; +r : nat[8]);
+  type T <: process ();
+end ProcOutputParam.
+
+module ProcOutputParam;
+  procedure divmod(-a : nat[8]; -b : nat[8]; +q : nat[8]; +r : nat[8]) =
+  begin
+    q := a / b;
+    r := a % b
+  end divmod;
+
+  reveal T = process
+    chp {
+      var quo : nat[8];
+      var rem : nat[8];
+      begin
+        divmod(17, 5, quo, rem);
+        print(quo);
+        print(rem);
+        divmod(20, 4, quo, rem);
+        print(quo);
+        print(rem)
+      end
+    }
+  end;
+begin
+end ProcOutputParam.

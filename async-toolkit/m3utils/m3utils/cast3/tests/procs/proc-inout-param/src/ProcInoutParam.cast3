@@ -1,0 +1,32 @@
+(* Procedure with in-out parameter: proc(+-z) *)
+interface ProcInoutParam;
+  procedure clamp_max(+-val : nat[8]; -limit : nat[8]);
+  type T <: process ();
+end ProcInoutParam.
+
+module ProcInoutParam;
+  procedure clamp_max(+-val : nat[8]; -limit : nat[8]) =
+  begin
+    [ val > limit -> val := limit
+    [] else -> skip
+    ]
+  end clamp_max;
+
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := 200;
+        clamp_max(x, 100);
+        print(x);
+        x := 50;
+        clamp_max(x, 100);
+        print(x);
+        x := 100;
+        clamp_max(x, 100);
+        print(x)
+      end
+    }
+  end;
+begin
+end ProcInoutParam.
