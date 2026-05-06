@@ -1,13 +1,13 @@
-(* Procedure with in-out parameter: proc(+-z) *)
+(* Procedure with in-out parameter: proc(+-v) *)
 interface ProcInoutParam;
-  procedure clamp_max(+-val : nat[8]; -limit : nat[8]);
+  procedure clamp_max(+-v : nat[8]; -limit : nat[8]);
   type T <: process ();
 end ProcInoutParam.
 
 module ProcInoutParam;
-  procedure clamp_max(+-val : nat[8]; -limit : nat[8]) =
+  procedure clamp_max(+-v : nat[8]; -limit : nat[8]) =
   begin
-    [ val > limit -> val := limit
+    [ v > limit -> v := limit
     [] else -> skip
     ]
   end clamp_max;
