@@ -9,15 +9,17 @@ set -euo pipefail
 
 TMP="${TMPDIR:-/tmp}"
 AGENTS="a b c d"
+TMUX_SOCK="${TMUX_SOCK:-/private/tmp/tmux-501/manager}"
+TMUX_CMD="tmux -S $TMUX_SOCK"
 
 agent_state() {
     local agent="$1"
     local session="agent-${agent}"
-    if ! tmux has-session -t "$session" 2>/dev/null; then
+    if ! $TMUX_CMD has-session -t "$session" 2>/dev/null; then
         echo "no-session"
         return
     fi
-    if tmux capture-pane -t "$session" -p 2>/dev/null | grep -q "esc to interrupt"; then
+    if $TMUX_CMD capture-pane -t "$session" -p 2>/dev/null | grep -q "esc to interrupt"; then
         echo "BUSY"
     else
         echo "idle"
