@@ -3,20 +3,14 @@
 % Compiles FPAddSim.cast3: Stim(1.0,2.0) -> FPAddSP -> Sink
 % Expected output: 1077936128 (0x40400000 = 3.0 SP)
 
-include(".top")
-include(TOP & "/cast3/cast3c/src/cast3.tmpl")
-
+import("cast3")
 import("libm3")
 import("cit_util")
-import("parseparams")
 import("cspsimlib")
-import("cspgrammar")
-
-_CAST3C = TOP & "/cast3/cast3c/ARM64_DARWIN/cast3c"
 
 % Search path: local src + FP designs (for FPAddGeneric, FPTypes, SP)
 cast3_search_path(path_of(""))
-cast3_search_path(TOP & "/cast3/designs/fp")
+cast3_search_path(path_of("") & "/../../fp")
 
 % Compile each leaf process separately
 cast3_process("FPStim")
