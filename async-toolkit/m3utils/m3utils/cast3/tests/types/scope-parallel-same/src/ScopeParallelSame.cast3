@@ -1,0 +1,21 @@
+(* Parallel branches with same variable name.
+   Sibling scopes (parallel branches) can independently use the
+   same name without renaming — they are not ancestor/descendant. *)
+interface ScopeParallelSame;
+  type T <: process (-L : port bits[8]; -R : port bits[8]);
+end ScopeParallelSame.
+
+module ScopeParallelSame;
+  reveal T = process
+    chp {
+      var a : bits[8];
+      var b : bits[8];
+      begin
+        L?a, R?b;
+        print(a);
+        print(b)
+      end
+    }
+  end;
+begin
+end ScopeParallelSame.

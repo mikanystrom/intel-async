@@ -1,0 +1,29 @@
+(* Block variable inside while-loop: re-initialized each iteration.
+   y is declared inside the loop body. On each iteration, y must
+   start at its default value (0), not retain the value from the
+   previous iteration. *)
+interface ScopeReinitLoop;
+  type T <: process ();
+end ScopeReinitLoop.
+
+module ScopeReinitLoop;
+  reveal T = process
+    chp {
+      var i : bits[8];
+      begin
+        i := 0;
+        *[ i < 3 ->
+          var y : bits[8];
+          begin
+            (* y should be 0 here on every iteration, not carried over *)
+            print(y);
+            y := i + 10;
+            print(y);
+            i := i + 1
+          end
+        ]
+      end
+    }
+  end;
+begin
+end ScopeReinitLoop.

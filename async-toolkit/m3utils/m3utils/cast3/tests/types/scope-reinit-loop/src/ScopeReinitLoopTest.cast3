@@ -1,0 +1,11 @@
+interface ScopeReinitLoopTest;
+  type T <: process ();
+end ScopeReinitLoopTest.
+
+module ScopeReinitLoopTest;
+  import ScopeReinitLoop;
+  reveal T = process () =
+  subcells { var p := new(ScopeReinitLoop.T); }
+  end;
+begin
+end ScopeReinitLoopTest.

@@ -1,0 +1,32 @@
+(* Three nested blocks, each declaring x with different type widths.
+   Tests that alpha-renaming handles 3+ levels correctly and each
+   scope gets the correct type width. *)
+interface ScopeDeep3;
+  type T <: process ();
+end ScopeDeep3.
+
+module ScopeDeep3;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      begin
+        x := 1000;
+        print(x);
+        var x : bits[8];
+        begin
+          x := 200;
+          print(x);
+          var x : bits[4];
+          begin
+            x := 15;
+            x := x + 1;
+            print(x)  (* wraps to 0 for bits[4] *)
+          end;
+          print(x)    (* still 200 from middle scope *)
+        end;
+        print(x)      (* still 1000 from outer scope *)
+      end
+    }
+  end;
+begin
+end ScopeDeep3.

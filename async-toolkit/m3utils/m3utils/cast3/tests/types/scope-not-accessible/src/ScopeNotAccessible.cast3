@@ -1,0 +1,25 @@
+(* Block-local variable does NOT retain value after block exits.
+   After the inner block, x reverts to the outer x's value. *)
+interface ScopeNotAccessible;
+  type T <: process ();
+end ScopeNotAccessible.
+
+module ScopeNotAccessible;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 100;
+        print(x);
+        var x : bits[8];
+        begin
+          x := 42;
+          print(x)
+        end;
+        (* After inner block exits, outer x is still 100 *)
+        print(x)
+      end
+    }
+  end;
+begin
+end ScopeNotAccessible.

@@ -1,0 +1,10 @@
+% m3makefile -- scope-parallel-same
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ScopeParallelSameSource")
+cast3_process("ScopeParallelSame")
+cast3_topology("ScopeParallelSameTest")
+cast3_simulation("test")

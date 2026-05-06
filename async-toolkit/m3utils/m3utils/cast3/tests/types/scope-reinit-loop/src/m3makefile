@@ -1,0 +1,9 @@
+% m3makefile -- scope-reinit-loop
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ScopeReinitLoop")
+cast3_topology("ScopeReinitLoopTest")
+cast3_simulation("test")
