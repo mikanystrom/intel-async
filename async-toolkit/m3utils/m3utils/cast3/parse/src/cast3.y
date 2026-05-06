@@ -288,7 +288,9 @@ chp_top_decls:
 
 chp_top_decl:
   proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END T_IDENT ';'
+  proc_var_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
   task_def                 T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END T_IDENT ';'
+  task_var_def             T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   const_def                T_CONST T_IDENT '=' expr ';'
 
@@ -364,7 +366,9 @@ var_block_item:
   const_decl               T_CONST T_IDENT '=' expr ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END T_IDENT ';'
+  proc_var_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
   task_def                 T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END T_IDENT ';'
+  task_var_def             T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
 
 guard_list:
   single                   guard_element

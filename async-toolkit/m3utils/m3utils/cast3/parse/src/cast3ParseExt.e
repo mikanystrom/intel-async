@@ -806,7 +806,9 @@ chp_top_decls: { val : TEXT; }
 
 chp_top_decl: { val : TEXT; }
   proc_def { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+  proc_var_def { $$.val := "(chp-proc-def " & Q($1) & " (formals " & $2 & ") " & $3 & " (sequence " & $4 & " " & $5 & "))" }
   task_def { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+  task_var_def { $$.val := "(chp-task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " (sequence " & $4 & " " & $5 & "))" }
   type_def { $$.val := "(type-def " & Q($1) & " " & $2 & ")" }
   const_def { $$.val := "(const-def " & Q($1) & " " & $2 & ")" }
 
@@ -910,7 +912,9 @@ var_block_item: { val : TEXT; }
   const_decl    { $$.val := "(const (id " & $1 & ") " & $2 & ")" }
   type_def      { $$.val := "(type-def " & Q($1) & " " & $2 & ")" }
   proc_def      { $$.val := "(func-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+  proc_var_def  { $$.val := "(func-def " & Q($1) & " (formals " & $2 & ") " & $3 & " (sequence " & $4 & " " & $5 & "))" }
   task_def      { $$.val := "(task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " " & $4 & ")" }
+  task_var_def  { $$.val := "(task-def " & Q($1) & " (formals " & $2 & ") " & $3 & " (sequence " & $4 & " " & $5 & "))" }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }

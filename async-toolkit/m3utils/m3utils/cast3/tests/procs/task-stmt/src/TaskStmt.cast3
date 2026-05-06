@@ -1,0 +1,22 @@
+(* Task call as statement — tasks can do channel ops *)
+interface TaskStmt;
+  type T <: process (-L : port nat[8]);
+end TaskStmt.
+
+module TaskStmt;
+  reveal T = process
+    chp {
+      task recv_and_print(-P : port nat[8]) =
+        var v : nat[8];
+      begin
+        P?v;
+        print(v)
+      end recv_and_print;
+      begin
+        recv_and_print(L);
+        recv_and_print(L)
+      end
+    }
+  end;
+begin
+end TaskStmt.

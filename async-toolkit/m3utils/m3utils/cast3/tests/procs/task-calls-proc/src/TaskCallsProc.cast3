@@ -1,0 +1,29 @@
+(* Task calling a procedure inside its body *)
+interface TaskCallsProc;
+  procedure double(-x : nat[8]) : nat[8];
+  type T <: process (-L : port nat[8]);
+end TaskCallsProc.
+
+module TaskCallsProc;
+  procedure double(-x : nat[8]) : nat[8] =
+  begin
+    double := x + x
+  end double;
+
+  reveal T = process
+    chp {
+      task recv_double_print(-P : port nat[8]) =
+        var v : nat[8];
+      begin
+        P?v;
+        v := double(v);
+        print(v)
+      end recv_double_print;
+      begin
+        recv_double_print(L);
+        recv_double_print(L)
+      end
+    }
+  end;
+begin
+end TaskCallsProc.
