@@ -1,0 +1,681 @@
+% Copyright (c) 2026 Mika Nystrom.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{longtable}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\dir}[1]{\texttt{#1}}
+
+\title{\textbf{Regression Testing Infrastructure Design} \\
+       \large CAST-3 / CHP-3 / CDB-3 Project --- Issue \#64}
+\author{Mika Nystr\"om}
+\date{May 6, 2026}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Executive Summary}
+
+This document specifies a unified regression testing infrastructure
+for the CAST-3 project.  The goal: a single command that runs
+\emph{every} test in the tree and produces an honest, machine-readable
+report with PASS, FAIL, and EXPECTED-FAIL counts.
+
+The infrastructure replaces the current ad-hoc approach of
+one-off scripts, manual invocations, and scripts that disagree
+on what ``pass'' means.  The design composes existing test
+runners rather than replacing them, adding a thin orchestration
+layer and a standardized result format.
+
+%% ============================================================
+\section{Current State}
+
+\subsection{Test Inventory}
+
+Table~\ref{tab:inventory} summarizes the test assets as of
+this writing.
+
+\begin{table}[h]
+\centering
+\caption{Test inventory}\label{tab:inventory}
+\begin{tabular}{llr}
+\toprule
+\textbf{Category} & \textbf{Location} & \textbf{Count} \\
+\midrule
+Parser positive tests    & \dir{tests/*.cast3 + *.expected.sexp}           & 285 \\
+Parser error tests       & \dir{tests/*.expected-error}                    & 82  \\
+Chapter tests (ch03--16) & \dir{tests/ch03-*/ .. ch16-*/}                  & 13 dirs \\
+Operator tests           & \dir{tests/ops/}                                & varies \\
+Manual walk tests        & \dir{tests/manual-walk/}                        & varies \\
+Expected-error tests     & \dir{tests/expected-error/}                     & varies \\
+Multi-file elab tests    & \dir{tests/multifile/}                          & 5 dirs \\
+Interaction tests        & \dir{tests/interactions/}                       & varies \\
+Type tests (compiled)    & \dir{tests/types/*/}                            & 441 dirs \\
+Interpreter tests        & \dir{tests/interp/*.cast3}                      & 165 \\
+Compiled design tests    & \dir{designs/minimips}, \dir{designs/fp/fp-add-sim}  & 2 \\
+Lean proofs              & \dir{formal/}                                   & 1 build \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Existing Scripts}
+
+Two test drivers exist, with overlapping but different scope:
+
+\begin{description}[style=nextline]
+\item[\file{run-all-tests.sh}]
+  Comprehensive parallel test runner covering 17 suites.  Runs
+  without rebuilding (uses whatever binaries exist).  Produces a
+  results table.  Hardcodes \fn{ARM64\_DARWIN} paths and a
+  specific \fn{mscheme} binary location.  Does not rebuild
+  before testing.  Uses a baseline file for regression detection.
+  Treats some failures as ``skip.''  Not integrated with the
+  CM3 build system.
+
+\item[\file{verify-packages.sh}]
+  Clean-rebuilds all shared infrastructure, then builds and tests
+  named design packages (minimips, fp-add-sim).  Produces
+  PASS/FAIL per package.  Does not run parser, interpreter,
+  or type tests.
+
+\item[\file{verify-types.sh}]
+  Clean-rebuilds cast3fe and cast3c, then runs all 441 type tests
+  in parallel.  Tallies PASS, FAIL, COMPILE-ERR.  Independent
+  of the other two scripts.
+
+\item[\file{run-interp-tests.sh}]
+  Runs interpreter tests against expected output.  Does not
+  rebuild anything.  Supports \fn{--update} to regenerate
+  expected outputs (dangerous: captures current behavior,
+  not correct behavior).
+
+\item[\file{verify-minimips.sh}]
+  Thin wrapper: calls \fn{verify-packages.sh minimips}.
+\end{description}
+
+\subsection{Problems}
+
+\begin{enumerate}[nosep]
+\item \textbf{No single entry point.}  A developer must know
+  which scripts to run and in what order.  There is no command
+  that means ``run everything and tell me if I broke something.''
+
+\item \textbf{Inconsistent result vocabulary.}  \fn{run-all-tests.sh}
+  uses ``skip'' for tests that could not run (missing binary) and
+  for tests that are expected to fail.  This conflates two
+  different conditions.  The CLAUDE.md policy requires PASS,
+  FAIL, or EXPECTED-FAIL.
+
+\item \textbf{No rebuild guarantee.}  \fn{run-all-tests.sh} tests
+  whatever binaries happen to exist.  A stale binary can produce
+  a false PASS.
+
+\item \textbf{Hardcoded paths.}  \fn{ARM64\_DARWIN} and
+  \fn{/Users/mika/cm3/install/bin/mscheme} appear as literals
+  throughout.
+
+\item \textbf{Type tests are separate.}  The 441 type tests
+  are run by \fn{verify-types.sh} but not included in
+  \fn{run-all-tests.sh}.  A ``full'' test run misses them.
+
+\item \textbf{No machine-readable output.}  Results are printed
+  to the terminal.  There is no structured format for CI or
+  automated analysis.
+
+\item \textbf{Timeouts are inconsistent.}  Some tests use
+  \fn{perl -e 'alarm 10'}, some use \fn{gtimeout 30},
+  some have no timeout at all.  Interpreter tests can loop
+  forever.
+\end{enumerate}
+
+%% ============================================================
+\section{Test Categories}
+
+We define six test categories, each with its own runner and
+result format.  Every test in the tree must belong to exactly
+one category.
+
+\subsection{Category P: Parser Tests}
+
+\textbf{Location:} \dir{tests/*.cast3} (top-level, not in subdirectories).
+
+\textbf{Mechanism:} Run \fn{cast3fe} on the \fn{.cast3} file.
+If a \fn{.expected.sexp} file exists, diff the output against it
+(parser positive test).  If a \fn{.expected-error} file exists,
+check that the parser's stderr contains the expected error
+string (parser error test).  A file may have both: the parse
+succeeds but an elaboration error is expected.
+
+The subdirectories \dir{tests/ch03-lexical/} through
+\dir{tests/ch16-pragmas/} and \dir{tests/ops/},
+\dir{tests/manual-walk/}, \dir{tests/expected-error/},
+\dir{tests/interactions/}, and \dir{tests/e2e/}
+use the same mechanism: \fn{.cast3} + \fn{.expected.sexp}
+or \fn{.expected-error} pairs.
+
+\textbf{Dependencies:} Requires \fn{cast3fe} binary only.
+
+\textbf{Timeout:} 5 seconds per file (parser should be instant).
+
+\subsection{Category E: Elaboration Tests}
+
+\textbf{Location:} \dir{tests/multifile/*/}.
+
+\textbf{Mechanism:} Run \fn{cast3fe} to parse, then invoke
+the elaborator via \fn{mscheme} to check multi-file import
+resolution, generic instantiation, and semantic error detection.
+
+\textbf{Dependencies:} Requires \fn{cast3fe} and \fn{mscheme}
+(or \fn{cast3interp}) with the elaboration Scheme files.
+
+\textbf{Timeout:} 10 seconds per test.
+
+\subsection{Category T: Type Tests (Compiled)}
+
+\textbf{Location:} \dir{tests/types/*/}.
+
+\textbf{Mechanism:} Each subdirectory is a CM3 package with
+\dir{src/m3makefile}, \dir{src/m3overrides}, one or more
+\fn{.cast3} source files, and an \fn{expected} output file.
+Build with \fn{cm3 -override}, run the resulting \fn{test}
+binary, compare output against \fn{expected}.
+
+\textbf{Dependencies:} Full build chain: cast3fe, cast3c, cm3,
+cspgrammar, cspsimlib, libm3, cit\_util.
+
+\textbf{Timeout:} 10 seconds per binary (simulations should
+terminate quickly; infinite loops indicate a test bug).
+
+\textbf{Result categories:}
+\begin{itemize}[nosep]
+\item PASS --- output matches expected.
+\item FAIL --- output differs from expected.
+\item COMPILE-ERR --- build failed (unimplemented feature in
+  cast3c).  Tracked as a work item, not swept as ``skip.''
+\item EXPECTED-FAIL --- the test input is \emph{intentionally
+  erroneous} and the tool correctly rejects it (e.g., a type
+  error, a syntax error, a semantic violation).  EXPECTED-FAIL
+  tests verify error handling, not missing features.
+\end{itemize}
+
+\subsection{Category I: Interpreter Tests}
+
+\textbf{Location:} \dir{tests/interp/*.cast3}.
+
+\textbf{Mechanism:} Run \fn{run-interp.sh} on the \fn{.cast3}
+file.  Extract interpreter output (strip the flat-design
+S-expression prefix).  Normalize (remove process lines, step
+limits).  Diff against \fn{.expected-output}.
+
+Some tests have custom \fn{.run} scripts that override the
+default invocation.  The runner must check for \fn{.run} first.
+
+Some tests have \fn{.inputs} files (channel input data) and
+\fn{-ffi.scm} files (Scheme bindings for external procedures).
+The runner passes these to the interpreter automatically.
+
+\textbf{Dependencies:} Requires \fn{cast3fe} and \fn{mscheme}.
+Does not require CM3 compilation.
+
+\textbf{Timeout:} 10 seconds per test.  Interpreter tests with
+channel communication can deadlock; the timeout prevents infinite
+hangs.
+
+\subsection{Category D: Compiled Design Tests}
+
+\textbf{Location:} \dir{designs/*/} --- specifically, design
+packages that produce a simulation binary.
+
+\textbf{Currently tested:}
+\begin{itemize}[nosep]
+\item \fn{minimips} --- expected output \fn{42} (from trivial.hex)
+\item \fn{fp-add-sim} --- expected output \fn{1077936128}
+  ($\fn{0x40400000}$ = 3.0 in IEEE 754 single precision)
+\end{itemize}
+
+\textbf{Mechanism:} Build the design package with \fn{cm3 -override},
+run the resulting simulation binary, check the output against the
+expected value.
+
+\textbf{Dependencies:} Full build chain plus the specific design's
+dependencies (e.g., minimips requires MipsTypes, MipsArith, etc.).
+
+\textbf{Timeout:} 30 seconds per design.
+
+\subsection{Category L: Lean Proofs}
+
+\textbf{Location:} \dir{formal/}.
+
+\textbf{Mechanism:} Run \fn{lake build} in the formal directory.
+The build must complete with zero errors and zero \fn{sorry}
+markers.
+
+\textbf{Dependencies:} Lean 4 toolchain (\fn{lake}).
+
+\textbf{Timeout:} 120 seconds (Lean builds are slow).
+
+%% ============================================================
+\section{Design}
+
+\subsection{Architecture}
+
+The regression system is a two-level composition:
+
+\begin{enumerate}[nosep]
+\item \textbf{Category runners} --- one shell script per test
+  category (P, E, T, I, D, L).  Each runner discovers its own
+  tests, runs them, and writes results to a standard format.
+\item \textbf{Orchestrator} --- a top-level script
+  (\fn{cast3-regress.sh}) that optionally rebuilds
+  infrastructure, launches category runners (potentially in
+  parallel), collects results, and produces the final report.
+\end{enumerate}
+
+\begin{lstlisting}
+cast3-regress.sh
+  |-- [optional] rebuild infrastructure
+  |-- run-parser-tests.sh        (Category P)
+  |-- run-elab-tests.sh          (Category E)
+  |-- run-type-tests.sh          (Category T)
+  |-- run-interp-tests.sh        (Category I)
+  |-- run-design-tests.sh        (Category D)
+  |-- run-lean-tests.sh          (Category L)
+  |-- collect results
+  |-- print report + write result files
+\end{lstlisting}
+
+Categories P, E, and I require only the parser and mscheme.
+They can run in parallel after cast3fe is built.  Categories
+T and D require the full CM3 build chain and must wait for
+infrastructure rebuild.  Category L is independent of everything
+else.
+
+\subsection{Result Format}
+
+Every category runner writes one line per test to a results file
+in a fixed format:
+
+\begin{lstlisting}
+STATUS CATEGORY TEST-NAME [DURATION-MS] [MESSAGE]
+\end{lstlisting}
+
+Where STATUS is one of:
+\begin{itemize}[nosep]
+\item \fn{PASS} --- test produced expected output.
+\item \fn{FAIL} --- test produced wrong output or crashed.
+\item \fn{EXPECTED-FAIL} --- the test input is intentionally
+  erroneous and the tool correctly rejected it.  This tests
+  error handling (type errors, syntax errors, semantic violations).
+  It does NOT mean ``known broken but tracked.''
+\item \fn{ERROR} --- test could not run (missing binary, build
+  failure, timeout).  The message field explains why.
+\end{itemize}
+
+There is no SKIP status.  If a test cannot run because a tool
+is missing, it is \fn{ERROR} with a message explaining what is
+missing.  If the tool fails to handle valid code per the LRM,
+the test is \fn{FAIL}---regardless of whether the bug is tracked.
+\fn{EXPECTED-FAIL} is reserved for tests of intentionally bad
+input that the tool should reject.
+
+Example:
+
+\begin{lstlisting}
+PASS            P  ArithFull                  12
+FAIL            P  BadGenericKind             8   output differs
+EXPECTED-FAIL   P  typerr-bool-arith          3   correctly rejects bool + int
+ERROR           T  enum-array-index          15   build failed
+PASS            D  minimips                 2340
+PASS            I  InterpArith               450
+\end{lstlisting}
+
+\subsection{Error-Rejection Tests (EXPECTED-FAIL)}
+
+EXPECTED-FAIL tests verify that the tool correctly rejects
+erroneous input.  The test input is \emph{intentionally wrong}:
+a type error, a syntax error, a semantic violation per the LRM.
+The test passes (EXPECTED-FAIL) when the tool rejects it.
+
+A test declares itself as an error-rejection test by placing an
+\fn{.expected-error} file in the test directory containing the
+expected error message (or a substring of it):
+
+\begin{lstlisting}
+type mismatch: cannot assign bool to nat
+\end{lstlisting}
+
+When the runner encounters an expected-error marker:
+\begin{itemize}[nosep]
+\item If the tool rejects the input with a matching error,
+  report \fn{EXPECTED-FAIL} (the tool correctly caught the error).
+\item If the tool accepts the input (no error), report
+  \fn{UNEXPECTED-PASS} --- the tool failed to catch an error
+  it should have caught.  This is a bug.
+\end{itemize}
+
+\textbf{Important:} there is no mechanism for marking ``known
+broken'' tests.  If the tool fails to handle valid code per the
+LRM, the test is FAIL.  Unimplemented features produce FAIL.
+The FAIL count is the honest measure of how much work remains.
+
+This mechanism replaces both ``skip'' and ad-hoc lists of known
+failures embedded in scripts.
+
+\subsection{Orchestrator Script: \fn{cast3-regress.sh}}
+
+\begin{lstlisting}
+Usage:
+  cast3-regress.sh                 # full: rebuild + all tests
+  cast3-regress.sh --no-rebuild    # skip rebuild, test as-is
+  cast3-regress.sh --category P    # parser tests only
+  cast3-regress.sh --category T    # type tests only
+  cast3-regress.sh --category I    # interpreter tests only
+  cast3-regress.sh --category D    # design tests only
+  cast3-regress.sh -j 4            # type test parallelism
+  cast3-regress.sh --xml           # also emit JUnit XML
+\end{lstlisting}
+
+The orchestrator:
+
+\begin{enumerate}[nosep]
+\item Reads \fn{\$M3UTILS} from environment or derives it from
+  script location.  Reads \fn{\$TARGET} or detects it.  Does
+  not hardcode \fn{ARM64\_DARWIN}.
+\item Optionally rebuilds infrastructure (same sequence as
+  \fn{verify-packages.sh} Phase~1: cspgrammar, cspsimlib, mdd,
+  cspclib, cspc, cast3fe, cast3c, cast3 templates).
+\item Launches category runners.  P, E, I, L can run in parallel.
+  T and D run after rebuild completes.
+\item Collects all result files into a single directory.
+\item Prints a summary table to stdout.
+\item Writes a machine-readable results file
+  (\fn{cast3/tests/regress-results.txt}).
+\item Optionally writes JUnit XML for CI integration
+  (\fn{cast3/tests/regress-results.xml}).
+\item Exits 0 if zero FAIL results, 1 otherwise.
+  EXPECTED-FAIL does not count as failure.
+  ERROR does count as failure (something is broken in the
+  infrastructure).
+\end{enumerate}
+
+\subsection{Summary Table}
+
+The summary table printed to stdout:
+
+\begin{lstlisting}
+================================================================
+  CAST-3 Regression Test Report
+  Commit: abc1234 cast3: whatever the last commit was
+  Date:   2026-05-06 14:30
+================================================================
+
+Category                 Pass   Fail  E-Rej  Error   Time
+--------------------------------------------------------------
+P  Parser (positive)      285      0       0      0     12s
+P  Parser (error reject)    0      0      82      0      4s
+P  Chapter tests          143      0       0      0      8s
+P  Operator tests          24      0       0      0      2s
+E  Multi-file elab          5      0       0      0      3s
+T  Type tests (compiled)  398     41       3      2    145s
+T  Type error rejection     0      0      28      0     12s
+I  Interpreter tests      148      9       0      0     67s
+D  minimips                 1      0       0      0     23s
+D  fp-add-sim               1      0       0      0     18s
+L  Lean proofs              1      0       0      0     45s
+--------------------------------------------------------------
+TOTAL                    1006     50     113      2    339s
+
+50 failures.  113 error-rejection tests passed.  2 errors.
+RESULT: FAIL
+================================================================
+\end{lstlisting}
+
+\subsection{Timeouts}
+
+All test invocations use \fn{gtimeout} (GNU coreutils) with
+category-specific limits:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrl}
+\toprule
+\textbf{Category} & \textbf{Timeout} & \textbf{Rationale} \\
+\midrule
+P (Parser)    &  5s & Parsing is instant \\
+E (Elab)      & 10s & Elaboration is fast \\
+T (Type)      & 10s & Simulations terminate \\
+I (Interp)    & 10s & Prevents infinite loops \\
+D (Design)    & 30s & Complex simulations \\
+L (Lean)      & 120s & Lean builds are slow \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A timeout produces an \fn{ERROR} result with the message
+``timeout after $N$s.''
+
+\subsection{Platform Independence}
+
+The scripts must not contain literal platform paths:
+
+\begin{itemize}[nosep]
+\item \fn{TARGET} is detected via \fn{cm3 -DTARGET} or
+  the \fn{\$TARGET} environment variable.
+\item CM3 binary is found via \fn{\$CM3\_BIN}, then \fn{which cm3},
+  then \fn{/Users/mika/cm3/install/bin/cm3} as last resort.
+\item mscheme is found via \fn{\$MSCHEME}, then the CM3 install
+  tree, then \fn{which mscheme}.
+\item All internal references use \fn{\$M3UTILS},
+  \fn{\$CAST3\_DIR}, and \fn{\$TARGET}---never literal paths.
+\end{itemize}
+
+%% ============================================================
+\section{Test Conventions for New Tests}
+
+\subsection{Parser Test}
+
+Place in \dir{tests/} (top level) or the appropriate chapter
+subdirectory:
+
+\begin{lstlisting}
+tests/MyFeature.cast3           # source
+tests/MyFeature.expected.sexp   # expected parse output
+\end{lstlisting}
+
+For expected parse errors:
+
+\begin{lstlisting}
+tests/my_bad_syntax.cast3
+tests/my_bad_syntax.expected-error  # substring of error message
+\end{lstlisting}
+
+\subsection{Type Test (Compiled)}
+
+Create a new directory under \dir{tests/types/}:
+
+\begin{lstlisting}
+tests/types/my-feature/
+  src/
+    m3makefile       # standard imports + cast3_process + cast3_simulation
+    m3overrides      # include("../../../../../m3overrides")
+    MyFeature.cast3
+    MyFeatureTest.cast3
+  expected           # correct output per the LRM
+\end{lstlisting}
+
+The \fn{m3makefile} must follow the standard pattern:
+
+\begin{lstlisting}
+% m3makefile -- my-feature
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("MyFeature")
+cast3_topology("MyFeatureTest")
+cast3_simulation("test")
+\end{lstlisting}
+
+The \fn{expected} file contains the correct output per the
+language reference manual, not whatever the tool currently
+produces.  If the tool produces wrong output, the test
+\textbf{fails}.
+
+\subsection{Interpreter Test}
+
+Place in \dir{tests/interp/}:
+
+\begin{lstlisting}
+tests/interp/MyTest.cast3
+tests/interp/MyTest.expected-output
+\end{lstlisting}
+
+Optional supporting files:
+
+\begin{lstlisting}
+tests/interp/MyTest.inputs         # channel input data
+tests/interp/MyTest-ffi.scm        # Scheme FFI bindings
+tests/interp/MyTest.run            # custom invocation script
+\end{lstlisting}
+
+\subsection{Compiled Design Test}
+
+Add a case to \fn{run-design-tests.sh} with:
+\begin{itemize}[nosep]
+\item The package directory path.
+\item The expected output value.
+\item Any required input files (e.g., \fn{program.hex}).
+\end{itemize}
+
+The design must have a standard \fn{src/m3makefile} that produces
+a \fn{sim} binary via \fn{cast3\_simulation("sim")}.
+
+%% ============================================================
+\section{Integration with Existing Infrastructure}
+
+\subsection{Relationship to \fn{run-all-tests.sh}}
+
+\fn{run-all-tests.sh} is the predecessor.  The new system
+subsumes it.  During the transition period, both may coexist.
+Once the new orchestrator is validated, \fn{run-all-tests.sh}
+can be retired.  Key differences:
+
+\begin{itemize}[nosep]
+\item The new system rebuilds before testing (no stale binaries).
+\item The new system uses \fn{EXPECTED-FAIL} instead of ``skip.''
+\item The new system includes type tests (441 tests that
+  \fn{run-all-tests.sh} does not run).
+\item The new system produces machine-readable output.
+\item The new system does not hardcode platform paths.
+\end{itemize}
+
+\subsection{Relationship to \fn{verify-packages.sh}}
+
+\fn{verify-packages.sh} handles the infrastructure rebuild and
+the compiled design tests.  The orchestrator can call it directly
+for Phase~1 (rebuild) and the Category~D runner wraps its
+Phase~2 (build and test packages) logic.
+
+\subsection{Relationship to \fn{verify-types.sh}}
+
+The Category~T runner is essentially \fn{verify-types.sh} with
+two changes: (1)~it writes per-test results in the standard
+format rather than a summary, and (2)~it supports
+\fn{.expected-error} markers for error-rejection tests.
+
+\subsection{Relationship to \fn{gmake regress}}
+
+The top-level \fn{gmake regress} target builds REGSUBS packages,
+which are mostly unrelated to CAST-3 (SV parser, SPICE tools,
+etc.).  The CAST-3 regression system is separate and does not
+use this target.  In the future, CAST-3 type test packages could
+be added to REGSUBS so that \fn{gmake regress} includes them,
+but this is not required for the initial implementation.
+
+%% ============================================================
+\section{Coverage Gaps}
+
+The following areas have no automated tests today:
+
+\begin{enumerate}[nosep]
+\item \textbf{Synthesis tests.}  The \dir{tests/synth/} directory
+  contains generated SystemVerilog but no automated verification
+  that the SV is correct.
+
+\item \textbf{Compiled set operations.}  The type tests cover
+  set operations via the compiled path, but many fail because
+  cast3c does not yet implement set operators.  These are FAIL,
+  not EXPECTED-FAIL (the input is valid; the tool is incomplete).
+
+\item \textbf{Interpreter multi-process tests.}  The interpreter
+  has known bugs in \fn{find-leaf-proc} for multi-module designs.
+  Tests that require this (HelloChannel, PingPong) fail.
+
+\item \textbf{End-to-end FP pipeline tests.}  The FP pipeline
+  packages (\fn{fp-add-pipeline}, \fn{fp-mul-pipeline},
+  \fn{fp-fma-pipeline}) have no simulation test.
+
+\item \textbf{Formal/Lean extraction tests.}  Only the Lean build
+  is tested, not the correctness of the extraction from \fn{.cast3}
+  to Lean.
+
+\item \textbf{Performance regression tests.}  No benchmarks track
+  compilation or simulation performance over time.
+\end{enumerate}
+
+%% ============================================================
+\section{Implementation Plan}
+
+\begin{enumerate}
+\item \textbf{Standardize result format.}  Define the one-line
+  result format.  Modify \fn{run-interp-tests.sh} to emit it.
+  Write a new \fn{run-parser-tests.sh} that emits it.
+
+\item \textbf{Add \fn{.expected-error} support.}  Survey all
+  error-rejection tests across all categories.  Create
+  \fn{.expected-error} files with the expected error message.
+  Modify runners to check them.
+
+\item \textbf{Write the orchestrator.}  \fn{cast3-regress.sh}
+  composes the category runners, collects results, prints the
+  summary.  No new test logic---just orchestration.
+
+\item \textbf{Eliminate hardcoded paths.}  Replace all literal
+  \fn{ARM64\_DARWIN} and \fn{/Users/mika/...} references with
+  variable lookups.
+
+\item \textbf{Add JUnit XML output.}  A small shell function or
+  awk script converts the result files to JUnit XML for CI.
+
+\item \textbf{Retire \fn{run-all-tests.sh}.}  Once the new
+  system covers all its suites, remove the old script.
+\end{enumerate}
+
+\end{document}
