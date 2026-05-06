@@ -85,9 +85,9 @@ EXPR="${EXPR}(register-repr-types-from-sexp! (call-with-input-file \"${SEXP_FILE
 EXPR="${EXPR}(register-foreign-from-sexp! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
 EXPR="${EXPR}(register-imported-procs! (call-with-input-file \"${SEXP_FILE}\" (lambda (p) (read p)))) "
 
-# Check for .setup file: contains Scheme expressions to run before interpretation
+# Check for -ffi.scm file: contains Scheme expressions to run before interpretation
 # (e.g., define helper procedures for scheme-bound external functions)
-SETUP_FILE="${INPUT%.cast3}.setup"
+SETUP_FILE="${INPUT%.cast3}-ffi.scm"
 if [ -f "$SETUP_FILE" ]; then
     EXPR="${EXPR}(load \"${SETUP_FILE}\") "
 fi

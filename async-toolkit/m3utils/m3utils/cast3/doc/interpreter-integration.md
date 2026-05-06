@@ -108,7 +108,7 @@ The interpreter (`interp.scm`, 4908 lines) implements:
 4. Call `(elaborate-file sexp)` → `(flat-design ...)`
 5. Load `interp.scm`
 6. Register represents types, foreign procs, imported procs
-7. Optionally load `.setup` file (extra Scheme definitions)
+7. Optionally load `-ffi.scm` file (extra Scheme definitions)
 8. Optionally read `.inputs` file (channel inputs)
 9. Call `(interp-design *flat* channel-inputs max-steps)`
 
@@ -231,7 +231,7 @@ can actually execute tests.
 
 - Each test: `Foo.cast3` + `Foo.expected-output`
 - Some tests have `.run` scripts (custom invocation)
-- Some have `.setup` files (pre-interpretation Scheme)
+- Some have `-ffi.scm` files (pre-interpretation Scheme)
 - Some have `.inputs` files (channel input data)
 - Runner: `cast3/scripts/run-interp-tests.sh`
   (supports `--update` to regenerate expected outputs)

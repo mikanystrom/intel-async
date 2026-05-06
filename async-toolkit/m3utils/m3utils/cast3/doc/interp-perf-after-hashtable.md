@@ -131,7 +131,7 @@ interpreter functions.  A better architecture:
 - Move array element assignment to `interp.scm` (it's general,
   not MIPS-specific)
 - Move foreign-call dispatch to the existing FFI mechanism
-- Move syscall handling to the `.setup` file mechanism
+- Move syscall handling to the `-ffi.scm` file mechanism
 
 This would eliminate all monkey-patches and make the interpreter
 cleanly extensible without env-representation coupling.
