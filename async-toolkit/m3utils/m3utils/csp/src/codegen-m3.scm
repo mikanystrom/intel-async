@@ -1422,16 +1422,23 @@
   (let ((the-scopes (pc-scopes pc)))
     (case (the-scopes 'retrieve id)
       ((*hash-table-search-failed*) (error "unknown id : " id))
-      
+
       ((port)           (string-append "frame." (m3-ident id)))
-      
+
       ((process)        (string-append "frame." (m3-ident id)))
-      
-      ((block)          (m3-ident id))
-      
+
+      ((block)
+       ;; In procedure codegen mode, redirect the return-value
+       ;; variable to the _result-suffixed name so that the
+       ;; PROCEDURE name is not shadowed by the local VAR.
+       (if (and *procedure-return-name*
+                (eq? id *procedure-return-name*))
+           (m3-ident *procedure-return-result*)
+           (m3-ident id)))
+
       ((parallel-dummy) ;; this is sketchy
        (string-append "cl." (m3-ident id)))
-      
+
       (else (error))
       )
     )
@@ -4191,6 +4198,14 @@
 ;; Used by insert-block-labels to detect illegal blocking ops.
 (define *compiling-procedure* #f)
 
+;; Return-value variable renaming for procedure codegen.
+;; Maps the procedure's own name (symbol) to a _result-suffixed symbol
+;; so that the return-value VAR does not shadow the PROCEDURE name,
+;; enabling recursive calls.  See procedure-compilation.tex lines 596-608.
+;; Set during do-m3-procedure!, cleared after.
+(define *procedure-return-name* #f)   ;; symbol: the procedure's own name
+(define *procedure-return-result* #f) ;; symbol: the _result-suffixed name
+
 ;; Procedure signatures to export in the .i3 file.
 ;; Set by the driver before calling do-m3!.
 (define *procedure-interface-sigs* "")
@@ -4499,20 +4514,35 @@
                       var-decls))
              ;; Return variable must use declared return type, not pipeline.
              ;; The procedure signature uses the declared type; RETURN must match.
+             ;; Rename the return-value variable with _result suffix to avoid
+             ;; shadowing the PROCEDURE name (enables recursive calls).
+             ;; See procedure-compilation.tex lines 596-608.
              (ret-sym (if (string? proc-name)
                           (string->symbol proc-name) proc-name))
+             (ret-result-sym (if (not (void-return-type? proc-ret-type))
+                                 (string->symbol
+                                  (string-append
+                                   (symbol->string ret-sym) "_result"))
+                                 #f))
              (ret-decl-type (if (and (not (void-return-type? proc-ret-type))
                                      (pair? proc-ret-type))
                                 (cast3c-convert-type proc-ret-type)
                                 #f)))
+        ;; Set globals for body compilation to redirect assignments.
+        (set! *procedure-return-name* (if ret-result-sym ret-sym #f))
+        (set! *procedure-return-result* ret-result-sym)
         (for-each
          (lambda (v)
            (let* ((id (get-var1-id v))
                   (ty (get-var1-type v))
                   (m3t (if (and (eq? id ret-sym) ret-decl-type)
                            (m3-type ret-decl-type)
-                           (m3-type ty))))
-             (w "    " (m3-ident id) " : " m3t ";" dnl)))
+                           (m3-type ty)))
+                  ;; Rename the return-value variable
+                  (m3id (if (and ret-result-sym (eq? id ret-sym))
+                            (m3-ident ret-result-sym)
+                            (m3-ident id))))
+             (w "    " m3id " : " m3t ";" dnl)))
          non-array-vars)))
 
     ;; BEGIN
@@ -4539,7 +4569,11 @@
                         (not (member id p-ids))
                         (or (m3-dynamic-int-type? ty)
                             (m3-wide-int-type? ty)))
-                   (w "    " (m3-ident id) " := Mpz.New();" dnl)))))
+                   (let ((m3id (if (and *procedure-return-name*
+                                        (eq? id *procedure-return-name*))
+                                   (m3-ident *procedure-return-result*)
+                                   (m3-ident id))))
+                     (w "    " m3id " := Mpz.New();" dnl))))))
        v1s))
 
     ;; Body statements
@@ -4561,13 +4595,13 @@
 
     ;; RETURN and END
     (if (not (void-return-type? proc-ret-type))
-        (let ((result-id (m3-ident (if (string? proc-name)
-                                       (string->symbol proc-name)
-                                       proc-name))))
+        (let ((result-id (m3-ident *procedure-return-result*)))
           (w "    RETURN " result-id ";" dnl)))
     (w "  END " m3-name ";" dnl)
 
     (set! *procedure-codegen-mode* #f)
+    (set! *procedure-return-name* #f)
+    (set! *procedure-return-result* #f)
 
     ;; Collect dynamic constant declarations generated during codegen
     ;; and prepend them as module-level VARs before the PROCEDURE.
