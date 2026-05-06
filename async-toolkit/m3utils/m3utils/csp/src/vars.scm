@@ -37,9 +37,7 @@
       (let* ((pname (cadr proc-call-node))
              (pname-sym (if (string? pname)
                             (string->symbol pname) pname))
-             (func-def (if (and func-tbl (not (null? func-tbl)))
-                           (func-tbl 'retrieve pname-sym)
-                           '*hash-table-search-failed*))
+             (func-def (cast3c-proc-tbl-lookup pname-sym))
              (formals-node
               (if (and (pair? func-def)
                        (not (eq? func-def '*hash-table-search-failed*))

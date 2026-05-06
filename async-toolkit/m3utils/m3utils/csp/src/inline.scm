@@ -181,18 +181,11 @@
              
              (intrinsic    (eq? fdef '*hash-table-search-failed*))
              (sfx       (if intrinsic "" (tg 'next)))
-             ;; Three-way dispatch:
-             ;; 1. Intrinsic (not in func-tbl) -> call-intrinsic
-             ;; 2. CHP-3 procedure (in func-tbl, skeleton body) -> proc-call
-             ;; 3. FCSP function or CHP-3 task (in func-tbl, real body) -> inline
-             (is-procedure (and (not intrinsic)
-                                (chp3-mode?)
-                                (procedure-def? fdef)))
              ;; CHP-3 CBR: pre-register aliases for out/inout params
              ;; BEFORE uniquify-function-text runs, so it can substitute
              ;; the formal with the actual designator.
-             (_cbr-pre (if (and (chp3-mode?) (not intrinsic)
-                                (not is-procedure))
+             ;; (Procedures never reach here — they're already proc-call.)
+             (_cbr-pre (if (and (chp3-mode?) (not intrinsic))
                            (let ((formals (get-function-formals fdef)))
                              (for-each
                               (lambda (actual formal)
@@ -206,16 +199,9 @@
                                              actual dnl)))))
                               actuals formals))
                            #f))
-             (fdef1text (cond
-                         ;; Not in func-tbl: intrinsic
-                         (intrinsic
-                          `(call-intrinsic ,fnam ,@actuals))
-                         ;; CHP-3 procedure: emit proc-call (never inline)
-                         (is-procedure
-                          `(proc-call ,fnam ,@actuals))
-                         ;; FCSP function or CHP-3 task: inline the body
-                         (else
-                          (uniquify-function-text fdef sfx cell-info initvars))))
+             (fdef1text (if intrinsic
+                            `(call-intrinsic ,fnam ,@actuals)
+                            (uniquify-function-text fdef sfx cell-info initvars)))
              )
         (dis "pre-inline : " (stringify s) dnl)
         (dis "lhs        : " (stringify lhs) dnl)
@@ -223,8 +209,8 @@
         (dis "fdef       : " (stringify fdef) dnl)
         (dis "fdef1text  : " (stringify fdef1text) dnl)
 
-        (if (or intrinsic is-procedure)
-            ;; intrinsic or CHP-3 procedure (not inlined):
+        (if intrinsic
+            ;; intrinsic (not inlined):
             (if (null? lhs)
 
                 (list 'eval fdef1text)

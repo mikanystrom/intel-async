@@ -37,7 +37,9 @@
 
             ((apply proc-call)
              (let* ((fnam (if (eq? kw 'proc-call) (car args) (cadar args)))
-                    (fdef (func-tbl 'retrieve fnam)))
+                    (fdef (if (eq? kw 'proc-call)
+                              (cast3c-proc-tbl-lookup fnam)
+                              (func-tbl 'retrieve fnam))))
                (if (not (eq? '*hash-table-search-failed* fdef))
                    (func-sensitivity-set! fdef func-tbl intf-syms set)
                    );;fi

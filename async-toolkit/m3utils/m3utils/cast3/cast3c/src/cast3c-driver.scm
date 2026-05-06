@@ -30,6 +30,25 @@
 
 
 ;; ===================================================================
+;; Procedure skeleton table: separate from *the-func-tbl*
+;; ===================================================================
+;; Stores procedure skeleton entries (name → function entry) so the
+;; lowering pass can emit (proc-call ...) and insert-proc-call-temps
+;; can look up formal types.  Procedures are NOT in *the-func-tbl*.
+;; Entry format: (function sym-name formals return-type (procedure-skeleton))
+
+(define *the-proc-tbl* #f)
+
+(define (cast3c-proc-tbl-lookup sym-name)
+  (if (not *the-proc-tbl*) '*hash-table-search-failed*
+      (*the-proc-tbl* 'retrieve sym-name)))
+
+(define (cast3c-is-procedure? sym-name)
+  (and *the-proc-tbl*
+       (not (eq? (cast3c-proc-tbl-lookup sym-name)
+                 '*hash-table-search-failed*))))
+
+;; ===================================================================
 ;; 1. Initialize cspc global state for a CHP-3 process
 ;; ===================================================================
 
@@ -38,15 +57,18 @@
   (set! *the-prog-name* proc-name)
   (set! *the-proc-type-name* proc-name)
 
-  ;; Preserve *the-func-tbl* and *the-struct-tbl* across compilation
-  ;; units — procedure skeletons and task definitions must survive.
-  ;; Only initialize if not yet set up (still #f from setup.scm).
+  ;; Preserve func-tbl (tasks), struct-tbl, and proc-table (procedures)
+  ;; across compilation units.
   (if (not *the-func-tbl*)
       (begin
         (set! *the-funcs* '())
         (set! *the-func-tbl* (make-object-hash-table
                                (lambda (x) (if (pair? x) (cadr x) ""))
                                '()))))
+  (if (not *the-proc-tbl*)
+      (set! *the-proc-tbl* (make-object-hash-table
+                              (lambda (x) (if (pair? x) (cadr x) ""))
+                              '())))
   (if (not *the-struct-tbl*)
       (begin
         (set! *the-structs* '())
@@ -451,19 +473,15 @@
                                         (number->string (length *cast3c-proc-table*))
                                         " procedure(s) for inlining"))
                 (newline))))
-        ;; CHP-3: register procedure skeletons in cspc's func-tbl.
-        ;; Skeletons have (procedure-skeleton) as body -- the inliner
-        ;; sees procedure-def? = true and emits proc-call instead
-        ;; of inlining.
+        ;; CHP-3: register procedure skeletons in the proc-table
+        ;; (separate from func-tbl — procedures are not inlined).
         (begin
-          ;; Ensure func-tbl exists (may not be initialized yet if
-          ;; cast3c-register-procs! runs before cast3c-init-globals!).
-          (if (not *the-func-tbl*)
-              (begin
-                (set! *the-funcs* '())
-                (set! *the-func-tbl* (make-object-hash-table
-                                       (lambda (x) (if (pair? x) (cadr x) ""))
-                                       '()))))
+          ;; Ensure proc-tbl and func-tbl exist.
+          (if (not *the-proc-tbl*)
+              (set! *the-proc-tbl*
+                    (make-object-hash-table
+                     (lambda (x) (if (pair? x) (cadr x) ""))
+                     '())))
           (if (not (null? func-defs))
               (begin
                 (for-each
@@ -482,11 +500,13 @@
                           (skeleton `(function ,sym-name ,formals
                                                ,ret-type
                                                (procedure-skeleton))))
-                     (*the-func-tbl* 'add-entry! sym-name skeleton)))
+                     ;; Register in proc-tbl only (not func-tbl).
+                     ;; Pipeline type inference uses cast3c-proc-tbl-lookup.
+                     (*the-proc-tbl* 'add-entry! sym-name skeleton)))
                  func-defs)
                 (display (string-append "cast3c: registered "
                                         (number->string (length func-defs))
-                                        " procedure skeleton(s) in func-tbl"))
+                                        " procedure skeleton(s)"))
                 (newline)))))
     ;; Register external procedures (with M3 bindings)
     (let ((ext-defs (cast3c-extract-proc-externals sexp)))
@@ -1426,20 +1446,24 @@
                     (inner-body body-raw)
                     (body-const (cast3c-substitute-constants inner-body))
                     (cspc-body (cast3c-convert-stmt body-const))
-                    ;; Build the function entry for the func-tbl.
-                    ;; Procedures: skeleton (procedure-skeleton) body
-                    ;; Tasks: real body for inlining
-                    (func-entry (if is-proc
-                                    `(function ,sym-name ,cspc-formals
-                                               ,cspc-ret
-                                               (procedure-skeleton))
-                                    `(function ,sym-name ,cspc-formals
-                                               ,cspc-ret ,cspc-body))))
-               (display (string-append "cast3c: registered "
-                                       (if is-proc "procedure " "task ")
-                                       name " in func-tbl"))
-               (newline)
-               (*the-func-tbl* 'add-entry! sym-name func-entry)))
+                    ;; Build the function entry.
+                    ;; Procedures → proc-table (separate from func-tbl)
+                    ;; Tasks → func-tbl (for inlining)
+                    (func-entry `(function ,sym-name ,cspc-formals
+                                           ,cspc-ret
+                                           ,(if is-proc
+                                                '(procedure-skeleton)
+                                                cspc-body))))
+               (begin
+                 ;; Procedures → proc-tbl only.
+                 ;; Tasks → func-tbl (for inlining by inline.scm).
+                 (if is-proc
+                     (*the-proc-tbl* 'add-entry! sym-name func-entry)
+                     (*the-func-tbl* 'add-entry! sym-name func-entry))
+                 (display (string-append "cast3c: registered "
+                                         (if is-proc "procedure " "task ")
+                                         name))
+                 (newline))))
            tasks)
           ;; Save chp-proc-def nodes for compilation by the
           ;; per-procedure compilation loop.
@@ -3650,14 +3674,24 @@
 
 (define (cast3c-insert-proc-call-temps tree)
   (define (lookup-func name)
-    (if (not *the-func-tbl*) #f
-        (let* ((sym (if (string? name) (string->symbol name) name))
-               (entry (*the-func-tbl* 'retrieve sym)))
-          (if (and (pair? entry)
-                   (not (eq? entry '*hash-table-search-failed*))
-                   (eq? (car entry) 'function)
-                   (>= (length entry) 4))
-              entry #f))))
+    ;; Look up in proc-tbl first (procedures), then func-tbl (tasks).
+    (let* ((sym (if (string? name) (string->symbol name) name))
+           (entry (if *the-proc-tbl*
+                      (*the-proc-tbl* 'retrieve sym)
+                      '*hash-table-search-failed*)))
+      (if (and (pair? entry)
+               (not (eq? entry '*hash-table-search-failed*))
+               (eq? (car entry) 'function))
+          entry
+          ;; Fall back to func-tbl for tasks
+          (if *the-func-tbl*
+              (let ((e2 (*the-func-tbl* 'retrieve sym)))
+                (if (and (pair? e2)
+                         (not (eq? e2 '*hash-table-search-failed*))
+                         (eq? (car e2) 'function)
+                         (>= (length e2) 4))
+                    e2 #f))
+              #f))))
 
   (define (get-formals name)
     (let ((sk (lookup-func name)))

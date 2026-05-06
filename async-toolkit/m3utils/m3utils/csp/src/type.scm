@@ -122,10 +122,10 @@
                  ;;          (error)
                  )
 
-                ;; CHP-3: proc-call — same as apply but name is bare symbol
+                ;; CHP-3: proc-call — look up return type in proc-tbl
                 ((proc-call? x)
                  (let* ((fnam (cadr x))
-                        (fdef (func-tbl 'retrieve fnam))
+                        (fdef (cast3c-proc-tbl-lookup fnam))
                         (failed (eq? fdef '*hash-table-search-failed*)))
                    (if failed *default-int-type*
                        (get-function-return fdef))))
