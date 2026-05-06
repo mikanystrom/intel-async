@@ -26,17 +26,17 @@ CSP="$ROOT/csp"
 TARGET="${TARGET:-ARM64_DARWIN}"
 
 # Options
-INTERPRETED=""
+CAST3_INTERPRETED=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --interpreted) INTERPRETED="MSCHEME_INTERPRETED=1"; shift ;;
-        *)             break ;;
+        --cast3-interpreted) CAST3_INTERPRETED=1; shift ;;
+        *)                   break ;;
     esac
 done
 
 PACKAGES="$@"
 if [ -z "$PACKAGES" ]; then
-    echo "Usage: verify-packages.sh [--interpreted] PACKAGE..."
+    echo "Usage: verify-packages.sh [--cast3-interpreted] PACKAGE..."
     echo ""
     echo "Known packages:"
     echo "  minimips     — MIPS sequential simulator (expected: 42)"
@@ -72,6 +72,7 @@ for pkg in \
     "$CSP/cspclib"     \
     "$CSP"             \
     "$CAST3/parse"     \
+    "$CAST3/interp"    \
     "$CAST3/cast3c"    \
     "$CAST3"           \
 ; do
@@ -134,10 +135,25 @@ for pkg in $PACKAGES; do
     # Setup (copy hex files etc.)
     package_setup "$pkg"
 
-    # Build
+    if [ -n "$CAST3_INTERPRETED" ]; then
+        # Interpreted mode: run through cast3interp
+        INTERP="$CAST3/interp/$TARGET/cast3interp"
+        if [ ! -x "$INTERP" ]; then
+            echo "FAIL: cast3interp not found at $INTERP"
+            FAIL_COUNT=$((FAIL_COUNT + 1))
+            continue
+        fi
+        echo "--- Running $pkg (interpreted) ---"
+        # TODO: determine how cast3interp runs multi-process designs
+        echo "FAIL: $pkg — interpreted mode not yet implemented for designs"
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+        continue
+    fi
+
+    # Compiled mode: cast3c -> M3 -> cm3
     echo "--- Building $pkg ---"
     (cd "$dir" && \
-        env M3UTILS="$M3UTILS" $INTERPRETED \
+        env M3UTILS="$M3UTILS" \
             PATH="$CAST3/cast3c/$TARGET:$CAST3/parse/$TARGET:$(dirname "$CM3"):${PATH}" \
         cm3 -override) || {
         echo "FAIL: $pkg build failed"
