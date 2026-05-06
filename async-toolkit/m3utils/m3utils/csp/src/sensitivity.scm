@@ -35,8 +35,8 @@
             ((id) (if (intf-syms 'member? (car args))
                       (set 'insert! (car args))))
 
-            ((apply)
-             (let* ((fnam (cadar args))
+            ((apply proc-call)
+             (let* ((fnam (if (eq? kw 'proc-call) (car args) (cadar args)))
                     (fdef (func-tbl 'retrieve fnam)))
                (if (not (eq? '*hash-table-search-failed* fdef))
                    (func-sensitivity-set! fdef func-tbl intf-syms set)

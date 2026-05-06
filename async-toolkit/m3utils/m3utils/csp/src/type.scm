@@ -101,7 +101,7 @@
 
                 ((apply? x)
                  (dis "derive-type of apply : " x dnl)
-                 
+
                  (let* (
                         (fnam         (get-apply-funcname x))
                         (fdef         (func-tbl 'retrieve fnam))
@@ -114,13 +114,21 @@
                           (else (get-function-return fdef)))
                          )
                         )
-                   
+
                    (dis "derive-type of apply : result : " res dnl)
                    res
                    )
-                 
+
                  ;;          (error)
                  )
+
+                ;; CHP-3: proc-call — same as apply but name is bare symbol
+                ((and (pair? x) (eq? (car x) 'proc-call))
+                 (let* ((fnam (cadr x))
+                        (fdef (func-tbl 'retrieve fnam))
+                        (failed (eq? fdef '*hash-table-search-failed*)))
+                   (if failed *default-int-type*
+                       (get-function-return fdef))))
 
 
                 ((loopex? x)

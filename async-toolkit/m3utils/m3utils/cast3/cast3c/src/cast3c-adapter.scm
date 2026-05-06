@@ -230,14 +230,35 @@
           (list '+ (cast3c-convert-expr (caddr expr)) 1))
          ((and name (string=? name "pred"))
           (list '- (cast3c-convert-expr (caddr expr)) 1))
+         ;; Not a builtin: emit proc-call for procedures, apply for rest
          (else
-          (cons 'apply
-                (cons (cond
-                        ((string? callee) (list 'id (string->symbol callee)))
-                        ((and (pair? callee) (eq? (car callee) 'id))
-                         callee)
-                        (else (cast3c-convert-expr callee)))
-                      (map cast3c-convert-expr (cddr expr))))))))
+          (let* ((sym-name (if name (string->symbol name) #f))
+                 (is-proc (and sym-name *the-func-tbl*
+                               (let ((entry (*the-func-tbl* 'retrieve sym-name)))
+                                 (and (not (eq? entry '*hash-table-search-failed*))
+                                      (procedure-def? entry)))))
+                 (tag (if is-proc 'proc-call 'apply))
+                 (callee-node (if is-proc
+                                  sym-name
+                                  (cond ((string? callee) (list 'id (string->symbol callee)))
+                                        ((and (pair? callee) (eq? (car callee) 'id)) callee)
+                                        (else (cast3c-convert-expr callee))))))
+            (cons tag (cons callee-node (map cast3c-convert-expr (cddr expr)))))))))
+
+    ;; -----------------------------------------------------------------
+    ;; call-qualified: dequalify and check for procedure
+    ;; -----------------------------------------------------------------
+
+    ((eq? (car expr) 'call-qualified)
+     (let* ((func-name (caddr expr))
+            (sym-name (string->symbol func-name))
+            (is-proc (and *the-func-tbl*
+                          (let ((entry (*the-func-tbl* 'retrieve sym-name)))
+                            (and (not (eq? entry '*hash-table-search-failed*))
+                                 (procedure-def? entry)))))
+            (tag (if is-proc 'proc-call 'apply))
+            (callee-node (if is-proc sym-name (list 'id sym-name))))
+       (cons tag (cons callee-node (map cast3c-convert-expr (cdddr expr))))))
 
     ;; -----------------------------------------------------------------
     ;; Pack/unpack intrinsics
