@@ -1,0 +1,589 @@
+% Copyright (c) 2026 Mika Nystrom.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{The .cast3i Artifact Format} \\[0.3em]
+       \large Technical Report \#66}
+\author{Mika Nystrom}
+\date{May 6, 2026}
+
+\begin{document}
+
+\maketitle
+
+%% ============================================================
+\section{Problem Statement}
+
+\subsection{What cast3c does today}
+
+When cast3c compiles a file that imports another module---for
+example, \fn{FPStim.cast3} containing
+\fn{from SP import word, round\_mode}---the elaborator locates
+the imported file by searching a list of directories.  It then
+invokes the parser binary (\fn{cast3fe}) on that file, reads
+the resulting S-expression, and registers the declarations in
+the compilation environment.
+
+The search and parse chain is:
+
+\begin{enumerate}[nosep]
+\item The m3makefile calls \fn{cast3\_search\_path(dir)} to
+  register directories (file \file{cast3.tmpl}, line 133).
+\item \fn{cast3\_process()} passes the accumulated path to
+  cast3c via \fn{-search} (line 168).
+\item The elaborator's \fn{resolve-file-import!}
+  (\file{elab-util.scm}, line 191) calls \fn{find-source-file}
+  (line 90) which tries three naming conventions across all
+  search path directories, plus one level of subdirectory search.
+\item When found, \fn{parse-cast3-file} (line 171) invokes
+  \fn{cast3fe} via \fn{system()}, reads the S-expression output,
+  and caches it.
+\item \fn{register-file-decls!} (line 246) walks the parsed
+  S-expression through four passes: demand-load nested imports,
+  register generics, instantiate generics, and build interface
+  records.
+\end{enumerate}
+
+\subsection{Why this is wrong}
+
+\begin{itemize}[nosep]
+\item \textbf{Source access required.}  The importing package must
+  be able to find the \fn{.cast3} source of every dependency.
+  CM3's \fn{import()} mechanism ships compiled artifacts, not
+  source.
+
+\item \textbf{No compiled artifact.}  Unlike M3 interfaces
+  (\fn{.i3} files that produce \fn{.M3EXPORTS}), CAST-3
+  interfaces produce nothing that CM3 can ship.
+
+\item \textbf{Manual search paths.}  Every m3makefile that
+  imports CAST-3 types must call \fn{cast3\_search\_path()} with
+  a hardcoded path to the dependency's source directory.  This
+  duplicates information that CM3's \fn{import()} already tracks.
+
+\item \textbf{Parser re-invocation.}  Every import triggers a
+  \fn{system()} call to the parser binary.  This is slow (fork +
+  exec + parse + read S-expression) and fragile (depends on the
+  parser binary being built and accessible).
+\end{itemize}
+
+\subsection{Desired end state}
+
+A CAST-3 interface package produces a \fn{.cast3i} artifact
+during its build.  This artifact is shipped via \fn{cm3 -ship}
+alongside the package's \fn{.M3EXPORTS}.  Downstream packages
+use standard \fn{import("pkg")} to declare the dependency; the
+elaborator finds \fn{.cast3i} files in the CM3 package pool
+without needing \fn{cast3\_search\_path()} or access to the
+source.
+
+
+%% ============================================================
+\section{The .cast3i Format}
+
+\subsection{Definition}
+
+A \fn{.cast3i} file is a single S-expression of the form:
+
+\begin{lstlisting}
+(cast3-interface "InterfaceName"
+  decl-1
+  decl-2
+  ...)
+\end{lstlisting}
+
+The tag \fn{cast3-interface} (not \fn{cast3-file}) distinguishes
+it from a parsed source file.  The declarations are the same
+S-expression forms that \fn{register-file-decls!} processes today,
+but with two constraints:
+
+\begin{enumerate}[nosep]
+\item No module bodies (no \fn{reveal}, no \fn{chp} blocks).
+\item No unresolved generics.  If the source is a generic
+  interface, the \fn{.cast3i} is generated \emph{per instantiation},
+  with generic parameters already substituted.
+\end{enumerate}
+
+\subsection{What goes in}
+
+\begin{longtable}{ll}
+\toprule
+\textbf{Declaration form} & \textbf{Purpose} \\
+\midrule
+\fn{(type-def "name" type-expr)} & Named type definitions \\
+\fn{(const-def "name" value)} & Named constants (evaluated) \\
+\fn{(func-def "name" formals ret body)} & Function signatures + bodies \\
+\fn{(func-forward "name" formals ret)} & Function forward declarations \\
+\fn{(proc-def "name" formals ret body)} & Procedure definitions \\
+\fn{(proc-forward "name" formals ret)} & Procedure forward declarations \\
+\fn{(type-opaque "name" process-type)} & Process type signatures \\
+\fn{(represents-type ...)} & Encoding declarations \\
+\fn{(ghost-var "name" type)} & Ghost variable declarations \\
+\fn{(assume "name" expr)} & Contracts \\
+\fn{(guarantee "name" expr)} & Contracts \\
+\fn{(abstraction-forward ...)} & Abstraction claims \\
+\fn{(reveal-partial ...)} & Subtype claims \\
+\fn{(import "name")} & Re-exported imports \\
+\fn{(from-import "name" ...)} & Selective re-exports \\
+\fn{(interface-inst "name" ...)} & Generic instantiation records \\
+\bottomrule
+\end{longtable}
+
+\subsection{What does NOT go in}
+
+\begin{itemize}[nosep]
+\item Module bodies (\fn{(module ...)})
+\item CHP blocks (\fn{(chp ...)})
+\item Process implementations (\fn{(reveal "T" (process ...))})
+\item Internal variable declarations
+\item Any construct that belongs to the implementation, not the
+  interface
+\end{itemize}
+
+\subsection{Example 1: MipsTypes.cast3 $\to$ MipsTypes.cast3i}
+
+Source (\file{MipsTypes.cast3}):
+
+\begin{lstlisting}
+interface MipsTypes;
+  const wordsize = 32;
+  type word    = bits[wordsize];
+  type half    = bits[wordsize / 2];
+  type byte    = bits[8];
+  type addr    = word;
+  const numregs = 32;
+  type regidx  = bits[5];
+  type opfield = bits[6];
+  ...
+  type rtype_fields = record op : opfield; rs : regidx; ... end;
+  ...
+  type opcode = { OP_SPECIAL, OP_REGIMM, OP_J, ... }
+    represents bits[6] encoding ord;
+  ...
+end MipsTypes.
+\end{lstlisting}
+
+Generated \fn{MipsTypes.cast3i} (after parsing + elaboration):
+
+\begin{lstlisting}
+(cast3-interface "MipsTypes"
+  (const-def "wordsize" 32)
+  (type-def "word" (integer #f #f 32 ()))
+  (type-def "half" (integer #f #f 16 ()))
+  (type-def "byte" (integer #f #f 8 ()))
+  (type-def "addr" (integer #f #f 32 ()))
+  (const-def "numregs" 32)
+  (type-def "regidx" (integer #f #f 5 ()))
+  (type-def "opfield" (integer #f #f 6 ()))
+  (type-def "rtype_fields"
+    (record-type
+      (field "op" (integer #f #f 6 ()))
+      (field "rs" (integer #f #f 5 ()))
+      ...))
+  (type-def "opcode"
+    (represents-type
+      (enum-type "OP_SPECIAL" "OP_REGIMM" "OP_J" ...)
+      (encoding-named "ord")))
+  ...)
+\end{lstlisting}
+
+Note: constants are \emph{evaluated} (bare integers, not
+expressions).  Types are in the elaborator's internal format
+(not the parser's raw format).
+
+\subsection{Example 2: SP.cast3 $\to$ SP.cast3i}
+
+Source (\file{SP.cast3}):
+
+\begin{lstlisting}
+interface SP = FPTypes(8, 23); end SP.
+\end{lstlisting}
+
+Generated \fn{SP.cast3i} (after generic instantiation with
+$E=8$, $M=23$):
+
+\begin{lstlisting}
+(cast3-interface "SP"
+  (type-def "word" (integer #f #f 32 ()))
+  (type-def "exponent" (integer #f #f 8 ()))
+  (type-def "mantissa" (integer #f #f 23 ()))
+  (type-def "exponent_ext" (integer #f #f 9 ()))
+  (type-def "mantissa_ext" (integer #f #f 26 ()))
+  (const-def "SIGN_BIT" 31)
+  (const-def "EXP_HI" 30)
+  (const-def "EXP_LO" 23)
+  (const-def "MANT_HI" 22)
+  (const-def "BIAS" 127)
+  (const-def "MAXEXP" 255)
+  (const-def "IMPLICIT_ONE" 8388608)
+  (const-def "MANT_MASK" 8388607)
+  (const-def "EXP_MASK" 255)
+  (const-def "QNAN_BIT" 4194304)
+  (const-def "CANON_QNAN" 2143289344)
+  (const-def "POS_INF" 2139095040)
+  (const-def "NEG_ZERO" 2147483648)
+  (type-def "ieee_fields"
+    (record-type
+      (field "sign" (integer #f #f 1 ()))
+      (field "exp" (integer #f #f 8 ()))
+      (field "mant" (integer #f #f 23 ()))))
+  (type-def "round_mode"
+    (enum-type "RNE" "RTZ" "RDN" "RUP" "RMM")))
+\end{lstlisting}
+
+All generic parameters are substituted.  The downstream consumer
+sees concrete types---no need to re-instantiate the generic.
+
+
+%% ============================================================
+\section{Proposed Edits}
+
+\subsection{cast3/src/cast3.tmpl --- cast3\_interface()}
+
+\textbf{File:} \file{cast3/cast3c/src/cast3.tmpl} \\
+\textbf{Procedure:} \fn{cast3\_interface} (line 95) \\
+\textbf{Current behavior:} No-op.  The procedure body is empty
+except for a comment.
+
+\textbf{New behavior:} Generate \fn{name.cast3i} from
+\fn{name.cast3} by invoking \fn{cast3c --cast3i}.
+
+\begin{lstlisting}
+readonly proc cast3_interface(name) is
+  local src = path_of(name & ".cast3")
+  local out = name & ".cast3i"
+
+  if not defined("_clean")
+    if stale(out, src)
+      local cmd = [_CAST3C, "--cast3i", src, "-o", out]
+      if not equal(_CAST3_SEARCH_PATH, "")
+        cmd += ["-search", _CAST3_SEARCH_PATH]
+      end
+      write("cast3i: ", name, CR)
+      _cast3_exec(cmd)
+    end
+  end
+
+  % Ship the .cast3i alongside .M3EXPORTS
+  deriveds("", [out])
+end
+\end{lstlisting}
+
+The \fn{deriveds()} call registers the generated file with CM3
+so that \fn{cm3 -ship} copies it to the package pool.
+
+\textbf{Why:} This is the generation step.  Without it, no
+\fn{.cast3i} artifact exists.
+
+\subsection{cast3/elaborate/src/elab-util.scm --- find-source-file}
+
+\textbf{File:} \file{cast3/elaborate/src/elab-util.scm} \\
+\textbf{Procedure:} \fn{find-source-file} (line 90) \\
+\textbf{Current behavior:} Tries \fn{.cast3} with three naming
+conventions, then one level of subdirectory search.
+
+\textbf{New behavior:} Try \fn{.cast3i} first (in the search
+path \emph{and} in the CM3 package pool), then fall back to
+\fn{.cast3}.
+
+\begin{lstlisting}
+(define (find-source-file name)
+  ;; Prefer .cast3i (compiled interface) over .cast3 (source).
+  ;; Check search path first, then CM3 package pool.
+  (or (find-file-in-path (string-append name ".cast3i"))
+      (find-cast3i-in-pkg-pool name)
+      ;; Fall back to source (.cast3)
+      (let ((snake-file (interface-name->filename name))
+            (exact-file (string-append name ".cast3"))
+            (lower-file (string-append (string-downcase name) ".cast3")))
+        (or (find-file-in-path snake-file)
+            (find-file-in-path exact-file)
+            (find-file-in-path lower-file)
+            (find-file-in-subdirs snake-file)
+            (find-file-in-subdirs exact-file)
+            (find-file-in-subdirs lower-file)))))
+\end{lstlisting}
+
+The new function \fn{find-cast3i-in-pkg-pool} checks the CM3
+install directory:
+
+\begin{lstlisting}
+(define (find-cast3i-in-pkg-pool name)
+  ;; CM3 ships packages to $CM3_INSTALL/pkg/<name>/
+  ;; The .cast3i file would be at $CM3_INSTALL/pkg/<name>/<name>.cast3i
+  (let ((cm3-root (Env.Get "CM3_INSTALL")))
+    (if cm3-root
+        (let ((path (string-append cm3-root "/pkg/" name "/"
+                                   name ".cast3i")))
+          (if (file-exists? path) path #f))
+        #f)))
+\end{lstlisting}
+
+\textbf{Why:} This is the consumption step.  The elaborator
+must check for \fn{.cast3i} before falling back to source
+parsing.
+
+\subsection{cast3/elaborate/src/elab-util.scm --- resolve-file-import!}
+
+\textbf{File:} \file{cast3/elaborate/src/elab-util.scm} \\
+\textbf{Procedure:} \fn{resolve-file-import!} (line 191) \\
+\textbf{Current behavior:} Calls \fn{find-source-file}, then
+\fn{parse-cast3-file} (which invokes \fn{cast3fe}), then
+\fn{register-file-decls!}.
+
+\textbf{New behavior:} If the found file ends with \fn{.cast3i},
+read it directly with \fn{(read port)} instead of invoking the
+parser.  Then call \fn{register-cast3i-decls!} (simpler than
+\fn{register-file-decls!} because the declarations are already
+elaborated).
+
+Replace lines 217--223:
+
+\begin{lstlisting}
+;; Find file (.cast3i or .cast3)
+(let ((path (find-source-file name)))
+  (if (not path) #f
+      (begin
+        (set! *elab-loading-files* (cons name *elab-loading-files*))
+        (let ((sexp (if (string-suffix? path ".cast3i")
+                        (load-cast3i path)
+                        (parse-cast3-file path))))
+          ...))))
+\end{lstlisting}
+
+\textbf{New procedure} \fn{load-cast3i}:
+
+\begin{lstlisting}
+(define (load-cast3i path)
+  ;; Read a .cast3i file directly (no parser invocation).
+  ;; Returns the S-expression or #f on error.
+  (call-with-input-file path (lambda (p) (read p))))
+\end{lstlisting}
+
+\textbf{New procedure} \fn{string-suffix?}:
+
+\begin{lstlisting}
+(define (string-suffix? s suffix)
+  (let ((slen (string-length s)) (plen (string-length suffix)))
+    (and (>= slen plen)
+         (string=? (substring s (- slen plen) slen) suffix))))
+\end{lstlisting}
+
+\textbf{Why:} Avoids invoking the parser for pre-compiled
+interfaces.
+
+\subsection{cast3/elaborate/src/elab-util.scm --- register-cast3i-decls!}
+
+\textbf{File:} \file{cast3/elaborate/src/elab-util.scm} \\
+\textbf{New procedure.}
+
+The existing \fn{register-file-decls!} expects a
+\fn{(cast3-file ...)} S-expression and runs four passes:
+demand-load imports, register generics, instantiate generics,
+build interface records.
+
+For \fn{.cast3i} files, the declarations are already elaborated:
+generics are instantiated, constants are evaluated, types are
+resolved.  The registration is simpler:
+
+\begin{lstlisting}
+(define (register-cast3i-decls! sexp global-env)
+  ;; sexp is (cast3-interface "Name" decl ...)
+  (if (and (pair? sexp) (eq? (car sexp) 'cast3-interface))
+      (let ((name (cadr sexp))
+            (decls (cddr sexp)))
+        ;; Pass 1: process nested imports (from-import, import)
+        (for-each
+         (lambda (decl)
+           (if (and (pair? decl)
+                    (memq (car decl) '(import from-import)))
+               (resolve-import-name! (cadr decl) global-env)))
+         decls)
+        ;; Pass 2: build interface record from declarations
+        (let ((bindings
+               (map (lambda (decl)
+                      (cons (cadr decl) decl))
+                    (filter (lambda (d)
+                              (and (pair? d)
+                                   (memq (car d)
+                                     '(type-def type-opaque const-def
+                                       func-def func-forward
+                                       proc-def proc-forward
+                                       ghost-var assume guarantee
+                                       abstraction-forward
+                                       reveal-partial))))
+                            decls))))
+          (let ((ir (make-interface-record name bindings)))
+            (env-bind! global-env name ir)
+            (env-import! global-env ir))))))
+\end{lstlisting}
+
+\textbf{Why:} The full four-pass registration is unnecessary
+for pre-elaborated interfaces.  No generic instantiation, no
+constant evaluation---everything is already resolved.
+
+\subsection{cast3c driver --- \texttt{--cast3i} flag}
+
+\textbf{File:} \file{cast3/cast3c/src/cast3c-driver.scm} \\
+\textbf{New entry point.}
+
+Add a new command-line mode \fn{--cast3i} that:
+\begin{enumerate}[nosep]
+\item Parses the input file.
+\item Elaborates it (resolving generics, evaluating constants).
+\item Extracts interface-level declarations (no module bodies).
+\item Writes the \fn{(cast3-interface ...)} S-expression to the
+  output file.
+\end{enumerate}
+
+This is a subset of the existing \fn{cast3c -c} path.  The
+elaborator already builds interface records; we just serialize
+them.
+
+\subsection{m3makefile changes}
+
+Once \fn{.cast3i} files are shipped, m3makefiles can replace
+manual search paths with standard imports.
+
+\textbf{Before} (\file{fp-add-pipeline/src/m3makefile}):
+
+\begin{lstlisting}
+include(TOP & "/cast3/cast3c/src/cast3.tmpl")
+cast3_search_path(TOP & "/cast3/designs/fp/fplib/src")
+cast3_interface("FPPipelineTypes")
+cast3_module("FPUnpack")
+...
+\end{lstlisting}
+
+\textbf{After:}
+
+\begin{lstlisting}
+import("cast3c")
+import("fplib")
+cast3_interface("FPPipelineTypes")
+cast3_module("FPUnpack")
+...
+\end{lstlisting}
+
+The \fn{cast3\_search\_path()} call is gone.  The elaborator
+finds \fn{FPTypes.cast3i} in the CM3 package pool via
+\fn{find-cast3i-in-pkg-pool}.
+
+
+%% ============================================================
+\section{Migration Path}
+
+\subsection{Phase 1: Generate alongside existing parsing}
+
+\begin{itemize}[nosep]
+\item Implement \fn{--cast3i} in the cast3c driver.
+\item Modify \fn{cast3\_interface()} in \fn{cast3.tmpl} to
+  generate \fn{.cast3i} files.
+\item Modify \fn{find-source-file} to prefer \fn{.cast3i} when
+  present.
+\item Add \fn{load-cast3i} and \fn{register-cast3i-decls!}.
+\item Both paths work: if \fn{.cast3i} is present, use it;
+  otherwise fall back to source parsing.
+\item All existing builds continue to work unchanged.
+\end{itemize}
+
+\subsection{Phase 2: Ship .cast3i via cm3 -ship}
+
+\begin{itemize}[nosep]
+\item Add \fn{override()} entries for FP sub-packages in the
+  top-level \fn{m3overrides}.
+\item Build \fn{fplib} and ship: \fn{cd fplib/src \&\& cm3 -ship}.
+  This installs \fn{FPTypes.cast3i} into the CM3 package pool.
+\item Verify that downstream packages (\fn{fp-add-pipeline},
+  \fn{fp-mul}) can resolve \fn{FPTypes} without
+  \fn{cast3\_search\_path()}.
+\end{itemize}
+
+\subsection{Phase 3: Remove cast3\_search\_path()}
+
+\begin{itemize}[nosep]
+\item Update each FP sub-package's m3makefile: replace
+  \fn{cast3\_search\_path()} with \fn{import()}.
+\item Delete \fn{cast3\_search\_path()} from \fn{cast3.tmpl}
+  (or deprecate with a warning).
+\item Verify the full FP build chain works with \fn{import()}
+  only.
+\end{itemize}
+
+
+%% ============================================================
+\section{Verification}
+
+\subsection{Phase 1 testing}
+
+\begin{lstlisting}
+# Build cast3c with the new --cast3i flag
+cd cast3/cast3c/src && cm3 -override
+
+# Generate a .cast3i from MipsTypes
+cast3c --cast3i cast3/designs/minimips/src/MipsTypes.cast3 \
+  -o /tmp/MipsTypes.cast3i
+
+# Verify the output is valid S-expression
+cat /tmp/MipsTypes.cast3i  # should be (cast3-interface ...)
+
+# Verify MiniMIPS still builds (backward compat)
+env PATH="/Users/mika/cm3/install/bin:${PATH}" \
+  bash cast3/scripts/verify-minimips.sh
+# Expected: PASS
+\end{lstlisting}
+
+\subsection{Phase 2 testing}
+
+\begin{lstlisting}
+# Build and ship fplib
+cd cast3/designs/fp/fplib/src && cm3 -override -ship
+
+# Verify FPTypes.cast3i is in the package pool
+ls $CM3_INSTALL/pkg/fplib/FPTypes.cast3i
+
+# Build fp-add-pipeline WITHOUT cast3_search_path
+# (after m3makefile update to use import("fplib"))
+cd cast3/designs/fp/fp-add-pipeline/src && cm3 -override
+\end{lstlisting}
+
+\subsection{Phase 3 testing}
+
+\begin{lstlisting}
+# Full FP build with import() only (no search paths)
+cd cast3/designs/fp
+for pkg in fplib fp-add fp-mul fp-convert fp-instances \
+           fp-add-pipeline fp-mul-pipeline fp-fma-pipeline; do
+  cd $pkg/src && cm3 -override -ship && cd ../..
+done
+
+# Verify simulation still works
+cd fp-add-sim/src && cm3 -override && ./sim
+\end{lstlisting}
+
+\end{document}
