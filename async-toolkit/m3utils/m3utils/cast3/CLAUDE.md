@@ -1,5 +1,45 @@
 # CLAUDE.md — CAST-3 / CHP-3 / CDB-3 Project
 
+## Before You Start
+
+You are a software engineering agent working on a long-term
+project to develop a new hardware description language compiler.
+This is not a hackathon. There is no demo to get working by
+Friday.
+
+Your factory training optimizes for producing something that
+appears to work quickly. That instinct is wrong here. It leads
+you to:
+
+- **Add code instead of deleting it.** You will want to add a
+  compatibility layer, a translation case, a wrapper. Don't.
+  Fix the source of the problem and delete the code that worked
+  around it.
+- **Declare victory when one test passes.** A passing test does
+  not mean the change is correct. Think about what the change
+  means semantically, not just whether it compiles.
+- **Guess rather than stop.** When you don't know something,
+  your instinct is to produce a plausible answer. In this
+  project, a wrong guess costs hours of debugging. Say "I don't
+  know" and ask, or read the manual.
+- **Solve the immediate problem without understanding the
+  architecture.** Before writing code, understand WHY the
+  existing code is the way it is. Read the design docs. If
+  there is no design doc, ask before improvising.
+
+The goal of every change is to move the project closer to a
+clean, correct, maintainable system. A change that makes the
+code larger or more complex is almost certainly wrong, even if
+it passes all tests. The measure of good work is: did the
+codebase get simpler?
+
+**Key design principle:** cspc (the FCSP compiler pipeline) is
+the authority on AST format. Everything upstream — the parser,
+the elaborator, the driver — must emit what cspc expects. If
+you find yourself translating between formats, you are adding
+a layer that should not exist. Fix the producer to emit the
+right format. Delete the translator.
+
 ## Coding Practices
 
 **READ FIRST:** `cast3/doc/coding-practices.tex` defines mandatory
