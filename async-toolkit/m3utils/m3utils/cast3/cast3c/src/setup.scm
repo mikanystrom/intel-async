@@ -278,6 +278,7 @@
 ;; on adapter), then topology (depends on adapter+tasks).
 (load "cast3c-adapter.scm")
 (load "cast3c-records.scm")
+(load "cast3c-lower.scm")
 (load "cast3c-rangecheck.scm")
 (load "cast3c-generics.scm")
 (load "cast3c-topology.scm")

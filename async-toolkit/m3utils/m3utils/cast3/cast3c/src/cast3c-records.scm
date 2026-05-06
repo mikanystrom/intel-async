@@ -451,6 +451,9 @@
 ;; Each entry: (name . ((value-name . integer) ...))
 (define *cast3c-enum-types* '())
 
+;; Variable → represents-type name map (used by lowering pass).
+(define *chp3-var-repr-types* '())
+
 ;; Register an enum type.
 ;; Input: name (string), values (list of strings), encoding info.
 ;;
@@ -772,7 +775,7 @@
   (set! *cast3c-enum-types* '())
   (set! *cast3c-type-widths* '())
   (set! *cast3c-type-defs-table* '())
-  (set! *cast3c-var-repr-types* '())
+  (set! *chp3-var-repr-types* '())
   'ok)
 
 
