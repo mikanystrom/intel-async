@@ -26,6 +26,32 @@ PROCEDURE SanitiseToken(t: TEXT): TEXT =
   END SanitiseToken;
 
 (* -------------------------------------------------------------------
+   Check whether a token is a CHP-3 reserved word.  Used to annotate
+   error messages when a keyword is used where an identifier is expected.
+   ------------------------------------------------------------------- *)
+CONST ReservedWords = ARRAY OF TEXT {
+  "abort", "abstract", "abstraction", "array", "as", "assert",
+  "assume", "begin", "bits", "bitsize", "bool", "by", "bytesize",
+  "channel", "chp", "const", "decode", "div", "else", "end",
+  "env", "exports", "external", "false", "first", "from",
+  "ghost", "guarantee", "import", "in", "int", "interface",
+  "invariant", "last", "map", "mod", "module", "nat", "new",
+  "nil", "none", "number", "of", "option", "peek", "port",
+  "pragma", "print", "procedure", "process", "prs", "record",
+  "recv", "rep", "represents", "reveal", "sbits", "seq", "set",
+  "shared", "skip", "slack", "strap", "string", "subcells",
+  "task", "to", "true", "type", "unpack", "val", "var"
+};
+
+PROCEDURE IsReservedWord(t: TEXT): BOOLEAN =
+  BEGIN
+    FOR i := FIRST(ReservedWords) TO LAST(ReservedWords) DO
+      IF Text.Equal(t, ReservedWords[i]) THEN RETURN TRUE END;
+    END;
+    RETURN FALSE;
+  END IsReservedWord;
+
+(* -------------------------------------------------------------------
    Custom lexer subclass that overrides error() to produce
    file:line:col: syntax error near 'token'
    ------------------------------------------------------------------- *)
@@ -97,12 +123,16 @@ PROCEDURE MyError(self: MyLexer; message: TEXT) =
 
     msg := msg & ": " & message;
 
-    (* Append the found token, sanitising control characters *)
+    (* Append the found token, sanitising control characters.
+       If the token is a reserved word, annotate the message to
+       help the user understand they need a different name. *)
     IF lastText # NIL AND NOT Text.Empty(lastText) THEN
       VAR clean := SanitiseToken(lastText);
       BEGIN
         IF Text.Empty(clean) THEN
           msg := msg & " at end of input";
+        ELSIF IsReservedWord(clean) THEN
+          msg := msg & " near [reserved word: " & clean & "]";
         ELSE
           msg := msg & " near '" & clean & "'";
         END;
