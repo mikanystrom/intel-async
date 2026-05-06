@@ -1,0 +1,9 @@
+% m3makefile -- enum-ordering
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumOrdering")
+cast3_topology("EnumOrderingTest")
+cast3_simulation("test")

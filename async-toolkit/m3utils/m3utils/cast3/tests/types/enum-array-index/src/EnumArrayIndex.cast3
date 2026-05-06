@@ -1,0 +1,29 @@
+(* Array indexed by enum type *)
+interface EnumArrayIndex;
+  type dir = { north, south, east, west };
+  type T <: process ();
+end EnumArrayIndex.
+
+module EnumArrayIndex;
+  reveal T = process
+    chp {
+      var tbl : array dir of bits[8];
+      var d : dir;
+      begin
+        tbl[dir.north] := 10;
+        tbl[dir.south] := 20;
+        tbl[dir.east]  := 30;
+        tbl[dir.west]  := 40;
+        (* read each element *)
+        print(tbl[dir.north]);
+        print(tbl[dir.south]);
+        print(tbl[dir.east]);
+        print(tbl[dir.west]);
+        (* read via variable index *)
+        d := dir.east;
+        print(tbl[d])
+      end
+    }
+  end;
+begin
+end EnumArrayIndex.

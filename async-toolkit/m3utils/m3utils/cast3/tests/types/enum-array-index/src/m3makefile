@@ -1,0 +1,9 @@
+% m3makefile -- enum-array-index
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumArrayIndex")
+cast3_topology("EnumArrayIndexTest")
+cast3_simulation("test")

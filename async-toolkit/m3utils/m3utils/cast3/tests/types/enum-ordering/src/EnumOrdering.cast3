@@ -1,0 +1,39 @@
+(* Enum ordering: <, >, <=, >= on ordinal positions *)
+interface EnumOrdering;
+  type pri = { low, med, high, crit };
+  type T <: process ();
+end EnumOrdering.
+
+module EnumOrdering;
+  reveal T = process
+    chp {
+      var a : pri;
+      var b : pri;
+      begin
+        a := pri.low;
+        b := pri.high;
+        (* low < high = true *)
+        print(b2i(a < b));
+        (* low > high = false *)
+        print(b2i(a > b));
+        (* low <= high = true *)
+        print(b2i(a <= b));
+        (* low >= high = false *)
+        print(b2i(a >= b));
+        (* equal: med <= med = true *)
+        a := pri.med;
+        b := pri.med;
+        print(b2i(a <= b));
+        (* equal: med >= med = true *)
+        print(b2i(a >= b));
+        (* med < med = false *)
+        print(b2i(a < b));
+        (* crit > low *)
+        a := pri.crit;
+        b := pri.low;
+        print(b2i(a > b))
+      end
+    }
+  end;
+begin
+end EnumOrdering.

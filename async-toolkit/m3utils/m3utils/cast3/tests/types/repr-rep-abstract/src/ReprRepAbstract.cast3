@@ -1,0 +1,39 @@
+(* rep() and abstract() round-trip with custom encoding *)
+(* Verify that rep() produces the encoding value and *)
+(* abstract() recovers the original ordinal position *)
+interface ReprRepAbstract;
+  type cmd = { nop, read, write, reset };
+  type cmd_enc = represents cmd as { cmd.nop = 0, cmd.read = 1, cmd.write = 2, cmd.reset = 7 };
+  type T <: process ();
+end ReprRepAbstract.
+
+module ReprRepAbstract;
+  reveal T = process
+    chp {
+      var e : cmd_enc;
+      var c : cmd;
+      begin
+        (* rep: nop -> 0 *)
+        e := rep(cmd.nop, cmd_enc);
+        print(e);
+        (* rep: read -> 1 *)
+        e := rep(cmd.read, cmd_enc);
+        print(e);
+        (* rep: write -> 2 *)
+        e := rep(cmd.write, cmd_enc);
+        print(e);
+        (* rep: reset -> 7 *)
+        e := rep(cmd.reset, cmd_enc);
+        print(e);
+        (* abstract round-trip: rep then abstract *)
+        e := rep(cmd.write, cmd_enc);
+        c := abstract(e);
+        print(ord(c));
+        e := rep(cmd.reset, cmd_enc);
+        c := abstract(e);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end ReprRepAbstract.

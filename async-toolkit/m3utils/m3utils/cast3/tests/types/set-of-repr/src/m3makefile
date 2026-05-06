@@ -1,0 +1,9 @@
+% m3makefile -- set-of-repr
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SetOfRepr")
+cast3_topology("SetOfReprTest")
+cast3_simulation("test")

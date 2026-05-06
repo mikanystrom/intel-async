@@ -1,0 +1,31 @@
+(* Set of represents-type enum: membership on encoded values *)
+interface SetOfRepr;
+  type cmd = { nop, read, write, reset };
+  type cmd_enc = represents cmd as { cmd.nop = 0, cmd.read = 1, cmd.write = 2, cmd.reset = 7 };
+  type cmdset = set of cmd;
+  type T <: process ();
+end SetOfRepr.
+
+module SetOfRepr;
+  reveal T = process
+    chp {
+      var rw_ops : cmdset;
+      var c : cmd;
+      begin
+        rw_ops := set of cmd { cmd.read, cmd.write };
+        (* membership tests *)
+        c := cmd.read;
+        print(b2i(c in rw_ops));
+        c := cmd.nop;
+        print(b2i(c in rw_ops));
+        c := cmd.reset;
+        print(b2i(c in rw_ops));
+        (* union with nop *)
+        rw_ops := rw_ops + set of cmd { cmd.nop };
+        print(b2i(cmd.nop in rw_ops));
+        print(b2i(cmd.read in rw_ops))
+      end
+    }
+  end;
+begin
+end SetOfRepr.

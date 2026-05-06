@@ -1,0 +1,14 @@
+interface SetProcParamTest;
+  type T <: process ();
+end SetProcParamTest.
+
+module SetProcParamTest;
+  import SetProcParam;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetProcParam.T);
+  }
+  end;
+begin
+end SetProcParamTest.

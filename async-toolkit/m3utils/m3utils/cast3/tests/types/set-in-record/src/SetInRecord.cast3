@@ -1,0 +1,28 @@
+(* Set as record field *)
+interface SetInRecord;
+  type irq = { timer, uart, dma, spi };
+  type irqset = set of irq;
+  type status = record pending : irqset; mask : irqset; end;
+  type T <: process ();
+end SetInRecord.
+
+module SetInRecord;
+  reveal T = process
+    chp {
+      var s : status;
+      begin
+        s.pending := set of irq { irq.timer, irq.dma };
+        s.mask := set of irq { irq.timer, irq.uart };
+        (* masked pending = pending * mask *)
+        print(b2i(irq.timer in s.pending * s.mask));
+        print(b2i(irq.uart in s.pending * s.mask));
+        print(b2i(irq.dma in s.pending * s.mask));
+        (* reassign *)
+        s.pending := set of irq { irq.spi };
+        print(b2i(irq.spi in s.pending));
+        print(b2i(irq.timer in s.pending))
+      end
+    }
+  end;
+begin
+end SetInRecord.

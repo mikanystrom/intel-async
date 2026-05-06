@@ -1,0 +1,14 @@
+interface ReprRepAbstractTest;
+  type T <: process ();
+end ReprRepAbstractTest.
+
+module ReprRepAbstractTest;
+  import ReprRepAbstract;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReprRepAbstract.T);
+  }
+  end;
+begin
+end ReprRepAbstractTest.

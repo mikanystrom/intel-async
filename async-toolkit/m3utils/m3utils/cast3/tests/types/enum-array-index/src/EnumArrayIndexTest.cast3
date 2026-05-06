@@ -1,0 +1,14 @@
+interface EnumArrayIndexTest;
+  type T <: process ();
+end EnumArrayIndexTest.
+
+module EnumArrayIndexTest;
+  import EnumArrayIndex;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumArrayIndex.T);
+  }
+  end;
+begin
+end EnumArrayIndexTest.

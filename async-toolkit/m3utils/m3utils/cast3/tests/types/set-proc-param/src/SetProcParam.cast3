@@ -1,0 +1,37 @@
+(* Procedure with set parameter *)
+interface SetProcParam;
+  type flag = { a, b, c, d };
+  type flagset = set of flag;
+  procedure count_members(-s : flagset) : bits[8];
+  type T <: process ();
+end SetProcParam.
+
+module SetProcParam;
+  procedure count_members(-s : flagset) : bits[8] =
+    var n : bits[8];
+  begin
+    n := 0;
+    [ flag.a in s -> n := n + 1 [] else -> skip ];
+    [ flag.b in s -> n := n + 1 [] else -> skip ];
+    [ flag.c in s -> n := n + 1 [] else -> skip ];
+    [ flag.d in s -> n := n + 1 [] else -> skip ];
+    count_members := n
+  end count_members;
+
+  reveal T = process
+    chp {
+      var s : flagset;
+      begin
+        s := set of flag {};
+        print(count_members(s));
+        s := set of flag { flag.b };
+        print(count_members(s));
+        s := set of flag { flag.a, flag.c, flag.d };
+        print(count_members(s));
+        s := set of flag { flag.a, flag.b, flag.c, flag.d };
+        print(count_members(s))
+      end
+    }
+  end;
+begin
+end SetProcParam.

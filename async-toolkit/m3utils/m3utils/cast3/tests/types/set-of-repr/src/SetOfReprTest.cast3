@@ -1,0 +1,14 @@
+interface SetOfReprTest;
+  type T <: process ();
+end SetOfReprTest.
+
+module SetOfReprTest;
+  import SetOfRepr;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SetOfRepr.T);
+  }
+  end;
+begin
+end SetOfReprTest.

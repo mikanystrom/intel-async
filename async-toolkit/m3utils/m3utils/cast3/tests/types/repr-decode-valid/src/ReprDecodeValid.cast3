@@ -1,0 +1,30 @@
+(* decode() with valid bit patterns — round-trip through encoding *)
+interface ReprDecodeValid;
+  type state = { idle, run, halt };
+  type state_enc = represents state as { state.idle = 0, state.run = 5, state.halt = 7 };
+  type T <: process ();
+end ReprDecodeValid.
+
+module ReprDecodeValid;
+  reveal T = process
+    chp {
+      var e : state_enc;
+      var s : state;
+      begin
+        (* decode valid bit pattern 0 -> idle (ord 0) *)
+        e := decode(0, state_enc);
+        s := abstract(e);
+        print(ord(s));
+        (* decode valid bit pattern 5 -> run (ord 1) *)
+        e := decode(5, state_enc);
+        s := abstract(e);
+        print(ord(s));
+        (* decode valid bit pattern 7 -> halt (ord 2) *)
+        e := decode(7, state_enc);
+        s := abstract(e);
+        print(ord(s))
+      end
+    }
+  end;
+begin
+end ReprDecodeValid.

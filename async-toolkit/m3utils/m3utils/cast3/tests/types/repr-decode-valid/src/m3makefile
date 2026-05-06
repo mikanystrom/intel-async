@@ -1,0 +1,9 @@
+% m3makefile -- repr-decode-valid
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReprDecodeValid")
+cast3_topology("ReprDecodeValidTest")
+cast3_simulation("test")

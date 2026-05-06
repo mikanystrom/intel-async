@@ -1,0 +1,9 @@
+% m3makefile -- set-in-record
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("SetInRecord")
+cast3_topology("SetInRecordTest")
+cast3_simulation("test")
