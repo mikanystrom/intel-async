@@ -560,8 +560,7 @@
                      (list 'sequence
                            (list 'assign (list 'id (string->symbol "min")) (list 'id (string->symbol "a")))
                            (list 'if
-                                 (list 'guard
-                                       (list 'lt (list 'id (string->symbol "b")) (list 'id (string->symbol "a")))
+                                 (list (list 'lt (list 'id (string->symbol "b")) (list 'id (string->symbol "a")))
                                        (list 'assign (list 'id (string->symbol "min")) (list 'id (string->symbol "b"))))
                                  (list 'else (list 'skip)))))
                *cast3c-proc-table*))
@@ -576,8 +575,7 @@
                      (list 'sequence
                            (list 'assign (list 'id (string->symbol "max")) (list 'id (string->symbol "a")))
                            (list 'if
-                                 (list 'guard
-                                       (list 'gt (list 'id (string->symbol "b")) (list 'id (string->symbol "a")))
+                                 (list (list 'gt (list 'id (string->symbol "b")) (list 'id (string->symbol "a")))
                                        (list 'assign (list 'id (string->symbol "max")) (list 'id (string->symbol "b"))))
                                  (list 'else (list 'skip)))))
                *cast3c-proc-table*))
@@ -620,7 +618,7 @@
                      (list 'sequence
                            (list 'assign (list 'id (string->symbol "b2i")) 0)
                            (list 'if
-                                 (list 'guard (list 'id (string->symbol "x"))
+                                 (list (list 'id (string->symbol "x"))
                                        (list 'assign (list 'id (string->symbol "b2i")) 1))
                                  (list 'else (list 'skip)))))
                *cast3c-proc-table*))
