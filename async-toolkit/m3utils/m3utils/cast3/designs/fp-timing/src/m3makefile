@@ -1,0 +1,7 @@
+% fp-timing — FP timing example using FFI (interpreter-only)
+%
+% This design uses external procedures bound via Scheme FFI and
+% cannot be compiled through cast3c -> M3 -> cm3. Run it with:
+%   bash cast3/scripts/run-interp.sh cast3/designs/fp-timing/src/FpTiming.cast3
+%
+% NOT a compiled package. No build rules.
