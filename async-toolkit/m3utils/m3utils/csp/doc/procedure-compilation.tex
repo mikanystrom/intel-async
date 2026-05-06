@@ -2385,4 +2385,166 @@ fit in 64~bits, and the unbounded version otherwise.
 This optimization is tracked as issue~\#47.  It is not needed
 for MiniMIPS (all procedures use bounded types).
 
+%% ============================================================
+\section{Procedure Table Separation and Lifting Removal}
+\label{sec:proc-tbl}
+%% ============================================================
+
+\textit{Added May 6, 2026.}
+
+\subsection{Problem: Procedures in the Function Table}
+
+The current implementation registers CHP-3 procedure definitions
+in \fn{*the-func-tbl*} alongside FCSP functions and CHP-3 tasks.
+A procedure is distinguished from a function only by having a
+``skeleton'' body marker instead of a real body.  The inliner
+checks this marker at every call site to decide whether to inline
+(function/task) or emit \fn{(proc-call ...)} (procedure).
+
+This is wrong for three reasons:
+
+\begin{enumerate}[nosep]
+\item \textbf{Table pollution.}  \fn{*the-func-tbl*} should contain
+  only things that get inlined (FCSP functions and CHP-3 tasks).
+  Procedures are fundamentally different---they compile to real M3
+  \m{PROCEDURE} declarations.  Mixing them in one table obscures
+  the intent.
+
+\item \textbf{Unnecessary lookup.}  The inliner must inspect every
+  func-tbl entry to decide inline vs.\ pass-through.  If procedures
+  were never in the table, no check would be needed.
+
+\item \textbf{Coupling.}  The driver must register skeleton entries
+  before cspc runs.  This couples the driver's procedure extraction
+  to cspc's internal data structures.
+\end{enumerate}
+
+\subsection{Solution: \texttt{*the-proc-tbl*}}
+
+Introduce a separate \fn{*the-proc-tbl*} for CHP-3 procedures.
+The two tables have disjoint contents:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Table} & \textbf{Contents} & \textbf{Behavior} \\
+\midrule
+\fn{*the-func-tbl*} & FCSP functions, CHP-3 tasks & Inlined at call site \\
+\fn{*the-proc-tbl*} & CHP-3 procedures & Compiled to M3 \m{PROCEDURE} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For FCSP compilations, \fn{*the-proc-tbl*} is empty.  No impact
+on existing FCSP code.
+
+\subsection{Call Tag Distinction}
+
+The parser emits a single \fn{call} node for all calls (qualified
+or unqualified---the module prefix is a property of the name
+expression, not the call construct).  The lowering pass
+(\fn{cast3c-lower.scm}) translates calls based on what is being
+called:
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{What is called} & \textbf{Lowered to} & \textbf{cspc behavior} \\
+\midrule
+FCSP function / CHP-3 task & \fn{(apply (id name) args)} & Inlined \\
+CHP-3 procedure & \fn{(proc-call name args)} & Pass-through to codegen \\
+Intrinsic (print, ord, ...) & \fn{(apply (id name) args)} & \fn{call-intrinsic} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The lowering pass knows which calls are procedures because it has
+access to the proc-table (populated during procedure extraction).
+The tag carries the distinction forward---no table lookup is needed
+at inline time.
+
+\subsection{Early Pass Handling}
+
+In cspc's early passes (visit, convert, fold-constants, interval,
+vars, etc.), \fn{proc-call} is treated identically to \fn{apply}:
+traverse argument sub-expressions, propagate types, fold constants
+in arguments.  The two tags differ only at:
+
+\begin{itemize}[nosep]
+\item \textbf{Inliner} (\fn{inline.scm}): \fn{apply} triggers
+  inlining (look up in func-tbl, expand body).  \fn{proc-call}
+  passes through unchanged.
+\item \textbf{Codegen} (\fn{codegen-m3.scm}): \fn{proc-call}
+  emits \fn{name(bindings, args...)}---a real M3 procedure call.
+\end{itemize}
+
+\subsection{Removing the Lifting Pass}
+
+The driver previously contained a ``lifting'' pass
+(\fn{cast3c-inline-func-calls}, \S296 lines) that hoisted function
+calls out of while-loop guard expressions.  This pass was
+introduced as a workaround: the inliner could not handle inlined
+function bodies in guard position.  The workaround replaced the
+guard with \fn{guard \#t} and moved the real condition into a
+nested selection, converting a terminating while-loop into an
+infinite one (issue~\#59).
+
+With the new design, this workaround is unnecessary:
+
+\begin{enumerate}[nosep]
+\item Procedure calls in guards are emitted as \fn{proc-call}
+  by the lowering pass.
+\item The inliner passes \fn{proc-call} through (no inlining).
+\item Codegen emits a normal M3 function call in the guard
+  expression.  M3 \m{WHILE} and \m{IF} conditions can contain
+  arbitrary function calls---there is no limitation.
+\item The while-loop structure is preserved.  No lifting.  No
+  \fn{guard \#t}.  No infinite-loop transformation.
+\end{enumerate}
+
+For FCSP functions and tasks in guard expressions, the existing
+inlining mechanism works correctly---it expands the function body
+into a temporary-variable prelude before the guard.  This is the
+inliner's job, not a separate lifting pass.
+
+\textbf{Action:} delete the lifting pass (\fn{cast3c-inline-func-calls}
+and helpers, 296 lines) from \fn{cast3c-driver.scm}.
+
+\subsection{Unifying \texttt{call} and \texttt{call-qualified}}
+
+The parser currently emits two distinct AST tags:
+
+\begin{itemize}[nosep]
+\item \fn{(call "name" args...)} --- unqualified
+\item \fn{(call-qualified "Mod" "name" args...)} --- qualified
+\end{itemize}
+
+These should be unified into a single \fn{call} construct.  A
+qualified call is simply a call whose callee is a qualified name
+(\fn{Mod.name}), not a different kind of call.  The lowering pass
+resolves the qualified name to the appropriate target (procedure,
+function, or intrinsic) regardless of whether it is qualified.
+
+\textbf{Action:} unify in the parser so that both forms produce
+a single \fn{(call callee-expr args...)} node, where
+\fn{callee-expr} may be \fn{(id name)} or
+\fn{(qualified-id "Mod" "name")}.  The lowering pass handles both.
+
+\subsection{Summary of Changes}
+
+\begin{enumerate}[nosep]
+\item Add \fn{*the-proc-tbl*} to cspc globals; initialize empty.
+\item Driver registers procedures in \fn{*the-proc-tbl*}, not
+  \fn{*the-func-tbl*}.
+\item Lowering pass emits \fn{proc-call} for procedure calls,
+  \fn{apply} for functions/tasks/intrinsics.
+\item Add \fn{proc-call} traversal cases to cspc early passes
+  (same as \fn{apply}).
+\item Inliner: pass \fn{proc-call} through (no table lookup).
+\item Codegen: handle \fn{proc-call} in value/expression context
+  (emit M3 function call), not only in assignment context.
+\item Delete the lifting pass (296 lines).
+\item Unify \fn{call}/\fn{call-qualified} in the parser.
+\end{enumerate}
+
 \end{document}
