@@ -27,18 +27,16 @@ TARGET="${TARGET:-ARM64_DARWIN}"
 
 # Options
 INTERPRETED=""
-DO_CLEAN=true
 while [ $# -gt 0 ]; do
     case "$1" in
         --interpreted) INTERPRETED="MSCHEME_INTERPRETED=1"; shift ;;
-        --no-clean)    DO_CLEAN=false; shift ;;
         *)             break ;;
     esac
 done
 
 PACKAGES="$@"
 if [ -z "$PACKAGES" ]; then
-    echo "Usage: verify-packages.sh [--no-clean] [--interpreted] PACKAGE..."
+    echo "Usage: verify-packages.sh [--interpreted] PACKAGE..."
     echo ""
     echo "Known packages:"
     echo "  minimips     — MIPS sequential simulator (expected: 42)"
@@ -63,35 +61,30 @@ fi
 # Phase 1: Rebuild shared infrastructure (once)
 # ================================================================
 
-if $DO_CLEAN; then
-    echo "--- Phase 1: Cleaning build artifacts ---"
-    find "$CSP" "$CAST3" -type d -name "$TARGET" -print -exec rm -rf {} + 2>/dev/null || true
-    echo ""
+echo "--- Phase 1: Cleaning build artifacts ---"
+find "$CSP" "$CAST3" -type d -name "$TARGET" -print -exec rm -rf {} + 2>/dev/null || true
+echo ""
 
-    for pkg in \
-        "$CSP/cspgrammar"  \
-        "$CSP/cspsimlib"   \
-        "$CSP/mdd"         \
-        "$CSP/cspclib"     \
-        "$CSP"             \
-        "$CAST3/parse"     \
-        "$CAST3/cast3c"    \
-        "$CAST3"           \
-    ; do
-        name=$(basename "$pkg")
-        echo "--- Building $name ---"
-        (cd "$pkg/src" && cm3 -override) || {
-            echo "FAIL: $name build failed"
-            exit 1
-        }
-    done
-    echo ""
-    echo "--- Infrastructure build complete ---"
-    echo ""
-else
-    echo "(skipping infrastructure rebuild — --no-clean)"
-    echo ""
-fi
+for pkg in \
+    "$CSP/cspgrammar"  \
+    "$CSP/cspsimlib"   \
+    "$CSP/mdd"         \
+    "$CSP/cspclib"     \
+    "$CSP"             \
+    "$CAST3/parse"     \
+    "$CAST3/cast3c"    \
+    "$CAST3"           \
+; do
+    name=$(basename "$pkg")
+    echo "--- Building $name ---"
+    (cd "$pkg/src" && cm3 -override) || {
+        echo "FAIL: $name build failed"
+        exit 1
+    }
+done
+echo ""
+echo "--- Infrastructure build complete ---"
+echo ""
 
 # ================================================================
 # Phase 2: Build and test each package
