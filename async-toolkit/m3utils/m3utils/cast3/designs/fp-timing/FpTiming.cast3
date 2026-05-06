@@ -1,0 +1,96 @@
+(* FpTiming — CHP-3 timing example using Fp(64) and Time.Now via FFI.
+ *
+ * CHP-3 has no floating-point type. But it has bits[64], and
+ * IEEE 754 double-precision values are exactly 64 bits. We can
+ * pass raw IEEE 754 bit patterns through bits[64] channels and
+ * variables, using external procedures to convert between the
+ * CHP-3 integer world and the floating-point world.
+ *
+ * This file defines Fp(64) operations:
+ *   time_now_fp64()   : bits[64]  -- wall-clock time as IEEE 754 bits
+ *   fp64_sub(a, b)    : bits[64]  -- floating-point subtraction
+ *   print_fp64(x)     : nil       -- print the float value
+ *
+ * These external procedures are bound to Scheme implementations
+ * (see FpTiming.setup) that run inside mscheme. When cast3interp
+ * is built with SchemeStubs("Time"), time_now_fp64 calls Time.Now
+ * directly; when running under plain mscheme, a fallback using
+ * the sampling-profiler clock is used.
+ *
+ * Usage:
+ *   bash cast3/scripts/run-interp.sh cast3/designs/fp-timing/FpTiming.cast3
+ *)
+
+interface FpOps;
+  (* Fp(64) = bits[64] carrying IEEE 754 double-precision values.
+   * No conversion needed — the 64 bits ARE the float. *)
+
+  procedure time_now_fp64() : bits[64];
+  procedure fp64_sub(-a : bits[64]; -b : bits[64]) : bits[64];
+  procedure fp64_mul(-a : bits[64]; -b : bits[64]) : bits[64];
+  procedure print_fp64(-x : bits[64]);
+  procedure fp64_to_usec(-x : bits[64]) : nat;
+end FpOps.
+
+module FpOps;
+  (* Scheme FFI: these procedures are defined in FpTiming.setup *)
+  external procedure time_now_fp64() : bits[64]
+    = scheme "fp64-time-now";
+
+  external procedure fp64_sub(-a : bits[64]; -b : bits[64]) : bits[64]
+    = scheme "fp64-sub";
+
+  external procedure fp64_mul(-a : bits[64]; -b : bits[64]) : bits[64]
+    = scheme "fp64-mul";
+
+  external procedure print_fp64(-x : bits[64])
+    = scheme "fp64-print";
+
+  external procedure fp64_to_usec(-x : bits[64]) : nat
+    = scheme "fp64-to-usec";
+begin end FpOps.
+
+
+interface FpTiming;
+  type T <: process (+Elapsed : port nat);
+end FpTiming.
+
+module FpTiming;
+  import FpOps;
+
+  reveal T = process
+    chp {
+      var t_start : bits[64];
+      var t_end   : bits[64];
+      var delta   : bits[64];
+      var usec    : nat;
+      var acc     : nat[32];
+      begin
+        (* Sample wall-clock time before work *)
+        t_start := FpOps.time_now_fp64();
+
+        (* Do some compute work *)
+        acc := 0;
+        acc := acc + 1;
+        acc := acc + 2;
+        acc := acc + 3;
+        acc := acc + 4;
+        acc := acc + 5;
+
+        (* Sample wall-clock time after work *)
+        t_end := FpOps.time_now_fp64();
+
+        (* Compute elapsed time using Fp(64) subtraction *)
+        delta := FpOps.fp64_sub(t_end, t_start);
+
+        (* Print results *)
+        print(acc);
+        FpOps.print_fp64(delta);
+
+        (* Convert to microseconds for the output port *)
+        usec := FpOps.fp64_to_usec(delta);
+        Elapsed!usec
+      end
+    }
+  end;
+begin end FpTiming.

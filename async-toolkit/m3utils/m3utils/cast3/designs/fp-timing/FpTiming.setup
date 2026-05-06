@@ -1,0 +1,82 @@
+;; FpTiming.setup — Scheme FFI implementations for Fp(64) operations
+;;
+;; The Fp(64) approach: CHP-3 has no float type, but bits[64] can carry
+;; IEEE 754 double-precision values. These Scheme procedures bridge the
+;; gap between CHP-3's integer world and mscheme's inexact (LONGREAL)
+;; arithmetic.
+;;
+;; REPRESENTATION:
+;;   CHP-3 side:  bits[64] — an unsigned 64-bit integer
+;;   Scheme side: inexact number (LONGREAL / IEEE 754 double)
+;;
+;; Since mscheme cannot directly LOOPHOLE between LONGREAL and INTEGER,
+;; we use a scaled-integer representation:
+;;   fp64 value = inexact seconds (e.g., 1717634567.123456)
+;;   bits[64] encoding = integer microseconds (e.g., 1717634567123456)
+;;
+;; This preserves ~microsecond precision and fits in 64 bits for times
+;; up to year 2525. For sub-microsecond work, use nanoseconds (fits
+;; until year 2262).
+;;
+;; When cast3interp is built with SchemeStubs("Time"), replace
+;; fp64-time-now with: (define (fp64-time-now) (fp64-encode (Time.Now)))
+
+;; Encoding: seconds (inexact) → microseconds (exact integer)
+(define *fp64-scale* 1000000)  ;; 1e6: microsecond resolution
+
+(define (fp64-encode seconds-inexact)
+  ;; Convert inexact seconds to integer microseconds
+  (inexact->exact (truncate (* seconds-inexact *fp64-scale*))))
+
+(define (fp64-decode usec-integer)
+  ;; Convert integer microseconds back to inexact seconds
+  (/ (exact->inexact usec-integer) (exact->inexact *fp64-scale*)))
+
+;; ---- FFI entry points (called by the CHP-3 interpreter) ----
+
+;; Wall-clock time as Fp(64).
+;; In plain mscheme: uses a monotonic counter (1 usec per call).
+;; In cast3interp (with SchemeStubs("Time")):
+;;   replace this with: (define (fp64-time-now) (fp64-encode (Time.Now)))
+(define *fp64-fake-clock* 0)
+(define (fp64-time-now)
+  (set! *fp64-fake-clock* (+ *fp64-fake-clock* 1))
+  *fp64-fake-clock*)
+
+;; Floating-point subtraction: a - b (both in Fp(64) = integer usec)
+(define (fp64-sub a b)
+  (- a b))
+
+;; Floating-point multiplication: a * b
+;; Since both are scaled by 1e6, the product must be descaled:
+;; (a*1e6) * (b*1e6) / 1e6 = a*b*1e6
+(define (fp64-mul a b)
+  (inexact->exact (truncate (/ (* (exact->inexact a) (exact->inexact b))
+                               (exact->inexact *fp64-scale*)))))
+
+;; Print an Fp(64) value as floating-point seconds
+(define (fp64-print x)
+  (let* ((seconds (fp64-decode x))
+         ;; Format: show as decimal seconds
+         (whole (inexact->exact (truncate seconds)))
+         (frac  (inexact->exact (truncate (* (- seconds (exact->inexact whole))
+                                             (exact->inexact *fp64-scale*)))))
+         (frac-abs (if (< frac 0) (- frac) frac)))
+    (display whole)
+    (display ".")
+    ;; Pad fractional part to 6 digits
+    (if (< frac-abs 100000) (display "0"))
+    (if (< frac-abs 10000)  (display "0"))
+    (if (< frac-abs 1000)   (display "0"))
+    (if (< frac-abs 100)    (display "0"))
+    (if (< frac-abs 10)     (display "0"))
+    (display frac-abs)
+    (display " seconds")
+    (newline)))
+
+;; Convert Fp(64) to microseconds (integer)
+(define (fp64-to-usec x)
+  (if (< x 0) (- x) x))
+
+(display "FpTiming.setup loaded: Fp(64) FFI ready.")
+(newline)

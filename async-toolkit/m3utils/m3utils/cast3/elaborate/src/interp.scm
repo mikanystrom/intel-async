@@ -856,6 +856,374 @@
     (else 32)))  ;; fallback: 32 bits
 
 ;; ====================================================================
+;; 4b. S-expression AST node accessors
+;; ====================================================================
+;; Every AST node is a tagged list: (tag field1 field2 ...)
+;; These accessors abstract the positional access.
+;;
+;; RULE: Use these instead of bare car/cdr on structured objects.
+;; Bare car/cdr is only for generic list traversal (iterating, cons).
+
+;; ---- Generic tag: (TAG ...) ----
+;; (node-tag x) = (car x) for any tagged S-expression node
+(define (node-tag x) (car x))
+
+;; ---- Identifier: (id SYMBOL) ----
+;; (get-id-name x) = (cadr x) — returns the symbol
+(define (get-id-name x) (cadr x))
+
+;; ---- Binary expressions: (OP LHS RHS) ----
+;; Covers: + - * / % ** == != < > <= >= & | ^ << >>
+;; (get-binop-lhs x) = (cadr x)
+;; (get-binop-rhs x) = (caddr x)
+(define (get-binop-lhs x) (cadr x))
+(define (get-binop-rhs x) (caddr x))
+
+;; ---- Unary expressions: (OP ARG) ----
+;; Covers: not bnot succ pred ord abstract
+;; (get-unop-arg x) = (cadr x)
+(define (get-unop-arg x) (cadr x))
+
+;; ---- Apply: (apply CALLEE ARG1 ARG2 ...) ----
+;; (get-apply-callee x) = (cadr x)
+;; (get-apply-args x) = (cddr x)
+(define (get-apply-callee x) (cadr x))
+(define (get-apply-args x) (cddr x))
+
+;; ---- Conditional: (cond-expr COND THEN ELSE) | (if-expr COND THEN ELSE) ----
+;; (get-cond-expr-cond x) = (cadr x)
+;; (get-cond-expr-then x) = (caddr x)
+;; (get-cond-expr-else x) = (cadddr x)
+(define (get-cond-expr-cond x) (cadr x))
+(define (get-cond-expr-then x) (caddr x))
+(define (get-cond-expr-else x) (cadddr x))
+
+;; ---- Member access: (member-access BASE FIELD-SYMBOL) ----
+;; (get-member-access-base x) = (cadr x)
+;; (get-member-access-field x) = (caddr x)
+(define (get-member-access-base x) (cadr x))
+(define (get-member-access-field x) (caddr x))
+
+;; ---- Qualified: (qualified "Module" "Name") ----
+;; (get-qualified-module x) = (cadr x)
+;; (get-qualified-name x) = (caddr x)
+(define (get-qualified-module x) (cadr x))
+(define (get-qualified-name x) (caddr x))
+
+;; ---- Array access: (array-access BASE INDEX) ----
+;; (get-array-access-base x) = (cadr x)
+;; (get-array-access-index x) = (caddr x)
+(define (get-array-access-base x) (cadr x))
+(define (get-array-access-index x) (caddr x))
+
+;; ---- Array slice: (array-slice BASE LO HI) ----
+;; (get-array-slice-base x) = (cadr x)
+;; (get-array-slice-lo x) = (caddr x)
+;; (get-array-slice-hi x) = (cadddr x)
+(define (get-array-slice-base x) (cadr x))
+(define (get-array-slice-lo x) (caddr x))
+(define (get-array-slice-hi x) (cadddr x))
+
+;; ---- Bit range: (bits EXPR HI LO) ----
+;; (get-bits-expr x) = (cadr x)
+;; (get-bits-hi x) = (caddr x)
+;; (get-bits-lo x) = (cadddr x)
+(define (get-bits-expr x) (cadr x))
+(define (get-bits-hi x) (caddr x))
+(define (get-bits-lo x) (cadddr x))
+
+;; ---- Reduce: (reduce-OP VAR COUNT BODY) ----
+;; (get-reduce-var x) = (cadr x)
+;; (get-reduce-count x) = (caddr x)
+;; (get-reduce-body x) = (cadddr x)
+(define (get-reduce-var x) (cadr x))
+(define (get-reduce-count x) (caddr x))
+(define (get-reduce-body x) (cadddr x))
+
+;; ---- Probe: (probe PORT-EXPR) ----
+;; (get-probe-port x) = (cadr x)
+(define (get-probe-port x) (cadr x))
+
+;; ---- Nondet: (nondet TYPE-EXPR) ----
+;; (get-nondet-type x) = (cadr x)
+(define (get-nondet-type x) (cadr x))
+
+;; ---- Post-inc/dec: (post-inc LV), (post-dec LV) ----
+;; (get-post-op-lvalue x) = (cadr x)
+(define (get-post-op-lvalue x) (cadr x))
+
+;; ---- Rep/decode/val: (rep EXPR TYPE), (decode EXPR TYPE), (val EXPR TYPE) ----
+;; (get-typed-op-expr x) = (cadr x)
+;; (get-typed-op-type x) = (caddr x)
+(define (get-typed-op-expr x) (cadr x))
+(define (get-typed-op-type x) (caddr x))
+
+;; ---- Enum literal: (enum-lit VAL-NAME TYPE) ----
+;; (get-enum-lit-name x) = (cadr x)
+;; (get-enum-lit-type x) = (caddr x)
+(define (get-enum-lit-name x) (cadr x))
+(define (get-enum-lit-type x) (caddr x))
+
+;; ---- Set-lit: (set-lit TYPE ELEMS...) ----
+;; (get-set-lit-elems x) = (cddr x)
+(define (get-set-lit-elems x) (cddr x))
+
+;; ---- Record constructors ----
+;; (get-record-constructor-items x) = (cddr x) for (record-constructor TYPE ITEMS...)
+(define (get-record-constructor-items x) (cddr x))
+;; (get-record-constructor-positional-type x) = (cadr x)
+(define (get-record-constructor-positional-type x) (cadr x))
+;; (get-field-init-name x) = (cadr x) for (field-init NAME EXPR)
+(define (get-field-init-name x) (cadr x))
+;; (get-field-init-expr x) = (caddr x)
+(define (get-field-init-expr x) (caddr x))
+
+;; ---- Method call: (method-call OBJ METHOD-NAME ARGS...) ----
+;; (get-method-call-name x) = (caddr x)
+;; (get-method-call-args x) = (cdddr x)
+(define (get-method-call-name x) (caddr x))
+(define (get-method-call-args x) (cdddr x))
+
+;; ---- Call-qualified: (call-qualified "Module" "proc" ARGS...) ----
+;; (get-call-qualified-module x) = (cadr x)
+;; (get-call-qualified-proc x) = (caddr x)
+;; (get-call-qualified-args x) = (cdddr x)
+(define (get-call-qualified-module x) (cadr x))
+(define (get-call-qualified-proc x) (caddr x))
+(define (get-call-qualified-args x) (cdddr x))
+
+;; ---- Array constructor: (array-constructor TYPE ELEMS...) ----
+;; (get-array-constructor-elems x) = (cddr x)
+(define (get-array-constructor-elems x) (cddr x))
+
+;; ---- Integer type: (integer #f SIGNED? W (LO HI)) ----
+;; (get-integer-type-signed ty) = (caddr ty)
+;; (get-integer-type-width ty) = (cadddr ty)
+;; (get-integer-type-ranges ty) = (car (cddddr ty))
+(define (get-integer-type-signed ty) (caddr ty))
+(define (get-integer-type-width ty) (cadddr ty))
+(define (get-integer-type-ranges ty) (car (cddddr ty)))
+
+;; ---- Named type: (named-type NAME) ----
+;; (get-named-type-name ty) = (cadr ty)
+(define (get-named-type-name ty) (cadr ty))
+
+;; ---- Record type: (record-type FIELD...) ----
+;; (get-record-type-fields ty) = (cdr ty)
+(define (get-record-type-fields ty) (cdr ty))
+
+;; ---- Field: (field NAME TYPE) ----
+;; (get-field-name f) = (cadr f)
+;; (get-field-type f) = (caddr f)
+(define (get-field-name f) (cadr f))
+(define (get-field-type f) (caddr f))
+
+;; ---- Enum type: (enum-type "name1" "name2" ...) ----
+;; (get-enum-type-values ty) = (cdr ty)
+(define (get-enum-type-values ty) (cdr ty))
+
+;; ---- Array type: (array-type IDX-TYPE ELEM-TYPE) ----
+;; (get-array-type-index ty) = (cadr ty)
+;; (get-array-type-elem ty) = (caddr ty)
+(define (get-array-type-index ty) (cadr ty))
+(define (get-array-type-elem ty) (caddr ty))
+
+;; ---- Range pair: (LO HI) — sublist in integer type ----
+;; (get-range-lo r) = (car r)
+;; (get-range-hi r) = (cadr r)
+(define (get-range-lo r) (car r))
+(define (get-range-hi r) (cadr r))
+
+;; ---- Range node: (range LO-EXPR HI-EXPR) — in repl-sel ----
+;; (get-range-expr-lo r) = (cadr r)
+;; (get-range-expr-hi r) = (caddr r)
+(define (get-range-expr-lo r) (cadr r))
+(define (get-range-expr-hi r) (caddr r))
+
+;; ---- Assign: (assign LHS RHS) ----
+;; (get-assign-lhs s) = (cadr s)
+;; (get-assign-rhs s) = (caddr s)
+(define (get-assign-lhs s) (cadr s))
+(define (get-assign-rhs s) (caddr s))
+
+;; ---- Send: (send PORT-EXPR VAL-EXPR) ----
+;; (get-send-port s) = (cadr s)
+;; (get-send-val s) = (caddr s)
+(define (get-send-port s) (cadr s))
+(define (get-send-val s) (caddr s))
+
+;; ---- Recv: (recv PORT-EXPR VAR-EXPR) ----
+;; (get-recv-port s) = (cadr s)
+;; (get-recv-var s) = (caddr s)
+(define (get-recv-port s) (cadr s))
+(define (get-recv-var s) (caddr s))
+
+;; ---- Var-decl: (var-decl NAME TYPE) ----
+;; (get-var-decl-name s) = (cadr s)
+;; (get-var-decl-type s) = (caddr s)
+(define (get-var-decl-name s) (cadr s))
+(define (get-var-decl-type s) (caddr s))
+
+;; ---- Var-decl-init: (var-decl-init NAME TYPE INIT-EXPR) ----
+;; (get-var-decl-init-expr s) = (cadddr s)
+(define (get-var-decl-init-expr s) (cadddr s))
+
+;; ---- Const-def: (const-def NAME EXPR) ----
+;; (get-const-def-name s) = (cadr s)
+;; (get-const-def-expr s) = (caddr s)
+(define (get-const-def-name s) (cadr s))
+(define (get-const-def-expr s) (caddr s))
+
+;; ---- Loop: (loop BODY) | (do BODY) ----
+;; (get-loop-body-stmt s) = (cadr s)
+(define (get-loop-body-stmt s) (cadr s))
+
+;; ---- Elab-loop: (elab-loop VAR COUNT BODY) ----
+;; (get-elab-loop-var s) = (cadr s)
+;; (get-elab-loop-count s) = (caddr s)
+;; (get-elab-loop-body s) = (cadddr s)
+(define (get-elab-loop-var s) (cadr s))
+(define (get-elab-loop-count s) (caddr s))
+(define (get-elab-loop-body s) (cadddr s))
+
+;; ---- Counted-loop: (counted-loop VAR COUNT BODY...) ----
+;; (get-counted-loop-stmts s) = (cdddr s)
+(define (get-counted-loop-stmts s) (cdddr s))
+
+;; ---- Guard: (guard EXPR BODY...) ----
+;; (get-guard-expr g) = (cadr g)
+;; (get-guard-body g) = (cddr g)
+(define (get-guard-expr g) (cadr g))
+(define (get-guard-body g) (cddr g))
+
+;; ---- Reveal method: (reveal-proc-method NAME BODY) ----
+;; (get-reveal-method-name s) = (cadr s)
+;; (get-reveal-method-body s) = (caddr s)
+(define (get-reveal-method-name s) (cadr s))
+(define (get-reveal-method-body s) (caddr s))
+
+;; ---- Proc-def: (chp-proc-def NAME ...) ----
+;; (get-proc-def-name s) = (cadr s)
+(define (get-proc-def-name s) (cadr s))
+
+;; ---- Interpreter results ----
+;; (done ENV TRACE), (sel-done ENV TRACE), (sel-none ENV TRACE):
+;; (get-result-env r) = (cadr r)
+;; (get-result-trace r) = (caddr r)
+(define (get-result-env r) (cadr r))
+(define (get-result-trace r) (caddr r))
+;; (blocked ACTION ENV K):
+;; (get-blocked-action r) = (cadr r)
+;; (get-blocked-env r) = (caddr r)
+;; (get-blocked-k r) = (cadddr r)
+(define (get-blocked-action r) (cadr r))
+(define (get-blocked-env r) (caddr r))
+(define (get-blocked-k r) (cadddr r))
+;; (error MSG):
+;; (get-error-msg r) = (cadr r)
+(define (get-error-msg r) (cadr r))
+
+;; ---- Channel actions ----
+;; (send PORT-NAME VAL) as action, (recv PORT-NAME) as action:
+;; (get-action-port a) = (cadr a)
+;; (get-send-action-val a) = (caddr a)
+(define (get-action-port a) (cadr a))
+(define (get-send-action-val a) (caddr a))
+
+;; ---- Internal interpreter values ----
+(define (const-binding? v) (and (pair? v) (eq? (car v) 'const-binding)))
+;; (get-const-binding-val v) = (cadr v)
+(define (get-const-binding-val v) (cadr v))
+(define (some-val? v) (and (pair? v) (eq? (car v) 'some-val)))
+;; (get-some-val-value v) = (cadr v)
+(define (get-some-val-value v) (cadr v))
+(define (unpack-pending? v) (and (pair? v) (eq? (car v) 'unpack-pending)))
+;; (get-unpack-pending-bits v) = (cadr v)
+(define (get-unpack-pending-bits v) (cadr v))
+(define (pending-send? s) (and (pair? s) (eq? (car s) 'pending-send)))
+(define (pending-recv? s) (and (pair? s) (eq? (car s) 'pending-recv)))
+;; Channel action predicates: (send PORT VAL) and (recv PORT)
+(define (send-action? a) (and (pair? a) (eq? (car a) 'send)))
+(define (recv-action? a) (and (pair? a) (eq? (car a) 'recv)))
+(define (input-queue? s) (and (pair? s) (eq? (car s) 'input-queue)))
+;; (get-input-queue-data s) = (cadr s)
+(define (get-input-queue-data s) (cadr s))
+(define (open-array? v) (and (pair? v) (eq? (car v) 'open-array)))
+
+;; ---- Parsed nodes ----
+;; (get-type-def-name td) = (cadr td) for (type-def NAME TYPE)
+(define (get-type-def-name td) (cadr td))
+;; (get-type-def-type td) = (caddr td)
+(define (get-type-def-type td) (caddr td))
+;; (get-process-name p) = (cadr p) for (process NAME ...)
+(define (get-process-name p) (cadr p))
+;; (get-instance-name i) = (cadr i)
+(define (get-instance-name i) (cadr i))
+;; (get-source-intf-name si) = (cadr si) for (source-intf NAME)
+(define (get-source-intf-name si) (cadr si))
+;; (get-named-binding-port nb) = (cadr nb) for (named-binding PORT VAL)
+(define (get-named-binding-port nb) (cadr nb))
+;; (get-named-binding-val nb) = (caddr nb)
+(define (get-named-binding-val nb) (caddr nb))
+;; (get-binding-lang b) = (cadr b) for (binding LANG REST...)
+(define (get-binding-lang b) (cadr b))
+;; (get-binding-rest b) = (cddr b)
+(define (get-binding-rest b) (cddr b))
+;; (get-formal-name f) = (cadr f) for (formal NAME MODE TYPE [DEFAULT])
+(define (get-formal-name f) (cadr f))
+;; (get-formal-mode f) = (caddr f)
+(define (get-formal-mode f) (caddr f))
+;; (get-formal-default f) = (car (cddddr f))
+(define (get-formal-default f) (car (cddddr f)))
+;; (get-repl-guard-var rg) = (cadr rg) for (repl-*-guard VAR RANGE TEMPLATE)
+(define (get-repl-guard-var rg) (cadr rg))
+;; (get-repl-guard-range rg) = (caddr rg)
+(define (get-repl-guard-range rg) (caddr rg))
+;; (get-repl-guard-template rg) = (cadddr rg)
+(define (get-repl-guard-template rg) (cadddr rg))
+;; (get-func-def-name fd) = (cadr fd)
+(define (get-func-def-name fd) (cadr fd))
+;; (get-func-def-formals fd) = (caddr fd)
+(define (get-func-def-formals fd) (caddr fd))
+;; (get-func-def-body fd) = (car (cddddr fd))
+(define (get-func-def-body fd) (car (cddddr fd)))
+;; (get-const-def-name cd) = (cadr cd) for (const-def NAME EXPR)
+(define (get-const-def-name cd) (cadr cd))
+;; (get-const-def-expr cd) = (caddr cd)
+(define (get-const-def-expr cd) (caddr cd))
+
+;; ---- Interpreter result nodes ----
+;; (done ENV TRACE), (blocked ACTION ENV K), (error MSG)
+;; (get-result-env r) = (cadr r) — env from a 'done result
+(define (get-result-env r) (cadr r))
+;; (get-result-trace r) = (caddr r) — trace from a 'done result
+(define (get-result-trace r) (caddr r))
+;; (get-blocked-action r) = (cadr r)
+(define (get-blocked-action r) (cadr r))
+;; (get-blocked-env r) = (caddr r)
+(define (get-blocked-env r) (caddr r))
+;; (get-blocked-k r) = (cadddr r)
+(define (get-blocked-k r) (cadddr r))
+;; (get-error-msg r) = (cadr r)
+(define (get-error-msg r) (cadr r))
+
+;; ---- Action nodes: (send PORT VAL), (recv PORT) ----
+;; (get-action-port a) = (cadr a)
+(define (get-action-port a) (cadr a))
+;; (get-send-action-val a) = (caddr a) for (send PORT VAL)
+(define (get-send-action-val a) (caddr a))
+;; (pending-send? pend) — true if pending op is a send
+(define (pending-send? pend) (and (pair? pend) (eq? (node-tag pend) 'send)))
+;; (pending-recv? pend) — true if pending op is a recv
+(define (pending-recv? pend) (and (pair? pend) (eq? (node-tag pend) 'recv)))
+;; (input-queue? st) — true if channel state is an input-queue
+(define (input-queue? st) (and (pair? st) (eq? (node-tag st) 'input-queue)))
+;; (get-input-queue-data st) = (cadr st) for (input-queue DATA)
+(define (get-input-queue-data st) (cadr st))
+;; (open-array? x) — true if x is (open-array ...)
+(define (open-array? x) (and (pair? x) (eq? (node-tag x) 'open-array)))
+
+;; ====================================================================
 ;; 5. Expression evaluator
 ;; ====================================================================
 
@@ -2598,12 +2966,15 @@
             (found-q (assoc full-name *proc-table*))
             (found-u (if (not found-q) (assoc proc-name *proc-table*) #f))
             (resolved-name (cond (found-q full-name) (found-u proc-name)
-                                 (else (error (string-append
-                                        "call-qualified: procedure not found: "
-                                        full-name))))))
-       ;; Delegate to the (apply ...) statement handler
-       (interp-stmt (cons 'apply (cons (list 'id (string->symbol resolved-name)) raw-args))
-                    env channels trace)))
+                                 (else #f))))
+       (if resolved-name
+           ;; Delegate to the (apply ...) statement handler
+           (interp-stmt (cons 'apply (cons (list 'id (string->symbol resolved-name)) raw-args))
+                        env channels trace)
+           ;; Fall back to foreign registry (external procedures)
+           (begin
+             (call-or-foreign proc-name raw-args env channels)
+             (list 'done env trace)))))
 
     ;; Replicated selection (single guard, treated as deterministic):
     ;; (repl-sel "i" (range lo hi) guard1 guard2 ...)
@@ -2665,6 +3036,21 @@
                       "no guard true in replicated nondet-sel (procedure = abort)")
                 (cons 'done (cdr result))))
            (else result)))))
+
+    ;; Eval wrapper: (eval expr) — evaluate expression for side effects.
+    ;; The elaborator wraps call statements (like print(x)) in (eval ...).
+    ;; If the inner expression is (apply (id print) arg), handle as print.
+    ((eq? (node-tag stmt) 'eval)
+     (let ((inner (cadr stmt)))
+       (if (and (pair? inner) (eq? (node-tag inner) 'apply)
+                (pair? (get-apply-callee inner))
+                (eq? (node-tag (get-apply-callee inner)) 'id)
+                (eq? (get-id-name (get-apply-callee inner)) 'print))
+           ;; Delegate to print handler
+           (interp-stmt (cons 'print (get-apply-args inner)) env channels trace)
+           ;; General case: evaluate for side effects
+           (begin (eval-expr inner env channels)
+                  (list 'done env trace)))))
 
     (else
      (error (string-append "Unknown statement: "
