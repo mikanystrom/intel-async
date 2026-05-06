@@ -116,20 +116,20 @@ If an accessor does not exist for what you need,
 \textbf{write one} and put it with the others.  Do not
 inline the structure access.
 
-\subsection{New abstractions must be documented and applied}
+\subsection{New abstractions require accessors}
 
 When you introduce a new data structure---a new node type,
 a new record format, a new table entry---you must
-\textbf{simultaneously} define its accessor procedures,
-document the layout in a comment, and use the accessors
-from the very first line of code that touches the structure.
+\textbf{simultaneously} define its accessor procedures
+and use those accessors from the very first line of code
+that touches the structure.
 
 Do not create a structure with \fn{list} and then access it
 with \fn{cadr} ``for now.''  There is no ``for now.''  The
 accessor is part of the abstraction.  If the structure exists,
 the accessor exists.  If you are writing \fn{(list 'var1 ...)}
 somewhere and \fn{(cadr node)} somewhere else, you have
-created an abstraction without documenting it.  That is a bug.
+an abstraction without an API.  That is a bug.
 
 \subsection{The rule}
 
