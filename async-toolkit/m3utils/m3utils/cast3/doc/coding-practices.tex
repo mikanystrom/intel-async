@@ -338,6 +338,50 @@ M3 standard library has it, use it.
 \item Do comment \emph{why}, not \emph{what}.
 \end{itemize}
 
+\subsection{No catch-all \texttt{else} doing real work}
+
+In a \fn{cond} or \fn{case} dispatch, the \fn{else} clause
+should normally be \fn{(error "unexpected: " ...)}---a crash
+that tells you something reached a point it never should have.
+
+\textbf{Wrong:} \fn{else} silently passes through unknown nodes.
+This is fragile: new node types survive by accident, not by design.
+If the code changes, the catch-all silently does the wrong thing.
+
+\begin{lstlisting}
+(cond
+  ((eq? kw 'apply)   (handle-apply s))
+  ((eq? kw 'assign)  (handle-assign s))
+  (else s))                              (* BAD: unknown nodes pass through *)
+\end{lstlisting}
+
+\textbf{Right:} every case is explicit; \fn{else} is an error.
+
+\begin{lstlisting}
+(cond
+  ((eq? kw 'apply)     (handle-apply s))
+  ((eq? kw 'proc-call) (handle-proc-call s))
+  ((eq? kw 'assign)    (handle-assign s))
+  (else (error "unexpected keyword: " kw " in " s)))
+\end{lstlisting}
+
+Acceptable uses of \fn{else}:
+\begin{itemize}[nosep]
+\item Boolean decisions (two branches, both explicit).
+\item A no-op: \fn{(else s)} that returns the input unchanged,
+  when the dispatch is searching for one specific pattern and
+  ignoring everything else (e.g., a predicate-based filter).
+  Even then, prefer \fn{(else (error ...))} if the set of legal
+  inputs is known.
+\item Scheme's \fn{if} has no \fn{else} keyword---the two-branch
+  form \fn{(if test then else)} is fine.
+\end{itemize}
+
+The principle: if a new node type appears and reaches your
+dispatch, you want a crash, not silent pass-through.  Crashes
+are found immediately; silent pass-through creates bugs that
+surface far from the source.
+
 %% ============================================================
 \section{Build System}
 
