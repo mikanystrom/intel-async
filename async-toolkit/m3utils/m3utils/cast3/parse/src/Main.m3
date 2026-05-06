@@ -29,18 +29,25 @@ PROCEDURE SanitiseToken(t: TEXT): TEXT =
    Check whether a token is a CHP-3 reserved word.  Used to annotate
    error messages when a keyword is used where an identifier is expected.
    ------------------------------------------------------------------- *)
+(* Reserved words per cast3-manual.tex Section 3 (Lexical Structure).
+   This table must match the LRM exactly. *)
 CONST ReservedWords = ARRAY OF TEXT {
-  "abort", "abstract", "abstraction", "array", "as", "assert",
-  "assume", "begin", "bits", "bitsize", "bool", "by", "bytesize",
-  "channel", "chp", "const", "decode", "div", "else", "end",
-  "env", "exports", "external", "false", "first", "from",
-  "ghost", "guarantee", "import", "in", "int", "interface",
-  "invariant", "last", "map", "mod", "module", "nat", "new",
-  "nil", "none", "number", "of", "option", "peek", "port",
-  "pragma", "print", "procedure", "process", "prs", "record",
-  "recv", "rep", "represents", "reveal", "sbits", "seq", "set",
-  "shared", "skip", "slack", "strap", "string", "subcells",
-  "task", "to", "true", "type", "unpack", "val", "var"
+  "abs", "abort", "abstract", "array", "as", "assert",
+  "assume", "b2i", "begin", "bitsize", "bits", "bool",
+  "by", "bytesize", "channel", "chp", "const",
+  "decode", "div", "else", "end", "env", "exports",
+  "external", "false", "first", "from",
+  "ghost", "ghost_map", "ghost_option", "ghost_seq", "ghost_set",
+  "gray", "guarantee",
+  "i2b", "import", "in", "int", "interface", "invariant",
+  "last", "log2", "max", "min", "mod",
+  "module", "nat", "new", "nil", "none",
+  "of", "onehot", "ord", "override",
+  "pack", "port", "pragma", "pred", "print", "procedure",
+  "process", "prs", "record", "rep", "represents", "reveal",
+  "sbits", "set", "shared", "skip", "some",
+  "string", "subcells", "succ", "task", "to", "true",
+  "type", "unpack", "val", "var", "wait"
 };
 
 PROCEDURE IsReservedWord(t: TEXT): BOOLEAN =
