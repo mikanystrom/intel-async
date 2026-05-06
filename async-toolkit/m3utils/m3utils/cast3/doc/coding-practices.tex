@@ -116,21 +116,50 @@ If an accessor does not exist for what you need,
 \textbf{write one} and put it with the others.  Do not
 inline the structure access.
 
-\subsection{New abstractions require accessors and documentation}
+\subsection{Constructors and selectors define the abstraction}
+
+A data abstraction is defined by its \textbf{constructor}
+(how you make one) and its \textbf{selectors} (how you
+access its parts).  See Abelson \& Sussman, \emph{SICP}
+\S2.1.1--2.1.2.  Neither is optional.  Together they form
+the abstraction barrier that separates the users of a
+data type from its representation.
 
 When you introduce a new data structure---a new node type,
 a new record format, a new table entry---you must
 \textbf{simultaneously}:
 
 \begin{enumerate}[nosep]
-\item Define its accessor procedures.
+\item Define its \textbf{constructor}: a procedure that
+  builds a valid instance.  Not a bare \fn{list} call
+  scattered through business logic.
+\item Define its \textbf{selectors}: procedures that
+  extract each field.
 \item Document the meaning of each field in a comment at
-  the accessor definitions.  Not just the position
-  (\fn{;; (cadr x)}) but what the field \emph{means}
-  (\fn{;; the declared type of the variable}).
-\item Use the accessors from the very first line of code
-  that touches the structure.
+  the constructor/selector definitions.  Not just the
+  position (\fn{;; (cadr x)}) but what the field
+  \emph{means} (\fn{;; the declared type of the variable}).
+\item Use the constructor and selectors from the very
+  first line of code that touches the structure.
 \end{enumerate}
+
+\subsubsection{Example}
+
+\begin{lstlisting}
+;; A var1 node declares a local variable.
+;; Invariant: name is a symbol, type is a cspc type tuple.
+(define (make-var1 name type)
+  (list 'var1 (list 'decl1 (list 'id name) type 'none)))
+(define (var1-decl v) (cadr v))       (* the decl1 *)
+(define (var1-name v) (cadr (cadr v)))  (* (id NAME) *)
+(define (var1-type v) (caddr (cadr v))) (* type tuple *)
+\end{lstlisting}
+
+The bare \fn{car}/\fn{cdr} appear \emph{only} inside the
+selector definitions.  Everywhere else, code calls
+\fn{make-var1}, \fn{var1-name}, \fn{var1-type}.
+The representation (a list whose \fn{car} is the symbol
+\fn{var1}) is invisible to all users.
 
 If the abstraction has \textbf{invariants}---e.g., ``width is
 always positive,'' ``the list is sorted by ordinal,''
