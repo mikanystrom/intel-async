@@ -1,8 +1,0 @@
-(* fp_add_dp.cast3 — double-precision FP adder instantiation *)
-(* IEEE 754 binary64: E=11, M=52, 64-bit word *)
-(* Bias = 1023, EXP_MAX = 2047 *)
-(* NOTE: generic instantiation syntax broken by LALR reduce-default bug.
- * Original: interface FPAddDP = FPAddGeneric(11, 52);
- * Replaced with stub interface. *)
-
-interface FPAddDP = FPAddGeneric(11, 52); end FPAddDP.

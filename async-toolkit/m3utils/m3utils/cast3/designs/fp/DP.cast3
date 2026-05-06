@@ -1,2 +1,0 @@
-(* DP — double-precision FP types via FPTypes instantiation *)
-interface DP = FPTypes(11, 52); end DP.

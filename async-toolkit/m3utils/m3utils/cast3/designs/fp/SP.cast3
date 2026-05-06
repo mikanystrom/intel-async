@@ -1,2 +1,0 @@
-(* SP — single-precision FP types via FPTypes instantiation *)
-interface SP = FPTypes(8, 23); end SP.

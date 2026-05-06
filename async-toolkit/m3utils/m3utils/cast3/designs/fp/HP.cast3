@@ -1,2 +1,0 @@
-(* HP — half-precision FP types via FPTypes instantiation *)
-interface HP = FPTypes(5, 10); end HP.

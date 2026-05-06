@@ -8,9 +8,11 @@ import("libm3")
 import("cit_util")
 import("cspsimlib")
 
-% Search path: local src + FP designs (for FPAddGeneric, FPTypes, SP)
+% Search path: local src + FP sub-packages (for FPAddGeneric, FPTypes, SP)
 cast3_search_path(path_of(""))
-cast3_search_path(path_of("") & "/../../fp")
+cast3_search_path(path_of("") & "/../../fp/fplib/src")
+cast3_search_path(path_of("") & "/../../fp/fp-add/src")
+cast3_search_path(path_of("") & "/../../fp/fp-instances/src")
 
 % Compile each leaf process separately
 cast3_process("FPStim")
