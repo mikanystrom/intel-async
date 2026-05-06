@@ -1,0 +1,230 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape\color{gray},
+  frame=single,
+  xleftmargin=1em,
+}
+
+\title{Adapter Elimination Plan\\[6pt]
+       \large Issue \#61: Elaborator Emits cspc-Format AST}
+\author{Mika Nystr\"om}
+\date{May 5, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+% -----------------------------------------------------------------
+\section{Goal}
+% -----------------------------------------------------------------
+
+Eliminate \texttt{cast3c-adapter.scm} (1,767 lines) and the
+dead code in \texttt{cast3c-driver.scm} ($\sim$1,900 lines) by
+having the elaborator emit cspc-format S-expressions directly.
+The CHP-3 pipeline becomes:
+
+\begin{verbatim}
+  cast3fe (parser)
+    -> elaborator (emits cspc-format AST)
+    -> CHP-3 lowering pass (enum/set/represents -> integers/bitmasks)
+    -> cspc 9-pass pipeline
+    -> codegen-m3
+\end{verbatim}
+
+No adapter.  No format translation.  No private AST dialect.
+
+% -----------------------------------------------------------------
+\section{Phase 1: Elaborator Emits cspc Tags}
+% -----------------------------------------------------------------
+
+The elaborator currently emits CHP-3 AST tags.  Change it to
+emit cspc tags.  This is a mechanical rename at the point where
+nodes are constructed in the elaborator.
+
+\subsection{Tag mapping}
+
+\begin{longtable}{lll}
+\toprule
+\textbf{Current (CHP-3)} & \textbf{Target (cspc)} & \textbf{Notes} \\
+\midrule
+\texttt{(guard COND BODY)} & \texttt{(COND BODY)} & Strip tag, bare pair \\
+\texttt{(else-guard BODY)} & \texttt{(else BODY)} & Rename tag \\
+\texttt{(chp-block BODY)} & \texttt{BODY} & Unwrap \\
+\texttt{(block BODY)} & \texttt{BODY} & Unwrap \\
+\texttt{(var-decl N T)} & \texttt{(var1 (decl1 (id N) T' none))} & cspc var format \\
+\texttt{(var-decl-init N T V)} & \texttt{(var1 (decl1 (id N) T' none) V')} & With init \\
+\texttt{(int-lit N)} & \texttt{N} & Bare number \\
+\texttt{(hex-lit N)} & \texttt{N} & Bare number \\
+\texttt{(do (guard C B) ...)} & \texttt{(do (C' B') ...)} & Guards stripped \\
+\texttt{(if (guard C B) ...)} & \texttt{(if (C' B') ...)} & Guards stripped \\
+\texttt{(ident "X")} & \texttt{(id X)} & Port names \\
+\bottomrule
+\end{longtable}
+
+\subsection{Where to change}
+
+The elaborator constructs output nodes in:
+\begin{itemize}
+\item \texttt{cast3-to-csp.scm} --- main CHP-3 to CSP conversion
+\item \texttt{elaborate.scm} --- module/interface expansion
+\item \texttt{elab-resolve.scm} --- type and name resolution
+\end{itemize}
+
+The driver also constructs nodes (builtins, lifting output)
+in \texttt{cast3c-driver.scm}.  These must also emit cspc tags.
+Fix \#60 (private dialect) as part of this phase.
+
+\subsection{Verification}
+
+After this phase, the adapter's format-translation cases
+($\sim$400 lines) become dead code.  They can be deleted or
+left as no-ops.  \texttt{verify-minimips.sh} must pass.
+
+% -----------------------------------------------------------------
+\section{Phase 2: Type Resolution in Elaborator}
+% -----------------------------------------------------------------
+
+Move \texttt{cast3c-convert-type} ($\sim$270 lines in adapter)
+into the elaborator.  The elaborator resolves all types to
+cspc's type tuple:
+
+\begin{verbatim}
+  (integer CONST SIGNED WIDTH RANGES)
+\end{verbatim}
+
+Also move the driver's constant/enum handling ($\sim$330 lines):
+\texttt{cast3c-register-constants!}, \texttt{cast3c-substitute-constants},
+\texttt{cast3c-substitute-enum-refs}, \texttt{cast3c-extract-const-defs},
+\texttt{cast3c-extract-iface-constants}, \texttt{cast3c-fold-iface-const}.
+
+This eliminates the driver's parallel elaborator ($\sim$785 lines
+of \texttt{mf-*} functions) since the real elaborator now handles
+all type and constant resolution.
+
+\subsection{Verification}
+
+After this phase, cspc receives fully-resolved types.  No
+\texttt{named-type}, \texttt{qualified-type}, or
+\texttt{instantiated-type} nodes reach the pipeline.
+
+% -----------------------------------------------------------------
+\section{Phase 3: CHP-3 Lowering Pass}
+% -----------------------------------------------------------------
+
+Extract the CHP-3-specific lowering from the adapter into a
+standalone pass (\texttt{cast3c-lower.scm}).  This pass runs
+after the elaborator, before cspc.  It uses cspc's vocabulary
+throughout---no private tags.
+
+\subsection{Operations}
+
+\begin{longtable}{ll}
+\toprule
+\textbf{CHP-3 construct} & \textbf{Lowered to} \\
+\midrule
+\texttt{first(T)}, \texttt{last(T)} & Integer constant \\
+\texttt{number(T)} & Integer constant \\
+\texttt{succ(x)}, \texttt{pred(x)} & \texttt{x + 1}, \texttt{x - 1} + bounds check \\
+\texttt{val(n, T)}, \texttt{ord(x)} & Identity or table lookup \\
+\texttt{rep(x, T)} & Encoding table lookup \\
+\texttt{abstract(x)}, \texttt{decode(x, T)} & Decoding chain \\
+\texttt{b2i(x)} & \texttt{x} (bool is already 0/1) \\
+\texttt{i2b(x)} & \texttt{x != 0} \\
+\texttt{set-literal \{a, b\}} & Bitmask constant \\
+\texttt{set-union}, \texttt{set-intersect}, ... & Bitwise ops \\
+\texttt{set-member} & Bit test \\
+\texttt{pack(r)}, \texttt{unpack(w, T)} & Shift/mask \\
+\texttt{member-access} for enums & Integer constant \\
+Replicated selections (constant bounds) & Unrolled \texttt{if}/\texttt{nondet-if} \\
+Replicated selections (runtime bounds) & \texttt{(runtime-repl-if ...)} \\
+Replicated loops & Unrolled or \texttt{sequential-loop}/\texttt{parallel-loop} \\
+Ghost nodes & \texttt{skip} \\
+\bottomrule
+\end{longtable}
+
+This is $\sim$500 lines of real semantic work.  It stays.
+
+\subsection{No duplication}
+
+The lowering pass replaces \emph{all} of the adapter's
+expression and statement conversion.  The adapter is deleted.
+
+% -----------------------------------------------------------------
+\section{Phase 4: Delete Dead Code}
+% -----------------------------------------------------------------
+
+\begin{itemize}
+\item Delete \texttt{cast3c-adapter.scm} entirely.
+\item Delete the driver's parallel elaborator (\texttt{mf-*} functions).
+\item Delete the driver's constant/enum handling (moved to elaborator).
+\item Delete the driver's builtin construction (rewritten in Phase 1).
+\item Delete the broken lifting pass (\#59) --- redesign separately
+  if needed.
+\item Rename \texttt{cast3c-driver.scm} to reflect its reduced role:
+  procedure compilation, lambda lifting, cspc orchestration.
+\end{itemize}
+
+Expected result: adapter goes from 1,767 to 0 lines.
+Driver goes from 3,969 to $\sim$1,500 lines.
+New lowering pass: $\sim$500 lines.
+Net reduction: $\sim$3,700 lines deleted.
+
+% -----------------------------------------------------------------
+\section{Phase 5: Fix Lifting (\#59)}
+% -----------------------------------------------------------------
+
+The function-call lifting pass (driver lines 784--852) transforms
+while-loops into infinite loops.  This must be redesigned after
+the adapter is gone.
+
+Options:
+\begin{enumerate}
+\item Evaluate function calls in guards in-place (no lifting).
+      cspc may need to handle impure guard expressions.
+\item Lift to a prelude but preserve the do-loop guard:
+      \texttt{tmp := f(x); *[ tmp > 0 -> S; tmp := f(x) ]}
+      --- re-evaluate at end of each iteration.
+\item Restrict: function calls in guards are a compile-time
+      error.  The programmer must lift manually.
+\end{enumerate}
+
+This is a design decision, not a mechanical fix.  Deferred to
+after Phase 4.
+
+% -----------------------------------------------------------------
+\section{Order and Dependencies}
+% -----------------------------------------------------------------
+
+\begin{enumerate}
+\item Phase 1 (cspc tags) --- no dependencies, start now
+\item Phase 2 (type resolution) --- after Phase 1
+\item Phase 3 (lowering pass) --- after Phase 1, parallel with Phase 2
+\item Phase 4 (delete) --- after Phases 2 and 3
+\item Phase 5 (lifting) --- after Phase 4, design decision needed
+\end{enumerate}
+
+Each phase is independently verifiable with \texttt{verify-minimips.sh}.
+
+% -----------------------------------------------------------------
+\section{Related Issues}
+% -----------------------------------------------------------------
+
+\begin{itemize}
+\item \#56 --- guard tag codegen (eliminated by Phase 1)
+\item \#59 --- lifting semantics (Phase 5)
+\item \#60 --- private dialect (eliminated by Phase 1)
+\item \#61 --- this plan (umbrella)
+\item \#62 --- replicated guards (Phase 3)
+\item \#63 --- driver audit (Phases 2--4)
+\end{itemize}
+
+\end{document}

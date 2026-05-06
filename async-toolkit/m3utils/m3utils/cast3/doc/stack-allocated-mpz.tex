@@ -1,0 +1,282 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+
+\lstdefinelanguage{Modula3}{
+  morekeywords={MODULE,UNSAFE,INTERFACE,IMPORT,FROM,PROCEDURE,BEGIN,END,
+    VAR,TYPE,CONST,IF,THEN,ELSE,WHILE,DO,RETURN,ARRAY,OF,ADDRESS,
+    INTEGER,CARDINAL,RECORD,ADR},
+  sensitive=true,
+  morecomment=[n]{(*}{*)},
+  morestring=[b]",
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  keywordstyle=\bfseries,
+  commentstyle=\itshape\color{gray},
+  frame=single,
+  xleftmargin=1em,
+  language=Modula3,
+}
+
+\title{Stack-Allocated Mpz for CHP-3 Code Generation}
+\author{Mika Nystr\"om}
+\date{May 5, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+% -----------------------------------------------------------------
+\section{Problem}
+% -----------------------------------------------------------------
+
+The CHP-3 compiler generates Modula-3 code.  Numeric temporaries
+that exceed 63 bits, or whose width is unbounded, are represented
+by \texttt{Mpz.T}---a GMP wrapper declared as:
+
+\begin{lstlisting}
+(* MpzRep.i3 *)
+REVEAL Mpz.T = BRANDED OBJECT val : Val END;
+TYPE Val = RECORD w : ARRAY [0..2] OF Word.T END;
+\end{lstlisting}
+
+\noindent
+\texttt{Mpz.T} is a traced heap object.  Every temporary requires
+\texttt{Mpz.New()}, which allocates on the heap and registers with
+the garbage collector.  For procedure-local temporaries that are
+created and destroyed within a single procedure body, this overhead
+is unnecessary.
+
+The \texttt{Val} record---three machine words, matching GMP's
+\texttt{mpz\_t} struct---can live on the stack.  GMP's C API
+operates on pointers to \texttt{mpz\_t}; it does not care whether
+the struct is heap- or stack-allocated.
+
+% -----------------------------------------------------------------
+\section{Design}
+% -----------------------------------------------------------------
+
+\subsection{Two Code Generation Modes}
+
+The compiler has a mode switch controlling whether generated code
+is safe or unsafe:
+
+\begin{description}
+\item[Safe mode (default)]
+  Emits \texttt{MODULE Foo;} (no \texttt{UNSAFE} keyword).
+  All temporaries use heap-allocated \texttt{Mpz.T} via
+  \texttt{Mpz.New()}, \texttt{Mpz.add()}, etc.
+  No \texttt{ADR()} calls.  The generated code is fully
+  type-safe Modula-3.
+
+\item[Unsafe mode (opt-in)]
+  Emits \texttt{UNSAFE MODULE Foo;}.
+  Procedure-local temporaries are stack-allocated
+  \texttt{MpzRep.Val} records.
+  Operations use \texttt{ADR()} to pass pointers to GMP's
+  C layer.  The \texttt{UNSAFE} keyword on the module title
+  line is required by Modula-3 to permit \texttt{ADR()}---
+  the language enforces the safety boundary.
+\end{description}
+
+\noindent
+The mode switch determines both the allocation strategy
+\emph{and} the module header keyword.  A module that uses
+\texttt{ADR()} without \texttt{UNSAFE} will not compile---
+Modula-3 rejects it.  This is the correct behavior: the
+user explicitly opts into unsafe code generation for
+performance.
+
+\subsection{Generated Code: Safe Mode}
+
+Current behavior, unchanged:
+
+\begin{lstlisting}
+MODULE MipsSeq;
+IMPORT Mpz;
+VAR tmp1 := Mpz.New();
+    tmp2 := Mpz.New();
+...
+PROCEDURE decode_and_execute(...) =
+  BEGIN
+    Mpz.set_si(tmp1, x);
+    Mpz.add(tmp2, tmp1, y);
+    result := Mpz.ToInteger(tmp2);
+  END decode_and_execute;
+\end{lstlisting}
+
+\noindent
+Temporaries are module-level \texttt{VAR}s, heap-allocated
+once at module initialization.  Safe, but carries GC
+registration overhead and prevents stack locality.
+
+\subsection{Generated Code: Unsafe Mode}
+
+\begin{lstlisting}
+UNSAFE MODULE MipsSeq;
+IMPORT MpzRep, MpzP;
+...
+PROCEDURE decode_and_execute(...) =
+  VAR tmp1, tmp2: MpzRep.Val;
+  BEGIN
+    MpzP.c_init(ADR(tmp1));
+    MpzP.c_init(ADR(tmp2));
+    MpzP.c_set_si(ADR(tmp1), x);
+    MpzP.c_add(ADR(tmp2), ADR(tmp1), ADR(y));
+    result := MpzP.c_get_si(ADR(tmp2));
+    MpzP.c_clear(ADR(tmp2));
+    MpzP.c_clear(ADR(tmp1));
+  END decode_and_execute;
+\end{lstlisting}
+
+\noindent
+Key differences:
+
+\begin{enumerate}
+\item Temporaries are local \texttt{VAR}s of type
+  \texttt{MpzRep.Val} (24 bytes on the stack).
+\item \texttt{MpzP.c\_init()} and \texttt{MpzP.c\_clear()} bracket
+  the scope (GMP requires initialization even for stack-allocated
+  \texttt{mpz\_t}).
+\item All operations take \texttt{ADDRESS} via \texttt{ADR()}.
+\item No heap allocation, no GC interaction for temporaries.
+\end{enumerate}
+
+\subsection{MpzP Interface}
+
+\texttt{MpzP} is the existing low-level C binding interface in the
+\texttt{mpz} package (\texttt{cm3/m3-libs/mpz/src/MpzP.i3}).  It
+declares \texttt{EXTERNAL} procedures that map directly to GMP's C
+API: \texttt{c\_init}, \texttt{c\_clear}, \texttt{c\_add},
+\texttt{c\_mul}, \texttt{c\_set\_si}, \texttt{c\_get\_si}, etc.
+Each takes \texttt{ADDRESS} parameters (pointers to \texttt{mpz\_t}
+structs).
+
+This interface already exists and is used by \texttt{Mpz.m3}.
+The only change needed is to ensure it is exported from the
+\texttt{mpz} package (added to its \texttt{m3makefile} if not
+already present).
+
+No new wrapper library is needed.  The code generator emits
+direct calls to \texttt{MpzP}.
+
+\subsection{Interaction with CastChpBindings}
+
+The frame scratch variables (\texttt{bindings.a}, \texttt{bindings.b},
+\texttt{bindings.c}) in \texttt{CastChpBindings.T} are currently
+\texttt{DynamicInt.T} (i.e., \texttt{Mpz.T}).  In unsafe mode, the
+bindings record could instead hold \texttt{MpzRep.Val} fields,
+making the entire scratch area stack-local to the process frame.
+
+This is a separate decision.  The bindings are passed across
+procedure boundaries (they live in the frame, not in a single
+procedure's scope), so the init/clear lifecycle is different
+from procedure-local temporaries.
+
+% -----------------------------------------------------------------
+\section{Safety Argument}
+% -----------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Modula-3 enforces the boundary.}
+  \texttt{ADR()} is only permitted in \texttt{UNSAFE} modules.
+  Safe mode cannot accidentally use stack allocation.
+
+\item \textbf{GMP's contract.}
+  \texttt{mpz\_init()} before first use, \texttt{mpz\_clear()}
+  before scope exit.  The code generator emits these mechanically
+  ---there is no human-written code to get wrong.
+
+\item \textbf{No escaping references.}
+  Stack-allocated \texttt{Val} records must not outlive their
+  scope.  The code generator ensures temporaries are only used
+  within the procedure that declares them.  They are never
+  stored in heap objects or returned.
+
+\item \textbf{Limb allocation.}
+  For values that fit in one GMP limb ($\leq 64$ bits), GMP
+  uses inline storage within the \texttt{mpz\_t} struct itself
+  ---no separate heap allocation for limbs.  For larger values,
+  GMP internally \texttt{malloc}s limb storage;
+  \texttt{mpz\_clear()} frees it.  This is correct regardless
+  of where the \texttt{mpz\_t} struct lives.
+\end{enumerate}
+
+% -----------------------------------------------------------------
+\section{Performance Model}
+% -----------------------------------------------------------------
+
+The win from stack allocation:
+
+\begin{itemize}
+\item \textbf{Eliminates \texttt{NEW()}.}
+  No heap allocation per temporary.  No GC header.  No
+  write-barrier registration.
+\item \textbf{Stack locality.}
+  Temporaries are adjacent in memory (same stack frame),
+  improving cache behavior vs.\ scattered heap objects.
+\item \textbf{No GC pressure.}
+  Procedure-local temporaries do not contribute to the
+  traced heap.  Reduces GC pause time for long-running
+  simulations.
+\end{itemize}
+
+\noindent
+The cost:
+
+\begin{itemize}
+\item \textbf{Init/clear overhead.}
+  \texttt{mpz\_init()} and \texttt{mpz\_clear()} are called
+  on every procedure entry/exit.  For the current design
+  (module-level temporaries initialized once), this is new
+  per-call overhead.  For 1-limb values, \texttt{mpz\_init}
+  is cheap (sets size=0, alloc=1, uses inline limb).
+\item \textbf{\texttt{UNSAFE} keyword.}
+  The generated module is marked unsafe, which is a
+  visible signal.  This is intentional---the user chooses it.
+\end{itemize}
+
+% -----------------------------------------------------------------
+\section{Implementation Plan}
+% -----------------------------------------------------------------
+
+\begin{enumerate}
+\item Verify \texttt{MpzP} is exported from the \texttt{mpz}
+  package.  If not, add it to the \texttt{m3makefile}.
+
+\item Add a compiler flag (\texttt{--unsafe-mpz} or similar)
+  that sets a \texttt{*unsafe-codegen*} mode variable in the
+  Scheme code generator.
+
+\item In \texttt{codegen-m3.scm}, when \texttt{*unsafe-codegen*}
+  is true:
+  \begin{itemize}
+  \item Emit \texttt{UNSAFE MODULE} instead of \texttt{MODULE}.
+  \item Import \texttt{MpzRep} and \texttt{MpzP} instead of
+    \texttt{Mpz}.
+  \item For each Mpz temporary, emit a local
+    \texttt{VAR t: MpzRep.Val} and bracket with
+    \texttt{c\_init}/\texttt{c\_clear}.
+  \item Replace \texttt{Mpz.add(dst, a, b)} with
+    \texttt{MpzP.c\_add(ADR(dst), ADR(a), ADR(b))}.
+  \end{itemize}
+
+\item Verify: both modes must pass \texttt{verify-minimips.sh}.
+
+\item The existing \texttt{MpzStack} module in \texttt{cspsimlib}
+  should be removed---it is an unnecessary wrapper.  The code
+  generator calls \texttt{MpzP} directly.
+\end{enumerate}
+
+% -----------------------------------------------------------------
+\section{Related Issue}
+% -----------------------------------------------------------------
+
+GitHub: \texttt{mikanystrom/async-toolkit-private\#58}.
+
+\end{document}

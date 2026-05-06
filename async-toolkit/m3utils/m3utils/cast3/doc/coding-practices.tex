@@ -116,6 +116,97 @@ If an accessor does not exist for what you need,
 \textbf{write one} and put it with the others.  Do not
 inline the structure access.
 
+\subsection{New abstractions must be documented and applied}
+
+When you introduce a new data structure---a new node type,
+a new record format, a new table entry---you must
+\textbf{simultaneously} define its accessor procedures,
+document the layout in a comment, and use the accessors
+from the very first line of code that touches the structure.
+
+Do not create a structure with \fn{list} and then access it
+with \fn{cadr} ``for now.''  There is no ``for now.''  The
+accessor is part of the abstraction.  If the structure exists,
+the accessor exists.  If you are writing \fn{(list 'var1 ...)}
+somewhere and \fn{(cadr node)} somewhere else, you have
+created an abstraction without documenting it.  That is a bug.
+
+\subsection{The rule}
+
+\textbf{Never use bare \fn{car}, \fn{cdr}, \fn{cadr}, \fn{caddr},
+\fn{pair?}, etc.\ to access fields of a structured object.}  Use
+the accessor function appropriate for the object being processed.
+
+Bare \fn{car}/\fn{cdr} are acceptable only for generic list
+operations (iterating over a list of unknown items, building
+lists with \fn{cons}).  The moment you know the list represents
+a specific node type---a \fn{var1}, an \fn{assign}, a type
+tuple, a guard pair---you must use its accessors.
+
+Any \fn{car}/\fn{cdr}/\fn{pair?} in business logic is a red flag.
+If you see \fn{(caddr (cadr x))} in a code review, that is a
+bug.  It means someone encoded knowledge of the representation
+instead of using the API.  The correct response is to find or
+create the accessor, not to ``understand what it does.''
+
+%% ============================================================
+\section{Fail Fast --- No Defensive Coding}
+
+Code must fail immediately and loudly when something is wrong.
+Never silently tolerate, work around, or ``handle'' an
+unexpected condition.
+
+\subsection{Wrong: defensive coding}
+
+\begin{lstlisting}
+(define (convert-stmt stmt)
+  (cond
+    ((eq? (car stmt) 'assign) ...)
+    ((eq? (car stmt) 'if)     ...)
+    ...
+    (else
+      (display "warning: unknown node ")
+      (display (car stmt)) (newline)
+      (list 'eval (cast3c-convert-expr stmt)))))
+\end{lstlisting}
+
+This silently converts an unknown node into something that might
+or might not work downstream.  The bug is hidden; the symptom
+appears far from the cause; debugging takes hours.
+
+\subsection{Right: fail fast}
+
+\begin{lstlisting}
+(define (convert-stmt stmt)
+  (cond
+    ((eq? (car stmt) 'assign) ...)
+    ((eq? (car stmt) 'if)     ...)
+    ...
+    (else
+      (error "convert-stmt: unhandled node type"
+             (car stmt) stmt))))
+\end{lstlisting}
+
+This stops immediately with a clear message naming the function,
+the unexpected value, and the full context.  The fix is obvious.
+
+\subsection{Rules}
+
+\begin{itemize}[nosep]
+\item Every \fn{cond}/\fn{case} dispatch on node types must have
+  an \fn{else} clause that calls \fn{error}.  No silent fallthrough.
+\item Never emit a ``warning'' and continue.  If it is worth
+  warning about, it is worth stopping for.
+\item Never wrap unknown input in a generic wrapper
+  (\fn{(list 'eval ...)}, \fn{(list 'skip)}, etc.) to make it
+  ``work.''  That is not handling the error; it is hiding it.
+\item Assertions are free.  Use them.  A failing assertion at the
+  point of the bug saves hours of debugging the symptom.
+\item If a function receives input it does not expect, that is a
+  bug in the caller.  Crashing is the correct behavior---it tells
+  you exactly where the contract was violated.
+\end{itemize}
+
 %% ============================================================
 \section{Scheme Coding Style}
 
