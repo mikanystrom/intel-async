@@ -272,3 +272,196 @@ main issues are:
 3. `fp-add-sim` pointing to root dir instead of package dirs
 
 These are cleanup tasks, not architectural changes.
+
+
+## 8. What cast3c Needs from Imported Packages
+
+*Added 2026-05-06.*
+
+### The Import Resolution Path
+
+When cast3c compiles `FPStim.cast3` containing `from SP import word`,
+the resolution follows this path:
+
+**Step 1: Build system (`cast3.tmpl` line 168).**
+`cast3_process("FPStim")` invokes:
+```
+cast3c -c FPStim.cast3 -o . -search /path/to/fplib/src
+```
+The `-search` flag passes the colon-separated list accumulated by
+`cast3_search_path()` calls in the m3makefile.
+
+**Step 2: cast3c driver (`cast3c-driver.scm` line 3512).**
+`cast3c-compile-one!` sets up the elaborator's search path:
+```scheme
+(elab-set-search-path!
+  (append (list (file-directory root-file))
+          search-path
+          (list ".")))
+```
+
+**Step 3: Elaborator parses root file (`elab-util.scm` line 172).**
+`parse-cast3-file` invokes `cast3fe` (the parser binary) on the
+root file, producing an S-expression.
+
+**Step 4: Elaborator encounters `from SP import word` during
+declaration processing (`elab-util.scm` line 259).**
+The `register-file-decls!` function walks the parsed S-expression.
+When it hits `(from-import "SP" "word")`, it calls
+`resolve-import-name!` (`elab-resolve.scm` line 1389).
+
+**Step 5: File search (`elab-util.scm` line 90–103).**
+`find-source-file` tries the search path with three naming
+conventions:
+1. `SP.cast3` (PascalCase — the actual filename)
+2. `sp.cast3` (lowercase)
+3. One level of subdirectory search
+
+**Step 6: Parse the imported file (`elab-util.scm` line 223).**
+`parse-cast3-file` invokes `cast3fe` on `SP.cast3`, producing
+another S-expression AST.  This is cached in `*elab-parsed-files*`.
+
+**Step 7: Register declarations (`elab-util.scm` line 246–364).**
+`register-file-decls!` walks the imported file's S-expression
+through four passes:
+1. Process nested imports (demand-load SP's own dependencies)
+2. Register generic interfaces/modules
+3. Instantiate generics (interface-inst, derived-interface)
+4. Build interface records and register modules
+
+**Step 8: Build interface record (`elab-typecheck.scm` line 2406).**
+`build-interface-record` extracts all type-def, const-def,
+func-def, proc-def, etc. from the interface S-expression and
+creates an interface-record binding all exported names.
+
+### What Information Does cast3c Extract?
+
+cast3c needs the **full parsed S-expression** of every imported
+file.  Specifically:
+
+1. **Type definitions** — `(type-def "word" (bits-type (int-lit 32)))`.
+   Used for type checking, width computation, and M3 code
+   generation.  This is the primary need.
+
+2. **Constant definitions** — `(const-def "BIAS" (int-lit 127))`.
+   Used for constant folding in generic instantiation and for
+   represents-type encoding tables.
+
+3. **Procedure/function signatures** — `(func-def "add" (formals ...)
+   ret-type body)`.  Used for type checking at call sites
+   (parameter mode enforcement, return type inference).
+
+4. **Generic parameters** — `(params (param-nat "E") (param-nat "M"))`.
+   Used to instantiate generics like `SP = FPTypes(8, 23)`.
+
+5. **Represents-type encodings** — `(represents-type (enum-type ...)
+   (encoding-explicit ...))`.  Used to generate pack/unpack code.
+
+6. **Process type signatures** — `(type-opaque "T" (process-type
+   (port "A" - (bits-type ...)) ...))`.  Used for port type
+   checking in subcell instantiation.
+
+The elaborator does NOT need the CHP bodies of imported processes.
+It only needs the interface-level declarations (types, constants,
+signatures, port types).
+
+### Could This Come From a Compiled Artifact?
+
+**In principle, yes.**  The elaborator needs interface-level
+information, not implementation bodies.  This information could
+be serialized to a file.
+
+**What exists today:**
+
+- **`.M3EXPORTS`** — CM3's package export file.  Lists M3
+  interface names.  Contains no CAST-3 type information.
+  Useless for cast3c.
+
+- **Generated `.i3` files** (`m3__SP.i3`) — contain M3 type
+  declarations, but these are in M3 syntax, not the
+  S-expression AST format the elaborator needs.  Reverse-
+  engineering the original CAST-3 types from M3 output would
+  be fragile and lossy.
+
+- **No `.sexp` artifact exists today.**  Nothing ships the
+  elaborated interface in S-expression form.
+
+**What would work:**
+
+A new artifact: `SP.cast3i` (interface summary).  This would
+contain the parsed S-expression of just the interface declaration
+(no module body).  The build template would generate it during
+`cast3_interface()` and ship it with `cm3 -ship`.
+
+The elaborator would then check for `SP.cast3i` before falling
+back to parsing `SP.cast3` from source.  This would:
+- Eliminate re-parsing of source files across packages
+- Allow type-only packages (like fplib) to ship a compiled artifact
+- Integrate with CM3's package shipping mechanism
+
+**Estimated effort:** Moderate.  Requires changes to:
+1. `cast3.tmpl`: generate `.cast3i` during `cast3_interface()`
+2. `elab-util.scm`: check for `.cast3i` before `.cast3`
+3. `cast3.tmpl`: add `derived_interface()` to ship `.cast3i`
+
+### How Does FCSP/cspc Handle This?
+
+FCSP has no multi-file import system.  cspc loads a **single
+monolithic S-expression** file (`.procs`) that contains the
+complete process AST including all type definitions, function
+definitions, and the CHP body — already resolved by the Java
+front-end.
+
+The loading path (`cspc.scm` lines 463–504):
+```scheme
+(set! *cell* (load-csp nm))         ;; read entire .procs file
+(set! *data* (cadr *cell*))         ;; CSP code
+(set! *cellinfo* (caddr *cell*))    ;; port definitions
+(switch-proc! *data*)               ;; install in compiler state
+```
+
+There is no import resolution, no search path, no demand loading.
+Everything arrives pre-resolved in one file.
+
+This is what `cast3-to-csp.scm` produces: a single tuple
+`(name (csp ...) (cellinfo ...))` that cspc can load directly.
+The multi-file resolution happens entirely in the cast3c driver
+and elaborator, before cspc ever sees the code.
+
+### What Would It Take to Use CM3's Package System?
+
+**Problem:** CM3's `import("pkg")` tells the Quake build system
+where to find M3 `.i3`/`.m3` files for linking.  It does NOT:
+- Tell cast3c where to find `.cast3` source files
+- Expose the package's source directory path in Quake variables
+- Ship any CAST-3-specific artifact
+
+**Required changes for full integration:**
+
+1. **New artifact type:** `.cast3i` (elaborated interface summary).
+   Generated by `cast3_interface()`, shipped by `cm3 -ship`.
+
+2. **Modified `find-source-file`:** After checking the search
+   path for `.cast3` source, also check CM3's package pool for
+   shipped `.cast3i` files.  CM3 ships to a known directory
+   (`CM3_INSTALL/pkg/<name>/`), so the path is predictable.
+
+3. **Modified `cast3.tmpl`:** `cast3_interface("SP")` would:
+   - Parse `SP.cast3` → S-expression
+   - Write the interface portion to `SP.cast3i`
+   - Register `SP.cast3i` for shipping
+
+4. **Downstream packages:** Replace `cast3_search_path(fplib/src)`
+   with `import("fplib")`.  The elaborator would find `SP.cast3i`
+   in the CM3 package pool.
+
+**This is a clean design** but requires:
+- Defining the `.cast3i` format (subset of parsed S-expression)
+- Modifying the elaborator to read `.cast3i`
+- Modifying `cast3.tmpl` to generate and ship `.cast3i`
+- Rebuilding all packages with the new template
+
+**Recommendation:** This is the right long-term direction, but
+for now, `cast3_search_path()` works.  The `.cast3i` approach
+should be implemented when the FP design moves to production
+builds.
