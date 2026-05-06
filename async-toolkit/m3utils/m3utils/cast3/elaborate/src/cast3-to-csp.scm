@@ -239,15 +239,12 @@
                       (memq (car (car body)) '(nondet-if if)))
                  ;; loop wrapping selection → cspc "do" pattern
                  (let ((sel-body (convert-stmt-to-csp (car body))))
-                   ;; sel-body is (nondet-if ...) or (if ...), convert to nondet-do/do
+                   ;; sel-body is (nondet-if ...) or (if ...) → extract guard pairs
                    (if (and (pair? sel-body)
-                            (eq? (car sel-body) 'nondet-if))
-                       `(nondet-do ,@(cdr sel-body))
-                       ;; fallback: wrap in do
-                       `(do (#t ,(if (= (length body) 1)
-                                     (convert-stmt-to-csp (car body))
-                                     `(sequence
-                                        ,@(map convert-stmt-to-csp body)))))))
+                            (memq (car sel-body) '(nondet-if if)))
+                       `(do ,@(cdr sel-body))
+                       ;; fallback: wrap in do with always-true guard
+                       `(do (#t ,sel-body)))))
                  ;; plain loop → do with always-true guard
                  `(do (#t ,(if (= (length body) 1)
                                (convert-stmt-to-csp (car body))

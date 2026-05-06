@@ -607,7 +607,9 @@
            (if (and (= (length resolved-body) 1)
                     (pair? (car resolved-body))
                     (memq (car (car resolved-body))
-                          '(det-sel sel ndet-sel if nondet-if)))
+                          '(det-sel sel ndet-sel if nondet-if
+                            repl-det-guard repl-nondet-guard
+                            repl-if repl-nondet-if)))
                `(,(car expr) ,(car resolved-body))
                `(,(car expr) (if (#t ,@resolved-body))))))
 
