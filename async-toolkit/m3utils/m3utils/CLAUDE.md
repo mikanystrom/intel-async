@@ -108,12 +108,10 @@ right so it can be built on tomorrow. NO SHORTCUTS.
 5. **No workarounds.** If the parser can't handle a construct, fix
    the parser. Do not ship ugly syntax. Every workaround becomes
    permanent debt.
-6. **Never stop.** Don't ask "should we stop?" — keep going.
-   If one task is blocked, move to the next. There is always
-   work to do. When the user is away, KEEP WORKING — queue
-   tasks to agents, run tests, fix bugs, verify designs.
-   Hourly pings with idle agents and a known work list is
-   a failure mode, not a resting state.
+6. **Think before acting.** Do not churn out code to stay busy.
+   Every change must be correct, not just fast. If you are
+   unsure, stop and ask. Idle agents are better than agents
+   producing wrong code that has to be reverted.
 
 ## Platform Notes
 
