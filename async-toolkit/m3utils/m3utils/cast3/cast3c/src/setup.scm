@@ -261,6 +261,8 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-resolve.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-typecheck.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elaborate.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/cast3-to-csp.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/cast3c-types.scm"))
         ;; Restore cspc type functions that were clobbered.
         (set! array-type?     saved-array-type?)
         (set! struct-type?    saved-struct-type?)

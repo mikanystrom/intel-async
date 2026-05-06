@@ -175,12 +175,28 @@
      *cast3c-record-types*)))
 
 
+;; --- Shared width helpers (used by type-bit-width, records, cspc) ---
+
+;; Ceiling of log2(n), minimum 1.
+(define (cast3c-ceiling-log2 n)
+  (if (<= n 1) 1
+      (let loop ((bits 0) (val 1))
+        (if (>= val n) bits
+            (loop (+ bits 1) (* val 2))))))
+
+;; Two's-complement bit width for signed range [lo..hi].
+(define (cast3c-signed-width lo hi)
+  (let* ((neg-need (if (< lo 0) (cast3c-ceiling-log2 (- lo)) 0))
+         (pos-need (if (> hi 0) (cast3c-ceiling-log2 (+ hi 1)) 0))
+         (data-bits (max neg-need pos-need)))
+    (max 1 (+ data-bits 1))))
+
 ;; ===================================================================
 ;; 2. Build cspc cellinfo from CHP-3 port declarations
 ;; ===================================================================
 
 ;; Extract bit-width from a CHP-3 type expression (best effort).
-;; Operates on the RAW CHP-3 type (before cast3c-convert-type).
+;; Operates on the RAW CHP-3 type (before convert-type-to-csp).
 (define (cast3c-type-bit-width ty)
   (cond
     ((not (pair? ty)) 32)
@@ -496,7 +512,7 @@
                                                (eq? (car ret-type-raw) 'void-type))))
                           (ret-type (if is-void-raw
                                        '()
-                                       (cast3c-convert-type ret-type-raw)))
+                                       (convert-type-to-csp ret-type-raw)))
                           (skeleton `(function ,sym-name ,formals
                                                ,ret-type
                                                (procedure-skeleton))))
@@ -1290,7 +1306,7 @@
     (let* ((fname (cadr f))
            (rest (cddr f))
            (ftype (if (null? rest) (list 'integer #f #f '() '()) (car rest)))
-           (cspc-type (cast3c-convert-type ftype))
+           (cspc-type (convert-type-to-csp ftype))
            (sym (if (string? fname) (string->symbol fname) fname)))
       (list (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))
             (list 'assign (list 'id sym) (list 'id sym)))))
@@ -1314,7 +1330,7 @@
                       '()
                       (list (list 'var1
                                   (list 'decl1 (list 'id ret-sym)
-                                        (cast3c-convert-type ret-type)
+                                        (convert-type-to-csp ret-type)
                                         'none))))))
     (cons 'sequence (append param-vars ret-var (list cspc-body)))))
 
@@ -1334,7 +1350,7 @@
                              (if (pair? (cdr rest)) (cadr rest)
                                  (list 'integer #f #f '() '())))
                             (else (car rest))))
-                    (cspc-type (cast3c-convert-type ftype))
+                    (cspc-type (convert-type-to-csp ftype))
                     (sym (if (string? fname) (string->symbol fname) fname)))
                (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none))))
            (cdr formals-node))
@@ -1419,7 +1435,7 @@
                                                         (is-port
                                                          '(integer #f #f () ()))
                                                         (else
-                                                         (cast3c-convert-type ftype-raw))))
+                                                         (convert-type-to-csp ftype-raw))))
                                             (sym (if (string? fname)
                                                      (string->symbol fname) fname))
                                             ;; Port-typed formals always use
@@ -1439,7 +1455,7 @@
                                  (and (pair? ret-type-raw)
                                       (eq? (car ret-type-raw) 'void-type))))
                     (cspc-ret (if is-void '()
-                                 (cast3c-convert-type ret-type-raw)))
+                                 (convert-type-to-csp ret-type-raw)))
                     ;; Convert task body through adapter.
                     (inner-body body-raw)
                     (body-const (cast3c-substitute-constants inner-body))
@@ -1797,7 +1813,7 @@
                                      (if (>= n 2)
                                          (let* ((type-pos (- n 1))
                                                 (raw-type (list-ref parts type-pos))
-                                                (resolved (cast3c-convert-type raw-type)))
+                                                (resolved (convert-type-to-csp raw-type)))
                                            (append (list 'formal)
                                                    (list-head parts type-pos)
                                                    (list resolved)))
@@ -2551,855 +2567,7 @@
 
 
 ;; ===================================================================
-;; 6. Multi-file compilation
-;; ===================================================================
-;;
-;; cast3c-compile-multifile! takes a root .cast3 file, demand-loads
-;; all imported files, flattens them into a single (cast3-file ...)
-;; S-expression (resolving qualified references, expanding generics
-;; and set-member), and compiles via cast3c-compile-sexp!.
-;;
-;; This implements Option A from cast3/doc/multifile-compilation-plan.md.
-
-;; --- State ---
-
-(define *mf-parse-cache* '())      ;; alist: name → sexp
-(define *mf-intf-names*  '())      ;; list of known interface names
-(define *mf-const-table* '())      ;; alist: name → value-sexp
-(define *mf-set-table*   '())      ;; alist: name → list of member strings
-(define *mf-fe-path*     #f)       ;; path to cast3fe binary
-
-;; --- Path utilities ---
-
-(define (mf-path-directory path)
-  ;; "/foo/bar/baz.cast3" → "/foo/bar"
-  (let ((chars (string->list path)))
-    (let loop ((i (- (length chars) 1)))
-      (cond
-       ((< i 0) ".")
-       ((char=? (list-ref chars i) #\/)
-        (list->string
-         (let take ((j 0) (acc '()))
-           (if (>= j i) (reverse acc)
-               (take (+ j 1) (cons (list-ref chars j) acc))))))
-       (else (loop (- i 1)))))))
-
-(define (mf-name-to-snake name)
-  ;; "MipsTypes" → "mips_types", "ArithOps" → "arith_ops"
-  (let* ((chars (string->list name))
-         (len (length chars)))
-    (let loop ((i 0) (acc '()))
-      (if (>= i len)
-          (list->string (reverse acc))
-          (let* ((c (list-ref chars i))
-                 (is-upper (and (char>=? c #\A) (char<=? c #\Z)))
-                 (lower (if is-upper
-                            (integer->char (+ (char->integer c) 32))
-                            c))
-                 (prev-lower (and (> i 0)
-                                  (let ((p (list-ref chars (- i 1))))
-                                    (or (and (char>=? p #\a) (char<=? p #\z))
-                                        (and (char>=? p #\0) (char<=? p #\9))))))
-                 (next-lower (and (< (+ i 1) len)
-                                  (let ((n (list-ref chars (+ i 1))))
-                                    (and (char>=? n #\a) (char<=? n #\z)))))
-                 (prev-upper (and (> i 0)
-                                  (let ((p (list-ref chars (- i 1))))
-                                    (and (char>=? p #\A) (char<=? p #\Z)))))
-                 (need-sep (and is-upper (> i 0)
-                                (or prev-lower
-                                    (and prev-upper next-lower)))))
-            (if need-sep
-                (loop (+ i 1) (cons lower (cons #\_ acc)))
-                (loop (+ i 1) (cons lower acc))))))))
-
-;; --- Parse & find ---
-
-(define (mf-parse path)
-  ;; Parse a .cast3 file via cast3fe, return S-expression
-  (let* ((tmp (string-append "/tmp/mf-parse-" (number->string (length *mf-parse-cache*)) ".sexp"))
-         (cmd (string-append *mf-fe-path* " " path " > " tmp " 2>/dev/null"))
-         (ret (system cmd)))
-    (if (not (= ret 0))
-        (error (string-append "cast3c-multifile: parse failed for " path)))
-    (call-with-input-file tmp read)))
-
-(define (mf-find-file name search-path)
-  ;; Try to find a .cast3 file for the given interface/module name.
-  ;; Tries: snake_case.cast3, PascalCase.cast3, lowercase.cast3
-  (let* ((snake (string-append (mf-name-to-snake name) ".cast3"))
-         (exact (string-append name ".cast3"))
-         (lower (string-append (list->string
-                  (map (lambda (c)
-                         (if (and (char>=? c #\A) (char<=? c #\Z))
-                             (integer->char (+ (char->integer c) 32))
-                             c))
-                       (string->list name))) ".cast3")))
-    (let try-names ((names (list snake exact lower)))
-      (if (null? names) #f
-          (let try-dirs ((dirs search-path))
-            (if (null? dirs)
-                (try-names (cdr names))
-                (let ((path (string-append (car dirs) "/" (car names))))
-                  (if (= (system (string-append "test -f " path)) 0)
-                      path
-                      (try-dirs (cdr dirs))))))))))
-
-;; --- Import resolution ---
-
-(define (mf-extract-imports sexp)
-  ;; Extract all import names from a (cast3-file ...) sexp.
-  ;; Walks into interface and module declarations to find:
-  ;;   (import "X") — regular import
-  ;;   (interface-inst "Alias" "GenericName" ...) — generic source
-  (let ((imports '()))
-    (define (walk node)
-      (if (pair? node)
-          (case (car node)
-            ((import)
-             (let ((imp-name (cadr node)))
-               (cond
-                ((string? imp-name)
-                 (set! imports (cons imp-name imports)))
-                ;; Parser produces (import (id sym)):
-                ((and (pair? imp-name) (eq? (car imp-name) 'id)
-                      (symbol? (cadr imp-name)))
-                 (set! imports (cons (symbol->string (cadr imp-name)) imports))))))
-            ;; (from-import (id Module) "name1" "name2" ...)
-            ((from-import)
-             (let ((mod-ref (cadr node)))
-               (cond
-                ((string? mod-ref)
-                 (set! imports (cons mod-ref imports)))
-                ((and (pair? mod-ref) (eq? (car mod-ref) 'id))
-                 (let ((n (cadr mod-ref)))
-                   (set! imports (cons (if (symbol? n) (symbol->string n) n)
-                                       imports)))))))
-            ((interface-inst)
-             ;; The generic name can be:
-             ;; - a string (old format)
-             ;; - (instantiated-type (id Name) ...)
-             (let ((gen (caddr node)))
-               (cond
-                ((string? gen)
-                 (set! imports (cons gen imports)))
-                ((and (pair? gen)
-                      (eq? (car gen) 'instantiated-type)
-                      (pair? (cadr gen))
-                      (eq? (car (cadr gen)) 'id))
-                 (let ((n (cadr (cadr gen))))
-                   (set! imports (cons (if (symbol? n) (symbol->string n) n) imports)))))))
-            ((interface generic-interface module generic-module)
-             (for-each walk (cdr node)))
-            (else #f))))
-    (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
-        (for-each walk (cdr sexp)))
-    (reverse imports)))
-
-(define (mf-load-imports! sexp search-path loading)
-  ;; Recursively demand-load all imports from a parsed file.
-  ;; Adds entries to *mf-parse-cache*.
-  (let ((imports (mf-extract-imports sexp)))
-    (for-each
-     (lambda (name)
-       ;; Skip if already loaded or currently loading (cycle)
-       (if (and (not (assoc name *mf-parse-cache*))
-                (not (member name loading)))
-           (let ((path (mf-find-file name search-path)))
-             (if path
-                 (begin
-                   (display (string-append "cast3c-multifile: loading " name
-                                           " from " path))
-                   (newline)
-                   (let ((imported-sexp (mf-parse path)))
-                     (set! *mf-parse-cache*
-                           (cons (cons name imported-sexp) *mf-parse-cache*))
-                     ;; Recurse: load this file's imports too
-                     (mf-load-imports! imported-sexp search-path
-                                       (cons name loading))))
-                 ;; Not found — might be an interface-inst alias, not an error
-                 #f))))
-     imports)))
-
-;; --- Const/set tables ---
-
-(define (mf-build-tables! files)
-  ;; Build *mf-const-table*, *mf-set-table*, and *mf-intf-names*
-  ;; from all parsed files.
-  (set! *mf-const-table* '())
-  (set! *mf-set-table*   '())
-  (set! *mf-intf-names*  '())
-  (for-each
-   (lambda (file-entry)
-     (let ((sexp (if (pair? (cdr file-entry)) (cdr file-entry) file-entry)))
-       (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
-           (for-each
-            (lambda (decl)
-              (if (pair? decl)
-                  (case (car decl)
-                    ((interface generic-interface)
-                     (let ((name (cadr decl)))
-                       (if (not (member name *mf-intf-names*))
-                           (set! *mf-intf-names* (cons name *mf-intf-names*)))
-                       ;; Extract const-defs from interface body
-                       (for-each
-                        (lambda (item)
-                          (if (and (pair? item) (memq (car item) '(const-def const)))
-                              (let* ((raw-cname (cadr item))
-                                     (cname (if (and (pair? raw-cname) (eq? (car raw-cname) 'id))
-                                                (let ((nn (cadr raw-cname)))
-                                                  (if (symbol? nn) (symbol->string nn) nn))
-                                                raw-cname))
-                                     (cval  (caddr item)))
-                                (set! *mf-const-table*
-                                      (cons (cons cname cval) *mf-const-table*))
-                                ;; Check if it's a set-literal
-                                (if (and (pair? cval) (eq? (car cval) 'set-literal))
-                                    (set! *mf-set-table*
-                                          (cons (cons cname (cddr cval))
-                                                *mf-set-table*))))))
-                        (cddr decl))))
-                    (else #f))))
-            (cdr sexp)))))
-   files))
-
-;; --- Merging ---
-
-(define (mf-extract-intf-body-decls sexp)
-  ;; Extract type-defs, const-defs, func-forwards from all interfaces.
-  ;; Skip import, type-opaque, proc-forward, func-forward (forwards
-  ;; are declarations, not definitions — we get the defs from modules).
-  ;; We DO include type-def, const-def, func-forward.
-  (let ((decls '()))
-    (define (extract-from-intf intf-sexp)
-      (for-each
-       (lambda (item)
-         (if (pair? item)
-             (case (car item)
-               ((type-def const-def)
-                (set! decls (cons item decls)))
-               (else #f))))
-       (cddr intf-sexp)))  ;; skip tag + name
-    (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
-        (for-each
-         (lambda (decl)
-           (if (pair? decl)
-               (case (car decl)
-                 ((interface)
-                  (extract-from-intf decl))
-                 (else #f))))
-         (cdr sexp)))
-    (reverse decls)))
-
-(define (mf-extract-module-funcs sexp)
-  ;; Extract func-defs from modules AND interfaces.
-  ;; Some modules (like SHA256Types) define procedures entirely
-  ;; in the interface (no separate module body).
-  (let ((funcs '()))
-    (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
-        (for-each
-         (lambda (decl)
-           (if (and (pair? decl)
-                    (memq (car decl) '(module generic-module interface)))
-               (for-each
-                (lambda (item)
-                  (if (and (pair? item) (eq? (car item) 'func-def))
-                      (set! funcs (cons item funcs))))
-                (cdr decl))))
-         (cdr sexp)))
-    (reverse funcs)))
-
-(define (mf-extract-generics sexp)
-  ;; Extract generic-interface, generic-module, interface-inst from a file.
-  (let ((generics '()))
-    (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
-        (for-each
-         (lambda (decl)
-           (if (and (pair? decl)
-                    (memq (car decl)
-                          '(generic-interface generic-module interface-inst)))
-               (set! generics (cons decl generics))))
-         (cdr sexp)))
-    (reverse generics)))
-
-(define (mf-merge root-sexp)
-  ;; Merge all parsed files into one (cast3-file ...).
-  ;; Order:
-  ;;   1. Type-defs and const-defs from all imported interfaces
-  ;;   2. Generic-interface and generic-module from all files
-  ;;   3. Interface-inst from all files
-  ;;   4. Func-defs from all imported modules
-  ;;   5. Root file's interface (with process type)
-  ;;   6. Root file's module (with process body)
-  (let ((all-decls '())       ;; type-defs, const-defs
-        (all-generics '())    ;; generic-interface, generic-module, interface-inst
-        (all-funcs '())       ;; func-defs from modules
-        (root-iface #f)
-        (root-module #f))
-
-    ;; Process imported files (in reverse order so deps come first)
-    (for-each
-     (lambda (entry)
-       (let ((sexp (cdr entry)))
-         ;; Collect interface body declarations
-         (set! all-decls (append all-decls (mf-extract-intf-body-decls sexp)))
-         ;; Collect generics
-         (set! all-generics (append all-generics (mf-extract-generics sexp)))
-         ;; Collect func-defs from modules
-         (set! all-funcs (append all-funcs (mf-extract-module-funcs sexp)))))
-     (reverse *mf-parse-cache*))
-
-    ;; Process root file
-    ;; Collect interface body decls from root too (but not the interface itself)
-    (set! all-decls (append all-decls (mf-extract-intf-body-decls root-sexp)))
-    (set! all-generics (append all-generics (mf-extract-generics root-sexp)))
-
-    ;; Find the root interface and module
-    (if (and (pair? root-sexp) (eq? (car root-sexp) 'cast3-file))
-        (for-each
-         (lambda (decl)
-           (if (pair? decl)
-               (case (car decl)
-                 ((interface)
-                  ;; Only keep the root's interface (with type-opaque/process-type)
-                  (if (not root-iface) (set! root-iface decl)))
-                 ((module)
-                  (if (not root-module) (set! root-module decl)))
-                 (else #f))))
-         (cdr root-sexp)))
-
-    ;; Build merged (cast3-file ...)
-    (append (list 'cast3-file)
-            all-decls
-            all-generics
-            all-funcs
-            (if root-iface (list root-iface) '())
-            (if root-module (list root-module) '()))))
-
-;; --- Dequalification ---
-
-(define (mf-dequalify sexp)
-  ;; Recursively resolve qualified references to unqualified.
-  ;; Known interface names are in *mf-intf-names*.
-  (cond
-   ((not (pair? sexp)) sexp)
-
-   ;; (qualified-type "Intf" "Type") → (named-type "Type") [old format]
-   ((eq? (car sexp) 'qualified-type)
-    (if (member (cadr sexp) *mf-intf-names*)
-        (list 'named-type (caddr sexp))
-        sexp))
-
-   ;; (member-access (id Intf) field) → (id field)
-   ((and (eq? (car sexp) 'member-access)
-         (pair? (cadr sexp))
-         (eq? (car (cadr sexp)) 'id)
-         (symbol? (cadr (cadr sexp)))
-         (member (symbol->string (cadr (cadr sexp))) *mf-intf-names*))
-    (list 'id (caddr sexp)))
-
-   ;; (call-qualified "Intf" "proc" args...) → (call "proc" args...)
-   ((eq? (car sexp) 'call-qualified)
-    (cons 'call (cons (caddr sexp)
-                      (map mf-dequalify (cdddr sexp)))))
-
-   ;; (apply (member-access (id Intf) proc) args...)
-   ;; → (apply (id proc) args...)
-   ((and (eq? (car sexp) 'apply)
-         (pair? (cadr sexp))
-         (eq? (car (cadr sexp)) 'member-access)
-         (pair? (cadr (cadr sexp)))
-         (eq? (car (cadr (cadr sexp))) 'id)
-         (symbol? (cadr (cadr (cadr sexp))))
-         (member (symbol->string (cadr (cadr (cadr sexp)))) *mf-intf-names*))
-    (cons 'apply (cons (list 'id (caddr (cadr sexp)))
-                       (map mf-dequalify (cddr sexp)))))
-
-   ;; Recurse
-   (else (map mf-dequalify sexp))))
-
-;; --- Set-member expansion ---
-
-(define (mf-expand-sets sexp)
-  ;; Expand (set-member expr (id set-name)) to a chain of
-  ;; equality comparisons using the set's member list.
-  (cond
-   ((not (pair? sexp)) sexp)
-
-   ;; (set-member expr (id sym))
-   ((and (eq? (car sexp) 'set-member)
-         (pair? (caddr sexp))
-         (eq? (car (caddr sexp)) 'id))
-    (let* ((expr (mf-expand-sets (cadr sexp)))
-           (raw-name (cadr (caddr sexp)))
-           (set-name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
-           (members (assoc set-name *mf-set-table*)))
-      (if (not members)
-          ;; Not a known set — leave as-is
-          (map mf-expand-sets sexp)
-          ;; Expand to chain of equality comparisons
-          (let ((member-list (cdr members)))
-            (if (null? member-list)
-                '(bool-lit #f)
-                (let build ((ms member-list))
-                  (if (null? (cdr ms))
-                      ;; Last (or only) member
-                      (list 'eq expr (list 'id (string->symbol (car ms))))
-                      ;; Multiple members: (|| (eq expr m1) rest)
-                      (list '|| (list 'eq expr (list 'id (string->symbol (car ms))))
-                            (build (cdr ms))))))))))
-
-   ;; Recurse
-   (else (map mf-expand-sets sexp))))
-
-;; --- Topology detection and flat-design construction ---
-
-;; Check if a (cast3-file ...) has a root module with subcells.
-(define (mf-has-subcells? sexp)
-  (let loop ((decls (cdr sexp)))
-    (cond
-     ((null? decls) #f)
-     ((and (pair? (car decls)) (eq? (car (car decls)) 'module))
-      (let inner ((items (cdr (car decls))))
-        (cond
-         ((null? items) (loop (cdr decls)))
-         ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
-          (let ((body (caddr (car items))))
-            (if (and (pair? body)
-                     (let check ((bs (cdr body)))
-                       (cond ((null? bs) #f)
-                             ((and (pair? (car bs)) (eq? (car (car bs)) 'subcells)) #t)
-                             (else (check (cdr bs))))))
-                #t
-                (inner (cdr items)))))
-         (else (inner (cdr items))))))
-     (else (loop (cdr decls))))))
-
-;; Convert a (cast3-file ...) with multiple modules into a
-;; (flat-design ...) that cast3c-compile-design! expects.
-;; Each module with a reveal/process → a process entry.
-;; The root module (with subcells) → the top process.
-(define (mf-to-flat-design sexp)
-  (let ((processes '())
-        (top-level-decls '()))
-    (for-each
-     (lambda (decl)
-       (cond
-        ((not (pair? decl)) #f)
-        ((eq? (car decl) 'module)
-         (let* ((mod-name (cadr decl))
-                (mod-body (cdr decl)))
-           ;; Find the reveal/process or reveal/subcells
-           (for-each
-            (lambda (item)
-              (if (and (pair? item) (eq? (car item) 'reveal))
-                  (let* ((type-name-raw (cadr item))
-                         ;; Parser produces (id sym), extract string
-                         (type-name (cond
-                                     ((and (pair? type-name-raw)
-                                           (eq? (car type-name-raw) 'id))
-                                      (let ((n (cadr type-name-raw)))
-                                        (if (symbol? n) (symbol->string n) n)))
-                                     (else type-name-raw)))
-                         (body (caddr item)))
-                    (if (pair? body)
-                        (let ((ports-clause
-                               (let find-ports ((bs (cdr body)))
-                                 (cond ((null? bs) '(ports))
-                                       ((and (pair? (car bs))
-                                             (eq? (car (car bs)) 'process-type))
-                                        (car bs))
-                                       (else (find-ports (cdr bs))))))
-                              (blocks (filter (lambda (b)
-                                               (and (pair? b)
-                                                    (memq (car b) '(chp subcells))))
-                                             (cdr body))))
-                          (set! processes
-                                (cons (append (list 'process mod-name type-name
-                                                    (cons 'ports
-                                                          (if (eq? (car ports-clause) 'ports)
-                                                              (cdr ports-clause)
-                                                              (cdr ports-clause))))
-                                              blocks)
-                                      processes)))))))
-            mod-body)))
-        ;; Collect non-module top-level decls (interfaces, type-defs, etc.)
-        (else (set! top-level-decls (cons decl top-level-decls)))))
-     (cdr sexp))
-    ;; Build the flat-design
-    (append (list 'flat-design)
-            (reverse top-level-decls)
-            (reverse processes))))
-
-;; --- Post-generics processing ---
-
-(define (mf-hoist-and-wrap expanded-sexp)
-  ;; After generics expansion, the sexp may contain multiple modules.
-  ;; Hoist func-defs from non-process modules to top level, then
-  ;; build a wrapper for the root process module.
-  ;;
-  ;; Returns a (cast3-file ...) suitable for cast3c-compile-sexp!.
-  (let* ((decls (cdr expanded-sexp))
-         ;; Find the root module (the one with a process/reveal)
-         (root-mod #f)
-         (hoisted-funcs '())
-         (other-decls '()))
-
-    ;; Classify declarations
-    (for-each
-     (lambda (decl)
-       (cond
-        ((not (pair? decl))
-         (set! other-decls (cons decl other-decls)))
-        ((eq? (car decl) 'module)
-         ;; Check if this module has a reveal with a process
-         (let ((has-process
-                (let loop ((items (cdr decl)))
-                  (cond
-                   ((null? items) #f)
-                   ((and (pair? (car items))
-                         (eq? (car (car items)) 'reveal)
-                         (pair? (cddr (car items)))
-                         (pair? (caddr (car items)))
-                         (eq? (car (caddr (car items))) 'process))
-                    #t)
-                   (else (loop (cdr items)))))))
-           (if has-process
-               (set! root-mod decl)
-               ;; Non-process module: hoist its func-defs
-               (for-each
-                (lambda (item)
-                  (if (and (pair? item) (eq? (car item) 'func-def))
-                      (set! hoisted-funcs (cons item hoisted-funcs))))
-                (cdr decl)))))
-        (else
-         (set! other-decls (cons decl other-decls)))))
-     decls)
-
-    (if (not root-mod)
-        (error "cast3c-multifile: no process module found"))
-
-    ;; Build the final (cast3-file ...)
-    ;; Put all interfaces first (for const registration), then
-    ;; hoisted funcs, then the root module.
-    (append (list 'cast3-file)
-            (reverse other-decls)
-            (reverse hoisted-funcs)
-            (list root-mod))))
-
-;; --- Split chained unpack.field patterns ---
-;;
-;; The factored MIPS uses:  op := unpack(instr, rtype_fields).op
-;; Which parses as: (assign op (field-access (unpack instr type) "op"))
-;; Cast3c can't handle chained unpack.field — it needs a temp:
-;;   __upk_N := unpack(instr, type);  op := __upk_N.op
-
-(define *mf-unpack-counter* 0)
-
-(define (mf-split-chained-unpacks sexp)
-  (cond
-   ((not (pair? sexp)) sexp)
-   ;; (assign LHS (field-access (unpack SRC TYPE) FIELD))
-   ;; → (seq (var-decl tmp TYPE) (assign tmp (unpack SRC TYPE))
-   ;;        (assign LHS (field-access tmp FIELD)))
-   ;; Also handles new format: (member-access (unpack SRC TYPE) field-sym)
-   ((and (eq? (car sexp) 'assign)
-         (pair? (caddr sexp))
-         (memq (car (caddr sexp)) '(field-access member-access))
-         (pair? (cadr (caddr sexp)))
-         (eq? (car (cadr (caddr sexp))) 'unpack))
-    (let* ((lhs (cadr sexp))
-           (fa (caddr sexp))
-           (fa-tag (car fa))
-           (unpack-expr (cadr fa))
-           (field-name (caddr fa))
-           (src (cadr unpack-expr))
-           (type (caddr unpack-expr))
-           (tmp (begin (set! *mf-unpack-counter* (+ *mf-unpack-counter* 1))
-                       (string-append "__upk_" (number->string *mf-unpack-counter*)))))
-      (list 'sequence
-            (list 'var1 (list 'decl1 (list 'id (string->symbol tmp)) type 'none))
-            (list 'assign (list 'id (string->symbol tmp)) (list 'unpack src type))
-            (list 'assign lhs (list fa-tag (list 'id (string->symbol tmp)) field-name)))))
-   ;; Also handle bare (field-access (unpack ...) field) in expression context
-   ;; by recursing into sub-expressions
-   (else (map mf-split-chained-unpacks sexp))))
-
-;; --- Resolve named types ---
-
-(define *mf-type-defs* '())  ;; alist: name → type-sexp
-
-(define (mf-build-type-table! sexp)
-  ;; Build type-def table from the merged sexp.
-  (set! *mf-type-defs* '())
-  (if (and (pair? sexp) (eq? (car sexp) 'cast3-file))
-      (for-each
-       (lambda (decl)
-         (if (and (pair? decl) (eq? (car decl) 'type-def))
-             (set! *mf-type-defs*
-                   (cons (cons (cadr decl) (caddr decl))
-                         *mf-type-defs*))))
-       (cdr sexp))))
-
-(define (mf-resolve-named-type ty)
-  ;; If ty is (named-type "X") or (id sym) and X is defined as an array-type,
-  ;; replace with the resolved array type. Also resolves const refs
-  ;; in array bounds. Handles transitive named types.
-  (cond
-   ((not (pair? ty)) ty)
-   ((memq (car ty) '(named-type id))
-    (let* ((raw (cadr ty))
-           (name (if (symbol? raw) (symbol->string raw) raw))
-           (entry (assoc name *mf-type-defs*)))
-      (if entry
-          (let ((underlying (cdr entry)))
-            (cond
-             ;; Array type → resolve and expand
-             ((and (pair? underlying) (eq? (car underlying) 'array-type))
-              (mf-resolve-array-type underlying))
-             ;; Another named type → follow the chain
-             ((and (pair? underlying) (memq (car underlying) '(named-type id)))
-              (mf-resolve-named-type underlying))
-             ;; Otherwise keep the named-type
-             (else ty)))
-          ty)))
-   (else ty)))
-
-(define (mf-resolve-array-type arr-ty)
-  ;; Resolve const refs in array bounds and element type.
-  ;; Handles both (array-type (subrange-type lo hi) elem) and
-  ;; (array-type lo hi elem) formats.
-  (let* ((bounds (array-type-bounds arr-ty))
-         (lo (mf-resolve-const-in-expr (car bounds)))
-         (hi (mf-resolve-const-in-expr (cadr bounds)))
-         (elem (mf-resolve-named-type (caddr bounds))))
-    (list 'array-type lo hi elem)))
-
-(define (mf-resolve-const-in-expr expr)
-  ;; Resolve (id sym) to bare number using const table, and fold arithmetic.
-  (cond
-   ((number? expr) expr)
-   ((not (pair? expr)) expr)
-   ((eq? (car expr) 'id)
-    (let* ((name (if (symbol? (cadr expr)) (symbol->string (cadr expr)) (cadr expr)))
-           (entry (assoc name *mf-const-table*)))
-      (if entry (cdr entry) expr)))
-   ((memq (car expr) '(sub add mul div - + * /))
-    (let* ((a (mf-resolve-const-in-expr (cadr expr)))
-           (b (mf-resolve-const-in-expr (caddr expr)))
-           (av (if (number? a) a #f))
-           (bv (if (number? b) b #f)))
-      (if (and av bv)
-          (case (car expr)
-            ((sub -) (- av bv))
-            ((add +) (+ av bv))
-            ((mul *) (* av bv))
-            ((div /) (quotient av bv)))
-          (list (car expr) a b))))
-   (else (map mf-resolve-const-in-expr expr))))
-
-(define (mf-resolve-types-in-sexp sexp)
-  ;; Walk sexp, resolving named types that are arrays everywhere.
-  ;; This handles var-decl in process bodies AND inside func-def bodies.
-  (cond
-   ((not (pair? sexp)) sexp)
-   ;; (var1 (decl1 (id sym) type dir)) — resolve type
-   ((eq? (car sexp) 'var1)
-    (let* ((decl (cadr sexp))
-           (id-node (cadr decl))
-           (ty (caddr decl))
-           (rest (cdddr decl)))
-      (list 'var1
-            (cons 'decl1
-                  (cons id-node
-                        (cons (mf-resolve-named-type ty)
-                              (map mf-resolve-types-in-sexp rest)))))))
-   ;; Formal parameter types in func-defs
-   ((eq? (car sexp) 'formal)
-    ;; (formal "name" direction type) or (formal "name" type)
-    (if (>= (length sexp) 4)
-        (list 'formal (cadr sexp) (caddr sexp)
-              (mf-resolve-named-type (cadddr sexp)))
-        (if (= (length sexp) 3)
-            (list 'formal (cadr sexp)
-                  (mf-resolve-named-type (caddr sexp)))
-            sexp)))
-   ;; Port declarations
-   ((eq? (car sexp) 'port)
-    (list 'port (cadr sexp) (caddr sexp)
-          (mf-resolve-named-type (cadddr sexp))))
-   ;; Unpack: (unpack expr (named-type "X")) → resolve the type
-   ((eq? (car sexp) 'unpack)
-    (list 'unpack (mf-resolve-types-in-sexp (cadr sexp))
-          (mf-resolve-named-type (caddr sexp))))
-   ;; type-def: resolve const expressions in the RHS
-   ((eq? (car sexp) 'type-def)
-    (list 'type-def (cadr sexp)
-          (mf-resolve-type-body (caddr sexp))))
-   ;; bits-type with const expression: resolve to literal
-   ((eq? (car sexp) 'bits-type)
-    (list 'bits-type (mf-resolve-const-in-expr (cadr sexp))))
-   ;; nat-type with const bounds
-   ((memq (car sexp) '(nat-type nat-sugar-type int-type))
-    (cons (car sexp)
-          (map mf-resolve-const-in-expr (cdr sexp))))
-   ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL) — resolve WIDTH
-   ((eq? (car sexp) 'integer)
-    (list 'integer (cadr sexp) (caddr sexp)
-          (mf-resolve-const-in-expr (cadddr sexp))
-          (car (cddddr sexp))))
-   (else (map mf-resolve-types-in-sexp sexp))))
-
-;; Resolve const expressions and named types in a type definition body.
-(define (mf-resolve-type-body ty)
-  (cond
-   ((not (pair? ty)) ty)
-   ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL) — resolve WIDTH
-   ((eq? (car ty) 'integer)
-    (list 'integer (cadr ty) (caddr ty)
-          (mf-resolve-const-in-expr (cadddr ty))
-          (car (cddddr ty))))
-   ((eq? (car ty) 'bits-type)
-    (list 'bits-type (mf-resolve-const-in-expr (cadr ty))))
-   ((memq (car ty) '(nat-type nat-sugar-type int-type))
-    (cons (car ty) (map mf-resolve-const-in-expr (cdr ty))))
-   ((eq? (car ty) 'array-type)
-    (mf-resolve-array-type ty))
-   ((memq (car ty) '(named-type id))
-    (mf-resolve-named-type ty))
-   ((eq? (car ty) 'record-type)
-    (cons 'record-type
-          (map (lambda (f)
-                 (if (and (pair? f) (eq? (car f) 'field))
-                     (list 'field (cadr f) (mf-resolve-type-body (caddr f)))
-                     f))
-               (cdr ty))))
-   (else ty)))
-
-;; --- Resolve interface-inst actuals ---
-
-(define (mf-resolve-inst-actuals sexp)
-  ;; Walk sexp; for each (interface-inst name generic (actuals ...)),
-  ;; resolve (id sym) actuals to bare numbers using *mf-const-table*.
-  (cond
-   ((not (pair? sexp)) sexp)
-   ((eq? (car sexp) 'interface-inst)
-    ;; (interface-inst "Name" "Generic" (actuals arg1 arg2 ...))
-    ;; or  (interface-inst "Name" "Generic") — no actuals
-    (if (< (length sexp) 4)
-        sexp  ;; no actuals to resolve
-        (let* ((inst-name (cadr sexp))
-               (gen-name  (caddr sexp))
-               (actuals   (cadddr sexp))
-               (resolved-actuals
-                (cons 'actuals
-                      (map (lambda (a)
-                             (mf-resolve-const-ref a))
-                           (cdr actuals)))))
-          (list 'interface-inst inst-name gen-name resolved-actuals))))
-   (else (map mf-resolve-inst-actuals sexp))))
-
-(define (mf-resolve-const-ref expr)
-  ;; Resolve an expression that might be (id sym) to its value.
-  (cond
-   ((number? expr) expr)
-   ((not (pair? expr)) expr)
-   ((eq? (car expr) 'id)
-    (let* ((name (if (symbol? (cadr expr)) (symbol->string (cadr expr)) (cadr expr)))
-           (entry (assoc name *mf-const-table*)))
-      (if entry (cdr entry) expr)))
-   ;; Recurse for compound expressions
-   (else (map mf-resolve-const-ref expr))))
-
-;; --- Main entry ---
-
-;; Additional search paths for multi-file compilation.
-;; Set this before calling cast3c-compile-multifile! to add
-;; directories where imported modules can be found.
-(define *mf-extra-search-path* '())
-
-(define (cast3c-compile-multifile! root-cast3-path)
-  (display (string-append "cast3c-multifile: compiling " root-cast3-path))
-  (newline)
-
-  ;; Step 1: Get cast3fe path
-  (let* ((m3u *m3utils*)
-         (raw (run-command (string-append m3u "/m3arch.sh")))
-         (tgt (substring raw 0 (- (string-length raw) 1)))
-         (fe  (string-append m3u "/cast3/parse/" tgt "/cast3fe")))
-    (set! *mf-fe-path* fe)
-
-    ;; Step 2: Compute search path.
-    ;; Includes root dir, current dir, and any extra paths set by user.
-    (let* ((root-dir (mf-path-directory root-cast3-path))
-           (search-path (append (list root-dir ".")
-                                *mf-extra-search-path*)))
-
-      ;; Step 3: Parse root file
-      (let ((root-sexp (mf-parse root-cast3-path)))
-
-        ;; Step 4: Demand-load all imports
-        (set! *mf-parse-cache* '())
-        (mf-load-imports! root-sexp search-path '())
-
-        ;; Step 5: Build const/set/interface tables
-        (mf-build-tables! (cons (cons "__root__" root-sexp)
-                                *mf-parse-cache*))
-
-        ;; Step 6: Merge all files
-        (let ((merged (mf-merge root-sexp)))
-          (display (string-append "cast3c-multifile: merged "
-                                  (number->string (+ 1 (length *mf-parse-cache*)))
-                                  " file(s)"))
-          (newline)
-
-          ;; Step 7: Dequalify
-          (let ((dequalified (mf-dequalify merged)))
-
-            ;; Step 7.3: Split chained unpack.field patterns
-            (let ((dequalified (mf-split-chained-unpacks dequalified)))
-
-            ;; Step 7.5: Build type table and resolve named array types
-            (mf-build-type-table! dequalified)
-            (let ((dequalified (mf-resolve-types-in-sexp dequalified)))
-
-            ;; Step 8: Expand set-member
-            (let ((sets-expanded (mf-expand-sets dequalified)))
-
-              ;; Step 8.5: Resolve const refs in interface-inst actuals
-              ;; e.g. (id wordsize) → 32
-              (let ((sets-expanded (mf-resolve-inst-actuals sets-expanded)))
-
-              ;; Step 9: Expand generics (if any)
-              (let ((gen-expanded
-                     (if (cast3c-sexp-has-generics? sets-expanded)
-                         (begin
-                           (display "cast3c-multifile: expanding generics...")
-                           (newline)
-                           (cast3c-expand-generics sets-expanded))
-                         sets-expanded)))
-
-                ;; Step 10: Post-process — hoist func-defs, build wrapper
-                (let ((final (mf-hoist-and-wrap gen-expanded)))
-                  (display "cast3c-multifile: compiling flattened design...")
-                  (newline)
-
-                  ;; Step 11: Compile — detect single-process vs topology.
-                  ;; If the root module has subcells, this is a multi-process
-                  ;; design: build a flat-design from the MERGED sexp (before
-                  ;; hoist-and-wrap, which discards non-root modules).
-                  (let ((is-topology (mf-has-subcells? final)))
-                    (if is-topology
-                        (begin
-                          (display "cast3c-multifile: topology detected — using design compiler")
-                          (newline)
-                          (let ((flat (mf-to-flat-design gen-expanded)))
-                            (cast3c-compile-design! flat)))
-                        (cast3c-compile-sexp! final)))))))))))))))
-
-
-;; ===================================================================
-;; cast3c -c entry point: compile a single .cast3 file
+;; 6. cast3c -c entry point: compile a single .cast3 file
 ;; ===================================================================
 ;;
 ;; (cast3c-compile-one! "file.cast3" '("dir1" "dir2") "out-dir")
@@ -3704,7 +2872,7 @@
       (if sk
           (let ((rt (cadddr sk)))
             (if (and (pair? rt) (not (eq? (car rt) 'void-type)))
-                (cast3c-convert-type rt) #f))
+                (convert-type-to-csp rt) #f))
           #f)))
 
   (define (formal-is-value? f)
@@ -3719,11 +2887,11 @@
                 ((memq (car rest) '(- + +-))
                  (if (pair? (cdr rest))
                      (let ((ty (cadr rest)))
-                       (if (pair? ty) (cast3c-convert-type ty) #f))
+                       (if (pair? ty) (convert-type-to-csp ty) #f))
                      #f))
                 (else
                  (let ((ty (car rest)))
-                   (if (pair? ty) (cast3c-convert-type ty) #f)))))))
+                   (if (pair? ty) (convert-type-to-csp ty) #f)))))))
 
   (define (make-tmp)
     (let ((tmp (string->symbol
