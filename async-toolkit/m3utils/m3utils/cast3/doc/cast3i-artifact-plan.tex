@@ -137,10 +137,8 @@ but with two constraints:
 \midrule
 \fn{(type-def "name" type-expr)} & Named type definitions \\
 \fn{(const-def "name" value)} & Named constants (evaluated) \\
-\fn{(func-def "name" formals ret body)} & Function signatures + bodies \\
-\fn{(func-forward "name" formals ret)} & Function forward declarations \\
-\fn{(proc-def "name" formals ret body)} & Procedure definitions \\
-\fn{(proc-forward "name" formals ret)} & Procedure forward declarations \\
+\fn{(func-forward "name" formals ret)} & Function signatures \\
+\fn{(proc-forward "name" formals ret)} & Procedure signatures \\
 \fn{(type-opaque "name" process-type)} & Process type signatures \\
 \fn{(represents-type ...)} & Encoding declarations \\
 \fn{(ghost-var "name" type)} & Ghost variable declarations \\
@@ -160,6 +158,7 @@ but with two constraints:
 \item Module bodies (\fn{(module ...)})
 \item CHP blocks (\fn{(chp ...)})
 \item Process implementations (\fn{(reveal "T" (process ...))})
+\item Function and procedure bodies (use \fn{func-forward}/\fn{proc-forward}, not \fn{func-def}/\fn{proc-def})
 \item Internal variable declarations
 \item Any construct that belongs to the implementation, not the
   interface
@@ -432,8 +431,7 @@ resolved.  The registration is simpler:
                               (and (pair? d)
                                    (memq (car d)
                                      '(type-def type-opaque const-def
-                                       func-def func-forward
-                                       proc-def proc-forward
+                                       func-forward proc-forward
                                        ghost-var assume guarantee
                                        abstraction-forward
                                        reveal-partial))))
