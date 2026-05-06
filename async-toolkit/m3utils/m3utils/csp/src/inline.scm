@@ -288,33 +288,38 @@
       ((eval)
        (set! *eval-s*    (cons s *eval-s*))
        (set! *eval-syms* (cons syms *eval-syms*))
-       (if (eq? (caadr s) 'apply)
-           (let* ((fnam      (cadadadr s))
-                  (fres      (handle-func fnam (cddadr s) '()))
-                  )
-             (dis "fres = " fres dnl)
-             (if (eq? 'failed fres) s fres)
-            ;; (error)
-             )
-           s))
+       (cond
+        ;; proc-call: never inline, pass through as-is
+        ((eq? (caadr s) 'proc-call) s)
+        ((eq? (caadr s) 'apply)
+         (let* ((fnam      (cadadadr s))
+                (fres      (handle-func fnam (cddadr s) '()))
+                )
+           (dis "fres = " fres dnl)
+           (if (eq? 'failed fres) s fres)))
+        (else s)))
 
       ((assign)
        (let ((lhs (get-assign-lhs s))
              (rhs (get-assign-rhs s)))
-         (if (and (pair? rhs) (eq? (car rhs) 'apply))
-             (let* ((fnam (cadadr rhs))
-                    (fres (handle-func fnam (cddr rhs) lhs))
-                    )
-               (set! assign-s    s)
-               (set! assign-fnam fnam)
-               (set! assign-fres fres)
-               fres
-               ;;(error)
-               )
-             s)
-         )
+         (cond
+          ;; proc-call: never inline, pass through as-is
+          ((and (pair? rhs) (eq? (car rhs) 'proc-call)) s)
+          ((and (pair? rhs) (eq? (car rhs) 'apply))
+           (let* ((fnam (cadadr rhs))
+                  (fres (handle-func fnam (cddr rhs) lhs))
+                  )
+             (set! assign-s    s)
+             (set! assign-fnam fnam)
+             (set! assign-fres fres)
+             fres))
+          (else s)))
        )
-      
+
+      ;; proc-call at statement level (not wrapped in eval/assign):
+      ;; pass through unchanged — procedures are never inlined.
+      ((proc-call) s)
+
       (else s)
 
       )
