@@ -1184,19 +1184,26 @@
   (let loop ((rest items) (acc '()))
     (if (null? rest) acc
         (let ((item (car rest)))
-          (if (and (pair? item) (eq? (car item) 'chp-block))
-              ;; Scan the seq inside chp-block for var-decl nodes
-              (let scan ((body (cdr item)) (inner-acc acc))
-                (cond
-                  ((null? body) (loop (cdr rest) inner-acc))
-                  ((not (pair? (car body))) (scan (cdr body) inner-acc))
-                  ((and (pair? (car body)) (memq (car (car body)) '(seq sequence)))
-                   ;; Recurse into seq/sequence children
-                   (scan (append (cdr (car body)) (cdr body)) inner-acc))
-                  ((memq (car (car body)) '(var-decl var-decl-init var-decl-infer))
-                   (scan (cdr body) (cons (cadr (car body)) inner-acc)))
-                  (else (scan (cdr body) inner-acc))))
-              (loop (cdr rest) acc))))))
+          (cond
+            ;; Legacy chp-block wrapper: scan inside
+            ((and (pair? item) (memq (car item) '(chp-block sequence)))
+             (let scan ((body (cdr item)) (inner-acc acc))
+               (cond
+                 ((null? body) (loop (cdr rest) inner-acc))
+                 ((not (pair? (car body))) (scan (cdr body) inner-acc))
+                 ((and (pair? (car body)) (memq (car (car body)) '(seq sequence)))
+                  ;; Recurse into seq/sequence children
+                  (scan (append (cdr (car body)) (cdr body)) inner-acc))
+                 ((memq (car (car body)) '(var-decl var-decl-init var-decl-infer))
+                  (scan (cdr body) (cons (cadr (car body)) inner-acc)))
+                 (else (scan (cdr body) inner-acc)))))
+            ;; New format: var-decl directly in items list
+            ((and (pair? item) (memq (car item) '(var-decl var-decl-init var-decl-infer)))
+             (loop (cdr rest) (cons (cadr item) acc)))
+            ;; seq/sequence: recurse into children
+            ((and (pair? item) (memq (car item) '(seq sequence)))
+             (loop (cdr rest) (collect-chp-var-names (append (cdr item) acc))))
+            (else (loop (cdr rest) acc)))))))
 
 ;; Check that an S-expression does not contain (id name) references
 ;; to any of the given variable names. Used to verify task/proc bodies

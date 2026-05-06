@@ -63,11 +63,11 @@
      #f)
 
     ;; Sequence/parallel: recurse and filter out #f results
-    ((eq? (node-tag stmt) 'seq)
+    ((memq (node-tag stmt) '(seq sequence))
      (let ((children (filter identity (map cast3c-strip-ghosts (get-stmt-children stmt)))))
        (cond ((null? children) '(skip))
              ((= (length children) 1) (car children))
-             (else (cons 'seq children)))))
+             (else (cons (node-tag stmt) children)))))
 
     ((eq? (node-tag stmt) 'par)
      (let ((children (filter identity (map cast3c-strip-ghosts (get-stmt-children stmt)))))
@@ -117,9 +117,9 @@
     ((and (pair? g) (eq? (node-tag g) 'guard))
      (let ((body (cast3c-strip-ghosts (get-guard-body-stmt g))))
        (list 'guard (get-guard-expr g) (or body '(skip)))))
-    ((and (pair? g) (eq? (node-tag g) 'else-guard))
+    ((and (pair? g) (memq (node-tag g) '(else-guard else)))
      (let ((body (cast3c-strip-ghosts (get-else-guard-body-stmt g))))
-       (list 'else-guard (or body '(skip)))))
+       (list (node-tag g) (or body '(skip)))))
     (else g)))
 
 
@@ -173,11 +173,11 @@
   (cond
     ((not (pair? stmt)) stmt)
     ((memq (node-tag stmt) '(assume guarantee invariant)) #f)
-    ((eq? (node-tag stmt) 'seq)
+    ((memq (node-tag stmt) '(seq sequence))
      (let ((children (filter identity (map cast3c-strip-contracts (get-stmt-children stmt)))))
        (cond ((null? children) '(skip))
              ((= (length children) 1) (car children))
-             (else (cons 'seq children)))))
+             (else (cons (node-tag stmt) children)))))
     (else stmt)))
 
 

@@ -17,7 +17,7 @@
 ;;   - Reduction expressions
 ;;   - Statement lowering (ghost stripping, post-inc/dec, block scoping)
 ;;   - Type conversion (old formats, named-type resolution, enum widths)
-;;   - Variable declaration conversion (var-decl→var1 with decl1)
+;;   - Variable declaration type conversion (var1/decl1 type lowering)
 ;;
 ;; Pass-through nodes (operators, array-access, probe, etc.) are handled
 ;; by a generic recursive default case.
@@ -44,17 +44,13 @@
 ;; ===================================================================
 
 ;; Evaluate a compile-time arithmetic expression to a number.
-;; Handles both old format (add a b), (int-lit N) and new format
-;; (+ a b), bare numbers.
+;; Handles (+ a b), bare numbers, and symbolic operators.
 ;; Returns #f if expression contains unresolvable symbols.
 (define (cast3c-eval-width-expr expr)
   (cond
    ((number? expr) expr)
    ((not (pair? expr)) #f)
-   ;; Old format (int-lit N) / (hex-lit N) — kept for backward compat
-   ((eq? (car expr) 'int-lit) (cadr expr))
-   ((eq? (car expr) 'hex-lit) (cadr expr))
-   ;; New format: symbolic operators
+   ;; Symbolic operators
    ((memq (car expr) '(+ add))
     (let ((a (cast3c-eval-width-expr (cadr expr)))
           (b (cast3c-eval-width-expr (caddr expr))))
@@ -90,7 +86,7 @@
     ((string? ty-expr) ty-expr)
     ((symbol? ty-expr) (symbol->string ty-expr))
     ((not (pair? ty-expr)) #f)
-    ((memq (car ty-expr) '(ident named-type))
+    ((eq? (car ty-expr) 'named-type)
      (cadr ty-expr))
     ((eq? (car ty-expr) 'id)
      (let ((n (cadr ty-expr)))
@@ -102,7 +98,7 @@
     (else #f)))
 
 ;; Variable → represents-type name map.
-;; Populated during var-decl conversion so that abstract(x) with one
+;; Populated during var1 processing so that abstract(x) with one
 ;; argument can find the encoding type of variable x.
 (define *cast3c-var-repr-types* '())
 
@@ -217,8 +213,6 @@
     ((eq? (car expr) 'call)
      (let* ((callee (cadr expr))
             (name (cond ((string? callee) callee)
-                        ((and (pair? callee) (eq? (car callee) 'ident))
-                         (cadr callee))
                         ((and (pair? callee) (eq? (car callee) 'id))
                          (let ((n (cadr callee)))
                            (if (symbol? n) (symbol->string n) n)))
@@ -240,8 +234,6 @@
           (cons 'apply
                 (cons (cond
                         ((string? callee) (list 'id (string->symbol callee)))
-                        ((and (pair? callee) (eq? (car callee) 'ident))
-                         (list 'id (string->symbol (cadr callee))))
                         ((and (pair? callee) (eq? (car callee) 'id))
                          callee)
                         (else (cast3c-convert-expr callee)))
@@ -470,8 +462,6 @@
                                  ((assoc m (cdr (car enums)))
                                   => (lambda (entry) (cdr entry)))
                                  (else (eloop (cdr enums))))))))
-                      ((and (pair? m) (memq (car m) '(int-lit)))
-                       (cadr m))
                       (else (let ((v (cast3c-convert-expr m)))
                               (if (number? v) v 0)))))
                   members))
@@ -486,7 +476,7 @@
      (let* ((test-expr (cast3c-convert-expr (cadr expr)))
             (set-expr (caddr expr))
             (resolved-set
-             (if (and (pair? set-expr) (memq (car set-expr) '(ident id)))
+             (if (and (pair? set-expr) (eq? (car set-expr) 'id))
                  (let ((name (let ((n (cadr set-expr)))
                                (if (symbol? n) (symbol->string n) n))))
                    (or (let ((c (assoc name *cast3c-constants*)))
@@ -501,7 +491,7 @@
                  set-expr))
             ;; Runtime set variable: emit bitwise membership test directly
             (runtime-var (and (pair? resolved-set)
-                              (memq (car resolved-set) '(ident id))))
+                              (eq? (car resolved-set) 'id)))
             (members (if (and (pair? resolved-set)
                               (eq? (car resolved-set) 'set-literal))
                          (cddr resolved-set)
@@ -713,19 +703,14 @@
     ;; Old format: width is second element
     (else
      (let ((w (cadr ty)))
-       (cond
-         ((number? w) w)
-         ((and (pair? w) (eq? (car w) 'int-lit) (number? (cadr w))) (cadr w))
-         (else #f))))))
+       (if (number? w) w #f)))))
 
-;; Extract numeric value from a (int-lit N) sexp or a bare number.
-;; Returns default when neither shape matches.
+;; Extract numeric value from a bare number or simple arithmetic expression.
+;; Returns default when the shape is not resolvable.
 (define (cast3c-lit-value x default)
   (cond
     ((number? x) x)
-    ((and (pair? x) (eq? (car x) 'int-lit) (number? (cadr x))) (cadr x))
-    ((and (pair? x) (eq? (car x) 'hex-lit) (number? (cadr x))) (cadr x))
-    ;; Evaluate simple binary ops on literals (both old and new format)
+    ;; Evaluate simple binary ops on literals
     ((and (pair? x) (memq (car x) '(sub -)))
      (let ((a (cast3c-lit-value (cadr x) #f))
            (b (cast3c-lit-value (caddr x) #f)))
@@ -744,18 +729,12 @@
       ((char=? (string-ref s i) ch) i)
       (else (loop (+ i 1))))))
 
-;; Substitute all occurrences of (ident "name") or (id sym) with the value
+;; Substitute all occurrences of (id sym) matching name with the value
 ;; in an S-expression tree.  Used for unrolling replicated selections.
 (define (cast3c-subst-ident sexp name value)
   (cond
    ((not (pair? sexp)) sexp)
-   ;; Old format: Match (ident "name") → (int-lit value)
-   ((and (eq? (car sexp) 'ident)
-         (pair? (cdr sexp))
-         (string? (cadr sexp))
-         (string=? (cadr sexp) name))
-    (list 'int-lit value))
-   ;; New format: Match (id sym) → bare value
+   ;; Match (id sym) → bare value
    ((and (eq? (car sexp) 'id)
          (pair? (cdr sexp))
          (symbol? (cadr sexp))
@@ -769,19 +748,15 @@
 ;; ===================================================================
 
 ;; Extract width from a type-width sub-expression.
-;; - (int-lit N) → N
 ;; - bare number → number
-;; - compound expression (add ..., sub ..., etc.) → convert through
-;;   cast3c-convert-expr so cspc sees +, -, * instead of CHP-3 names.
+;; - compound expression (+, -, * etc.) → convert through
+;;   cast3c-convert-expr so cspc sees +, -, * operators.
 ;;   First try to evaluate to a constant; if that fails, return the
 ;;   converted symbolic expression for cspc to handle.
 (define (cast3c-extract-type-width w)
   (cond
    ((number? w) w)
    ((not (pair? w)) w)
-   ;; Old format
-   ((eq? (car w) 'int-lit) (cadr w))
-   ((eq? (car w) 'hex-lit) (cadr w))
    (else
     ;; Compound expression — try constant folding first
     (let ((folded (cast3c-eval-width-expr w)))
@@ -799,18 +774,14 @@
     ((eq? (car ty) 'nat-unbounded) '(integer #f #f () ()))
     ((eq? (car ty) 'int-unbounded) '(integer #f #t () ()))
 
-    ;; nat[N] shorthand: (nat-sugar-type (int-lit N))
+    ;; nat[N] shorthand: (nat-sugar-type N)
     ((eq? (car ty) 'nat-sugar-type)
-     (let ((w (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                  (cadr (cadr ty))
-                  (if (number? (cadr ty)) (cadr ty) '()))))
+     (let ((w (if (number? (cadr ty)) (cadr ty) '())))
        (list 'integer #f #f w '())))
 
-    ;; int[N] shorthand: (int-sugar-type (int-lit N))
+    ;; int[N] shorthand: (int-sugar-type N)
     ((eq? (car ty) 'int-sugar-type)
-     (let ((w (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                  (cadr (cadr ty))
-                  (if (number? (cadr ty)) (cadr ty) '()))))
+     (let ((w (if (number? (cadr ty)) (cadr ty) '())))
        (list 'integer #f #t w '())))
 
     ;; nat[lo..hi]: (nat-type lo hi)
@@ -877,12 +848,6 @@
                          (display "', treating as unbounded integer")
                          (newline)
                          '(integer #f #f () ())))))))))
-
-    ;; Ident as type: (ident "X") — same as named-type but from
-    ;; the elaborator's type-def resolution.
-    ((eq? (car ty) 'ident)
-     (let ((n (cadr ty)))
-       (cast3c-convert-type (list 'named-type (if (symbol? n) (symbol->string n) n)))))
 
     ;; Qualified type: (qualified-type "Mod" "Name")
     ;; Try to resolve via the unqualified name in the type tables.
@@ -1026,7 +991,7 @@
     ((eq? (car ty) 'port-type)
      (cast3c-convert-type (cadr ty)))
 
-    ;; field-access as type reference: (field-access (ident "Mod") "name")
+    ;; field-access as type reference: (field-access (id Mod) "name")
     ;; Resolve qualified type like MipsTypes.word → look up unqualified name.
     ((eq? (car ty) 'field-access)
      (let ((member (caddr ty)))
@@ -1046,7 +1011,7 @@
 
     ;; Set type: set of EnumType → bits[N] where N = number of enum values.
     ;; Sets are represented as bitmasks — native Word operations throughout.
-    ;; (set-type (ident "color")) or (set-type (named-type "color"))
+    ;; (set-type (id color)) or (set-type (named-type "color"))
     ((eq? (car ty) 'set-type)
      (let* ((base-ty (cadr ty))
             (type-name (cast3c-resolve-type-name base-ty))
@@ -1125,10 +1090,6 @@
     ((not (pair? stmt))
      (if (and (symbol? stmt) (eq? stmt 'skip)) 'skip 'skip))
     ((null? stmt) 'skip)
-
-    ;; CHP block: (chp-block stmt) -- unwrap the block wrapper
-    ((eq? (car stmt) 'chp-block)
-     (cast3c-convert-stmt (cadr stmt)))
 
     ;; Sequential composition: recurse on children as statements
     ((eq? (car stmt) 'sequence)
@@ -1301,16 +1262,14 @@
             idx-name range-node guard-template 'if))))
 
     ;; Send: (send port-expr val-expr) → (send port' val')
-    ;; Port-array: (send (array-access (ident "R") (int-lit K)) val)
-    ;;   → (send (id R_K) val')
+    ;; Port-array: (send (array-access (id R) K) val)
     ((eq? (car stmt) 'send)
      (list 'send
            (cast3c-convert-port-designator (cadr stmt))
            (cast3c-convert-expr (caddr stmt))))
 
     ;; Receive: (recv port-expr var-expr) → (recv port' var')
-    ;; Port-array: (recv (array-access (ident "L") (int-lit K)) var)
-    ;;   → (recv (id L_K) var')
+    ;; Port-array: (recv (array-access (id L) K) var)
     ((eq? (car stmt) 'recv)
      (list 'recv
            (cast3c-convert-port-designator (cadr stmt))
@@ -1377,35 +1336,19 @@
                 (cast3c-convert-expr (cadr stmt))
                 (cast3c-convert-expr (caddr stmt)))))))
 
-    ;; Variable declaration: (var-decl "name" type)
-    ;;   → (var1 (decl1 (id name) type' none))
-    ;; cspc uses var1/decl1, not var/decl.  The var form requires
-    ;; desugaring through the M3 AST round-trip (desugar-stmt) which
-    ;; we skip.  var1 is the post-desugar form that all passes expect.
-    ((eq? (car stmt) 'var-decl)
-     (let ((name (string->symbol (cadr stmt)))
-           (ty   (cast3c-convert-type (caddr stmt))))
+    ;; Variable declaration: (var1 (decl1 (id name) type init-or-none))
+    ;; Already in cspc format — convert the type and pass through.
+    ((eq? (car stmt) 'var1)
+     (let* ((decl (cadr stmt))
+            (id-node (cadr decl))
+            (name-sym (cadr id-node))
+            (ty (caddr decl))
+            (init (if (> (length decl) 3) (cadddr decl) 'none))
+            (converted-ty (cast3c-convert-type ty)))
        ;; Track represents-type variables for abstract() inference
-       (cast3c-register-var-repr-type! (cadr stmt) (caddr stmt))
-       (list 'var1 (list 'decl1 (list 'id name) ty 'none))))
-
-    ;; Variable declaration with init: (var-decl-init "name" type val)
-    ;;   → (sequence (var1 (decl1 (id name) type' none))
-    ;;              (assign (id name) val'))
-    ;; cspc's var1 has no init slot; initialization is a separate assign.
-    ((eq? (car stmt) 'var-decl-init)
-     (let ((name (string->symbol (cadr stmt)))
-           (ty   (cast3c-convert-type (caddr stmt)))
-           (val  (cast3c-convert-expr (cadddr stmt))))
-       ;; For array-typed vars initialized to 0, skip the assignment —
-       ;; M3 arrays are zero-initialized by default, and cspc's
-       ;; m3-compile-array-assign can't handle scalar RHS.
-       (if (and (pair? ty) (eq? (car ty) 'array)
-                (or (equal? val 0) (equal? val '())))
-           (list 'var1 (list 'decl1 (list 'id name) ty 'none))
-           (list 'sequence
-                 (list 'var1 (list 'decl1 (list 'id name) ty 'none))
-                 (list 'assign (list 'id name) val)))))
+       (if (string? (symbol->string name-sym))
+           (cast3c-register-var-repr-type! (symbol->string name-sym) ty))
+       (list 'var1 (list 'decl1 id-node converted-ty init))))
 
     ;; Discard-assign: _ := expr → (eval expr)
     ;; Evaluates expr for side effects, discards the result.
@@ -1484,62 +1427,9 @@
                               '())))
          (cons 'sequence (append decl-stmts body-stmts)))))
 
-    ;; chp-block: var...begin...end block with lexical scope.
-    ;; The inner stmt is typically (seq (var-decl ...) ... (seq body...)).
-    ;; For CHP-3 scoping: hoist var-decls, emit re-initialization
-    ;; assignments at the scope entry point so loop iterations get
-    ;; fresh values. cspc's uniquify-stmt handles name collisions.
-    ((eq? (car stmt) 'chp-block)
-     (let ((inner (cadr stmt)))
-       ;; Extract var-decl nodes and body from a (seq decl... body) pattern.
-       ;; If inner is a seq whose elements start with var-decl/var-decl-init,
-       ;; insert re-init assignments for each declared var.
-       (if (and (pair? inner) (memq (car inner) '(seq sequence)))
-           (let collect ((items (cdr inner)) (decls '()) (body-items '()))
-             (if (null? items)
-                 ;; All items processed — emit: decls + re-inits + body
-                 (let* ((converted-decls
-                         (map cast3c-convert-stmt (reverse decls)))
-                        (reinits
-                         (filter
-                          (lambda (x) (not (eq? x 'skip)))
-                          (map (lambda (d)
-                                 (let* ((name (string->symbol (cadr d)))
-                                        (has-init (eq? (car d) 'var-decl-init))
-                                        (ty (caddr d))
-                                        (is-compound (and (pair? ty)
-                                                          (memq (car ty)
-                                                                '(array-type record-type)))))
-                                   (cond
-                                     (has-init
-                                      ;; Re-init to the declared init value
-                                      (list 'assign (list 'id name)
-                                            (cast3c-convert-expr (cadddr d))))
-                                     (is-compound
-                                      ;; Skip re-init for arrays/records
-                                      ;; (can't assign 0 to aggregate types)
-                                      'skip)
-                                     (else
-                                      ;; Re-init to zero (type default)
-                                      (list 'assign (list 'id name) 0)))))
-                               (reverse decls))))
-                        (converted-body
-                         (map cast3c-convert-stmt (reverse body-items))))
-                   (cons 'sequence
-                         (append converted-decls reinits converted-body)))
-                 ;; Separate leading decls from body
-                 (if (and (pair? (car items))
-                          (memq (car (car items))
-                                '(var-decl var-decl-init var-decl-infer)))
-                     (collect (cdr items) (cons (car items) decls) body-items)
-                     ;; Rest is body
-                     (collect '() decls (append (reverse items) body-items)))))
-           ;; Not a seq — just convert the inner stmt
-           (cast3c-convert-stmt inner))))
-
     ;; Procedure/task call as statement:
     ;; (call "name" arg...) → (eval (apply (id name) arg...))
-    ;; Also handles: (call (ident "name") arg...) from CHP parser
+    ;; Also handles: (call (id name) arg...)
     ;; and (call-qualified "Mod" "name" arg...)
     ;; and (call-lvalue lvalue arg...)
     ((memq (car stmt) '(call call-qualified call-lvalue))
@@ -1560,7 +1450,7 @@
 (define (cast3c-convert-port-designator expr)
   (cond
     ;; Port array access: (array-access BASE INDEX) — emit native cspc form.
-    ;; BASE is (ident "R") or (id R); INDEX is (int-lit K) or (ident "i") etc.
+    ;; BASE is (id R); INDEX is a bare number or (id i) etc.
     ((and (pair? expr) (eq? (car expr) 'array-access))
      (list 'array-access
            (cast3c-port-name-to-id (cadr expr))
@@ -1571,15 +1461,12 @@
 ;; Convert a port name node to cspc (id SYM) form.
 (define (cast3c-port-name-to-id name-expr)
   (cond
-    ((and (pair? name-expr) (eq? (car name-expr) 'ident)
-          (string? (cadr name-expr)))
-     (list 'id (string->symbol (cadr name-expr))))
     ((and (pair? name-expr) (eq? (car name-expr) 'id))
      name-expr)
     (else (cast3c-convert-expr name-expr))))
 
 ;; Convert a guard clause from CHP-3 to cspc format.
-;; CHP-3: (guard cond-expr body-stmt) or (else-guard body-stmt)
+;; CHP-3: (guard cond-expr body-stmt) or (else body-stmt)
 ;; cspc:  (cond-expr' body-stmt') or (else body-stmt')
 (define (cast3c-convert-guard g)
   (cond
@@ -1587,8 +1474,8 @@
     ((and (pair? g) (eq? (car g) 'guard))
      (list (cast3c-convert-expr (cadr g))
            (cast3c-convert-stmt (caddr g))))
-    ;; Else guard (both legacy and cspc): (else-guard body) or (else body)
-    ((and (pair? g) (memq (car g) '(else-guard else)))
+    ;; Else guard: (else body)
+    ((and (pair? g) (eq? (car g) 'else))
      (list 'else (cast3c-convert-stmt (cadr g))))
     ;; cspc bare-pair guard: (expr body) — already in target format,
     ;; just recurse into sub-expressions
@@ -1626,7 +1513,7 @@
                                    (converted (cast3c-convert-guard substituted)))
                               (iloop (+ i 1) (cons converted eacc)))))))
                 (loop (cdr gs) (append (reverse expanded) acc)))
-              ;; Plain guard or else-guard
+              ;; Plain guard or else
               (loop (cdr gs) (cons (cast3c-convert-guard g) acc)))))))
 
 ;; Helper: find the first element in a list whose car matches tag

@@ -19,12 +19,15 @@
 ;;
 ;; See coding-practices.tex: use accessors, not bare car/cdr.
 
-;; --- ident: (ident NAME) ---
-;; (ident-name e) = (cadr e) for (ident NAME)
-(define (ident-name e) (cadr e))
+;; --- id: (id NAME) ---
+;; (id-name-str e) extracts the name as a string from (id NAME)
+;; where NAME may be a symbol or string.
+(define (id-name-str e)
+  (let ((n (cadr e)))
+    (if (symbol? n) (symbol->string n) n)))
 
-;; --- int-lit / hex-lit: (int-lit VALUE) ---
-;; (lit-value e) = (cadr e) for (int-lit VALUE)
+;; --- Literals ---
+;; Literals are bare numbers (the parser no longer emits int-lit/hex-lit).
 (define (lit-value e) (cadr e))
 
 ;; --- type-def: (type-def NAME TYPE-EXPR) ---
@@ -39,14 +42,19 @@
 (define (constdef-name d) (cadr d))
 (define (constdef-value d) (caddr d))
 
-;; --- var-decl: (var-decl NAME TYPE) ---
-;; (var-decl-name s) = (cadr s) for (var-decl NAME type)
-;; (var-decl-type s) = (caddr s) for (var-decl name TYPE)
+;; --- var1: (var1 (decl1 (id NAME) TYPE) [INIT]) ---
+;; (var1-name s) extracts the name string from (var1 (decl1 (id NAME) ...))
+;; (var1-type s) extracts the type from (var1 (decl1 (id name) TYPE))
+;; (var1-init s) extracts the init expr from (var1 (decl1 ...) INIT) if present
+(define (var1-name s)
+  (let ((n (cadr (cadr (cadr s)))))  ;; (var1 (decl1 (id NAME) ...))
+    (if (symbol? n) (symbol->string n) n)))
+(define (var1-type s) (caddr (cadr s)))  ;; (var1 (decl1 (id name) TYPE))
+(define (var1-init s) (caddr s))         ;; (var1 (decl1 ...) INIT)
+
+;; Legacy accessors for backward compatibility with old (var-decl ...) nodes
 (define (var-decl-name s) (cadr s))
 (define (var-decl-type s) (caddr s))
-
-;; --- var-decl-init: (var-decl-init NAME TYPE INIT) ---
-;; (var-decl-init-val s) = (cadddr s) for (var-decl-init name type INIT)
 (define (var-decl-init-val s) (cadddr s))
 
 ;; --- assign: (assign LHS RHS) ---
@@ -243,25 +251,25 @@
   (reverse reps))
 
 ;; Build bits[N] → named-type mapping from type definitions
-;; e.g., (type-def "word" (bits-type (int-lit 32))) → ("32" . "word")
+;; e.g., (type-def "word" (bits-type 32)) → (32 . "word")
 (define (build-bits-to-name-map sexp)
   (define mapping '())
   (for-each (lambda (td)
               (let ((name (car td))
                     (texp (cdr td)))
                 (cond
-                 ;; bits-type with int-lit width
+                 ;; bits-type with bare number width
                  ((and (pair? texp) (eq? (car texp) 'bits-type)
-                       (> (length texp) 1)
-                       (pair? (unary-type-arg texp)) (eq? (car (unary-type-arg texp)) 'int-lit))
-                  (let ((width (lit-value (unary-type-arg texp))))
-                    (set! mapping (cons (cons width name) mapping))))
-                 ;; nat-sugar-type with int-lit width
+                       (> (length texp) 1))
+                  (let ((w (unary-type-arg texp)))
+                    (if (number? w)
+                        (set! mapping (cons (cons w name) mapping)))))
+                 ;; nat-sugar-type with bare number width
                  ((and (pair? texp) (eq? (car texp) 'nat-sugar-type)
-                       (> (length texp) 1)
-                       (pair? (unary-type-arg texp)) (eq? (car (unary-type-arg texp)) 'int-lit))
-                  (let ((width (lit-value (unary-type-arg texp))))
-                    (set! mapping (cons (cons width name) mapping)))))))
+                       (> (length texp) 1))
+                  (let ((w (unary-type-arg texp)))
+                    (if (number? w)
+                        (set! mapping (cons (cons w name) mapping))))))))
             (collect-type-defs sexp))
   mapping)
 
@@ -286,11 +294,12 @@
   (walk-sexp sexp
              (lambda (node ctx)
                (if (and (pair? node)
-                        (or (eq? (car node) 'var-decl)
-                            (eq? (car node) 'var-decl-init))
-                        (> (length node) 2)
-                        (string? (var-decl-name node)))
-                   (set! vars (cons (cons (var-decl-name node) (var-decl-type node)) vars))))
+                        (eq? (car node) 'var1)
+                        (> (length node) 1)
+                        (pair? (cadr node))            ;; decl1
+                        (pair? (cadr (cadr node)))      ;; (id NAME)
+                        (string? (var1-name node)))
+                   (set! vars (cons (cons (var1-name node) (var1-type node)) vars))))
              "")
   (reverse vars))
 
@@ -302,22 +311,20 @@
   (if is-types-file
       '() ;; types files are exempt
       (begin
-        ;; Walk all expressions, flag int-lit except 0 and 1
+        ;; Walk all expressions, flag bare numbers except 0 and 1
         (walk-sexp sexp
                    (lambda (node ctx)
                      ;; Skip const-def bodies (constants are OK)
                      ;; Skip represents-decl bodies
                      ;; The context tells us if we're inside one
-                     (if (and (pair? node)
-                              (eq? (car node) 'int-lit)
-                              (> (length node) 1)
-                              (number? (lit-value node))
-                              (not (= (lit-value node) 0))
-                              (not (= (lit-value node) 1)))
+                     ;; Bare numbers (new format) — flag values other than 0 and 1
+                     (if (and (number? node)
+                              (not (= node 0))
+                              (not (= node 1)))
                          (lint-warn! ctx
                                      (string-append "numeric literal "
-                                                    (number->string (lit-value node))
-                                                    " -- should be a named constant"))))
+                                                    (number->string node)
+                                                    " -- should be a named constant")))))
                    context))))
 
 ;; Walk but skip const-def and represents bodies
@@ -326,15 +333,13 @@
   ;; Find chp body inside process
   (walk-sexp proc-sexp
              (lambda (node ctx)
-               (if (and (pair? node)
-                        (eq? (car node) 'int-lit)
-                        (> (length node) 1)
-                        (number? (lit-value node))
-                        (not (= (lit-value node) 0))
-                        (not (= (lit-value node) 1)))
+               ;; Bare numbers (new format)
+               (if (and (number? node)
+                        (not (= node 0))
+                        (not (= node 1)))
                    (lint-warn! (string-append "process " proc-name)
                                (string-append "numeric literal "
-                                              (number->string (lit-value node))
+                                              (number->string node)
                                               " -- should be a named constant"))))
              context))
 
@@ -350,19 +355,18 @@
                    (if (and (pair? node)
                             (or (eq? (car node) 'bits-type)
                                 (eq? (car node) 'nat-sugar-type))
-                            (> (length node) 1)
-                            (pair? (unary-type-arg node))
-                            (eq? (car (unary-type-arg node)) 'int-lit)
-                            (> (length (unary-type-arg node)) 1))
-                       (let* ((width (lit-value (unary-type-arg node)))
-                              (named (assoc width bits-map)))
-                         (if named
-                             (lint-warn! ctx
-                                         (string-append
-                                          (if (eq? (car node) 'bits-type) "bits[" "nat[")
-                                          (number->string width)
-                                          "] -- use '"
-                                          (cdr named) "'"))))))
+                            (> (length node) 1))
+                       (let ((w (unary-type-arg node)))
+                         (let ((width (if (number? w) w #f)))
+                           (if width
+                               (let ((named (assoc width bits-map)))
+                                 (if named
+                                     (lint-warn! ctx
+                                                 (string-append
+                                                  (if (eq? (car node) 'bits-type) "bits[" "nat[")
+                                                  (number->string width)
+                                                  "] -- use '"
+                                                  (cdr named) "'")))))))))
                  context)))
 
 ;; ===================================================================
@@ -397,10 +401,11 @@
   (walk-sexp expr
              (lambda (node ctx)
                (if (and (pair? node)
-                        (eq? (car node) 'ident)
-                        (> (length node) 1)
-                        (string? (ident-name node)))
-                   (set! reads (cons (ident-name node) reads))))
+                        (memq (car node) '(ident id))
+                        (> (length node) 1))
+                   (let ((name (if (eq? (car node) 'id) (id-name-str node) (cadr node))))
+                     (if (string? name)
+                         (set! reads (cons name reads))))))
              "")
   reads)
 
@@ -413,10 +418,13 @@
                         (eq? (car node) 'assign)
                         (> (length node) 2)
                         (pair? (assign-lhs node))
-                        (eq? (car (assign-lhs node)) 'ident)
-                        (> (length (assign-lhs node)) 1)
-                        (string? (ident-name (assign-lhs node))))
-                   (set! writes (cons (ident-name (assign-lhs node)) writes))))
+                        (memq (car (assign-lhs node)) '(ident id))
+                        (> (length (assign-lhs node)) 1))
+                   (let ((name (if (eq? (car (assign-lhs node)) 'id)
+                                   (id-name-str (assign-lhs node))
+                                   (cadr (assign-lhs node)))))
+                     (if (string? name)
+                         (set! writes (cons name writes))))))
              "")
   writes)
 
@@ -485,8 +493,8 @@
                     (set! enum-vars (cons vname enum-vars)))))
             var-types)
 
-  ;; Walk expressions looking for (eq (ident X) (int-lit N))
-  ;; or (ne (ident X) (int-lit N)) where X is an enum var
+  ;; Walk expressions looking for (eq (id X) N) or (ne (id X) N)
+  ;; where X is an enum var and N is a bare number
   (walk-sexp sexp
              (lambda (node ctx)
                (if (and (pair? node)
@@ -494,28 +502,34 @@
                         (= (length node) 3))
                    (let ((lhs (binop-lhs node))
                          (rhs (binop-rhs node)))
-                     ;; Check lhs=ident, rhs=int-lit
-                     (if (and (pair? lhs) (eq? (car lhs) 'ident)
-                              (> (length lhs) 1) (string? (ident-name lhs))
-                              (member (ident-name lhs) enum-vars)
-                              (pair? rhs) (eq? (car rhs) 'int-lit))
-                         (lint-warn! ctx
-                                     (string-append "comparing enum '"
-                                                    (ident-name lhs)
-                                                    "' to numeric "
-                                                    (number->string (lit-value rhs))
-                                                    " -- use enum value")))
-                     ;; Check rhs=ident, lhs=int-lit (reversed)
-                     (if (and (pair? rhs) (eq? (car rhs) 'ident)
-                              (> (length rhs) 1) (string? (ident-name rhs))
-                              (member (ident-name rhs) enum-vars)
-                              (pair? lhs) (eq? (car lhs) 'int-lit))
-                         (lint-warn! ctx
-                                     (string-append "comparing enum '"
-                                                    (ident-name rhs)
-                                                    "' to numeric "
-                                                    (number->string (lit-value lhs))
-                                                    " -- use enum value"))))))
+                     ;; Helper: extract ident name
+                     (let ((lhs-name (cond ((and (pair? lhs) (memq (car lhs) '(ident id))
+                                                 (> (length lhs) 1))
+                                            (let ((n (cadr lhs))) (if (symbol? n) (symbol->string n) n)))
+                                           (else #f)))
+                           (rhs-name (cond ((and (pair? rhs) (memq (car rhs) '(ident id))
+                                                 (> (length rhs) 1))
+                                            (let ((n (cadr rhs))) (if (symbol? n) (symbol->string n) n)))
+                                           (else #f)))
+                           ;; Helper: extract numeric value (bare numbers)
+                           (lhs-num (if (number? lhs) lhs #f))
+                           (rhs-num (if (number? rhs) rhs #f)))
+                       ;; Check lhs=ident, rhs=number
+                       (if (and lhs-name (member lhs-name enum-vars) rhs-num)
+                           (lint-warn! ctx
+                                       (string-append "comparing enum '"
+                                                      lhs-name
+                                                      "' to numeric "
+                                                      (number->string rhs-num)
+                                                      " -- use enum value")))
+                       ;; Check rhs=ident, lhs=number (reversed)
+                       (if (and rhs-name (member rhs-name enum-vars) lhs-num)
+                           (lint-warn! ctx
+                                       (string-append "comparing enum '"
+                                                      rhs-name
+                                                      "' to numeric "
+                                                      (number->string lhs-num)
+                                                      " -- use enum value")))))))
              context))
 
 ;; ===================================================================
@@ -543,7 +557,7 @@
                     (set! repr-vars (cons (cons vname (named-type-name vtype)) repr-vars)))))
             var-types)
 
-  ;; Walk looking for (bit-range (ident X) ...) or (rshift (ident X) ...)
+  ;; Walk looking for (bit-range (id X) ...) or (rshift (id X) ...)
   ;; where X is a represented variable
   (walk-sexp sexp
              (lambda (node ctx)
@@ -552,19 +566,21 @@
                             (eq? (car node) 'rshift))
                         (> (length node) 1)
                         (pair? (cadr node))
-                        (eq? (car (cadr node)) 'ident)
-                        (> (length (cadr node)) 1)
-                        (string? (ident-name (cadr node))))
-                   (let ((vname (ident-name (cadr node))))
-                     (let ((entry (assoc vname repr-vars)))
-                       (if entry
-                           (lint-warn! ctx
-                                       (string-append
-                                        (if (eq? (car node) 'bit-range)
-                                            "bit-range" "shift")
-                                        " on '" vname
-                                        " : " (cdr entry)
-                                        "' -- use unpack via representation")))))))
+                        (memq (car (cadr node)) '(ident id))
+                        (> (length (cadr node)) 1))
+                   (let ((vname (if (eq? (car (cadr node)) 'id)
+                                    (id-name-str (cadr node))
+                                    (cadr (cadr node)))))
+                     (if (string? vname)
+                         (let ((entry (assoc vname repr-vars)))
+                           (if entry
+                               (lint-warn! ctx
+                                           (string-append
+                                            (if (eq? (car node) 'bit-range)
+                                                "bit-range" "shift")
+                                            " on '" vname
+                                            " : " (cdr entry)
+                                            "' -- use unpack via representation"))))))))
              context))
 
 ;; ===================================================================
@@ -607,20 +623,22 @@
        (let* ((name (car e))
               (vals (cdr e))
               (has-use #f))
-         ;; Check if any enum value appears as (ident "val") in comparisons
+         ;; Check if any enum value appears as (id "val") or (ident "val") in comparisons
          (for-each
           (lambda (v)
             (walk-sexp sexp
                        (lambda (node ctx)
                          (if (and (pair? node)
-                                  (eq? (car node) 'ident)
-                                  (> (length node) 1)
-                                  (string? (ident-name node))
-                                  (equal? (ident-name node) v))
-                             (set! has-use #t)))
+                                  (memq (car node) '(ident id))
+                                  (> (length node) 1))
+                             (let ((name (if (eq? (car node) 'id)
+                                             (id-name-str node)
+                                             (cadr node))))
+                               (if (and (string? name) (equal? name v))
+                                   (set! has-use #t)))))
                        ""))
           vals)
-         ;; Also check for (named-type "name") references in var-decls
+         ;; Also check for (named-type "name") references in var1 decls
          (walk-sexp sexp
                     (lambda (node ctx)
                       (if (and (pair? node)
@@ -667,25 +685,21 @@
 ;; Try to evaluate an expression as a constant integer.  Returns the
 ;; integer value, or #f if the expression isn't a recognizable
 ;; literal.  Handles the common forms produced by the parser:
-;;   (int-lit N)
-;;   (hex-lit N)
+;;   N                       -- bare number
 ;;   (neg <expr>)            -- unary minus
-;;   (sub (int-lit 0) <e>)   -- "0 - X" idiom for negative literals
+;;   (sub 0 <e>)             -- "0 - X" idiom for negative literals
 (define (eval-literal-int expr)
   (cond
+   ;; Bare number
+   ((number? expr) expr)
    ((not (pair? expr)) #f)
-   ((eq? (car expr) 'int-lit)
-    (if (and (> (length expr) 1) (number? (lit-value expr))) (lit-value expr) #f))
-   ((eq? (car expr) 'hex-lit)
-    (if (and (> (length expr) 1) (number? (lit-value expr))) (lit-value expr) #f))
    ((eq? (car expr) 'neg)
     (let ((v (eval-literal-int (cadr expr))))
       (if v (- v) #f)))
    ((and (eq? (car expr) 'sub)
          (= (length expr) 3)
-         (pair? (cadr expr))
-         (eq? (car (cadr expr)) 'int-lit)
-         (= (lit-value (cadr expr)) 0))
+         (let ((a (cadr expr)))
+           (and (number? a) (= a 0))))
     (let ((v (eval-literal-int (caddr expr))))
       (if v (- v) #f)))
    (else #f)))
@@ -763,7 +777,7 @@
 ;; For sbits[N] declarations and assigns, check that any literal RHS
 ;; fits in the signed range [-2^(N-1), 2^(N-1)-1].  Same for
 ;; int[lo..hi].  Walks the parsed sexp, tracks variable->type pairs,
-;; and flags any (assign (ident X) <literal>) or var-decl-init that
+;; and flags any (assign (ident X) <literal>) or var1-with-init that
 ;; would overflow.
 
 (define (signed-min-max width)
@@ -809,19 +823,21 @@
                                  " is out of range"))))
               #f)))))
 
-    ;; Pass 2: walk for var-decl-init and assign nodes.
+    ;; Pass 2: walk for var1 (with init) and assign nodes.
     (walk-sexp
      sexp
      (lambda (node ctx)
        (cond
-        ;; var-decl-init: type is part of the node.
+        ;; var1 with init: (var1 (decl1 (id NAME) TYPE) INIT)
         ((and (pair? node)
-              (eq? (car node) 'var-decl-init)
-              (>= (length node) 4)
-              (string? (var-decl-name node)))
-         (let ((vname (var-decl-name node))
-               (type-expr (var-decl-type node))
-               (init (var-decl-init-val node)))
+              (eq? (car node) 'var1)
+              (>= (length node) 3)  ;; has init
+              (pair? (cadr node))
+              (pair? (cadr (cadr node)))
+              (string? (var1-name node)))
+         (let ((vname (var1-name node))
+               (type-expr (var1-type node))
+               (init (var1-init node)))
            (let ((val (eval-literal-int init)))
              (if val (check-fit ctx vname type-expr val)))))
 
@@ -830,11 +846,12 @@
               (eq? (car node) 'assign)
               (>= (length node) 3)
               (pair? (assign-lhs node))
-              (eq? (car (assign-lhs node)) 'ident)
-              (string? (ident-name (assign-lhs node))))
-         (let* ((vname (ident-name (assign-lhs node)))
+              (memq (car (assign-lhs node)) '(ident id)))
+         (let* ((vname (if (eq? (car (assign-lhs node)) 'id)
+                           (id-name-str (assign-lhs node))
+                           (cadr (assign-lhs node))))
                 (rhs (assign-rhs node))
-                (type-pair (assoc vname var-types))
+                (type-pair (and (string? vname) (assoc vname var-types)))
                 (val (eval-literal-int rhs)))
            (if (and type-pair val)
                (check-fit ctx vname (cdr type-pair) val))))))
@@ -845,7 +862,7 @@
 ;; ===================================================================
 
 ;; For nat[lo..hi] declarations with constant bounds, check that any
-;; literal RHS (in var-decl-init or assign) is within [lo..hi].  This
+;; literal RHS (in var1-with-init or assign) is within [lo..hi].  This
 ;; catches static violations the runtime check would also catch, but
 ;; at elaboration time.
 
@@ -870,13 +887,16 @@
      sexp
      (lambda (node ctx)
        (cond
+        ;; var1 with init: (var1 (decl1 (id NAME) TYPE) INIT)
         ((and (pair? node)
-              (eq? (car node) 'var-decl-init)
-              (>= (length node) 4)
-              (string? (var-decl-name node)))
-         (let ((vname (var-decl-name node))
-               (type-expr (var-decl-type node))
-               (init (var-decl-init-val node)))
+              (eq? (car node) 'var1)
+              (>= (length node) 3)  ;; has init
+              (pair? (cadr node))
+              (pair? (cadr (cadr node)))
+              (string? (var1-name node)))
+         (let ((vname (var1-name node))
+               (type-expr (var1-type node))
+               (init (var1-init node)))
            (let ((val (eval-literal-int init)))
              (if val (check-fit ctx vname type-expr val)))))
 
@@ -884,11 +904,12 @@
               (eq? (car node) 'assign)
               (>= (length node) 3)
               (pair? (assign-lhs node))
-              (eq? (car (assign-lhs node)) 'ident)
-              (string? (ident-name (assign-lhs node))))
-         (let* ((vname (ident-name (assign-lhs node)))
+              (memq (car (assign-lhs node)) '(ident id)))
+         (let* ((vname (if (eq? (car (assign-lhs node)) 'id)
+                           (id-name-str (assign-lhs node))
+                           (cadr (assign-lhs node))))
                 (rhs (assign-rhs node))
-                (type-pair (assoc vname var-types))
+                (type-pair (and (string? vname) (assoc vname var-types)))
                 (val (eval-literal-int rhs)))
            (if (and type-pair val)
                (check-fit ctx vname (cdr type-pair) val))))))
@@ -935,19 +956,18 @@
      (lambda (vt)
        (let ((name (car vt))
              (type-expr (cdr vt)))
-         ;; bits[1] check
+         ;; bits[1] check — bare number width
          (if (and (pair? type-expr)
                   (or (eq? (car type-expr) 'bits-type)
                       (eq? (car type-expr) 'nat-sugar-type))
-                  (> (length type-expr) 1)
-                  (pair? (unary-type-arg type-expr))
-                  (eq? (car (unary-type-arg type-expr)) 'int-lit)
-                  (= (lit-value (unary-type-arg type-expr)) 1)
-                  (looks-boolean? name))
-             (lint-warn! context
-                         (string-append
-                          "bits[1] variable '" name
-                          "' has boolean-sounding name — use bool instead")))))
+                  (> (length type-expr) 1))
+             (let ((w (unary-type-arg type-expr)))
+               (if (and (number? w) (= w 1)
+                        (looks-boolean? name))
+                   (lint-warn! context
+                               (string-append
+                                "bits[1] variable '" name
+                                "' has boolean-sounding name — use bool instead")))))))
      var-types)))
 
 ;; ===================================================================
@@ -972,7 +992,7 @@
                  vals)))
    enum-types)
 
-  ;; Walk for (assign (ident V) (ident EnumValue)) patterns
+  ;; Walk for (assign (id V) (id EnumValue)) patterns
   (walk-sexp
    sexp
    (lambda (node ctx)
@@ -980,15 +1000,15 @@
               (eq? (car node) 'assign)
               (>= (length node) 3)
               (pair? (assign-lhs node))
-              (eq? (car (assign-lhs node)) 'ident)
-              (string? (ident-name (assign-lhs node)))
+              (memq (car (assign-lhs node)) '(ident id))
               (pair? (assign-rhs node))
-              (eq? (car (assign-rhs node)) 'ident)
-              (string? (ident-name (assign-rhs node))))
-         (let* ((vname (ident-name (assign-lhs node)))
-                (rhs-name (ident-name (assign-rhs node)))
-                (enum-entry (assoc rhs-name val-to-enum))
-                (var-entry (assoc vname var-types)))
+              (memq (car (assign-rhs node)) '(ident id)))
+         (let* ((vname (if (eq? (car (assign-lhs node)) 'id)
+                           (id-name-str (assign-lhs node))
+                           (cadr (assign-lhs node))))
+                (rhs-name (if (eq? (car (assign-rhs node)) 'id)
+                              (id-name-str (assign-rhs node))
+                              (cadr (assign-rhs node)))))
            (if (and enum-entry var-entry)
                (let ((vtype (cdr var-entry))
                      (etype-name (cdr enum-entry)))
@@ -1066,7 +1086,7 @@
 
 ;; Variables that are assigned inside a loop body but never need their
 ;; value across iterations should be declared at point of use (inside
-;; the loop).  Heuristic: a var-decl at the top of a seq that contains
+;; the loop).  Heuristic: a var1 at the top of a seq that contains
 ;; a loop, where the first use inside the loop is a write (assign LHS
 ;; or recv LHS), is a candidate for moving inside the loop.
 ;;
@@ -1083,21 +1103,23 @@
             (for-each
              (lambda (chp-node)
                (let ((body (if (> (length chp-node) 1) (cadr chp-node) '())))
-                 ;; body should be a seq with var-decls then statements
-                 (if (and (pair? body) (eq? (car body) 'seq))
+                 ;; body should be a seq with var1 decls then statements
+                 (if (and (pair? body) (memq (car body) '(seq sequence)))
                      (let loop ((stmts (cdr body))
                                 (outer-vars '())
                                 (found-loop #f))
                        (cond
                         ((null? stmts) #f)
-                        ;; Collect outer var-decl names
+                        ;; Collect outer var1 names
                         ((and (not found-loop)
                               (pair? (car stmts))
-                              (or (eq? (car (car stmts)) 'var-decl)
-                                  (eq? (car (car stmts)) 'var-decl-init))
-                              (string? (var-decl-name (car stmts))))
+                              (eq? (car (car stmts)) 'var1)
+                              (> (length (car stmts)) 1)
+                              (pair? (cadr (car stmts)))       ;; decl1
+                              (pair? (cadr (cadr (car stmts)))) ;; (id NAME)
+                              (string? (var1-name (car stmts))))
                          (loop (cdr stmts)
-                               (cons (var-decl-name (car stmts)) outer-vars)
+                               (cons (var1-name (car stmts)) outer-vars)
                                #f))
                         ;; Found a loop — check if outer vars are
                         ;; only used inside
@@ -1122,15 +1144,21 @@
                                           (eq? (car n) 'assign)
                                           (>= (length n) 3)
                                           (pair? (assign-lhs n))
-                                          (eq? (car (assign-lhs n)) 'ident)
-                                          (equal? (ident-name (assign-lhs n)) vname))
+                                          (memq (car (assign-lhs n)) '(ident id))
+                                          (equal? (if (eq? (car (assign-lhs n)) 'id)
+                                                      (id-name-str (assign-lhs n))
+                                                      (cadr (assign-lhs n)))
+                                                  vname))
                                      (set! has-write #t))
                                     ((and (pair? n)
                                           (eq? (car n) 'recv)
                                           (>= (length n) 3)
                                           (pair? (recv-var n))
-                                          (eq? (car (recv-var n)) 'ident)
-                                          (equal? (ident-name (recv-var n)) vname))
+                                          (memq (car (recv-var n)) '(ident id))
+                                          (equal? (if (eq? (car (recv-var n)) 'id)
+                                                      (id-name-str (recv-var n))
+                                                      (cadr (recv-var n)))
+                                                  vname))
                                      (set! has-write #t))))
                                  "")
                                 (if has-write
@@ -1161,13 +1189,13 @@
 ;;
 ;; 2. All non-else guards are equality tests on the SAME discriminant
 ;;    against distinct constants:
-;;      (guard (eq (ident "x") (int-lit C1)) ...)
-;;      (guard (eq (ident "x") (int-lit C2)) ...)
+;;      (guard (eq (id "x") C1) ...)
+;;      (guard (eq (id "x") C2) ...)
 ;;    The guards are mutually exclusive by construction.
 ;;
 ;; 3. Complementary comparisons on the same discriminant:
-;;      (guard (ge (ident "x") (int-lit K)) ...)
-;;      (guard (lt (ident "x") (int-lit K)) ...)
+;;      (guard (ge (id "x") K) ...)
+;;      (guard (lt (id "x") K) ...)
 
 ;; Helper: extract the discriminant ident from a guard expression if
 ;; it is a simple equality/comparison test against a constant.
@@ -1179,18 +1207,24 @@
       (let ((op (car guard-expr))
             (lhs (binop-lhs guard-expr))
             (rhs (binop-rhs guard-expr)))
-        (cond
-         ;; (op (ident X) (int-lit N))
-         ((and (memq op '(eq ne lt gt le ge))
-               (pair? lhs) (eq? (car lhs) 'ident) (string? (ident-name lhs))
-               (pair? rhs) (eq? (car rhs) 'int-lit) (number? (lit-value rhs)))
-          (cons (ident-name lhs) (cons op (lit-value rhs))))
-         ;; (op (int-lit N) (ident X))  — reversed
-         ((and (memq op '(eq ne lt gt le ge))
-               (pair? rhs) (eq? (car rhs) 'ident) (string? (ident-name rhs))
-               (pair? lhs) (eq? (car lhs) 'int-lit) (number? (lit-value lhs)))
-          (cons (ident-name rhs) (cons op (lit-value lhs))))
-         (else #f)))
+        ;; Helper: extract ident name from (ident X) or (id X)
+        (let ((lhs-id (cond ((and (pair? lhs) (memq (car lhs) '(ident id)))
+                             (let ((n (cadr lhs))) (if (symbol? n) (symbol->string n) n)))
+                            (else #f)))
+              (rhs-id (cond ((and (pair? rhs) (memq (car rhs) '(ident id)))
+                             (let ((n (cadr rhs))) (if (symbol? n) (symbol->string n) n)))
+                            (else #f)))
+              ;; Helper: extract numeric value (bare numbers)
+              (lhs-n (if (number? lhs) lhs #f))
+              (rhs-n (if (number? rhs) rhs #f)))
+          (cond
+           ;; (op ident number)
+           ((and (memq op '(eq ne lt gt le ge)) lhs-id rhs-n)
+            (cons lhs-id (cons op rhs-n)))
+           ;; (op number ident) — reversed
+           ((and (memq op '(eq ne lt gt le ge)) rhs-id lhs-n)
+            (cons rhs-id (cons op lhs-n)))
+           (else #f))))
       #f))
 
 ;; Check if a list of guard discriminants all share the same
@@ -1242,12 +1276,12 @@
   (walk-sexp
    sexp
    (lambda (node ctx)
-     (if (and (pair? node) (eq? (car node) 'sel))
+     (if (and (pair? node) (memq (car node) '(sel nondet-if)))
          (let* ((arms (cdr node))
                 (has-else (let loop ((a arms))
                             (cond ((null? a) #f)
                                   ((and (pair? (car a))
-                                        (eq? (car (car a)) 'else-guard))
+                                        (memq (car (car a)) '(else-guard else)))
                                    #t)
                                   (else (loop (cdr a))))))
                 (guard-exprs

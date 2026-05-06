@@ -2422,18 +2422,33 @@
              ;; Process one declaration
              (let ((d (car decls)))
                (cond
-                 ((and (pair? d) (eq? (car d) 'var-decl))
+                 ((and (pair? d) (memq (car d) '(var-decl)))
                   (let* ((name (cadr d))
                          (ty (caddr d)))
                     (process-decls (cdr decls)
                                     (env-set e name (type-default ty)))))
-                 ((and (pair? d) (eq? (car d) 'var-decl-init))
+                 ((and (pair? d) (memq (car d) '(var-decl-init)))
                   (let* ((name (cadr d))
                          (ty (caddr d))
                          (raw-val (eval-expr (cadddr d) e channels))
                          (val (resolve-unpack raw-val ty)))
                     (process-decls (cdr decls)
                                     (env-set e name (type-check-assign ty val)))))
+                 ;; New format: (var1 (decl1 (id name) type init-or-none))
+                 ((and (pair? d) (eq? (car d) 'var1))
+                  (let* ((decl1 (cadr d))
+                         (id-node (cadr decl1))
+                         (name (let ((n (cadr id-node)))
+                                 (if (symbol? n) (symbol->string n) n)))
+                         (ty (caddr decl1))
+                         (init-part (cadddr decl1)))
+                    (if (eq? init-part 'none)
+                        (process-decls (cdr decls)
+                                        (env-set e name (type-default ty)))
+                        (let* ((raw-val (eval-expr init-part e channels))
+                               (val (resolve-unpack raw-val ty)))
+                          (process-decls (cdr decls)
+                                          (env-set e name (type-check-assign ty val)))))))
                  ((and (pair? d) (or (eq? (car d) 'chp-proc-def)
                                      (eq? (car d) 'chp-task-def)
                                      (eq? (car d) 'proc-def)
@@ -2452,10 +2467,12 @@
                   ;; Skip unknown decl forms (or treat as stmts)
                   (process-decls (cdr decls) e))))))))
 
-    ;; CHP block (legacy): (chp-block stmt)
-    ;; Wraps a statement; passes through to interp-stmt.
-    ((eq? (car stmt) 'chp-block)
-     (interp-stmt (cadr stmt) env channels trace))
+    ;; CHP block: (chp-block stmt ...) — wraps statements
+    ;; Old format: single child. New format: multiple children.
+    ((memq (car stmt) '(chp-block sequence))
+     (if (null? (cddr stmt))
+         (interp-stmt (cadr stmt) env channels trace)
+         (interp-seq (cdr stmt) env channels trace)))
 
     ;; Reveal of process method bodies: (reveal-proc-method "name" body)
     ;;                                  (reveal-task-method "name" body)
@@ -2488,7 +2505,7 @@
        (list 'done env trace)))
 
     ;; Variable declaration: (var-decl name type)
-    ((eq? (car stmt) 'var-decl)
+    ((memq (car stmt) '(var-decl))
      (let* ((name (cadr stmt))
             (ty (caddr stmt))
             (init (type-default ty)))
@@ -2496,7 +2513,7 @@
        (list 'done (env-set env name init) trace)))
 
     ;; Variable declaration with init: (var-decl-init name type val)
-    ((eq? (car stmt) 'var-decl-init)
+    ((memq (car stmt) '(var-decl-init))
      (let* ((name (cadr stmt))
             (ty (caddr stmt))
             (init-expr (cadddr stmt))
@@ -2504,9 +2521,24 @@
             (val (resolve-unpack raw-val ty)))
        (list 'done (env-set env name (type-check-assign ty val)) trace)))
 
+    ;; New format: (var1 (decl1 (id name) type init-or-none))
+    ((eq? (car stmt) 'var1)
+     (let* ((decl1 (cadr stmt))
+            (id-node (cadr decl1))
+            (name (let ((n (cadr id-node))) (if (symbol? n) (symbol->string n) n)))
+            (ty (caddr decl1))
+            (init-part (cadddr decl1)))
+       (if (eq? init-part 'none)
+           (let ((init (type-default ty)))
+             (var-type-set! name ty)
+             (list 'done (env-set env name init) trace))
+           (let* ((raw-val (eval-expr init-part env channels))
+                  (val (resolve-unpack raw-val ty)))
+             (list 'done (env-set env name (type-check-assign ty val)) trace)))))
+
     ;; Variable declaration with inferred type: (var-decl-infer name init-expr)
     ;; Type is inferred by the elaborator; interpreter just evaluates and binds.
-    ((eq? (car stmt) 'var-decl-infer)
+    ((memq (car stmt) '(var-decl-infer))
      (let* ((name (cadr stmt))
             (init-expr (caddr stmt))
             (val (eval-expr init-expr env channels)))
@@ -2838,7 +2870,7 @@
            (interp-elab-loop var-name n
                              (if (null? (cdr body-stmts))
                                  (car body-stmts)
-                                 (cons 'seq body-stmts))
+                                 (cons 'sequence body-stmts))
                              0 env channels trace))))
 
     ;; Abort: process halts immediately with error
@@ -2862,16 +2894,32 @@
                    (let ((d (car ds)))
                      (cond
                        ;; var-decl: bind with default value
-                       ((and (pair? d) (eq? (car d) 'var-decl))
+                       ((and (pair? d) (memq (car d) '(var-decl)))
                         (let ((init (type-default (caddr d))))
                           (decl-loop (cdr ds) (env-set e (cadr d) init))))
                        ;; var-decl-init: bind with evaluated init
-                       ((and (pair? d) (eq? (car d) 'var-decl-init))
+                       ((and (pair? d) (memq (car d) '(var-decl-init)))
                         (let* ((raw-val (eval-expr (cadddr d) e channels))
                                (val (resolve-unpack raw-val (caddr d))))
                           (decl-loop (cdr ds)
                                      (env-set e (cadr d)
                                               (type-check-assign (caddr d) val)))))
+                       ;; New format: (var1 (decl1 (id name) type init-or-none))
+                       ((and (pair? d) (eq? (car d) 'var1))
+                        (let* ((decl1 (cadr d))
+                               (id-node (cadr decl1))
+                               (name (let ((n (cadr id-node)))
+                                       (if (symbol? n) (symbol->string n) n)))
+                               (ty (caddr decl1))
+                               (init-part (cadddr decl1)))
+                          (if (eq? init-part 'none)
+                              (decl-loop (cdr ds)
+                                         (env-set e name (type-default ty)))
+                              (let* ((raw-val (eval-expr init-part e channels))
+                                     (val (resolve-unpack raw-val ty)))
+                                (decl-loop (cdr ds)
+                                           (env-set e name
+                                                    (type-check-assign ty val)))))))
                        ;; ghost-var-decl / ghost-var-decl-init
                        ((and (pair? d) (eq? (car d) 'ghost-var-decl))
                         (let ((init (type-default (caddr d))))
@@ -3579,10 +3627,8 @@
           (list 'done env trace))
         (cond
           ;; If body is a selection (either kind): use sel-done/sel-none
-          ((and (pair? body) (or (eq? (car body) 'sel)
-                                 (eq? (car body) 'det-sel)
-                                 (eq? (car body) 'if)
-                                 (eq? (car body) 'nondet-if)))
+          ((and (pair? body) (or (memq (car body) '(sel nondet-if if))
+                                 (memq (car body) '(det-sel))))
            (let ((result
                   (if (memq (car body) '(det-sel if))
                       (interp-sel-det (cdr body) env channels trace)
@@ -4176,7 +4222,7 @@
                      (leaf-chp (if leaf-chp-node
                                    (let ((ch (cdr leaf-chp-node)))
                                      (if (= (length ch) 1) (car ch)
-                                         (cons 'seq ch)))
+                                         (cons 'sequence ch)))
                                    (error (string-append
                                            "No CHP body for " inst-name))))
                      ;; Build port→channel rename mapping
@@ -4282,7 +4328,7 @@
                     (let ((children (cdr chp-node)))
                       (if (= (length children) 1)
                           (car children)
-                          (cons 'seq children)))
+                          (cons 'sequence children)))
                     (error "run-single-process: no (chp ...) in process")))
          (env (env-empty))
          (channels '())

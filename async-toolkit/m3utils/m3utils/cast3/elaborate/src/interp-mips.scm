@@ -166,8 +166,8 @@
     ((not (pair? expr)) (*original-eval-expr* expr env channels))
 
     ;; Identifier lookup: try env first, then fall back to *mips-constants*
-    ((eq? (car expr) 'ident)
-     (let ((name (cadr expr)))
+    ((memq (car expr) '(ident id))
+     (let ((name (let ((n (cadr expr))) (if (symbol? n) (symbol->string n) n))))
        (let ((val (env-lookup-or-not-found env name)))
          (if (not (eq? val *env-not-found*)) val
              ;; Not in env — try constants
@@ -179,9 +179,9 @@
     ((eq? (car expr) 'field-access)
      (let ((base-expr (cadr expr))
            (field (caddr expr)))
-       ;; If base is (ident "Module"), try Module.field in constants
-       (if (and (pair? base-expr) (eq? (car base-expr) 'ident))
-           (let* ((mod-name (cadr base-expr))
+       ;; If base is (ident "Module") or (id Module), try Module.field in constants
+       (if (and (pair? base-expr) (memq (car base-expr) '(ident id)))
+           (let* ((mod-name (let ((n (cadr base-expr))) (if (symbol? n) (symbol->string n) n)))
                   (qualified (string-append mod-name "." field))
                   ;; Try qualified name in constants
                   (cpair (assoc qualified *mips-constants*)))
@@ -249,8 +249,8 @@
             (base (cadr lhs))
             (idx-expr (caddr lhs))
             (idx (eval-expr idx-expr env channels))
-            (arr-name (if (and (pair? base) (eq? (car base) 'ident))
-                          (cadr base)
+            (arr-name (if (and (pair? base) (memq (car base) '(ident id)))
+                          (let ((n (cadr base))) (if (symbol? n) (symbol->string n) n))
                           (error "Complex array base in assignment")))
             (arr (env-lookup env arr-name)))
        (cond
@@ -311,8 +311,8 @@
          ((string=? pname "read_hex_file")
           (let* ((filename (eval-expr (car raw-args) env channels))
                  (arr-ident (cadr raw-args))
-                 (arr-name (if (and (pair? arr-ident) (eq? (car arr-ident) 'ident))
-                               (cadr arr-ident)
+                 (arr-name (if (and (pair? arr-ident) (memq (car arr-ident) '(ident id)))
+                               (let ((n (cadr arr-ident))) (if (symbol? n) (symbol->string n) n))
                                (error "read_hex_file: array arg must be ident")))
                  (arr (env-lookup env arr-name))
                  (n (read-hex-file-into! filename arr)))
@@ -323,13 +323,24 @@
           (error (string-append "Unknown foreign procedure: " pname))))))
 
     ;; var-decl with array-type → vector-backed array (O(1) access)
-    ;; New format: (array-type index-type elem-type)
-    ;; where index-type is (subrange-type lo hi) or (nat-type lo hi)
-    ((and (eq? (car stmt) 'var-decl)
-          (pair? (caddr stmt))
-          (eq? (car (caddr stmt)) 'array-type))
-     (let* ((name (cadr stmt))
-            (ty (caddr stmt))
+    ;; New format: (var1 (decl1 (id name) (array-type ...) none))
+    ;; Old format: (var-decl name (array-type ...))
+    ((or (and (memq (car stmt) '(var-decl var-decl-init))
+              (pair? (caddr stmt))
+              (eq? (car (caddr stmt)) 'array-type))
+         (and (eq? (car stmt) 'var1)
+              (pair? (cdr stmt))
+              (pair? (cadr stmt))
+              (eq? (car (cadr stmt)) 'decl1)
+              (let ((ty (caddr (cadr stmt))))
+                (and (pair? ty) (eq? (car ty) 'array-type)))))
+     (let* ((name (if (eq? (car stmt) 'var1)
+                      (let ((n (cadr (cadr (cadr stmt)))))
+                        (if (symbol? n) (symbol->string n) n))
+                      (cadr stmt)))
+            (ty (if (eq? (car stmt) 'var1)
+                    (caddr (cadr stmt))
+                    (caddr stmt)))
             (idx-type (cadr ty))
             ;; Extract lo/hi from index type
             (lo (if (and (pair? idx-type)
@@ -375,8 +386,8 @@
 (define *original-interp-sel-det* interp-sel-det)
 
 (define (is-else-guard? g)
-  ;; Check if guard is (guard (bool-lit true) ...) or (else-guard ...)
-  (or (eq? (car g) 'else-guard)
+  ;; Check if guard is (guard (bool-lit true) ...) or (else-guard ...) or (else ...)
+  (or (memq (car g) '(else-guard else))
       (and (eq? (car g) 'guard)
            (pair? (cdr g))
            (pair? (cadr g))
@@ -394,7 +405,7 @@
           ;; No guard true — try else, or sel-none
           (if else-g
               (let* ((marker (env-scope-marker env))
-                     (body (if (eq? (car else-g) 'else-guard)
+                     (body (if (memq (car else-g) '(else-guard else))
                                (cdr else-g) (cddr else-g)))
                      (result (interp-seq body marker channels trace)))
                 (if (eq? (car result) 'done)
@@ -429,7 +440,7 @@
           (cond
             ((is-else-guard? g)
              (let* ((marker (env-scope-marker env))
-                    (body (if (eq? (car g) 'else-guard) (cdr g) (cddr g)))
+                    (body (if (memq (car g) '(else-guard else)) (cdr g) (cddr g)))
                     (result (interp-seq body env channels trace)))
                (if (eq? (car result) 'done)
                    (list 'sel-done (env-pop-to-marker (cadr result) marker)

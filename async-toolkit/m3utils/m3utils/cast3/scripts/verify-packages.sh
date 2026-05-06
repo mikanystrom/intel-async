@@ -72,6 +72,7 @@ for pkg in \
     "$CSP/cspclib"     \
     "$CSP"             \
     "$CAST3/parse"     \
+    "$CAST3/cast3runtime" \
     "$CAST3/interp"    \
     "$CAST3/cast3c"    \
     "$CAST3"           \

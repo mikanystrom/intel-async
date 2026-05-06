@@ -56,24 +56,13 @@
     ((string? sexp)
      (string-append "Expr.stringLit " (lean-string sexp)))
     ;; Atoms
-    ((and (pair? sexp) (eq? (car sexp) 'ident))
-     (string-append "Expr.ident " (lean-string (cadr sexp))))
+    ((and (pair? sexp) (memq (car sexp) '(ident id)))
+     (let ((n (cadr sexp)))
+       (string-append "Expr.ident " (lean-string (if (symbol? n) (symbol->string n) n)))))
 
     ((and (pair? sexp) (eq? (car sexp) 'qualified))
      (string-append "Expr.qualified " (lean-string (cadr sexp))
                     " " (lean-string (caddr sexp))))
-
-    ((and (pair? sexp) (eq? (car sexp) 'int-lit))
-     (let ((v (cadr sexp)))
-       (if (< v 0)
-           (string-append "Expr.intLit (" (number->string v) ")")
-           (string-append "Expr.intLit " (number->string v)))))
-
-    ((and (pair? sexp) (eq? (car sexp) 'hex-lit))
-     (let ((v (cadr sexp)))
-       (if (< v 0)
-           (string-append "Expr.hexLit (" (number->string v) ")")
-           (string-append "Expr.hexLit " (number->string v)))))
 
     ((and (pair? sexp) (eq? (car sexp) 'bool-lit))
      (string-append "Expr.boolLit "
@@ -357,15 +346,19 @@
 
 (define (emit-stmt sexp)
   (cond
-    ;; Variable declarations
-    ((and (pair? sexp) (eq? (car sexp) 'var-decl))
-     (string-append "(Stmt.varDecl " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp)) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'var-decl-init))
-     (string-append "(Stmt.varDeclInit " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp))
-                    " " (emit-expr-parens (cadddr sexp)) ")"))
+    ;; Variable declarations: (var1 (decl1 (id NAME) TYPE) [INIT])
+    ((and (pair? sexp) (eq? (car sexp) 'var1))
+     (let* ((decl1 (cadr sexp))
+            (id-node (cadr decl1))
+            (name (let ((n (cadr id-node))) (if (symbol? n) (symbol->string n) n)))
+            (type-expr (caddr decl1))
+            (has-init (> (length sexp) 2)))
+       (if has-init
+           (string-append "(Stmt.varDeclInit " (lean-string name)
+                          " " (emit-type-expr-parens type-expr)
+                          " " (emit-expr-parens (caddr sexp)) ")")
+           (string-append "(Stmt.varDecl " (lean-string name)
+                          " " (emit-type-expr-parens type-expr) ")"))))
 
     ((and (pair? sexp) (eq? (car sexp) 'ghost-var-decl))
      (string-append "(Stmt.ghostVarDecl " (lean-string (cadr sexp))
@@ -404,19 +397,19 @@
     ((and (pair? sexp) (eq? (car sexp) 'print))
      (string-append "(Stmt.print " (emit-expr-parens (cadr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'seq))
+    ((and (pair? sexp) (memq (car sexp) '(seq sequence)))
      (string-append "(Stmt.seq "
                     (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'par))
+    ((and (pair? sexp) (memq (car sexp) '(par parallel)))
      (string-append "(Stmt.par "
                     (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'sel))
+    ((and (pair? sexp) (memq (car sexp) '(sel nondet-if)))
      (string-append "(Stmt.sel "
                     (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'det-sel))
+    ((and (pair? sexp) (memq (car sexp) '(det-sel if)))
      (string-append "(Stmt.sel "
                     (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
 
@@ -469,8 +462,8 @@
 ;; ============================================================
 
 (define (emit-guard sexp)
-  ;; (guard expr stmt ...) or (else-guard stmt ...)
-  (if (eq? (car sexp) 'else-guard)
+  ;; (guard expr stmt ...) or (else-guard stmt ...) or (else stmt ...)
+  (if (memq (car sexp) '(else-guard else))
       (string-append "(Guard.guard (Expr.boolLit true) "
                      (emit-lean-list (cdr sexp) emit-stmt-parens) ")")
       (string-append "(Guard.guard " (emit-expr-parens (cadr sexp))
@@ -915,16 +908,16 @@
             (interface "Buffer"
               (type-opaque "T"
                 (process-type
-                  (port "L" - (nat-sugar-type (int-lit 8)))
-                  (port "R" + (nat-sugar-type (int-lit 8))))))
+                  (port "L" - (nat-sugar-type 8))
+                  (port "R" + (nat-sugar-type 8)))))
             (module "Buffer" (exports "Buffer")
               (reveal "T" (process
                 (chp
                   (loop
                     (seq
-                      (var-decl "x" (nat-sugar-type (int-lit 8)))
-                      (recv (ident "L") (ident "x"))
-                      (send (ident "R") (ident "x")))))))))))
+                      (var1 (decl1 (id "x") (nat-sugar-type 8)))
+                      (recv (id "L") (id "x"))
+                      (send (id "R") (id "x")))))))))))
     (extract-to-lean buffer-sexp "/dev/stdout")
     (newline)
     (display "--- Expected output (for reference) ---") (newline)
@@ -1235,8 +1228,9 @@
                  (binding (car bs))
                  (port-name (if (and (pair? port) (eq? (car port) 'port))
                                 (cadr port) "?"))
-                 (bind-name (if (and (pair? binding) (eq? (car binding) 'ident))
-                                (cadr binding) "?")))
+                 (bind-name (cond ((and (pair? binding) (memq (car binding) '(ident id)))
+                                   (let ((n (cadr binding))) (if (symbol? n) (symbol->string n) n)))
+                                  (else "?"))))
             (loop (cdr ps) (cdr bs)
                   (cons (string-append
                          "    { subcell := " (lean-string inst-name)
@@ -1252,10 +1246,9 @@
 (define (sexp-type-to-lean ty)
   (cond
     ((and (pair? ty) (eq? (car ty) 'bits-type))
-     (let ((w (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                  (cadr (cadr ty)) (cadr ty))))
-       (if (number? w)
-           (string-append "(Fin " (number->string (expt 2 w)) ")")
+     (let ((raw (cadr ty)))
+       (if (number? raw)
+           (string-append "(Fin " (number->string (expt 2 raw)) ")")
            "Nat")))
     ((and (pair? ty) (eq? (car ty) 'nat-unbounded)) "Nat")
     ((and (pair? ty) (eq? (car ty) 'int-unbounded)) "Int")
@@ -1266,9 +1259,8 @@
 (define (sexp-type-mod ty)
   (cond
     ((and (pair? ty) (eq? (car ty) 'bits-type))
-     (let ((w (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                  (cadr (cadr ty)) (cadr ty))))
-       (if (number? w) (expt 2 w) 0)))
+     (let ((raw (cadr ty)))
+       (if (number? raw) (expt 2 raw) 0)))
     (else 0)))
 
 ;; Translate simple alpha/gamma bodies to Lean expressions.
@@ -1276,10 +1268,10 @@
 (define (emit-abs-body fn par par-ty ret-ty body)
   (let ((pm (sexp-type-mod par-ty)) (rm (sexp-type-mod ret-ty)))
     (if (and (pair? body) (eq? (car body) 'assign)
-             (pair? (cadr body)) (eq? (car (cadr body)) 'ident)
-             (string=? (cadr (cadr body)) fn)
-             (pair? (caddr body)) (eq? (car (caddr body)) 'ident)
-             (string=? (cadr (caddr body)) par))
+             (pair? (cadr body)) (memq (car (cadr body)) '(ident id))
+             (let ((n (cadr (cadr body)))) (string=? (if (symbol? n) (symbol->string n) n) fn))
+             (pair? (caddr body)) (memq (car (caddr body)) '(ident id))
+             (let ((n (cadr (caddr body)))) (string=? (if (symbol? n) (symbol->string n) n) par)))
         (cond
           ((and (> pm 0) (= rm 0)) (string-append par ".val"))
           ((and (= pm 0) (> rm 0))
@@ -1361,12 +1353,10 @@
 
     ((not (pair? sexp)) (symbol->string sexp))
 
-    ((eq? (car sexp) 'int-lit) (number->string (cadr sexp)))
-    ((eq? (car sexp) 'hex-lit) (number->string (cadr sexp)))
     ((eq? (car sexp) 'bool-lit) (if (cadr sexp) "true" "false"))
 
-    ((eq? (car sexp) 'ident)
-     (let ((name (cadr sexp)))
+    ((memq (car sexp) '(ident id))
+     (let ((name (let ((n (cadr sexp))) (if (symbol? n) (symbol->string n) n))))
        ;; Check if it's a state var or an input port
        (if (member name vars)
            (string-append "s." (lean-ident name))
@@ -1481,22 +1471,24 @@
   (let loop ((ss stmts) (vars '()))
     (if (null? ss) (reverse vars)
         (let ((s (car ss)))
-          (if (and (pair? s) (memq (car s) '(var-decl var-decl-init)))
-              (loop (cdr ss) (cons (cadr s) vars))
+          (if (and (pair? s) (eq? (car s) 'var1)
+                   (pair? (cadr s))         ;; decl1
+                   (pair? (cadr (cadr s)))) ;; (id NAME)
+              (let ((n (cadr (cadr (cadr s)))))
+                (loop (cdr ss) (cons (if (symbol? n) (symbol->string n) n) vars)))
               (loop (cdr ss) vars))))))
 
 ;; Extract the loop body from a CHP body
-;; Walks through seq/chp-block/loop to find the innermost loop body
+;; Walks through seq/sequence/loop to find the innermost loop body
 (define (extract-loop-body sexp)
   (cond
     ((not (pair? sexp)) #f)
     ((eq? (car sexp) 'loop) (cadr sexp))
-    ((eq? (car sexp) 'seq)
+    ((memq (car sexp) '(seq sequence))
      (let loop ((items (cdr sexp)))
        (if (null? items) #f
            (or (extract-loop-body (car items))
                (loop (cdr items))))))
-    ((eq? (car sexp) 'chp-block) (extract-loop-body (cadr sexp)))
     (else #f)))
 
 ;; Emit a Lean step function for a single CHP process.
@@ -1519,7 +1511,7 @@
                                              (eq? (caddr p) '+)))
                             all-ports))
          ;; Extract variable names
-         (var-names (extract-var-decls (if (eq? (car chp-body) 'seq) (cdr chp-body) (list chp-body))))
+         (var-names (extract-var-decls (if (memq (car chp-body) '(seq sequence)) (cdr chp-body) (list chp-body))))
          ;; Find the loop body
          (loop-body (extract-loop-body chp-body))
          (nl (string (integer->char 10))))
@@ -1589,7 +1581,7 @@
       ((not (pair? sexp)) "")
 
       ;; Sequential: process each statement in order
-      ((eq? (car sexp) 'seq)
+      ((memq (car sexp) '(seq sequence))
        (apply string-append
          (map (lambda (s) (emit-step-stmts s vars in-names out-names indent))
               (cdr sexp))))
@@ -1612,14 +1604,15 @@
       ((eq? (car sexp) 'assign)
        (let ((lhs (cadr sexp))
              (rhs (caddr sexp)))
-         (if (and (pair? lhs) (eq? (car lhs) 'ident))
-             (string-append indent "let " (lean-ident (cadr lhs))
-                            " := " (lean-exec-expr rhs vars) nl)
+         (if (and (pair? lhs) (memq (car lhs) '(ident id)))
+             (let ((n (cadr lhs)))
+               (string-append indent "let " (lean-ident (if (symbol? n) (symbol->string n) n))
+                              " := " (lean-exec-expr rhs vars) nl))
              ;; Array assignment or complex lvalue
              (string-append indent "-- complex assign: " (symbol->string (car lhs)) nl))))
 
       ;; Selection: if-then-else
-      ((or (eq? (car sexp) 'sel) (eq? (car sexp) 'det-sel))
+      ((memq (car sexp) '(sel det-sel nondet-if if))
        (let ((guards (cdr sexp)))
          (emit-step-guards guards vars in-names out-names indent)))
 
@@ -1628,8 +1621,8 @@
        (let ((guards (cdr sexp)))
          (emit-step-guards guards vars in-names out-names indent)))
 
-      ;; Skip, var-decl: no-op
-      ((memq (car sexp) '(skip var-decl var-decl-init ghost-var-decl ghost-var-decl-init))
+      ;; Skip, var1: no-op
+      ((memq (car sexp) '(skip var1 ghost-var-decl ghost-var-decl-init))
        "")
 
       ;; Loop inside the body (nested): recurse into body
@@ -1650,10 +1643,6 @@
       ((memq (car sexp) '(ghost-assign ghost-var-decl ghost-var-decl-init pragma))
        "")
 
-      ;; Selection wrapper
-      ((eq? (car sexp) 'chp-block)
-       (emit-step-stmts (cadr sexp) vars in-names out-names indent))
-
       ;; Default
       (else (string-append indent "-- " (symbol->string (car sexp)) " (unhandled)" nl)))))
 
@@ -1662,14 +1651,14 @@
   (let ((nl (string (integer->char 10))))
     (if (null? guards) ""
         (let* ((g (car guards))
-               (is-else (or (eq? (car g) 'else-guard)
+               (is-else (or (memq (car g) '(else-guard else))
                             (and (eq? (car g) 'guard)
                                  (pair? (cadr g))
                                  (eq? (car (cadr g)) 'bool-lit)
                                  (cadr (cadr g)))))
                (guard-expr (if is-else #f (cadr g)))
                (body (if is-else
-                         (if (eq? (car g) 'else-guard) (cdr g) (cddr g))
+                         (if (memq (car g) '(else-guard else)) (cdr g) (cddr g))
                          (cddr g)))
                (rest (cdr guards)))
           (if is-else

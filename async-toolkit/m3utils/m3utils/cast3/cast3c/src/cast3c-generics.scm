@@ -8,7 +8,7 @@
 ;;   (cast3-file
 ;;     (generic-interface "G" (params (param-nat "W")) body...)
 ;;     (generic-module    "G" (params (param-nat "W")) (exports "G") body...)
-;;     (interface-inst    "G8" "G" (actuals (int-lit 8))))
+;;     (interface-inst    "G8" "G" (actuals 8)))
 ;;
 ;; After expansion:
 ;;
@@ -17,7 +17,7 @@
 ;;     (module    "G8" (exports "G8") <body with W->8>))
 ;;
 ;; Substitution handles four kinds of formal parameters per FCSP/M3:
-;;   param-nat   — value substitution: (ident "W") -> (int-lit N)
+;;   param-nat   — value substitution: (id W) -> N (bare number)
 ;;   param-int   — same
 ;;   param-bool  — bool-lit substitution
 ;;   param-interface — qualified substitution:
@@ -107,28 +107,28 @@
 ;; values for the memo key and for value-param substitution.
 
 (define (cast3c-eval-actual actual)
-  ;; (int-lit N) -> N
-  ;; (bool-lit b) -> b
-  ;; (ident "Name") -> "Name" (interface-param reference)
   ;; N (number)    -> N
+  ;; (bool-lit b) -> b
+  ;; (id sym) -> string name (interface-param reference)
   ;; Otherwise    -> actual (leave as sexp)
   (cond
    ((number? actual) actual)
    ((boolean? actual) actual)
    ((not (pair? actual)) actual)
-   ((eq? (car actual) 'int-lit) (cadr actual))
    ((eq? (car actual) 'bool-lit) (cadr actual))
-   ((eq? (car actual) 'ident) (cadr actual))
+   ((eq? (car actual) 'id)
+    (let ((n (cadr actual)))
+      (if (symbol? n) (symbol->string n) n)))
    (else actual)))
 
 ;; ===================================================================
 ;; Constant folding
 ;; ===================================================================
 ;;
-;; After value substitution, expressions like (add (int-lit 8)
-;; (int-lit 23)) should fold to (int-lit 31) so that types such as
-;; (bits-type (add ...)) reduce to (bits-type (int-lit N)) which
-;; cast3c-adapter recognizes.  We fold the arithmetic ops likely to
+;; After value substitution, expressions like (add 8 23) should fold
+;; to 31 so that types such as (bits-type (add ...)) reduce to
+;; (bits-type N) which cast3c-adapter recognizes.  We fold the
+;; arithmetic ops likely to
 ;; appear in type parameters: add, sub, mul, div, lshift, rshift,
 ;; bit-and, bit-or.
 
@@ -142,37 +142,36 @@
 (define (cast3c-fold-op expr)
   ;; Assumes children are already folded.
   (let ((op  (car expr))
-        (rest (cdr expr))
-        (lit? (lambda (x) (and (pair? x) (eq? (car x) 'int-lit)))))
+        (rest (cdr expr)))
     (cond
-     ;; Binary arithmetic where both sides are int-lit
+     ;; Binary arithmetic where both sides are bare numbers
      ((and (memq op '(add sub mul div mod lshift rshift bit-and bit-or bit-xor))
            (= (length rest) 2)
-           (lit? (car rest)) (lit? (cadr rest)))
-      (let ((a (cadar rest)) (b (cadadr rest)))
-        (list 'int-lit (case op
-                         ((add)      (+ a b))
-                         ((sub)      (- a b))
-                         ((mul)      (* a b))
-                         ((div)      (if (= b 0) 0 (quotient a b)))
-                         ((mod)      (if (= b 0) 0 (remainder a b)))
-                         ((lshift)   (* a (expt 2 b)))
-                         ((rshift)   (quotient a (expt 2 b)))
-                         ((bit-and)  (bitwise-and a b))
-                         ((bit-or)   (bitwise-ior a b))
-                         ((bit-xor)  (bitwise-xor a b))))))
+           (number? (car rest)) (number? (cadr rest)))
+      (let ((a (car rest)) (b (cadr rest)))
+        (case op
+          ((add)      (+ a b))
+          ((sub)      (- a b))
+          ((mul)      (* a b))
+          ((div)      (if (= b 0) 0 (quotient a b)))
+          ((mod)      (if (= b 0) 0 (remainder a b)))
+          ((lshift)   (* a (expt 2 b)))
+          ((rshift)   (quotient a (expt 2 b)))
+          ((bit-and)  (bitwise-and a b))
+          ((bit-or)   (bitwise-ior a b))
+          ((bit-xor)  (bitwise-xor a b)))))
      (else expr))))
 
 ;; ===================================================================
 ;; Substitution
 ;; ===================================================================
 ;;
-;; value-subst: alist formal-name -> (int-lit N) or (bool-lit b)
+;; value-subst: alist formal-name -> N (bare number) or (bool-lit b)
 ;; iface-subst: alist formal-name -> (interface "Actual" body...)
 ;;
 ;; Walk sexp and replace:
-;;   (ident "W")                 -> (int-lit N) if "W" is a value formal
-;;   (named-type "W")            -> (int-lit N) if "W" is a value formal
+;;   (id W)                      -> N if "W" is a value formal
+;;   (named-type "W")            -> N if "W" is a value formal
 ;;   (qualified-type "I" "t")    -> body of type-def "t" in interface iface-subst["I"]
 ;;   (qualified      "I" "c")    -> body of const-def "c" in interface iface-subst["I"]
 
@@ -180,9 +179,11 @@
   (cond
    ((not (pair? sexp)) sexp)
 
-   ;; (ident "X")
-   ((and (eq? (car sexp) 'ident) (string? (cadr sexp)))
-    (let ((p (assoc (cadr sexp) value-subst)))
+   ;; (id sym)
+   ((eq? (car sexp) 'id)
+    (let* ((raw (cadr sexp))
+           (name (if (symbol? raw) (symbol->string raw) raw))
+           (p (assoc name value-subst)))
       (if p (cdr p) sexp)))
 
    ;; (named-type "X") — rare: value-formal used as a type position.
@@ -304,7 +305,7 @@
           ((param-nat param-int)
            (let ((val (cast3c-eval-actual actual)))
              (loop (cdr fs) (cdr as)
-                   (cons (cons name (list 'int-lit val)) vs)
+                   (cons (cons name val) vs)
                    is)))
           ((param-bool)
            (let ((val (cast3c-eval-actual actual)))
@@ -401,8 +402,9 @@
                          ((and (pair? raw-gen)
                                (eq? (car raw-gen) 'instantiated-type)
                                (pair? (cadr raw-gen))
-                               (eq? (car (cadr raw-gen)) 'ident))
-                          (cadr (cadr raw-gen)))
+                               (eq? (car (cadr raw-gen)) 'id))
+                          (let ((n (cadr (cadr raw-gen))))
+                            (if (symbol? n) (symbol->string n) n)))
                          (else (error "cast3c-expand-inst: unexpected generic format: " raw-gen))))
          (actuals-clause (cond
                           ;; Old format: 4th element is (actuals ...)

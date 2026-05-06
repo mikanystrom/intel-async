@@ -38,12 +38,8 @@
 (define (stmt-arg1 s) (cadr s))
 (define (stmt-arg2 s) (caddr s))
 
-;; --- var-decl: (var-decl NAME TYPE) ---
-(define (var-decl-name s) (cadr s))
-(define (var-decl-type s) (caddr s))
-
-;; --- var-decl-init: (var-decl-init NAME TYPE INIT) ---
-(define (var-decl-init-val s) (cadddr s))
+;; --- var1: (var1 (decl1 (id name) type)) ---
+;; Parser now emits var1/decl1 directly; no more var-decl/var-decl-init.
 
 ;; --- guard: (guard COND-EXPR BODY...) ---
 (define (guard-expr g) (cadr g))
@@ -70,14 +66,15 @@
 ;; --- Unary expression: (OP ARG) ---
 (define (unop-arg e) (cadr e))
 
-;; --- ident: (ident NAME) ---
-(define (ident-name e) (cadr e))
+;; --- id: (id NAME) ---
+(define (id-name e) (cadr e))
 
 ;; --- qualified: (qualified INTF MEMBER) ---
 (define (qualified-intf e) (cadr e))
 (define (qualified-member e) (caddr e))
 
-;; --- Literal: (int-lit VALUE) / (hex-lit VALUE) / (bool-lit VALUE) / (string-lit VALUE) ---
+;; --- Literal: (bool-lit VALUE) / (string-lit VALUE) ---
+;; Note: int-lit and hex-lit are now bare numbers.
 (define (lit-value e) (cadr e))
 
 ;; --- call: (call NAME ARGS...) ---
@@ -173,10 +170,10 @@
         (case tag
 
           ;; --- Composition ---
-          ((seq)
+          ((sequence)
            `(sequence ,@(map convert-stmt-to-csp (cdr stmt))))
 
-          ((par)
+          ((par parallel)
            `(parallel ,@(map convert-stmt-to-csp (cdr stmt))))
 
           ;; --- Communication ---
@@ -193,28 +190,14 @@
            `(assign ,(convert-expr-to-csp (stmt-arg1 stmt))
                     ,(convert-expr-to-csp (stmt-arg2 stmt))))
 
-          ;; --- Variable declarations ---
-          ((var-decl)
-           ;; (var-decl "name" type) → (var1 (decl1 name type))
-           (let ((name (string->symbol (var-decl-name stmt)))
-                 (ty   (convert-type-to-csp (var-decl-type stmt))))
-             `(var1 (decl1 (id ,name) ,ty))))
-
-          ((var-decl-init)
-           ;; (var-decl-init "name" type expr)
-           ;;   → (sequence (var1 (decl1 name type)) (assign (id name) expr))
-           (let ((name (string->symbol (var-decl-name stmt)))
-                 (ty   (convert-type-to-csp (var-decl-type stmt)))
-                 (init (convert-expr-to-csp (var-decl-init-val stmt))))
-             `(sequence
-                (var1 (decl1 (id ,name) ,ty))
-                (assign (id ,name) ,init))))
+          ;; --- Variable declarations (new format: var1/decl1) ---
+          ((var1)
+           ;; Already in new format, pass through
+           stmt)
 
           ;; --- Selection ---
-          ((sel)
-           ;; (sel (guard g1 body1...) (guard g2 body2...) ...)
-           ;;   → (nondet-if (g1 body1) (g2 body2) ...)
-           ;; Use nondet-if as default; cspc will handle it.
+          ((nondet-if)
+           ;; Already in new format, convert children
            (let ((guards (cdr stmt)))
              `(nondet-if
                ,@(map (lambda (gc)
@@ -230,16 +213,33 @@
                             gc))
                       guards))))
 
+          ((if)
+           ;; Deterministic selection — convert to if
+           (let ((guards (cdr stmt)))
+             `(if
+               ,@(map (lambda (gc)
+                        (if (and (pair? gc) (eq? (car gc) 'guard))
+                            (let* ((cond-expr (convert-expr-to-csp (guard-expr gc)))
+                                   (body-stmts (guard-body gc))
+                                   (body (if (= (length body-stmts) 1)
+                                             (convert-stmt-to-csp (car body-stmts))
+                                             `(sequence
+                                                ,@(map convert-stmt-to-csp
+                                                       body-stmts)))))
+                              (list cond-expr body))
+                            gc))
+                      guards))))
+
           ;; --- Loop ---
           ((loop)
-           ;; (loop stmt ...) — check if body is a sel (→ do pattern)
+           ;; (loop stmt ...) — check if body is a nondet-if (→ do pattern)
            (let ((body (cdr stmt)))
              (if (and (= (length body) 1)
                       (pair? (car body))
-                      (eq? (car (car body)) 'sel))
-                 ;; loop wrapping sel → cspc "do" pattern
+                      (memq (car (car body)) '(nondet-if if)))
+                 ;; loop wrapping selection → cspc "do" pattern
                  (let ((sel-body (convert-stmt-to-csp (car body))))
-                   ;; sel-body is (nondet-if ...), convert to nondet-do
+                   ;; sel-body is (nondet-if ...) or (if ...), convert to nondet-do/do
                    (if (and (pair? sel-body)
                             (eq? (car sel-body) 'nondet-if))
                        `(nondet-do ,@(cdr sel-body))
@@ -314,8 +314,11 @@
       (case tag
 
         ;; --- Identifier ---
-        ((ident)
-         `(id ,(string->symbol (ident-name expr))))
+        ((id)
+         ;; Already in new format — ensure symbol
+         (let ((n (id-name expr)))
+           (if (symbol? n) expr
+               `(id ,(string->symbol n)))))
 
         ;; --- Qualified name ---
         ((qualified)
@@ -324,8 +327,8 @@
                 (string-append (qualified-intf expr) "." (qualified-member expr)))))
 
         ;; --- Literals ---
-        ((int-lit)  (lit-value expr))
-        ((hex-lit)  (lit-value expr))
+        ;; Note: int-lit and hex-lit are now bare numbers, handled
+        ;; by the (not (pair? expr)) check above.
         ((bool-lit)
          (let ((v (lit-value expr)))
            (cond ((eq? v 'true)  #t)

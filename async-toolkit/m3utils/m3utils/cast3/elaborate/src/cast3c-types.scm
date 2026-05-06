@@ -206,21 +206,16 @@
     ;; Default
     (else ty)))
 
-;; Extract an integer literal value from (int-lit N) or a bare number.
+;; Extract an integer literal value from a bare number.
 (define (extract-int-lit expr)
   (cond
     ((number? expr) expr)
-    ((and (pair? expr) (eq? (car expr) 'int-lit)
-          (> (length expr) 1))
-     (cadr expr))
     (else #f)))
 
-;; Extract a value from an expression (int-lit, ident, or bare number).
+;; Extract a value from an expression (bare number or other).
 (define (extract-value expr)
   (cond
     ((number? expr) expr)
-    ((and (pair? expr) (eq? (car expr) 'int-lit))
-     (cadr expr))
     (else expr)))
 
 

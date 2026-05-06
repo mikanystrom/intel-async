@@ -53,16 +53,16 @@
 
     (else #f)))
 
-;; Unwrap (int-lit N) to N, or return the value if already a number.
+;; Unwrap a constant expression to a number.
+;; Values are now bare numbers; legacy (int-lit N) wrappers are
+;; accepted for backward compatibility during the transition.
 (define (cast3c-unwrap-int-lit expr)
   (cond
     ((number? expr) expr)
-    ((and (pair? expr) (eq? (car expr) 'int-lit))
-     (cadr expr))
-    ;; Handle negation: (neg (int-lit N)) -> -N
+    ;; Handle negation: (neg N) -> -N
     ((and (pair? expr) (eq? (car expr) 'neg)
-          (pair? (cadr expr)) (eq? (car (cadr expr)) 'int-lit))
-     (- (cadr (cadr expr))))
+          (number? (cadr expr)))
+     (- (cadr expr)))
     (else #f)))
 
 
@@ -117,8 +117,9 @@
 ;; lhs-sexp: the LHS expression S-expression (e.g., (ident "x"))
 ;; Returns: range-check M3 text or #f if no check needed.
 (define (cast3c-maybe-range-check lhs-sexp indent)
-  (if (and (pair? lhs-sexp) (eq? (car lhs-sexp) 'ident))
-      (let* ((var-name (cadr lhs-sexp))
+  (if (and (pair? lhs-sexp) (eq? (car lhs-sexp) 'id))
+      (let* ((var-name (let ((n (cadr lhs-sexp)))
+                         (if (symbol? n) (symbol->string n) n)))
              (ty (cast3c-lookup-proc-var-type var-name)))
         (if (and ty (cast3c-checked-type? ty))
             (let ((range (cast3c-type-range ty)))

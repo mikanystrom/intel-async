@@ -182,11 +182,11 @@
 ;; (get-channel-type-inner ct) = (cadr ct) for (channel-type INNER)
 (define (get-channel-type-inner ct) (cadr ct))
 
-;; Literal value nodes: (int-lit N), (hex-lit N), (bool-lit sym)
-;; (get-lit-value node) = (cadr node) for (int-lit VALUE)
+;; Literal value nodes: bare numbers now; legacy (int-lit N) accepted.
+;; (get-lit-value node) = (cadr node) for legacy (int-lit VALUE)
 (define (get-lit-value node) (cadr node))
 
-;; ident node: (ident "name")
+;; ident node: legacy (ident "name") — now superseded by (id sym)
 ;; (get-ident-name node) = (cadr node) for (ident NAME)
 (define (get-ident-name node) (cadr node))
 
@@ -351,8 +351,6 @@
 (define (cast3c-extract-slack-value expr)
   (cond
     ((number? expr) expr)
-    ((and (pair? expr) (eq? (sexp-tag expr) 'int-lit)) (get-lit-value expr))
-    ((and (pair? expr) (eq? (sexp-tag expr) 'hex-lit)) (get-lit-value expr))
     (else (error (string-append "cast3c-topology: slack is not a constant; "
                                 "elaborator must reduce it first")))))
 
@@ -368,11 +366,12 @@
      (get-named-type-name type-expr))
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'process-type))
      #f)  ;; inline process-type — caller uses source-intf
-    ;; Old format: (field-access (ident "Fetch") "T")
+    ;; Old format: (field-access (id Fetch) "T")
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'field-access))
      (let ((base (get-field-access-base type-expr)))
-       (if (and (pair? base) (eq? (sexp-tag base) 'ident))
-           (get-ident-name base)
+       (if (and (pair? base) (eq? (sexp-tag base) 'id))
+           (let ((n (get-id-name base)))
+             (if (symbol? n) (symbol->string n) n))
            (stringify base))))
     ;; New format: (member-access (id Fetch) T)
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'member-access))
@@ -384,10 +383,7 @@
     ;; (instantiated-type type-expr (actuals ...))
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'instantiated-type))
      (cast3c-instance-proc-name (get-instantiated-type-base type-expr)))
-    ;; Old format: bare ident
-    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'ident))
-     (get-ident-name type-expr))
-    ;; New format: (id sym)
+    ;; (id sym) — bare identifier reference
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'id))
      (let ((n (get-id-name type-expr)))
        (if (symbol? n) (symbol->string n) n)))
@@ -411,8 +407,6 @@
 ;; (int-lit N) -> strap (returns #f, handled by caller)
 (define (cast3c-resolve-binding expr)
   (cond
-    ((and (pair? expr) (eq? (sexp-tag expr) 'ident))
-     (get-ident-name expr))
     ((and (pair? expr) (eq? (sexp-tag expr) 'id))
      (let ((n (get-id-name expr)))
        (if (symbol? n) (symbol->string n) n)))
@@ -434,10 +428,6 @@
   (cond
     ((number? expr) expr)
     ((boolean? expr) (if expr 1 0))
-    ((and (pair? expr) (eq? (sexp-tag expr) 'int-lit))
-     (get-lit-value expr))
-    ((and (pair? expr) (eq? (sexp-tag expr) 'hex-lit))
-     (get-lit-value expr))
     ((and (pair? expr) (eq? (sexp-tag expr) 'bool-lit))
      (if (eq? (get-lit-value expr) 'true) 1 0))
     (else #f)))

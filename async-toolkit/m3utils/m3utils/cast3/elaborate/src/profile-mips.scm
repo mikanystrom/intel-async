@@ -23,7 +23,7 @@
   (if (pair? expr)
       (let ((tag (car expr)))
         (cond
-          ((eq? tag 'ident) (set! *prof-env-lookup-count* (+ *prof-env-lookup-count* 1)))
+          ((memq tag '(ident id)) (set! *prof-env-lookup-count* (+ *prof-env-lookup-count* 1)))
           ((eq? tag 'array-access) (set! *prof-array-access-count* (+ *prof-array-access-count* 1)))
           ((eq? tag 'call) (set! *prof-proc-call-count* (+ *prof-proc-call-count* 1))))))
   (*profiled-eval-expr* expr env channels))
@@ -34,7 +34,7 @@
   (if (pair? stmt)
       (let ((tag (car stmt)))
         (cond
-          ((or (eq? tag 'sel) (eq? tag 'det-sel))
+          ((memq tag '(sel det-sel if nondet-if))
            (set! *prof-sel-count* (+ *prof-sel-count* 1))))))
   (*profiled-interp-stmt* stmt env channels trace))
 

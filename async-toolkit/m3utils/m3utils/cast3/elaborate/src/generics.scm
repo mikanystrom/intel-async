@@ -207,10 +207,11 @@
              ((param-nat param-int param-bool)
               ;; Accept raw values (numbers, booleans)
               ;; Also accept sexp (int-lit value) and extract
+              ;; New format: bare numbers (no int-lit wrapper)
               (cond
                ((number? actual) actual)
                ((boolean? actual) actual)
-               ((and (pair? actual) (eq? (sexp-tag actual) 'int-lit))
+               ((and (pair? actual) (memq (sexp-tag actual) '(int-lit hex-lit)))
                 (get-lit-value actual))
                ((and (pair? actual) (eq? (sexp-tag actual) 'bool-lit))
                 (get-lit-value actual))
@@ -274,9 +275,10 @@
            (resolved (env-lookup-local-formal name formals subst-env)))
       (if resolved resolved sexp)))
 
-   ;; ident: might be a value param name
-   ((eq? (sexp-tag sexp) 'ident)
-    (let* ((name (get-ident-name sexp))
+   ;; ident / id: might be a value param name
+   ((memq (sexp-tag sexp) '(ident id))
+    (let* ((raw-name (cadr sexp))
+           (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
            (resolved (env-lookup-local-formal name formals subst-env)))
       (if resolved resolved sexp)))
 

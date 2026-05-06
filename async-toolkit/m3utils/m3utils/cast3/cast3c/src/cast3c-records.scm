@@ -116,17 +116,11 @@
       ((not (pair? (car rest))) (loop (cdr rest)))
       ((eq? (caar rest) 'position)
        (let ((n (cadar rest)))
-         (cond
-           ((number? n) n)
-           ((and (pair? n) (eq? (car n) 'int-lit)) (cadr n))
-           (else n))))
+         (if (number? n) n n)))
       ((eq? (caar rest) 'bits)
        ;; (bits HI LO) — LO is the LSB offset
        (let ((lo (caddar rest)))
-         (cond
-           ((number? lo) lo)
-           ((and (pair? lo) (eq? (car lo) 'int-lit)) (cadr lo))
-           (else lo))))
+         (if (number? lo) lo lo)))
       (else (loop (cdr rest))))))
 
 ;; Compute field layout from a list of (field "name" type-expr ...) nodes.
@@ -247,26 +241,13 @@
     (if p (cdr p) #f)))
 
 ;; Evaluate a constant expression (for type widths).
-;; Handles both old format (int-lit, ident, div, add, sub, mul, exp)
-;; and new format (bare numbers, (id sym), +, -, *, /, %, **).
+;; Handles bare numbers, (id sym), and arithmetic operators
+;; (+, -, *, /, %, **).
 (define (cast3c-eval-const-expr expr)
   (cond
     ((number? expr) expr)
     ((not (pair? expr)) #f)
-    ;; Old format: (int-lit N), (hex-lit N)
-    ((eq? (car expr) 'int-lit) (cadr expr))
-    ((eq? (car expr) 'hex-lit) (cadr expr))
-    ;; Old format: (ident "name")
-    ((eq? (car expr) 'ident)
-     (let* ((name (if (symbol? (cadr expr))
-                      (symbol->string (cadr expr))
-                      (cadr expr)))
-            (c (assoc name *cast3c-constants*)))
-       (if (and c (number? (cdr c))) (cdr c)
-           ;; Try type-width table
-           (let ((w (assoc name *cast3c-type-widths*)))
-             (if w (cdr w) #f)))))
-    ;; New format: (id sym)
+    ;; (id sym) — identifier reference
     ((eq? (car expr) 'id)
      (let* ((name (if (symbol? (cadr expr))
                       (symbol->string (cadr expr))
@@ -275,7 +256,7 @@
        (if (and c (number? (cdr c))) (cdr c)
            (let ((w (assoc name *cast3c-type-widths*)))
              (if w (cdr w) #f)))))
-    ;; Both old and new format operators
+    ;; Arithmetic operators
     ((memq (car expr) '(div add sub mul exp / + - * ** %))
      (let ((a (cast3c-eval-const-expr (cadr expr)))
            (b (cast3c-eval-const-expr (caddr expr))))
@@ -298,7 +279,7 @@
     ((not (pair? ty)) 32)
 
     ;; Named type: resolve through type-defs table
-    ((memq (car ty) '(named-type id ident))
+    ((memq (car ty) '(named-type id))
      (let* ((raw (cadr ty))
             (name (if (symbol? raw) (symbol->string raw) raw))
             (td (assoc name *cast3c-type-defs-table*)))
@@ -324,51 +305,43 @@
     ;; New format: (string #f) → not fixed-width
     ((eq? (car ty) 'string) -1)
 
-    ;; bits[N]: (bits-type (int-lit N)) or (bits-type expr)
+    ;; bits[N]: (bits-type N) or (bits-type expr)
     ((eq? (car ty) 'bits-type)
      (let ((w (cadr ty)))
-       (cond ((and (pair? w) (eq? (car w) 'int-lit)) (cadr w))
-             ((number? w) w)
+       (cond ((number? w) w)
              (else (let ((ev (cast3c-eval-const-expr w)))
                      (if (number? ev) ev 32))))))
 
-    ;; sbits[N]: (sbits-type (int-lit N))
+    ;; sbits[N]: (sbits-type N)
     ((eq? (car ty) 'sbits-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
-         (if (number? (cadr ty)) (cadr ty) 32)))
+     (let ((w (cadr ty)))
+       (if (number? w) w 32)))
 
     ;; Unbounded types: no fixed width
     ((memq (car ty) '(nat-unbounded int-unbounded)) #f)
 
-    ;; nat[N]: (nat-sugar-type (int-lit N))
+    ;; nat[N]: (nat-sugar-type N)
     ((eq? (car ty) 'nat-sugar-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
-         (if (number? (cadr ty)) (cadr ty) 32)))
+     (let ((w (cadr ty)))
+       (if (number? w) w 32)))
 
-    ;; int[N]: (int-sugar-type (int-lit N))
+    ;; int[N]: (int-sugar-type N)
     ((eq? (car ty) 'int-sugar-type)
-     (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-         (cadr (cadr ty))
-         (if (number? (cadr ty)) (cadr ty) 32)))
+     (let ((w (cadr ty)))
+       (if (number? w) w 32)))
 
     ;; nat[lo..hi]: (nat-type lo hi)
     ((eq? (car ty) 'nat-type)
-     (let ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                   (cadr (cadr ty)) (cadr ty)))
-           (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
-                   (cadr (caddr ty)) (caddr ty))))
+     (let ((lo (cadr ty))
+           (hi (caddr ty)))
        (if (and (number? lo) (number? hi))
            (cast3c-ceiling-log2 (+ hi 1))
            32)))
 
     ;; int[lo..hi]: (int-type lo hi)
     ((eq? (car ty) 'int-type)
-     (let ((lo (if (and (pair? (cadr ty)) (eq? (car (cadr ty)) 'int-lit))
-                   (cadr (cadr ty)) (cadr ty)))
-           (hi (if (and (pair? (caddr ty)) (eq? (car (caddr ty)) 'int-lit))
-                   (cadr (caddr ty)) (caddr ty))))
+     (let ((lo (cadr ty))
+           (hi (caddr ty)))
        (if (and (number? lo) (number? hi))
            (cast3c-signed-width lo hi)
            32)))
@@ -383,8 +356,7 @@
     ((eq? (car ty) 'string-type) -1)
 
     ;; Named type: look up in the type-widths table
-    ;; Also handle (ident "name") and (id sym) — parser format for named types.
-    ((memq (car ty) '(named-type ident id))
+    ((memq (car ty) '(named-type id))
      (let* ((raw-name (cadr ty))
             (name (cond ((symbol? raw-name) (symbol->string raw-name))
                         ((string? raw-name) raw-name)
@@ -415,13 +387,13 @@
        (apply + (map (lambda (f) (cast3c-resolve-type-width (caddr f)))
                      fields))))
 
-    ;; Represents type: width from encoding of the underlying enum
+    ;; Represents type: width from encoding
     ((eq? (car ty) 'represents-type)
      (let* ((inner (cadr ty))
             (encoding (caddr ty))
             (inner-name (cond
                          ((string? inner) inner)
-                         ((and (pair? inner) (memq (car inner) '(ident id named-type)))
+                         ((and (pair? inner) (memq (car inner) '(id named-type)))
                           (let ((n (cadr inner)))
                             (if (symbol? n) (symbol->string n) n)))
                          (else #f)))
@@ -461,10 +433,8 @@
             (lo-node (car bounds))
             (hi-node (cadr bounds))
             (elem    (caddr bounds))
-            (lo (if (and (pair? lo-node) (eq? (car lo-node) 'int-lit))
-                    (cadr lo-node) lo-node))
-            (hi (if (and (pair? hi-node) (eq? (car hi-node) 'int-lit))
-                    (cadr hi-node) hi-node))
+            (lo lo-node)
+            (hi hi-node)
             (elem-width (cast3c-resolve-type-width elem)))
        (if (and (number? lo) (number? hi) (number? elem-width))
            (* elem-width (+ 1 (- hi lo)))
@@ -729,9 +699,8 @@
                        ((and (pair? base-type) (eq? (car base-type) 'enum-type))
                         (cdr base-type))
                        ((and (pair? base-type)
-                             (memq (car base-type) '(named-type ident id)))
+                             (memq (car base-type) '(named-type id)))
                         ;; Look up the enum in the registry
-                        ;; Parser uses (ident "name") or (id sym), elaborator uses (named-type "name")
                         (let* ((raw-name (cadr base-type))
                                (name (cond ((symbol? raw-name) (symbol->string raw-name))
                                            (else raw-name)))

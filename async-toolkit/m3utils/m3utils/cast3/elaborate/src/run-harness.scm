@@ -33,7 +33,7 @@
        ;; If single stmt, return it; if multiple, wrap in seq
        (let ((stmts (cdr (car blocks))))
          (if (= (length stmts) 1) (car stmts)
-             (cons 'seq stmts))))
+             (cons 'sequence stmts))))
       (else (loop (cdr blocks))))))
 
 ;; ====================================================================
@@ -123,30 +123,30 @@
 ;; into a (seq ...) form, after all var-decl/var-decl-init statements
 ;; but before the first non-decl statement.
 (define (inject-foreign-call-after-decls body hex-path arr-name)
-  (if (and (pair? body) (eq? (car body) 'seq))
+  (if (and (pair? body) (memq (car body) '(seq sequence)))
       (let split ((stmts (cdr body)) (decls '()))
         (cond
           ((null? stmts)
            ;; All decls, inject at end
-           (cons 'seq (append (reverse decls)
+           (cons 'sequence (append (reverse decls)
                               (list (list 'foreign-call "read_hex_file"
                                           (list 'string-lit hex-path)
-                                          (list 'ident arr-name))))))
+                                          (list 'id (string->symbol arr-name)))))))
           ((and (pair? (car stmts))
-                (memq (car (car stmts)) '(var-decl var-decl-init)))
+                (memq (car (car stmts)) '(var-decl var-decl-init var1)))
            (split (cdr stmts) (cons (car stmts) decls)))
           (else
            ;; First non-decl: inject before it
-           (cons 'seq (append (reverse decls)
+           (cons 'sequence (append (reverse decls)
                               (list (list 'foreign-call "read_hex_file"
                                           (list 'string-lit hex-path)
-                                          (list 'ident arr-name)))
+                                          (list 'id (string->symbol arr-name))))
                               stmts)))))
       ;; Not a seq — wrap in seq with the foreign-call first
-      (list 'seq
+      (list 'sequence
             (list 'foreign-call "read_hex_file"
                   (list 'string-lit hex-path)
-                  (list 'ident arr-name))
+                  (list 'id (string->symbol arr-name)))
             body)))
 
 ;; ====================================================================
@@ -160,10 +160,12 @@
   (cond
     ((not (pair? sexp)) sexp)
     ;; (ident "name") — check if it's a port name to rename
-    ((and (eq? (car sexp) 'ident)
-          (string? (cadr sexp)))
-     (let ((m (assoc (cadr sexp) mapping)))
-       (if m `(ident ,(cdr m)) sexp)))
+    ((and (memq (car sexp) '(ident id))
+          (let ((n (cadr sexp))) (string? (if (symbol? n) (symbol->string n) n))))
+     (let* ((raw (cadr sexp))
+            (name (if (symbol? raw) (symbol->string raw) raw))
+            (m (assoc name mapping)))
+       (if m (list 'id (string->symbol (cdr m))) sexp)))
     ;; Recurse
     (else (map (lambda (x) (rename-ports x mapping)) sexp))))
 

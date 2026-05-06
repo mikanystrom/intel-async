@@ -84,8 +84,8 @@
                        (lambda (item)
                          (if (and (pair? item) (eq? (sexp-tag item) 'const-def))
                              (let ((val-expr (caddr item)))
-                               (if (and (pair? val-expr) (eq? (sexp-tag val-expr) 'ident))
-                                   (let ((ref-name (cadr val-expr)))
+                               (if (and (pair? val-expr) (memq (sexp-tag val-expr) '(ident id)))
+                                   (let ((ref-name (let ((n (cadr val-expr))) (if (symbol? n) (symbol->string n) n))))
                                      (if (find (lambda (ip) (string=? (cadr ip) ref-name))
                                                intf-params)
                                          (elab-error (string-append
@@ -140,9 +140,7 @@
                                 ;; New format: extract from (instantiated-type (ident "X") (actuals ...))
                                 ;; or (instantiated-type (id X) (actuals ...))
                                 (let ((id-node (cadr raw-third)))
-                                  (cond ((and (pair? id-node) (eq? (sexp-tag id-node) 'ident))
-                                         (cadr id-node))
-                                        ((and (pair? id-node) (eq? (sexp-tag id-node) 'id))
+                                  (cond ((and (pair? id-node) (memq (sexp-tag id-node) '(ident id)))
                                          (let ((n (cadr id-node)))
                                            (if (symbol? n) (symbol->string n) n)))
                                         (else id-node)))
@@ -213,8 +211,10 @@
                                          (env-lookup global-env
                                                      (if (string? actual) actual
                                                          (if (and (pair? actual)
-                                                                  (eq? (sexp-tag actual) 'ident))
-                                                             (cadr actual) ""))))))
+                                                                  (memq (sexp-tag actual) '(ident id)))
+                                                             (let ((n (cadr actual)))
+                                                               (if (symbol? n) (symbol->string n) n))
+                                                             ""))))))
                              (if (and ir (interface-record? ir))
                                  (env-import! subst-env ir name)
                                  (env-bind! subst-env name actual)))))
@@ -655,10 +655,12 @@
                                                   (if (and (pair? proc-type)
                                                            (eq? (sexp-tag proc-type) 'named-type))
                                                       (cadr proc-type) #f)
-                                                  ;; (ident name) — direct AST node
+                                                  ;; (ident name) or (id name) — direct AST node
                                                   (if (and (pair? proc-type)
-                                                           (eq? (sexp-tag proc-type) 'ident))
-                                                      (cadr proc-type) #f)
+                                                           (memq (sexp-tag proc-type) '(ident id)))
+                                                      (let ((n (cadr proc-type)))
+                                                        (if (symbol? n) (symbol->string n) n))
+                                                      #f)
                                                   (let ((si (find-clause 'source-intf (cdddr item))))
                                                     (if si (cadr si) #f)))))
                                          ;; Ensure we have a string, not an AST node

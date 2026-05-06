@@ -6,6 +6,19 @@ IMPORT Text, Fmt, Word;
 PROCEDURE Q(s : TEXT) : TEXT =
   BEGIN RETURN "\"" & s & "\"" END Q;
 
+(* Strip surrounding double-quotes from a quoted name.
+   "x" → x, bare text passes through unchanged. *)
+PROCEDURE StripQ(s : TEXT) : TEXT =
+  VAR len := Text.Length(s);
+  BEGIN
+    IF len >= 2
+       AND Text.GetChar(s, 0) = '"'
+       AND Text.GetChar(s, len - 1) = '"' THEN
+      RETURN Text.Sub(s, 1, len - 2)
+    END;
+    RETURN s
+  END StripQ;
+
 (* Extract the bare name from a qualified_name S-expression.
    Handles:
      "NAME"                              -> NAME
@@ -181,16 +194,32 @@ PROCEDURE ExpandFormalsDefault(names, dir, typeExpr, defaultExpr : TEXT) : TEXT 
   END ExpandFormalsDefault;
 
 PROCEDURE ExpandVarDecls(names, typeExpr : TEXT) : TEXT =
-  VAR r := ""; len := Text.Length(names); start := 0;
+  VAR r := ""; len := Text.Length(names); start := 0; nm : TEXT;
   BEGIN
     FOR i := 0 TO len - 1 DO
       IF Text.GetChar(names, i) = '\001' THEN
-        r := Seq(r, "(var-decl " & Text.Sub(names, start, i - start) & " " & typeExpr & ")");
+        nm := StripQ(Text.Sub(names, start, i - start));
+        r := Seq(r, "(var1 (decl1 (id " & nm & ") " & typeExpr & " none))");
         start := i + 1
       END
     END;
-    RETURN Seq(r, "(var-decl " & Text.Sub(names, start) & " " & typeExpr & ")")
+    nm := StripQ(Text.Sub(names, start));
+    RETURN Seq(r, "(var1 (decl1 (id " & nm & ") " & typeExpr & " none))")
   END ExpandVarDecls;
+
+PROCEDURE ExpandVarDeclInits(names, typeExpr, initExpr : TEXT) : TEXT =
+  VAR r := ""; len := Text.Length(names); start := 0; nm : TEXT;
+  BEGIN
+    FOR i := 0 TO len - 1 DO
+      IF Text.GetChar(names, i) = '\001' THEN
+        nm := StripQ(Text.Sub(names, start, i - start));
+        r := Seq(r, "(var1 (decl1 (id " & nm & ") " & typeExpr & " none)) (assign (id " & nm & ") " & initExpr & ")");
+        start := i + 1
+      END
+    END;
+    nm := StripQ(Text.Sub(names, start));
+    RETURN Seq(r, "(var1 (decl1 (id " & nm & ") " & typeExpr & " none)) (assign (id " & nm & ") " & initExpr & ")")
+  END ExpandVarDeclInits;
 
 PROCEDURE ExpandPortGroup(prefixes, typeExpr : TEXT) : TEXT =
   VAR r := ""; len := Text.Length(prefixes); start := 0;
@@ -482,7 +511,7 @@ decl: { val : TEXT; }
   type_opaque { $$.val := "    (type-opaque " & Q($1) & " " & $2 & ")" }
   const       { $$.val := "    (const-def " & Q($1) & " " & $2 & ")" }
   var_decl    { $$.val := "    " & ExpandVarDecls($1, $2) }
-  var_decl_init { $$.val := "    (var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  var_decl_init { $$.val := "    " & ExpandVarDeclInits($1, $2, $3) }
   reveal_proc { $$.val := "    (reveal " & $1 & " (process\n" & $2 & "))" }
   reveal_proc_ports { $$.val := "    (reveal " & $1 & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & $1 & " " & $2 & ")" }
@@ -831,7 +860,7 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   pragma            { $$.val := "(pragma " & Q($1) & " (" & $2 & "))"; $$.cnt := 1 }
   print             { $$.val := "(eval (apply (id print) " & $1 & "))"; $$.cnt := 1 }
   sel               { IF $1.cnt = 2 THEN $$.val := "(if\n" & $1 & ")" ELSE $$.val := "(nondet-if\n" & $1 & ")" END; $$.cnt := 1 }
-  simple_if         { $$.val := "(if\n" & $1 & "\n          (else-guard (skip)))"; $$.cnt := 1 }
+  simple_if         { $$.val := "(if\n" & $1 & "\n          (else skip))"; $$.cnt := 1 }
   loop              { $$.val := "(do\n          " & $1 & ")"; $$.cnt := 1 }
   loop_guarded      { IF $1.cnt = 1 THEN $$.val := "(nondet-do\n" & $1 & ")" ELSE $$.val := "(do\n" & $1 & ")" END; $$.cnt := 1 }
   paren             { $$.val := $1; $$.cnt := 1 }
@@ -842,8 +871,8 @@ chp_atomic: { val : TEXT; cnt : INTEGER; }
   chp_elab_par_loop { $$.val := "(parallel-loop " & Q($1) & " " & $2 & " " & $3 & ")"; $$.cnt := 1 }
   chp_repl_det      { IF $3.cnt = 2 THEN $$.val := "(repl-if " & Q($1) & " " & $2 & "\n" & $3 & ")" ELSE $$.val := "(repl-nondet-if " & Q($1) & " " & $2 & "\n" & $3 & ")" END; $$.cnt := 1 }
   chp_repl_nondet   { $$.val := "(repl-nondet-if " & Q($1) & " " & $2 & "\n" & $3 & ")"; $$.cnt := 1 }
-  chp_block         { $$.val := "(chp-block " & $1 & ")"; $$.cnt := 1 }
-  chp_var_block     { $$.val := "(chp-block (sequence " & $1 & " " & $2 & "))"; $$.cnt := 1 }
+  chp_block         { $$.val := $1; $$.cnt := 1 }
+  chp_var_block     { $$.val := "(sequence " & $1 & " " & $2 & ")"; $$.cnt := 1 }
 
 chp_lval_suffix: { val : TEXT; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }
@@ -870,9 +899,9 @@ var_block_items: { val : TEXT; }
 
 var_block_item: { val : TEXT; }
   plain        { $$.val := ExpandVarDecls($1, $2) }
-  init         { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  init         { $$.val := ExpandVarDeclInits($1, $2, $3) }
   with_var     { $$.val := ExpandVarDecls($1, $2) }
-  with_var_init { $$.val := "(var-decl-init " & $1 & " " & $2 & " " & $3 & ")" }
+  with_var_init { $$.val := ExpandVarDeclInits($1, $2, $3) }
   infer         { $$.val := "(var-decl-infer " & $1 & " " & $2 & ")" }
   with_var_infer { $$.val := "(var-decl-infer " & $1 & " " & $2 & ")" }
   ghost         { $$.val := "(ghost-var-decl " & $1 & " " & $2 & ")" }

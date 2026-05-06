@@ -212,7 +212,7 @@
   (cond
     ((not (pair? stmt)) (list (mg-add-place! mg (mg-fresh-id "p")) "??"))
 
-    ((eq? (car stmt) 'seq)
+    ((memq (car stmt) '(seq sequence))
      ;; Sequential: chain sub-translations, but detect independent
      ;; consecutive statements and fork them (parallel scheduling).
      ;; Two consecutive stmts are independent if the second doesn't
@@ -245,8 +245,8 @@
 
     ((eq? (car stmt) 'send)
      ;; Send: one transition
-     (let* ((port-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident))
-                           (cadr (cadr stmt)) "?"))
+     (let* ((port-name (if (and (pair? (cadr stmt)) (memq (car (cadr stmt)) '(ident id)))
+                           (let ((n (cadr (cadr stmt)))) (if (symbol? n) (symbol->string n) n)) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "send:" port-name)))
@@ -257,10 +257,10 @@
 
     ((eq? (car stmt) 'recv)
      ;; Recv: one transition
-     (let* ((port-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident))
-                           (cadr (cadr stmt)) "?"))
-            (var-name  (if (and (pair? (caddr stmt)) (eq? (car (caddr stmt)) 'ident))
-                           (cadr (caddr stmt)) "?"))
+     (let* ((port-name (if (and (pair? (cadr stmt)) (memq (car (cadr stmt)) '(ident id)))
+                           (let ((n (cadr (cadr stmt)))) (if (symbol? n) (symbol->string n) n)) "?"))
+            (var-name  (if (and (pair? (caddr stmt)) (memq (car (caddr stmt)) '(ident id)))
+                           (let ((n (cadr (caddr stmt)))) (if (symbol? n) (symbol->string n) n)) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "recv:" port-name "->" var-name)))
@@ -271,8 +271,8 @@
 
     ((eq? (car stmt) 'assign)
      ;; Assign: one transition
-     (let* ((lhs-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'ident))
-                          (cadr (cadr stmt)) "?"))
+     (let* ((lhs-name (if (and (pair? (cadr stmt)) (memq (car (cadr stmt)) '(ident id)))
+                          (let ((n (cadr (cadr stmt)))) (if (symbol? n) (symbol->string n) n)) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "assign:" lhs-name)))
@@ -309,10 +309,10 @@
        (list p-in p-out)))
 
     ;; chp-block: unwrap and recurse
-    ((eq? (car stmt) 'chp-block)
+    ((memq (car stmt) '(chp-block sequence))
      (if (pair? (cdr stmt))
          (chp-translate! mg (if (> (length (cdr stmt)) 1)
-                                (cons 'seq (cdr stmt))
+                                (cons 'sequence (cdr stmt))
                                 (cadr stmt)))
          (let ((p (mg-add-place! mg (mg-fresh-id "p"))))
            (list p p))))
@@ -362,11 +362,11 @@
 (define (stmt-writes s)
   (if (not (pair? s)) '()
       (case (car s)
-        ((recv) (list (if (and (pair? (caddr s)) (eq? (car (caddr s)) 'ident))
-                         (cadr (caddr s)) "?")))
-        ((assign) (list (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'ident))
-                            (cadr (cadr s)) "?")))
-        ((var-decl var-decl-init) (list (cadr s)))
+        ((recv) (list (if (and (pair? (caddr s)) (memq (car (caddr s)) '(ident id)))
+                         (let ((n (cadr (caddr s)))) (if (symbol? n) (symbol->string n) n)) "?")))
+        ((assign) (list (if (and (pair? (cadr s)) (memq (car (cadr s)) '(ident id)))
+                            (let ((n (cadr (cadr s)))) (if (symbol? n) (symbol->string n) n)) "?")))
+        ((var-decl var-decl-init var1) (list (cadr s)))
         (else '()))))
 
 ;; Extract read variable names from a CHP statement
@@ -385,7 +385,8 @@
 (define (expr-reads expr)
   (cond
     ((not (pair? expr)) '())
-    ((eq? (car expr) 'ident) (list (cadr expr)))
+    ((memq (car expr) '(ident id))
+     (list (let ((n (cadr expr))) (if (symbol? n) (symbol->string n) n))))
     (else (apply append (map expr-reads (cdr expr))))))
 
 ;; Translate a group of independent statements as a fork/join
@@ -819,10 +820,11 @@
             (loop (append (cdr s) (cdr ss)) acc))
            (else (loop (cdr ss) acc)))))))
 
-;; Extract a name from a pragma argument: (ident "X") → "X", (int-lit N) → N
+;; Extract a name from a pragma argument: (id X) → "X", bare number → N
 (define (pragma-arg-value arg)
-  (cond ((and (pair? arg) (eq? (car arg) 'ident)) (cadr arg))
-        ((and (pair? arg) (eq? (car arg) 'int-lit)) (cadr arg))
+  (cond ((and (pair? arg) (memq (car arg) '(ident id)))
+         (let ((n (cadr arg))) (if (symbol? n) (symbol->string n) n)))
+        ((and (pair? arg) (memq (car arg) '(int-lit hex-lit))) (cadr arg))
         ((string? arg) arg)
         ((number? arg) arg)
         (else #f)))
