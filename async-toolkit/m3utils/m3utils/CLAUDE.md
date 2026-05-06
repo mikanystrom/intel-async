@@ -108,10 +108,13 @@ right so it can be built on tomorrow. NO SHORTCUTS.
 5. **No workarounds.** If the parser can't handle a construct, fix
    the parser. Do not ship ugly syntax. Every workaround becomes
    permanent debt.
-6. **Think before acting.** Do not churn out code to stay busy.
-   Every change must be correct, not just fast. If you are
-   unsure, stop and ask. Idle agents are better than agents
-   producing wrong code that has to be reverted.
+6. **Think before acting.** Every change must be correct, not
+   just fast. If you hit a design decision or something you
+   don't understand, stop and ask rather than guess.
+   But do not use this as an excuse to stop working. Complete
+   the task you were given. If one part is blocked, do the
+   parts that aren't. Do not stop after one item in a list
+   and ask for permission to continue.
 
 ## Platform Notes
 
