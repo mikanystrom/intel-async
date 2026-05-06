@@ -1605,8 +1605,8 @@
                                  (eq? (caar items) 'chp))
                             (cadar items))
                            (else (find (cdr items))))))
-             ;; Convert the CHP body
-             (body (cast3c-convert-stmt chp-body))
+             ;; Alpha-rename shadowed variables, then convert
+             (body (cast3c-convert-stmt (alpha-rename-block chp-body '())))
              ;; Build port definitions for cellinfo
              (port-defs
               (if (and (pair? ports-node) (eq? (car ports-node) 'ports))
@@ -1681,12 +1681,145 @@
 
   (let ((chp-body (find-chp-body sexp)))
     (if chp-body
-        (cast3c-convert-stmt chp-body)
+        (cast3c-convert-stmt (alpha-rename-block chp-body '()))
         (error "No CHP body found in cast3-file"))))
 
 
 ;; ===================================================================
-;; 7. Main entry point
+;; 7. Alpha-renaming for nested block scopes (#65)
+;; ===================================================================
+;;
+;; CHP-3 allows variable shadowing (M3 rule): a nested block can
+;; declare a variable with the same name as an ancestor scope.
+;; FCSP/cspc does NOT allow shadowing.  This pre-pass renames
+;; variables declared in inner scopes that collide with outer
+;; names by appending a unique suffix.
+;;
+;; The parser emits nested blocks as:
+;;   (sequence (var1 (decl1 (id x) TYPE none)) (sequence BODY))
+;; Nested var...begin...end becomes nested sequence chains with
+;; var1 declarations before the body.
+
+(define *alpha-rename-counter* 0)
+
+;; Generate a unique suffix for renamed variables.
+(define (alpha-rename-fresh-suffix)
+  (set! *alpha-rename-counter* (+ *alpha-rename-counter* 1))
+  (string-append "_s" (number->string *alpha-rename-counter*)))
+
+;; Rename all occurrences of old-sym to new-sym in a sexp tree.
+;; Handles (id SYM) references and (var1 (decl1 (id SYM) ...))
+;; declarations.  Does NOT recurse into chp-proc-def or
+;; chp-task-def bodies (separate compilation units).
+(define (alpha-rename-refs sexp old-sym new-sym)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ;; (id SYM) → (id NEW-SYM)
+    ((and (eq? (car sexp) 'id)
+          (eq? (cadr sexp) old-sym))
+     (list 'id new-sym))
+    ;; Do not recurse into procedure/task definitions
+    ((memq (car sexp) '(chp-proc-def chp-task-def func-def))
+     sexp)
+    ;; Recurse
+    (else (map (lambda (s) (alpha-rename-refs s old-sym new-sym))
+               sexp))))
+
+;; Walk a CHP statement tree and rename shadowed variables.
+;; outer-names: list of symbols declared in ancestor scopes.
+;; Returns the renamed sexp.
+(define (alpha-rename-block sexp outer-names)
+  (cond
+    ((not (pair? sexp)) sexp)
+
+    ;; Sequence: scan for var1 declarations and process the body.
+    ;; When a var1 is found, check if the name shadows an outer
+    ;; name.  If so, rename it and all references in the rest.
+    ((eq? (car sexp) 'sequence)
+     (let rename-seq ((items (cdr sexp))
+                      (current-names outer-names)
+                      (acc '()))
+       (if (null? items)
+           (cons 'sequence (reverse acc))
+           (let ((item (car items)))
+             (cond
+               ;; var1 declaration: check for shadowing
+               ((and (pair? item)
+                     (eq? (car item) 'var1)
+                     (pair? (cadr item))
+                     (eq? (car (cadr item)) 'decl1)
+                     (pair? (cadr (cadr item)))
+                     (eq? (car (cadr (cadr item))) 'id))
+                (let* ((old-sym (cadr (cadr (cadr item))))
+                       (shadows? (memq old-sym outer-names)))
+                  (if shadows?
+                      ;; Rename this variable
+                      (let* ((sfx (alpha-rename-fresh-suffix))
+                             (new-sym (string->symbol
+                                       (string-append
+                                        (symbol->string old-sym)
+                                        sfx)))
+                             ;; Rename the declaration
+                             (new-decl
+                              (list 'var1
+                                    (cons 'decl1
+                                          (cons (list 'id new-sym)
+                                                (cddr (cadr item))))))
+                             ;; Rename references in the rest of this sequence
+                             (rest-renamed
+                              (map (lambda (s)
+                                     (alpha-rename-refs s old-sym new-sym))
+                                   (cdr items))))
+                        ;; Continue with renamed rest, new name in scope
+                        (rename-seq rest-renamed
+                                    (cons new-sym current-names)
+                                    (cons new-decl acc)))
+                      ;; No shadowing: add name to scope, continue
+                      (rename-seq (cdr items)
+                                  (cons old-sym current-names)
+                                  (cons item acc)))))
+
+               ;; var-decl-init with same pattern
+               ((and (pair? item)
+                     (eq? (car item) 'var-decl-init))
+                (let* ((vname (cadr item))
+                       (old-sym (if (string? vname)
+                                    (string->symbol vname) vname))
+                       (shadows? (memq old-sym outer-names)))
+                  (if shadows?
+                      (let* ((sfx (alpha-rename-fresh-suffix))
+                             (new-sym (string->symbol
+                                       (string-append
+                                        (symbol->string old-sym) sfx)))
+                             (new-decl
+                              (cons 'var-decl-init
+                                    (cons (symbol->string new-sym)
+                                          (cddr item))))
+                             (rest-renamed
+                              (map (lambda (s)
+                                     (alpha-rename-refs s old-sym new-sym))
+                                   (cdr items))))
+                        (rename-seq rest-renamed
+                                    (cons new-sym current-names)
+                                    (cons new-decl acc)))
+                      (rename-seq (cdr items)
+                                  (cons old-sym current-names)
+                                  (cons item acc)))))
+
+               ;; Any other item: recurse into it for nested blocks
+               (else
+                (rename-seq (cdr items)
+                            current-names
+                            (cons (alpha-rename-block item current-names)
+                                  acc))))))))
+
+    ;; Other compound forms: recurse
+    (else
+     (map (lambda (s) (alpha-rename-block s outer-names))
+          sexp))))
+
+;; ===================================================================
+;; 8. Main entry point
 ;; ===================================================================
 
 ;; Convert a CHP-3 CHP body S-expression to cspc statement format.
