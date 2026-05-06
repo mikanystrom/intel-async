@@ -116,13 +116,42 @@ If an accessor does not exist for what you need,
 \textbf{write one} and put it with the others.  Do not
 inline the structure access.
 
-\subsection{New abstractions require accessors}
+\subsection{New abstractions require accessors and documentation}
 
 When you introduce a new data structure---a new node type,
 a new record format, a new table entry---you must
-\textbf{simultaneously} define its accessor procedures
-and use those accessors from the very first line of code
-that touches the structure.
+\textbf{simultaneously}:
+
+\begin{enumerate}[nosep]
+\item Define its accessor procedures.
+\item Document the meaning of each field in a comment at
+  the accessor definitions.  Not just the position
+  (\fn{;; (cadr x)}) but what the field \emph{means}
+  (\fn{;; the declared type of the variable}).
+\item Use the accessors from the very first line of code
+  that touches the structure.
+\end{enumerate}
+
+If the abstraction has \textbf{invariants}---e.g., ``width is
+always positive,'' ``the list is sorted by ordinal,''
+``the table contains no duplicate keys''---state them
+explicitly in a comment where the structure is defined.
+
+If a procedure establishes, relies on, or preserves an
+invariant, document it:
+
+\begin{lstlisting}
+;; Register a type in the width table.
+;; Requires: name is not already in *type-widths*.
+;; Ensures:  (assoc name *type-widths*) returns (name . width).
+;; Modifies: *type-widths*.
+(define (register-type-width! name width) ...)
+\end{lstlisting}
+
+This applies especially to mutable state (\fn{set!} on
+global tables).  Every global that is mutated must have
+a comment stating what it holds, when it is valid, and
+what invariants it maintains.
 
 Do not create a structure with \fn{list} and then access it
 with \fn{cadr} ``for now.''  There is no ``for now.''  The
