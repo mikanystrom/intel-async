@@ -233,10 +233,9 @@
          ;; Not a builtin: emit proc-call for procedures, apply for rest
          (else
           (let* ((sym-name (if name (string->symbol name) #f))
-                 (is-proc (and sym-name *the-func-tbl*
-                               (let ((entry (*the-func-tbl* 'retrieve sym-name)))
-                                 (and (not (eq? entry '*hash-table-search-failed*))
-                                      (procedure-def? entry)))))
+                 (is-proc (and sym-name *the-proc-tbl*
+                               (not (eq? (*the-proc-tbl* 'retrieve sym-name)
+                                         '*hash-table-search-failed*))))
                  (tag (if is-proc 'proc-call 'apply))
                  (callee-node (if is-proc
                                   sym-name
@@ -252,10 +251,9 @@
     ((eq? (car expr) 'call-qualified)
      (let* ((func-name (caddr expr))
             (sym-name (string->symbol func-name))
-            (is-proc (and *the-func-tbl*
-                          (let ((entry (*the-func-tbl* 'retrieve sym-name)))
-                            (and (not (eq? entry '*hash-table-search-failed*))
-                                 (procedure-def? entry)))))
+            (is-proc (and *the-proc-tbl*
+                          (not (eq? (*the-proc-tbl* 'retrieve sym-name)
+                                    '*hash-table-search-failed*))))
             (tag (if is-proc 'proc-call 'apply))
             (callee-node (if is-proc sym-name (list 'id sym-name))))
        (cons tag (cons callee-node (map cast3c-convert-expr (cdddr expr))))))
@@ -290,6 +288,19 @@
     ;; Type intrinsics (CHP-3 manual, Type Operations)
     ;; cspc does not know these; reduce to integer literals here.
     ;; -----------------------------------------------------------------
+
+    ;; apply: check proc-tbl for procedure calls that the elaborator
+    ;; already converted from (call ...) to (apply ...).
+    ((eq? (car expr) 'apply)
+     (let* ((callee (cadr expr))
+            (name (if (and (pair? callee) (eq? (car callee) 'id))
+                      (cadr callee) #f))
+            (is-proc (and name *the-proc-tbl*
+                          (not (eq? (*the-proc-tbl* 'retrieve name)
+                                    '*hash-table-search-failed*)))))
+       (if is-proc
+           (cons 'proc-call (cons name (map cast3c-convert-expr (cddr expr))))
+           (cons 'apply (map cast3c-convert-expr (cdr expr))))))
 
     ((eq? (car expr) 'bitsize)
      (cast3c-type-bit-width (cadr expr)))
