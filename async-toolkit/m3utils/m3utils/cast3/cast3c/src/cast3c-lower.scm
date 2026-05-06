@@ -1,6 +1,13 @@
 ;; cast3c-lower.scm — CHP-3 lowering pass
-;; Lowers CHP-3-specific constructs to cspc-compatible forms.
-;; See cast3/doc/adapter-elimination-plan-v2.tex, Phase 3.
+;; Lowers CHP-3-specific constructs to cspc-compatible forms,
+;; then converts the result to cspc's internal format.
+;; See cast3/doc/adapter-elimination-plan-v2.tex, Phases 3-4.
+
+;; filter polyfill (not built into standalone mscheme).
+(define (filter pred lst)
+  (cond ((null? lst) '())
+        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
+        (else (filter pred (cdr lst)))))
 
 ;; Resolve a type name from various formats.
 (define (lower-resolve-type-name ty-expr)
@@ -55,6 +62,12 @@
          (string=? (symbol->string (cadr sexp)) name))
     value)
    (else (map (lambda (c) (lower-subst-ident c name value)) sexp))))
+
+;; Find the first element in a list whose car matches tag.
+(define (lower-assq-from-list lst tag)
+  (cond ((null? lst) #f) ((not (pair? lst)) #f)
+        ((and (pair? (car lst)) (eq? (caar lst) tag)) (car lst))
+        (else (lower-assq-from-list (cdr lst) tag))))
 
 ;; Variable → represents-type name map for abstract() inference.
 (define *chp3-var-repr-types* '())
@@ -199,6 +212,9 @@
 
 (define (chp3-lower-expr expr)
   (cond
+    ((number? expr) expr)
+    ((boolean? expr) (if expr 1 0))
+    ((string? expr) expr)
     ((not (pair? expr)) expr)
     ((null? expr) expr)
 
@@ -239,8 +255,12 @@
          ((and name (string=? name "val"))  (chp3-lower-expr (caddr expr)))
          ((and name (string=? name "succ")) (list '+ (chp3-lower-expr (caddr expr)) 1))
          ((and name (string=? name "pred")) (list '- (chp3-lower-expr (caddr expr)) 1))
-         ;; Not a lowering builtin — recurse but leave as call
-         (else (map chp3-lower-expr expr)))))
+         ;; Not a lowering builtin — convert call → apply
+         (else (cons 'apply
+                     (cons (cond ((string? callee) (list 'id (string->symbol callee)))
+                                 ((and (pair? callee) (eq? (car callee) 'id)) callee)
+                                 (else (chp3-lower-expr callee)))
+                           (map chp3-lower-expr (cddr expr))))))))
 
     ;; --- Pack/unpack intrinsics ---
     ((eq? (car expr) 'pack)
@@ -540,12 +560,13 @@
          (else (list 'assign (chp3-lower-expr (cadr stmt))
                      (chp3-lower-expr (caddr stmt)))))))
 
-    ;; --- var1: track represents-type, recurse ---
+    ;; --- var1: track represents-type, convert type ---
     ((eq? (car stmt) 'var1)
      (let* ((decl (cadr stmt)) (id-node (cadr decl))
-            (name-sym (cadr id-node)) (ty (caddr decl)))
+            (name-sym (cadr id-node)) (ty (caddr decl))
+            (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-var-repr-type! (symbol->string name-sym) ty)
-       stmt))
+       (list 'var1 (list 'decl1 id-node (convert-type-to-csp ty) init))))
 
     ;; --- Replicated selections ---
     ((memq (car stmt) '(repl-sel repl-if))
@@ -578,20 +599,77 @@
      (cons 'sequence (map chp3-lower-stmt (cdr stmt))))
     ((eq? (car stmt) 'parallel)
      (cons 'parallel (map chp3-lower-stmt (cdr stmt))))
+
+    ;; Loop/do: (loop body) or (do body) → (do (#t body)) or extract guards
     ((memq (car stmt) '(do nondet-do loop))
-     (list (car stmt) (chp3-lower-stmt (cadr stmt))))
+     (let ((body (chp3-lower-stmt (cadr stmt))))
+       (cond
+         ((eq? body 'skip) 'skip)
+         ((and (pair? body) (eq? (car body) 'eval)
+               (pair? (cadr body)) (eq? (car (cadr body)) 'call-intrinsic))
+          'skip)
+         ((and (pair? body) (eq? (car body) 'if))
+          (cons 'do (cdr body)))
+         (else (list 'do (list #t body))))))
+
+    ;; Sequential loop: idx string→symbol, recurse
     ((memq (car stmt) '(elab-loop sequential-loop))
-     (list (car stmt) (cadr stmt) (caddr stmt) (chp3-lower-stmt (cadddr stmt))))
+     (let ((idx (if (string? (cadr stmt)) (string->symbol (cadr stmt)) (cadr stmt)))
+           (rng (caddr stmt)))
+       (list 'sequential-loop idx
+             (list 'range (chp3-lower-expr (cadr rng)) (chp3-lower-expr (caddr rng)))
+             (chp3-lower-stmt (cadddr stmt)))))
+
+    ;; Parallel loop: same
     ((memq (car stmt) '(elab-par-loop parallel-loop))
-     (list (car stmt) (cadr stmt) (caddr stmt) (chp3-lower-stmt (cadddr stmt))))
+     (let ((idx (if (string? (cadr stmt)) (string->symbol (cadr stmt)) (cadr stmt)))
+           (rng (caddr stmt)))
+       (list 'parallel-loop idx
+             (list 'range (chp3-lower-expr (cadr rng)) (chp3-lower-expr (caddr rng)))
+             (chp3-lower-stmt (cadddr stmt)))))
+
+    ;; Send/recv
     ((eq? (car stmt) 'send)
      (list 'send (chp3-lower-expr (cadr stmt)) (chp3-lower-expr (caddr stmt))))
     ((eq? (car stmt) 'recv)
      (list 'recv (chp3-lower-expr (cadr stmt)) (chp3-lower-expr (caddr stmt))))
+
+    ;; Eval
     ((eq? (car stmt) 'eval)
      (list 'eval (chp3-lower-expr (cadr stmt))))
 
-    ;; --- Default: pass through ---
+    ;; Discard-assign: _ := expr → (eval expr)
+    ((eq? (car stmt) 'discard-assign)
+     (list 'eval (chp3-lower-expr (cadr stmt))))
+
+    ;; Receive-discard: port? → (recv port (id _discard))
+    ((eq? (car stmt) 'recv-discard)
+     (list 'recv (chp3-lower-expr (cadr stmt)) (list 'id '_discard)))
+
+    ;; Skip
+    ((eq? (car stmt) 'skip) 'skip)
+
+    ;; Dead declarations: skip
+    ((memq (car stmt) '(procedure-skeleton func-def func-forward
+                        type-def const-def task-def))
+     'skip)
+
+    ;; CHP block: unwrap
+    ((eq? (car stmt) 'chp) (chp3-lower-stmt (cadr stmt)))
+
+    ;; Block (M3-style): flatten to sequence
+    ((eq? (car stmt) 'block)
+     (let ((decls-node (lower-assq-from-list stmt 'decls))
+           (body-node  (lower-assq-from-list stmt 'body)))
+       (cons 'sequence
+             (append (if decls-node (map chp3-lower-stmt (cdr decls-node)) '())
+                     (if body-node (map chp3-lower-stmt (cdr body-node)) '())))))
+
+    ;; Statement-level call → (eval (apply ...))
+    ((memq (car stmt) '(call call-qualified call-lvalue apply))
+     (list 'eval (chp3-lower-expr stmt)))
+
+    ;; Default: pass through
     (else stmt)))
 
 ;; ===================================================================

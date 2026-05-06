@@ -276,7 +276,6 @@
 ;; adapter first (no deps), then records and rangecheck (no cross-deps),
 ;; then procedures (depends on records+rangecheck), then tasks (depends
 ;; on adapter), then topology (depends on adapter+tasks).
-(load "cast3c-adapter.scm")
 (load "cast3c-records.scm")
 (load "cast3c-lower.scm")
 (load "cast3c-rangecheck.scm")

@@ -24,10 +24,6 @@
 ;; ===================================================================
 
 ;; Load the adapter (CHP-3 → cspc format converter).
-;; The adapter defines cast3c-convert-stmt, cast3c-convert-expr, etc.
-;; (prefixed to avoid collision with cspc's own convert-stmt/convert-expr).
-(load "cast3c-adapter.scm")
-
 ;; Load record/enum type compilation (Phase E).
 ;; Handles record field layout, pack/unpack, and enum constants.
 (load "cast3c-records.scm")
@@ -457,12 +453,8 @@
       ;; Step 3: Build cellinfo
       (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
 
-      ;; Step 4: Convert CHP body to cspc format using the adapter.
-      ;; We call cast3c-convert-stmt (NOT convert-stmt, which is cspc's
-      ;; M3-object-based converter loaded from convert.scm).
-      (let ((cspc-body (cast3c-convert-stmt chp-body)))
-        (display "cast3c: adapter conversion complete")
-        (newline)
+      ;; Step 4: Lower CHP-3 constructs and convert to cspc format.
+      (let ((cspc-body (chp3-lower chp-body)))
 
         ;; Step 5: Set up the program text (cspc's text0)
         ;; Port declarations are NOT in the text; they are in *cellinfo*.
