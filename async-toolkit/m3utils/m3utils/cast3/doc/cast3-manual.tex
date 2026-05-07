@@ -3164,8 +3164,68 @@ Example with enclosing selection:
 [ ([] i : N : x = i -> handle(i)) ]
 \end{lstlisting}
 
-% Scheduling Pragmas section deleted: hallucinated content.
+\paragraph{Mixed guard lists.}
+\leavevmode
 
+A selection may contain both ordinary and replicated guard
+elements in the same guard list:
+
+\begin{lstlisting}
+[ g1 -> S1
+[] ([] i : N : h(i) -> T(i))
+[] g2 -> S2
+]
+\end{lstlisting}
+
+This expands (at elaboration time) to:
+
+\begin{lstlisting}
+[ g1 -> S1
+[] h(0) -> T(0)
+[] h(1) -> T(1)
+  ...
+[] h(N-1) -> T(N-1)
+[] g2 -> S2
+]
+\end{lstlisting}
+
+The replicated element is unrolled in place; ordinary guards
+before and after it are preserved.  Multiple replicated elements
+may appear in one guard list, interspersed with ordinary guards
+in any order.
+
+\paragraph{Determinism rule.}
+\leavevmode
+
+All separators in a guard list must be the same kind: either
+all \texttt{[]} (deterministic) or all \texttt{:}
+(nondeterministic).  Mixing \texttt{[]} and \texttt{:}
+separators in the same guard list is an error.  A replicated
+element's form must match the guard list's separators:
+\texttt{([] ...)} in a deterministic list, \texttt{(: ...)} in
+a nondeterministic list.  A mismatch is an error.
+
+\paragraph{Else guards.}
+\leavevmode
+
+An \keyword{else} guard may appear alongside replicated elements:
+
+\begin{lstlisting}
+[ ([] i : N : x = i -> handle(i))
+[] else -> default_action
+]
+\end{lstlisting}
+
+The \keyword{else} guard fires only when no expanded guard (and
+no other ordinary guard) is true.
+
+\paragraph{Empty range.}
+\leavevmode
+
+When a replicated element has an empty range (lo~$>$~hi), it
+contributes zero guards to the list.  If the selection contains
+only that element, the result is an empty guard list, which is
+a static error (\keyword{abort}).
 
 %======================================================================
 \chapter{Expressions}
