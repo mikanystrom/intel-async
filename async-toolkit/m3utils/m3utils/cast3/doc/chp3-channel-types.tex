@@ -1,0 +1,372 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{Typed Channels for CHP-3\\[6pt]
+       \large Design Report and Implementation Plan}
+\author{Mika Nystr\"om}
+\date{May 7, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+% -----------------------------------------------------------------
+\section{Background}
+% -----------------------------------------------------------------
+
+\subsection{FCSP channels}
+
+In FCSP~\cite{fcsp}, a channel is a 6-tuple $(S, P_S, R, P_R, W,
+\Sigma)$ where $W$ is the \emph{width} of the channel and
+$\Sigma$ is the \emph{slack} (FCSP manual~\S3.1).  Values
+transacted over the channel are of type \code{int($W$)}.
+
+The send statement \code{OPort~!~e} requires that \code{e} be
+assignable to a variable of type \code{int($W$)} (FCSP
+manual~\S6.3).  The receive statement \code{IPort~?~v} requires
+that \code{v} be assignable from an expression of type
+\code{int($W$)} (FCSP manual~\S6.4).
+
+FCSP struct types have a packed bit width.  The \code{pack} and
+\code{unpack} operations (FCSP manual~\S8.7) convert between
+struct values and integers.  The cspc compiler inserts
+\code{pack}/\code{unpack} automatically when a struct-typed
+expression appears in a send or a struct-typed designator appears
+in a receive (\file{csp/src/comms.scm},
+\fn{convert-send-struct} and \fn{convert-recv-struct}).  This
+auto-packing is not documented in the FCSP LRM and constitutes
+a required delta (see \file{doc/lrm-delta-channel-struct-packing.md}).
+
+All FCSP channel values are ultimately integers.  The runtime
+provides two channel implementations:
+
+\begin{itemize}[nosep]
+\item \fn{Channel.ig/mg} --- packed \code{Word.T} arrays,
+  parameterized by \code{NWords} (derived from $W$).  Used for
+  all bounded types.  Instantiated as \fn{UInt$N$Chan}.
+\item \fn{RefChannel.ig/mg} --- \code{DynamicInt.T} (= \code{Mpz.T})
+  items.  Used for unbounded integer types.  Added for CHP-3.
+  Deep-copies values via \code{Mpz.set} on send and receive
+  because \code{Mpz.T} is mutable.
+\end{itemize}
+
+Both implementations subtype \fn{CspChannel.T}
+(\file{CspChannel.i3}).
+
+\subsection{CHP-3 types}
+
+CHP-3 extends FCSP with richer types: booleans, enumerations,
+records, arrays, sets, unbounded integers, and strings.  Ports
+in CHP-3 may be declared with any of these types:
+
+\begin{lstlisting}
++R : port bool
+-Data : port MipsWord.instruction
++Result : port nat
+\end{lstlisting}
+
+The current compiler maps all port types to either \fn{UInt$N$Chan}
+(via a computed bit width) or \fn{RefChan} (for unbounded types).
+This mapping loses type information at the channel boundary and
+causes problems:
+
+\begin{enumerate}[nosep]
+\item Boolean ports map to \fn{UInt1Chan}, but the codegen
+  attempts \fn{SendBoolean} which does not exist on
+  \fn{UInt1Chan}.
+\item The channel implementation is chosen per-process at compile
+  time.  If two ports with different types connect to the same
+  channel, they may select different implementations.
+\item No type checking at the channel boundary --- width
+  mismatches are silently truncated.
+\end{enumerate}
+
+% -----------------------------------------------------------------
+\section{Design Decision}
+% -----------------------------------------------------------------
+
+\subsection{Port types must match exactly}
+
+In CHP-3, the two ports connected by a channel must have
+\textbf{exactly the same type}.  This is stricter than FCSP,
+where the channel width $W$ is the common ground and integer
+assignment rules handle width mismatches.
+
+Rationale: CHP-3 has a richer type system.  Allowing implicit
+conversion between, say, \code{bits[16]} and \code{nat} at the
+channel boundary introduces the same representation ambiguity
+that the FCSP model handles by making everything \code{int($W$)}.
+Since CHP-3 channels carry typed values (not just integers),
+the types must agree.
+
+The topology checker must verify port type compatibility when
+connecting ports.  A type mismatch is a static error.
+
+\subsection{Channels carry typed values}
+
+A CHP-3 channel carries values of the port type directly.
+There is no implicit \code{pack}/\code{unpack} at the channel
+boundary.  If the programmer wants to send a packed integer
+representation of a struct, they write \code{pack} explicitly.
+
+This differs from FCSP, where cspc auto-packs structs.
+Auto-packing may be reintroduced later as a convenience, but
+the baseline semantics are: the channel carries the declared
+type.
+
+\subsection{Send and receive follow assignment rules}
+
+The send statement \code{P~!~e} requires that \code{e} be
+assignable to a variable of the port type.  The receive
+statement \code{P~?~v} requires that the port type be
+assignable to \code{v}.
+
+Since port types match exactly, this means: the sender's
+expression must be assignable to the port type, and the
+receiver's designator must be assignable from the port type.
+The normal CHP-3 assignment rules apply (CHP-3 LRM~\S5.3).
+
+In particular: \code{bool} is not implicitly assignable to or
+from integer (CHP-3 LRM~\S5.3).  To send a boolean on an
+integer channel (or vice versa), the programmer must use
+\code{b2i}/\code{i2b} explicitly.  But since port types must
+match, this situation should not arise --- a \code{bool} port
+connects to a \code{bool} port.
+
+% -----------------------------------------------------------------
+\section{Implementation}
+% -----------------------------------------------------------------
+
+\subsection{Generic typed channel: \fn{ChpChannel}}
+
+Replace the current dual-implementation model (\fn{UInt$N$Chan}
++ \fn{RefChan}) with a single generic channel parameterized by
+the element type:
+
+\begin{lstlisting}
+GENERIC INTERFACE ChpChannel(Elem);
+(* Elem.T    : the item type stored in the channel buffer.
+   Elem.Brand : TEXT, for runtime type identification.
+   Elem.Copy(dst, src : Elem.T) : deep copy. *)
+
+IMPORT CspChannel;
+
+TYPE
+  T <: CspChannel.T;
+
+PROCEDURE Send(ch : T; READONLY val : Elem.T;
+               cl : CspChannel.Closure) : BOOLEAN;
+PROCEDURE Recv(ch : T; VAR val : Elem.T;
+               cl : CspChannel.Closure) : BOOLEAN;
+(* ... probes, lock/unlock, etc. as in existing channels *)
+
+END ChpChannel.
+\end{lstlisting}
+
+The \fn{Elem} parameter module provides:
+
+\begin{itemize}[nosep]
+\item \fn{TYPE T} --- the item type.
+\item \fn{CONST Brand : TEXT} --- for branding.
+\item \fn{PROCEDURE Copy(VAR dst : T; READONLY src : T)}
+  --- deep copy.  For value types (records, booleans, integers),
+  this is just \code{dst := src}.  For \code{Mpz.T}, this is
+  \code{Mpz.set(dst, src)}.
+\end{itemize}
+
+The channel buffer is \code{REF ARRAY OF Elem.T}.  Send calls
+\fn{Elem.Copy} to store the value; receive calls \fn{Elem.Copy}
+to extract it.  This handles both value types (where M3
+assignment suffices) and reference types like \code{Mpz.T}
+(where deep copy is required).
+
+\subsection{Element type modules}
+
+For each CHP-3 type used on a port, the codegen generates (or
+reuses) an element type module:
+
+\begin{longtable}{lll}
+\toprule
+\textbf{CHP-3 type} & \textbf{Elem.T} & \textbf{Copy} \\
+\midrule
+\code{bool} & \code{BOOLEAN} & \code{dst := src} \\
+\code{bits[$W$]}, \code{nat[$W$]} & \code{INTEGER} (if $W \leq 63$) &
+  \code{dst := src} \\
+\code{bits[$W$]} ($W > 63$) & \code{ARRAY [$N$] OF Word.T} &
+  \code{dst := src} \\
+\code{nat}, \code{int} (unbounded) & \code{Mpz.T} &
+  \code{Mpz.set(dst, src)} \\
+enum (ordinal) & \code{INTEGER} & \code{dst := src} \\
+enum (non-ordinal) & \code{INTEGER} & \code{dst := src} \\
+set & \code{INTEGER} & \code{dst := src} \\
+record (packed) & M3 \code{RECORD} & \code{dst := src} \\
+array of scalar & M3 \code{ARRAY} & \code{dst := src} \\
+\code{nil} & unit type & no-op \\
+\bottomrule
+\end{longtable}
+
+Most types use plain M3 assignment for \fn{Copy}.  Only
+unbounded integers require \code{Mpz.set}.
+
+\subsection{Code generation changes}
+
+The codegen (\file{csp/src/codegen-m3.scm}) currently emits
+\fn{SendNative}, \fn{SendDynamic}, or \fn{SendBoolean} depending
+on the value type.  With \fn{ChpChannel}:
+
+\begin{enumerate}[nosep]
+\item Replace all \fn{Send$X$}/\fn{Recv$X$} variants with a
+  single \fn{Send}/\fn{Recv} call.  The element type module
+  handles representation.
+\item The codegen no longer needs to classify values as native,
+  dynamic, or boolean at send/receive sites.  It just emits
+  the value expression with the appropriate M3 type.
+\item For bounded integer types that currently use
+  \fn{UInt$N$Chan}, the element type is \code{INTEGER} and
+  \fn{Copy} is assignment --- semantically identical to
+  \fn{SendNative}.
+\item For unbounded types that currently use \fn{RefChan}, the
+  element type is \code{Mpz.T} and \fn{Copy} is
+  \code{Mpz.set} --- semantically identical to
+  \fn{RefChannel}'s current behavior.
+\item For booleans, the element type is \code{BOOLEAN} and
+  \fn{Copy} is assignment.  No \fn{SendBoolean} needed.
+\item For records, the element type is the M3 record type.
+  No \code{pack}/\code{unpack} at the channel boundary.
+\end{enumerate}
+
+\subsection{Topology checker}
+
+The topology pass (\file{cast3c-topology.scm}) must verify that
+connected ports have identical types.  A mismatch is a static
+error:
+
+\begin{lstlisting}
+ERROR: port type mismatch on channel C:
+  sender MipsSeq.data_out : bits[32]
+  receiver Memory.data_in : nat
+\end{lstlisting}
+
+\subsection{Backward compatibility with FCSP}
+
+FCSP processes continue to use the existing \fn{UInt$N$Chan}
+and \fn{RefChan} implementations.  The \fn{ChpChannel} generic
+is used only for CHP-3 processes.  The \fn{*language-mode*}
+flag (\code{chp3} vs.\ FCSP) determines which path the codegen
+takes.
+
+FCSP's auto-packing of structs (\fn{convert-send-struct} /
+\fn{convert-recv-struct} in \file{comms.scm}) is unaffected.
+It continues to operate in FCSP mode.
+
+% -----------------------------------------------------------------
+\section{Migration Plan}
+% -----------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Create \fn{ChpChannel} generic.}
+  New files: \file{ChpChannel.ig}, \file{ChpChannel.mg} in
+  \file{csp/cspsimlib/src/}.  Follows the structure of
+  \file{Channel.ig/mg} but parameterized on \fn{Elem}
+  instead of \fn{NWords}.
+
+\item \textbf{Create element type modules for basic types.}
+  \fn{ChpBoolElem}, \fn{ChpIntElem}, \fn{ChpMpzElem},
+  \fn{ChpNilElem}.  Each provides \fn{T}, \fn{Brand},
+  \fn{Copy}.  For records and arrays, the codegen generates
+  element modules on the fly (same as it generates
+  \fn{struct\_pack\_*} procedures today).
+
+\item \textbf{Update codegen for CHP-3 channel operations.}
+  In \file{codegen-m3.scm}, when \fn{(chp3-mode?)} is true,
+  emit \fn{ChpChannel(Elem).Send}/\fn{Recv} instead of
+  \fn{UInt$N$Chan.SendNative} etc.
+
+\item \textbf{Update topology checker.}
+  Add port type comparison in \fn{cast3c-topology.scm}.
+  Reject mismatched port types with a clear error message.
+
+\item \textbf{Update \fn{cast3.tmpl} / build harness.}
+  Ensure the element type modules and channel instantiations
+  are compiled before the process modules that use them.
+
+\item \textbf{Test.}
+  \begin{itemize}[nosep]
+  \item MiniMIPS end-to-end (verify-minimips.sh).
+  \item Boolean channel test (ResetDriver).
+  \item Record channel test (instruction fetch/decode).
+  \item Unbounded integer channel test.
+  \item Type mismatch rejection test.
+  \end{itemize}
+
+\item \textbf{Remove \fn{SendBoolean} dead code.}
+  Delete the \fn{SendBoolean} references in
+  \file{codegen-m3.scm} and any \fn{RefChannel.SendBoolean}
+  stubs.
+\end{enumerate}
+
+% -----------------------------------------------------------------
+\section{Open Questions}
+% -----------------------------------------------------------------
+
+\begin{enumerate}
+\item \textbf{Auto-packing.}  Should CHP-3 support implicit
+  \code{pack}/\code{unpack} at channel boundaries (as FCSP
+  does)?  Deferred for now.  The programmer uses \code{pack}
+  and \code{unpack} explicitly if needed.
+
+\item \textbf{Channel width for topology.}  The \code{.sys}
+  file format uses a channel width for physical implementation.
+  For typed channels, the width is derived from the element
+  type's M3 representation.  The topology emitter must compute
+  this.
+
+\item \textbf{Unbounded type channels and synthesis.}
+  \fn{ChpChannel(ChpMpzElem)} is a simulation-only construct.
+  Synthesis requires bounded types.  The synthesizer must reject
+  unbounded port types.
+
+\item \textbf{Channel type compatibility across FCSP and CHP-3.}
+  If a CHP-3 process connects to an FCSP process, the port
+  types must still match.  The CHP-3 side uses \fn{ChpChannel};
+  the FCSP side uses \fn{UInt$N$Chan}.  These are different M3
+  types.  A compatibility wrapper or a unified channel base
+  type may be needed.  Issue \#89.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{fcsp}
+  M.~Nystr\"om,
+  ``Fulcrum CSP Language Reference Manual,''
+  \file{csp/doc/csp/csp.tex},
+  2025.
+\end{thebibliography}
+
+\end{document}
