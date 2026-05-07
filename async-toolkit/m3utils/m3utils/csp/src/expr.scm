@@ -7,7 +7,7 @@
 
 (define *boolean-ops*
   ;; these create booleans all on their own
-  '(probe not == != < > >= <= && == || ) ;; | )
+  '(probe == != < > >= <= && == || ) ;; | )
   )
 
 (define *integer-ops*
@@ -24,7 +24,7 @@
 
 (define *polymorphic-ops*
   ;; these create objects whose types depend on operands
-  '(+ & ^ | ) ;; | )
+  '(not + & ^ | ) ;; | )
   )
 
 (define (op-zero-elem op type)
