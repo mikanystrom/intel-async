@@ -438,63 +438,36 @@
 ;; Type converter: CHP-3 → old cspc format
 ;; ===================================================================
 
-;; Resolve a type name from various formats.
-;; Returns a string name or #f.
-(define (csp-resolve-type-name ty-expr)
-  (cond
-    ((string? ty-expr) ty-expr)
-    ((symbol? ty-expr) (symbol->string ty-expr))
-    ((not (pair? ty-expr)) #f)
-    ((eq? (car ty-expr) 'named-type) (cadr ty-expr))
-    ((eq? (car ty-expr) 'id)
-     (let ((n (cadr ty-expr)))
-       (if (symbol? n) (symbol->string n) n)))
-    (else #f)))
-
-;; Convert a CHP-3 / CAST-3 type expression to cspc's internal format.
-;; Handles all type formats from the parser and elaborator.
-;; Uses the driver's global tables (*cast3c-record-types*, *cast3c-type-widths*,
-;; *cast3c-type-defs-table*, *cast3c-enum-types*) for named type resolution.
 (define (convert-type-to-csp ty)
   (if (not (pair? ty)) ty
       (let ((tag (car ty)))
         (case tag
-          ;; nat[N]: (nat-sugar-type N) → (integer #f #f N ())
-          ((nat-sugar-type)
-           (let ((w (if (number? (cadr ty)) (cadr ty) '())))
-             (list 'integer #f #f w '())))
-
-          ;; int[N]: (int-sugar-type N) → (integer #f #t N ())
-          ((int-sugar-type)
-           (let ((w (if (number? (cadr ty)) (cadr ty) '())))
-             (list 'integer #f #t w '())))
-
-          ;; nat[lo..hi]: (nat-type lo hi)
+          ;; nat-type lo hi → (integer #f #f width (lo hi))
           ((nat-type)
            (let* ((lo (range-type-lo ty))
                   (hi (range-type-hi ty))
                   (width (if (and (number? lo) (number? hi))
                              (bits-needed-unsigned hi)
                              '())))
-             (list 'integer #f #f width '())))
+             `(integer #f #f ,width (,lo ,hi))))
 
-          ;; int[lo..hi]: (int-type lo hi)
+          ;; int-type lo hi → (integer #f #t width (lo hi))
           ((int-type)
            (let* ((lo (range-type-lo ty))
                   (hi (range-type-hi ty))
                   (width (if (and (number? lo) (number? hi))
                              (bits-needed-signed lo hi)
                              '())))
-             (list 'integer #f #t width '())))
+             `(integer #f #t ,width (,lo ,hi))))
 
-          ;; bits[W]: (bits-type W) → (integer #f #f W (0 2^W-1))
+          ;; bits-type W → (integer #f #f W (0 2^W-1))
           ((bits-type)
            (let ((w (unary-type-arg ty)))
              (if (number? w)
                  `(integer #f #f ,w (0 ,(- (expt 2 w) 1)))
                  `(integer #f #f ,w ()))))
 
-          ;; sbits[W]: (sbits-type W) → (integer #f #t W (...))
+          ;; sbits-type W → (integer #f #t W (...))
           ((sbits-type)
            (let ((w (unary-type-arg ty)))
              (if (number? w)
@@ -505,163 +478,51 @@
           ;; bool-type → (boolean #f)
           ((bool-type) '(boolean #f))
 
-          ;; Unbounded nat/int
-          ((nat-unbounded) '(integer #f #f () ()))
-          ((int-unbounded) '(integer #f #t () ()))
-
-          ;; shared-type: unwrap to inner type
-          ((shared-type) (convert-type-to-csp (cadr ty)))
-
-          ;; (id sym) as type reference → treat as named-type
-          ((id)
-           (let ((n (cadr ty)))
-             (convert-type-to-csp
-              (list 'named-type (if (symbol? n) (symbol->string n) n)))))
-
-          ;; Named type: look up in global tables
-          ((named-type)
-           (let* ((raw-name (cadr ty))
-                  (name (if (symbol? raw-name) (symbol->string raw-name) raw-name)))
-             (cond
-              ;; Record type
-              ((and (assoc name *cast3c-record-types*))
-               (list 'structure #f (string->symbol name)))
-              ;; Type-def that resolves to array or other compound type
-              ((and (let ((td (assoc name *cast3c-type-defs-table*)))
-                      (and td (pair? (cdr td))
-                           (eq? (car (cdr td)) 'array-type)
-                           (cdr td))))
-               => convert-type-to-csp)
-              ;; Known type alias (width table)
-              ((and (assoc name *cast3c-type-widths*))
-               => (lambda (entry)
-                    (list 'integer #f #f (cdr entry) '())))
-              (else '(integer #f #f () ())))))
-
-          ;; Qualified type: resolve by unqualified name
-          ((qualified-type)
-           (let ((name (caddr ty)))
-             (cond
-              ((and (assoc name *cast3c-record-types*))
-               (list 'structure #f (string->symbol name)))
-              ((and (assoc name *cast3c-type-widths*))
-               => (lambda (entry)
-                    (list 'integer #f #f (cdr entry) '())))
-              (else '(integer #f #f () ())))))
-
-          ;; Instantiated/inst types (should be resolved by elaborator)
-          ((instantiated-type inst-type) '(integer #f #f () ()))
-
-          ;; Record type → structure
-          ((record-type)
-           (let* ((field-names (map (lambda (f)
-                                     (if (and (pair? f) (eq? (car f) 'field))
-                                         (cadr f) ""))
-                                   (cdr ty)))
-                  (match (if (defined? '*cast3c-record-types*)
-                             (let loop ((recs *cast3c-record-types*))
-                               (cond ((null? recs) #f)
-                                     ((equal? (map car (cdr (car recs)))
-                                              field-names)
-                                      (car (car recs)))
-                                     (else (loop (cdr recs)))))
-                             #f))
-                  (struct-name (if match
-                                  (if (string? match) (string->symbol match) match)
-                                  'anon)))
-             (if match
-                 (list 'structure #f struct-name)
-                 (let ((fields (map (lambda (f)
-                                     (if (and (pair? f) (eq? (car f) 'field))
-                                         (list (list 'decl1
-                                                     (list 'id (string->symbol (cadr f)))
-                                                     (convert-type-to-csp (caddr f))
-                                                     'none))
-                                         f))
-                                   (cdr ty))))
-                   (list 'structure #f 'anon fields)))))
-
-          ;; Array type
+          ;; array-type lo hi elem → (array (range lo hi) elem-type)
           ((array-type)
-           (let* ((bounds (array-type-bounds ty))
-                  (lo (car bounds))
-                  (hi (cadr bounds))
-                  (elem (convert-type-to-csp (caddr bounds))))
-             (list 'array (list 'range lo hi) elem)))
+           (let ((lo (array-type-lo ty))
+                 (hi (array-type-hi ty))
+                 (elem (convert-type-to-csp (array-type-elem ty))))
+             `(array (range ,lo ,hi) ,elem)))
 
-          ;; Open array: placeholder
-          ((open-array-type) '(integer #f #f () ()))
+          ;; record-type → (structure #f "record") — simplified
+          ((record-type) `(structure #f "record"))
 
-          ;; Enum type: width = ceil-log2(count)
+          ;; channel-type data → (channeltype "anon" none data-type)
+          ((channel-type)
+           `(channeltype "anon" none ,(convert-type-to-csp (unary-type-arg ty))))
+
+          ;; enum-type → integer encoding
           ((enum-type)
            (let ((count (length (cdr ty))))
-             (list 'integer #f #f
-                   (if (= count 0) 1 (bits-needed-unsigned (- count 1)))
-                   '())))
+             `(integer #f #f ,(bits-needed-unsigned (- count 1))
+                       (0 ,(- count 1)))))
 
-          ;; Represents type: width from encoding
-          ((represents-type)
-           (let* ((inner (cadr ty))
-                  (encoding (caddr ty))
-                  (enc-name (if (and (pair? encoding)
-                                     (eq? (car encoding) 'encoding-named))
-                                (cadr encoding) #f))
-                  (count (if (and (pair? inner) (eq? (car inner) 'enum-type))
-                             (length (cdr inner)) 0))
-                  (width (cond
-                          ((and (equal? enc-name "onehot") (> count 0)) count)
-                          ((and (or (equal? enc-name "ord") (equal? enc-name "gray"))
-                                (> count 0))
-                           (bits-needed-unsigned (- count 1)))
-                          ((and (pair? encoding) (pair? (cdr encoding))
-                                (pair? (cadr encoding)))
-                           (let ((max-val (apply max
-                                            (map (lambda (p)
-                                                   (if (and (pair? p) (pair? (cdr p))
-                                                            (number? (cadr p)))
-                                                       (cadr p) 0))
-                                                 (cdr encoding)))))
-                             (bits-needed-unsigned max-val)))
-                          (else (let ((inner-ty (convert-type-to-csp inner)))
-                                  (if (and (pair? inner-ty)
-                                           (eq? (car inner-ty) 'integer))
-                                      (caddr inner-ty) '()))))))
-             (list 'integer #f #f width '())))
+          ;; named-type, qualified-type: pass through as-is
+          ;; (these should have been resolved by the elaborator)
+          ((named-type) `(integer #f #f () ()))
+          ((qualified-type) `(integer #f #f () ()))
 
-          ;; Channel type: convert data type
-          ((channel-type)
-           (convert-type-to-csp (cadr ty)))
+          ;; nat-unbounded / int-unbounded → default int
+          ((nat-unbounded int-unbounded) '(integer #f #f () ()))
 
-          ;; Process type: not a data type
-          ((process-type) ty)
+          ;; process-type: not a data type in cspc
+          ((process-type) '(integer #f #f () ()))
 
-          ;; Port type: convert inner
-          ((port-type) (convert-type-to-csp (cadr ty)))
+          ;; represents-type: use the underlying abstract type
+          ((represents-type) (convert-type-to-csp (unary-type-arg ty)))
 
-          ;; field-access / member-access as type reference
-          ((field-access member-access)
-           (let ((member (caddr ty)))
-             (convert-type-to-csp
-              (list 'named-type
-                    (if (symbol? member) (symbol->string member) member)))))
-
-          ;; Ghost types: option, map, seq
-          ((option-type map-type seq-type) '(integer #f #f () ()))
-
-          ;; Set type: bits[N] where N = enum member count
+          ;; set-type: encode as integer
           ((set-type)
-           (let* ((base-ty (cadr ty))
-                  (type-name (csp-resolve-type-name base-ty))
-                  (count (if (and type-name
-                                  (assoc type-name *cast3c-enum-types*))
-                             (length (cdr (assoc type-name *cast3c-enum-types*)))
-                             0)))
-             (if (> count 0)
-                 (list 'integer #f #f count '())
+           (let ((base (convert-type-to-csp (unary-type-arg ty))))
+             (if (and (pair? base) (eq? (car base) 'integer))
+                 (let ((w (caddr base)))
+                   (if (number? w)
+                       `(integer #f #f ,(expt 2 w) ())
+                       '(integer #f #f () ())))
                  '(integer #f #f () ()))))
 
-          ;; Default: pass through (integer, boolean, string, etc.)
-          (else ty)))))
+          (else `(integer #f #f () ()))))))
 
 
 ;; --- Bit width helpers ---

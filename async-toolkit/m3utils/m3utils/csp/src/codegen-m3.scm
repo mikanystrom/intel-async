@@ -4390,7 +4390,7 @@
                                        (memq (car ftype-raw)
                                              '(nat-unbounded int-unbounded))))
                      (cspc-type (if (and (pair? ftype-raw) (not is-unbounded))
-                                    (convert-type-to-csp ftype-raw)
+                                    (cast3c-convert-type ftype-raw)
                                     #f))
                      (proposed (if *proposed-types*
                                    (*proposed-types* 'retrieve sym)
@@ -4457,7 +4457,7 @@
                                  '*hash-table-search-failed*))
                ;; Always compute declared return type — it's the contract.
                (ret-cspc (if (pair? proc-ret-type)
-                             (convert-type-to-csp proc-ret-type)
+                             (cast3c-convert-type proc-ret-type)
                              #f))
                (ret-m3 (cond
                         ;; Struct return: use M3 RECORD type
@@ -4526,7 +4526,7 @@
                                  #f))
              (ret-decl-type (if (and (not (void-return-type? proc-ret-type))
                                      (pair? proc-ret-type))
-                                (convert-type-to-csp proc-ret-type)
+                                (cast3c-convert-type proc-ret-type)
                                 #f)))
         ;; Set globals for body compilation to redirect assignments.
         (set! *procedure-return-name* (if ret-result-sym ret-sym #f))

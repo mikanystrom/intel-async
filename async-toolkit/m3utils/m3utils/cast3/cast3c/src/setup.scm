@@ -261,8 +261,6 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-resolve.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-typecheck.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elaborate.scm"))
-        (load (string-append *m3utils* "/cast3/elaborate/src/cast3-to-csp.scm"))
-        (load (string-append *m3utils* "/cast3/elaborate/src/cast3c-types.scm"))
         ;; Restore cspc type functions that were clobbered.
         (set! array-type?     saved-array-type?)
         (set! struct-type?    saved-struct-type?)
@@ -276,8 +274,8 @@
 ;; adapter first (no deps), then records and rangecheck (no cross-deps),
 ;; then procedures (depends on records+rangecheck), then tasks (depends
 ;; on adapter), then topology (depends on adapter+tasks).
+(load "cast3c-adapter.scm")
 (load "cast3c-records.scm")
-(load "cast3c-lower.scm")
 (load "cast3c-rangecheck.scm")
 (load "cast3c-generics.scm")
 (load "cast3c-topology.scm")
