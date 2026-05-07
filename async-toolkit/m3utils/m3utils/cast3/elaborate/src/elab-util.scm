@@ -10,6 +10,11 @@
 (define (as-string x)
   (cond ((string? x) x)
         ((symbol? x) (symbol->string x))
+        ;; Handle AST nodes: (id sym), (member-access base field), etc.
+        ((and (pair? x) (eq? (car x) 'id))
+         (as-string (cadr x)))
+        ((and (pair? x) (eq? (car x) 'member-access))
+         (string-append (as-string (cadr x)) "." (as-string (caddr x))))
         (else (error "as-string: expected string or symbol" x))))
 
 

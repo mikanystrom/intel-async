@@ -135,9 +135,9 @@
 (define (get-process-blocks p)
   (if (> (length p) 4) (cdr (cdddr p)) '()))
 
-;; port node: (port "name" dir type)
-;; (get-port-name p) = (cadr p) for (port NAME dir type)
-(define (get-port-name p) (cadr p))
+;; port node: (port name dir type) — name may be string or symbol
+(define (get-port-name p)
+  (let ((n (cadr p))) (if (symbol? n) (symbol->string n) n)))
 ;; (get-port-type p) = (cadddr p) for (port name dir TYPE)
 (define (get-port-type p) (cadddr p))
 
@@ -145,17 +145,17 @@
 ;; (get-ports-items pn) = (cdr pn) for (ports P1 P2 ...)
 (define (get-ports-items pn) (cdr pn))
 
-;; chan-decl node: (chan-decl "name" chan-type-expr [(slack expr)])
-;; (get-chan-decl-name cd) = (cadr cd) for (chan-decl NAME ...)
-(define (get-chan-decl-name cd) (cadr cd))
+;; chan-decl node: (chan-decl name chan-type-expr [(slack expr)])
+(define (get-chan-decl-name cd)
+  (let ((n (cadr cd))) (if (symbol? n) (symbol->string n) n)))
 ;; (get-chan-decl-type cd) = (caddr cd) for (chan-decl name TYPE ...)
 (define (get-chan-decl-type cd) (caddr cd))
 ;; (get-chan-decl-rest cd) = (cdddr cd) for slack clause
 (define (get-chan-decl-rest cd) (cdddr cd))
 
-;; instance / new-instance node: (instance "name" type-expr children...)
-;; (get-instance-name i) = (cadr i) for (instance NAME ...)
-(define (get-instance-name i) (cadr i))
+;; instance / new-instance node: (instance name type-expr children...)
+(define (get-instance-name i)
+  (let ((n (cadr i))) (if (symbol? n) (symbol->string n) n)))
 ;; (get-instance-type-expr i) = (caddr i) for (instance name TYPE ...)
 (define (get-instance-type-expr i) (caddr i))
 

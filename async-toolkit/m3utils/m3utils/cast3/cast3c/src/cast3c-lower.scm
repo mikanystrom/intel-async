@@ -1,3 +1,6 @@
+;; Normalize a name (string or symbol) to a string for table keys.
+(define (as-str x) (if (symbol? x) (symbol->string x) x))
+
 ;; cast3c-lower.scm — CHP-3 lowering pass
 ;; Lowers CHP-3-specific constructs to cspc-compatible forms,
 ;; then converts the result to cspc's internal format.
@@ -11,7 +14,7 @@
     ((string? ty-expr) ty-expr)
     ((symbol? ty-expr) (symbol->string ty-expr))
     ((not (pair? ty-expr)) #f)
-    ((eq? (car ty-expr) 'named-type) (cadr ty-expr))
+    ((eq? (car ty-expr) 'named-type) (as-str (cadr ty-expr)))
     ((eq? (car ty-expr) 'id)
      (let ((n (cadr ty-expr)))
        (if (symbol? n) (symbol->string n) n)))
@@ -247,6 +250,7 @@
     ((eq? (car expr) 'call)
      (let* ((callee (cadr expr))
             (name (cond ((string? callee) callee)
+                        ((symbol? callee) (symbol->string callee))
                         ((and (pair? callee) (eq? (car callee) 'id))
                          (let ((n (cadr callee)))
                            (if (symbol? n) (symbol->string n) n)))
@@ -270,13 +274,14 @@
                  (callee-node (if is-proc
                                   sym-name
                                   (cond ((string? callee) (list 'id (string->symbol callee)))
+                                        ((symbol? callee) (list 'id callee))
                                         ((and (pair? callee) (eq? (car callee) 'id)) callee)
                                         (else (chp3-lower-expr callee))))))
             (cons tag (cons callee-node (map chp3-lower-expr (cddr expr)))))))))
 
     ;; --- call-qualified: check proc-tbl ---
     ((eq? (car expr) 'call-qualified)
-     (let* ((func-name (caddr expr))
+     (let* ((func-name (as-str (caddr expr)))
             (sym-name (string->symbol func-name))
             (is-proc (and *the-proc-tbl*
                           (not (eq? (*the-proc-tbl* 'retrieve sym-name)
@@ -411,17 +416,18 @@
             (ordinals (map (lambda (m)
                             (cond
                               ((number? m) m)
-                              ((string? m)
-                               (let ((dot (lower-string-index-of m #\.)))
-                                 (if dot
-                                     (or (cast3c-enum-lookup
-                                          (substring m 0 dot)
-                                          (substring m (+ dot 1) (string-length m))) 0)
-                                     (let el ((enums *cast3c-enum-types*))
-                                       (cond ((null? enums) 0)
-                                             ((assoc m (cdr (car enums)))
-                                              => (lambda (e) (cdr e)))
-                                             (else (el (cdr enums))))))))
+                              ((or (string? m) (symbol? m))
+                               (let ((ms (as-str m)))
+                                 (let ((dot (lower-string-index-of ms #\.)))
+                                   (if dot
+                                       (or (cast3c-enum-lookup
+                                            (substring ms 0 dot)
+                                            (substring ms (+ dot 1) (string-length ms))) 0)
+                                       (let el ((enums *cast3c-enum-types*))
+                                         (cond ((null? enums) 0)
+                                               ((assoc ms (cdr (car enums)))
+                                                => (lambda (e) (cdr e)))
+                                               (else (el (cdr enums)))))))))
                               (else (let ((v (chp3-lower-expr m)))
                                       (if (number? v) v 0)))))
                           members)))

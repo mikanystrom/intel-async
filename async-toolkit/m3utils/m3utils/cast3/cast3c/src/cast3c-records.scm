@@ -1,3 +1,6 @@
+;; Normalize a name (string or symbol) to a string for table keys.
+(define (as-str x) (if (symbol? x) (symbol->string x) x))
+
 ;; cast3c-records.scm — Record and enum type compilation for cast3c
 ;;
 ;; Phase E: Compile CHP-3 record types to packed Word.T values with
@@ -85,7 +88,8 @@
 ;; Named types are resolved via *cast3c-type-widths* (populated during
 ;; type-def processing).
 (define (cast3c-register-record-type! name fields-sexp)
-  (let* ((fields (filter (lambda (f)
+  (let* ((name (as-str name))
+         (fields (filter (lambda (f)
                            (and (pair? f) (eq? (car f) 'field)))
                          fields-sexp))
          (layout (cast3c-compute-layout fields))
@@ -181,7 +185,7 @@
 
 ;; Total width of a record type.
 (define (cast3c-record-total-width name)
-  (let ((entry (assoc name *cast3c-record-types*)))
+  (let ((entry (assoc (as-str name) *cast3c-record-types*)))
     (if entry
         (let ((fields (cdr entry)))
           (if (null? fields)
@@ -193,7 +197,7 @@
 ;; Look up a field in a record type.
 ;; Returns (field-name offset width) or #f.
 (define (cast3c-record-field-info record-name field-name)
-  (let ((entry (assoc record-name *cast3c-record-types*)))
+  (let ((entry (assoc (as-str record-name) *cast3c-record-types*)))
     (if entry
         (let loop ((fields (cdr entry)))
           (cond
@@ -205,7 +209,7 @@
 
 ;; Get all field names for a record type.
 (define (cast3c-record-field-names record-name)
-  (let ((entry (assoc record-name *cast3c-record-types*)))
+  (let ((entry (assoc (as-str record-name) *cast3c-record-types*)))
     (if entry
         (map car (cdr entry))
         '())))
@@ -220,10 +224,11 @@
 (define *cast3c-type-widths* '())
 
 (define (cast3c-register-type-width! name width)
-  (set! *cast3c-type-widths*
-        (cons (cons name width)
-              (filter (lambda (e) (not (equal? (car e) name)))
-                      *cast3c-type-widths*))))
+  (let ((name (as-str name)))
+    (set! *cast3c-type-widths*
+          (cons (cons name width)
+                (filter (lambda (e) (not (equal? (car e) name)))
+                        *cast3c-type-widths*)))))
 
 ;; Table mapping type names to their underlying raw type S-expression.
 ;; Needed by the type intrinsics (first, last, bitsize, ...) to unwrap
@@ -231,13 +236,14 @@
 (define *cast3c-type-defs-table* '())
 
 (define (cast3c-register-type-def! name ty-sexp)
-  (set! *cast3c-type-defs-table*
-        (cons (cons name ty-sexp)
-              (filter (lambda (e) (not (equal? (car e) name)))
-                      *cast3c-type-defs-table*))))
+  (let ((name (as-str name)))
+    (set! *cast3c-type-defs-table*
+          (cons (cons name ty-sexp)
+                (filter (lambda (e) (not (equal? (car e) name)))
+                        *cast3c-type-defs-table*)))))
 
 (define (cast3c-lookup-type-def name)
-  (let ((p (assoc name *cast3c-type-defs-table*)))
+  (let ((p (assoc (as-str name) *cast3c-type-defs-table*)))
     (if p (cdr p) #f)))
 
 ;; Evaluate a constant expression (for type widths).
@@ -463,12 +469,17 @@
 ;;   'gray   — gray code: 0, 1, 3, 2, 6, 7, 5, 4, ...
 ;;   alist   — explicit: (("VAL1" . 0) ("VAL2" . 5) ...)
 (define (cast3c-register-enum-type! name values encoding)
-  (let* ((value-map
+  (let* ((name (as-str name))
+         (value-map
           (cond
             ;; Explicit encoding: alist already provided
             ((and (pair? encoding) (pair? (car encoding))
-                  (string? (caar encoding)))
-             encoding)
+                  (or (string? (caar encoding))
+                      (symbol? (caar encoding))))
+             ;; Normalize keys to strings
+             (map (lambda (pair)
+                    (cons (as-str (car pair)) (cdr pair)))
+                  encoding))
 
             ;; Ordinal encoding
             ((eq? encoding 'ord)
@@ -476,7 +487,7 @@
                (if (null? vs)
                    (reverse acc)
                    (loop (cdr vs) (+ i 1)
-                         (cons (cons (car vs) i) acc)))))
+                         (cons (cons (as-str (car vs)) i) acc)))))
 
             ;; One-hot encoding
             ((eq? encoding 'onehot)
@@ -484,7 +495,7 @@
                (if (null? vs)
                    (reverse acc)
                    (loop (cdr vs) (+ i 1)
-                         (cons (cons (car vs) (expt 2 i)) acc)))))
+                         (cons (cons (as-str (car vs)) (expt 2 i)) acc)))))
 
             ;; Gray code encoding
             ((eq? encoding 'gray)
@@ -493,7 +504,7 @@
                    (reverse acc)
                    (let ((gray (cast3c-to-gray i)))
                      (loop (cdr vs) (+ i 1)
-                           (cons (cons (car vs) gray) acc))))))
+                           (cons (cons (as-str (car vs)) gray) acc))))))
 
             ;; Default: ordinal
             (else
@@ -501,7 +512,7 @@
                (if (null? vs)
                    (reverse acc)
                    (loop (cdr vs) (+ i 1)
-                         (cons (cons (car vs) i) acc)))))))
+                         (cons (cons (as-str (car vs)) i) acc)))))))
          (entry (cons name value-map)))
 
     (set! *cast3c-enum-types*
@@ -539,9 +550,9 @@
 ;; Look up the integer value of an enum constant.
 ;; Returns the integer or #f if not found.
 (define (cast3c-enum-lookup enum-name value-name)
-  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+  (let ((entry (assoc (as-str enum-name) *cast3c-enum-types*)))
     (if entry
-        (let ((val-entry (assoc value-name (cdr entry))))
+        (let ((val-entry (assoc (as-str value-name) (cdr entry))))
           (if val-entry
               (cdr val-entry)
               #f))
@@ -549,7 +560,7 @@
 
 ;; Check if an enum type uses ordinal encoding (0, 1, 2, ...).
 (define (cast3c-enum-is-ordinal? enum-name)
-  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+  (let ((entry (assoc (as-str enum-name) *cast3c-enum-types*)))
     (if entry
         (let loop ((vs (cdr entry)) (i 0))
           (cond ((null? vs) #t)
@@ -559,19 +570,19 @@
 
 ;; Get the value count for an enum type.
 (define (cast3c-enum-count enum-name)
-  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+  (let ((entry (assoc (as-str enum-name) *cast3c-enum-types*)))
     (if entry (length (cdr entry)) 0)))
 
 ;; Map ordinal position → encoded value.
 (define (cast3c-enum-ordinal-to-encoding enum-name ordinal)
-  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+  (let ((entry (assoc (as-str enum-name) *cast3c-enum-types*)))
     (if (and entry (< ordinal (length (cdr entry))))
         (cdr (list-ref (cdr entry) ordinal))
         #f)))
 
 ;; Map encoded value → ordinal position.
 (define (cast3c-enum-encoding-to-ordinal enum-name encoded)
-  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+  (let ((entry (assoc (as-str enum-name) *cast3c-enum-types*)))
     (if entry
         (let loop ((vs (cdr entry)) (i 0))
           (cond ((null? vs) #f)
@@ -581,7 +592,7 @@
 
 ;; Get the full encoding table as an alist of (ordinal . encoded).
 (define (cast3c-enum-encoding-table enum-name)
-  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+  (let ((entry (assoc (as-str enum-name) *cast3c-enum-types*)))
     (if entry
         (let loop ((vs (cdr entry)) (i 0) (acc '()))
           (if (null? vs) (reverse acc)
@@ -591,7 +602,7 @@
 
 ;; Get the bit width needed for an enum type.
 (define (cast3c-enum-width enum-name)
-  (let ((entry (assoc enum-name *cast3c-enum-types*)))
+  (let ((entry (assoc (as-str enum-name) *cast3c-enum-types*)))
     (if entry
         (let* ((values (cdr entry))
                (max-val (apply max (map cdr values))))
@@ -610,14 +621,16 @@
 ;; Generate M3 expression for an enum constant reference.
 ;; Returns the integer value as a string.
 (define (cast3c-enum-value-m3 enum-name value-name)
-  (let ((val (cast3c-enum-lookup enum-name value-name)))
+  (let* ((en (as-str enum-name))
+         (vn (as-str value-name))
+         (val (cast3c-enum-lookup en vn)))
     (if val
         (number->string val)
         (begin
           (display (string-append "cast3c-records: warning — unknown enum value '"
-                                  value-name "' in enum '" enum-name "'"))
+                                  vn "' in enum '" en "'"))
           (newline)
-          (string-append "(*?enum:" value-name "*)")))))
+          (string-append "(*?enum:" vn "*)")))))
 
 
 ;; ===================================================================
@@ -661,7 +674,7 @@
     ;; so that record fields referencing named types can be resolved.
     (for-each
      (lambda (td)
-       (let ((name (cadr td))
+       (let ((name (as-str (cadr td)))
              (ty   (caddr td)))
          ;; Remember the raw type sexp so the type intrinsics
          ;; (first, last, bitsize...) can unwrap named types.
@@ -675,7 +688,7 @@
     ;; from the first pass).
     (for-each
      (lambda (td)
-       (let ((name (cadr td))
+       (let ((name (as-str (cadr td)))
              (ty   (caddr td)))
          (cond
            ;; Record type
@@ -732,8 +745,9 @@
                         ;; Explicit: (encoding-explicit ("V1" 0) ("V2" 5) ...)
                         ;; Keys may be qualified ("T.V1") — strip the prefix
                         ;; so the value-map uses bare names for lookup.
+                        ;; Keys may be strings or symbols.
                         (map (lambda (pair)
-                               (let* ((key (car pair))
+                               (let* ((key (as-str (car pair)))
                                       (bare-key
                                        (let ((dot (cast3c-string-rindex key)))
                                          (if dot
@@ -755,15 +769,16 @@
 ;; Check if a value name is a known enum constant (across all enums).
 ;; Returns (enum-name . integer-value) or #f.
 (define (cast3c-lookup-enum-constant value-name)
-  (let loop ((enums *cast3c-enum-types*))
-    (if (null? enums)
-        #f
-        (let* ((entry (car enums))
-               (enum-name (car entry))
-               (val-entry (assoc value-name (cdr entry))))
-          (if val-entry
-              (cons enum-name (cdr val-entry))
-              (loop (cdr enums)))))))
+  (let ((vn (as-str value-name)))
+    (let loop ((enums *cast3c-enum-types*))
+      (if (null? enums)
+          #f
+          (let* ((entry (car enums))
+                 (enum-name (car entry))
+                 (val-entry (assoc vn (cdr entry))))
+            (if val-entry
+                (cons enum-name (cdr val-entry))
+                (loop (cdr enums))))))))
 
 
 ;; ===================================================================

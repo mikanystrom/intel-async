@@ -223,7 +223,7 @@
          (lambda (p)
            (cond
             ((and (pair? p) (eq? (car p) 'port))
-             (let ((port-name (cadr p))
+             (let ((port-name (as-string (cadr p)))
                    (port-dir (caddr p))
                    (resolved (resolve-type-fully (cadddr p) type-env)))
                (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
@@ -241,7 +241,7 @@
                           (list (quote port-info) port-dir resolved))))
             ;; Strap ports: bind as constant in the type environment
             ((and (pair? p) (eq? (car p) 'strap-port))
-             (let ((strap-name (cadr p))
+             (let ((strap-name (as-string (cadr p)))
                    (resolved (resolve-type-fully (cadddr p) type-env)))
                (env-bind! type-env strap-name resolved)))))
          port-list)

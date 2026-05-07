@@ -160,10 +160,10 @@
                    (dis "member-access   struct-def  : " (stringify struct-def) dnl)
                    (dis "member-access   struct-flds : " (stringify struct-flds) dnl)
                    
-                   (if (not (symbol? accesser))
-                       (error "member-access : not an accesser : " accesser))
-                   
-                   (get-struct-decl-field-type struct-def accesser)
+                   (let ((acc (cond ((symbol? accesser) accesser)
+                                    ((string? accesser) (string->symbol accesser))
+                                    (else (error "member-access : not an accesser : " accesser)))))
+                     (get-struct-decl-field-type struct-def acc))
                    )
                  )
                 

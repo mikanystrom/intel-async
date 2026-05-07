@@ -1,3 +1,8 @@
+;; Normalize a name (string or symbol) to a string for table keys.
+(define (as-str x) (if (symbol? x) (symbol->string x) x))
+;; Accept both string and symbol as a name.
+(define (name-or-sym? x) (or (string? x) (symbol? x)))
+
 ;; cast3c-driver.scm — CHP-3 to Modula-3 compiler driver
 ;;
 ;; This file is loaded at runtime by setup.scm (not compiled into the
@@ -328,7 +333,7 @@
   ;; type, matching the format cspc and codegen-m3 handle natively.
   (let* ((user-port-defs
           (map (lambda (port)
-                 (let* ((name-str (cadr port))
+                 (let* ((name-str (as-str (cadr port)))
                         (dir  (case (caddr port)
                                 ((-) 'in)
                                 ((+) 'out)
@@ -471,9 +476,8 @@
         (begin
           (for-each
            (lambda (fd)
-             (let* ((name (get-func-def-name fd))
-                    (sym-name (if (string? name)
-                                  (string->symbol name) name))
+             (let* ((name (as-str (get-func-def-name fd)))
+                    (sym-name (string->symbol name))
                     (formals (get-func-def-formals fd))
                     (ret-type-raw (get-func-def-ret-type fd))
                     (is-void-raw (or (null? ret-type-raw)
@@ -495,7 +499,7 @@
     (let ((ext-defs (cast3c-extract-proc-externals sexp)))
       (for-each
        (lambda (fd)
-         (let* ((name (get-func-def-name fd))
+         (let* ((name (as-str (get-func-def-name fd)))
                 (formals-node (get-func-def-formals fd))
                 (ret-type (get-func-def-ret-type fd))
                 (rest (cddddr fd))
@@ -568,10 +572,11 @@
     ((not (pair? sexp)) '())
     ((memq (car sexp) '(const-def const))
      (let* ((raw-name (cadr sexp))
-            (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
-                      (let ((n (cadr raw-name)))
-                        (if (symbol? n) (symbol->string n) n))
-                      raw-name)))
+            (name (cond
+                    ((and (pair? raw-name) (eq? (car raw-name) 'id))
+                     (as-str (cadr raw-name)))
+                    ((symbol? raw-name) (symbol->string raw-name))
+                    (else raw-name))))
        (list (cons name (cast3c-extract-const-value (caddr sexp))))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
 
@@ -617,8 +622,8 @@
     ((number? expr) expr)
     ((not (pair? expr)) expr)
     ;; (id sym) → value if sym is in scope
-    ((and (eq? (car expr) 'id) (symbol? (cadr expr)))
-     (let ((hit (assoc (symbol->string (cadr expr)) scope)))
+    ((and (eq? (car expr) 'id) (name-or-sym? (cadr expr)))
+     (let ((hit (assoc (as-str (cadr expr)) scope)))
        (if (and hit (number? (cdr hit)))
            (cdr hit)
            expr)))
@@ -668,10 +673,11 @@
                               (lambda (decl)
                                 (if (and (pair? decl) (memq (car decl) '(const-def const)))
                                     (let* ((raw-n (cadr decl))
-                                           (dn (if (and (pair? raw-n) (eq? (car raw-n) 'id))
-                                                   (let ((nn (cadr raw-n)))
-                                                     (if (symbol? nn) (symbol->string nn) nn))
-                                                   raw-n)))
+                                           (dn (cond
+                                                 ((and (pair? raw-n) (eq? (car raw-n) 'id))
+                                                  (as-str (cadr raw-n)))
+                                                 ((symbol? raw-n) (symbol->string raw-n))
+                                                 (else raw-n))))
                                       (if (and (string? dn)
                                                (pair? (caddr decl))
                                                (eq? (car (caddr decl)) 'set-literal))
@@ -741,9 +747,9 @@
     ((not (pair? sexp)) sexp)
     ;; (id sym) where sym is a constant → bare number
     ((and (eq? (car sexp) 'id)
-          (symbol? (cadr sexp))
-          (assoc (symbol->string (cadr sexp)) *cast3c-constants*))
-     (let ((val (cdr (assoc (symbol->string (cadr sexp)) *cast3c-constants*))))
+          (name-or-sym? (cadr sexp))
+          (assoc (as-str (cadr sexp)) *cast3c-constants*))
+     (let ((val (cdr (assoc (as-str (cadr sexp)) *cast3c-constants*))))
        (if (number? val)
            val
            sexp)))
@@ -751,10 +757,10 @@
     ((and (eq? (car sexp) 'member-access)
           (pair? (cadr sexp))
           (eq? (car (cadr sexp)) 'id)
-          (symbol? (cadr (cadr sexp)))
-          (symbol? (caddr sexp)))
-     (let* ((intf-name (symbol->string (cadr (cadr sexp))))
-            (member    (symbol->string (caddr sexp)))
+          (name-or-sym? (cadr (cadr sexp)))
+          (name-or-sym? (caddr sexp)))
+     (let* ((intf-name (as-str (cadr (cadr sexp))))
+            (member    (as-str (caddr sexp)))
             (intf-entry (assoc intf-name *cast3c-iface-constants*)))
        (if intf-entry
            (let ((member-entry (assoc member (cdr intf-entry))))
@@ -782,10 +788,10 @@
     ((and (eq? (car sexp) 'member-access)
           (pair? (cadr sexp))
           (eq? (car (cadr sexp)) 'id)
-          (symbol? (cadr (cadr sexp)))
-          (symbol? (caddr sexp)))
-     (let* ((type-name (symbol->string (cadr (cadr sexp))))
-            (value-name (symbol->string (caddr sexp)))
+          (name-or-sym? (cadr (cadr sexp)))
+          (name-or-sym? (caddr sexp)))
+     (let* ((type-name (as-str (cadr (cadr sexp))))
+            (value-name (as-str (caddr sexp)))
             ;; If this is a T_enum type and there's a T_repr with
             ;; explicit encoding, use the repr's encoding value
             ;; (the hardware value) rather than the ordinal.
@@ -804,8 +810,8 @@
            (map cast3c-substitute-enum-refs sexp))))
     ;; (id sym) — bare enum name
     ((and (eq? (car sexp) 'id)
-          (symbol? (cadr sexp)))
-     (let ((hit (cast3c-lookup-enum-constant (symbol->string (cadr sexp)))))
+          (name-or-sym? (cadr sexp)))
+     (let ((hit (cast3c-lookup-enum-constant (as-str (cadr sexp)))))
        (if hit
            (cdr hit)  ;; bare number in new format
            sexp)))
@@ -1218,7 +1224,7 @@
                  ;; Find procedures called from this procedure's body.
                  (for-each
                   (lambda (called-name)
-                    (let ((called-caps (assoc called-name *procedure-captures*)))
+                    (let ((called-caps (assoc (as-str called-name) *procedure-captures*)))
                       (if called-caps
                           (for-each
                            (lambda (v)
@@ -1281,7 +1287,7 @@
     ((not (pair? tree)) tree)
     ((memq (car tree) '(call proc-call))
      (let* ((target (cadr tree))
-            (caps (assoc target *procedure-captures*)))
+            (caps (assoc (as-str target) *procedure-captures*)))
        (if (and caps (not (null? (cdr caps))))
            ;; Append captured variable references as extra actuals.
            (append tree
