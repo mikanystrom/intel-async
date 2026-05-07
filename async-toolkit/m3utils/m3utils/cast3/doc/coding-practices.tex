@@ -266,6 +266,88 @@ the unexpected value, and the full context.  The fix is obvious.
 \end{itemize}
 
 %% ============================================================
+\section{Document Invariants}
+
+Code without documented invariants is unmaintainable.  When
+someone reads a function, they need to know what is true
+about the data going in and coming out.  Without invariants,
+every reader must reverse-engineer the assumptions from the
+code---and they will get it wrong.
+
+\subsection{Representation invariants}
+
+Every data structure must document its representation
+invariant: what makes an instance valid.  This goes at the
+definition site (the constructor and selectors).
+
+\begin{lstlisting}
+;; A cspc type tuple: (integer CONST? SIGNED? WIDTH RANGES)
+;;   CONST?  : #f or #t
+;;   SIGNED? : #f or #t
+;;   WIDTH   : exact non-negative integer, or #f (unbounded)
+;;   RANGES  : list of (lo . hi) pairs, or ()
+;; Booleans are (boolean #f).  NOT (integer ... 1 ...).
+\end{lstlisting}
+
+\subsection{Procedure contracts}
+
+Every procedure that transforms data must document:
+
+\begin{itemize}[nosep]
+\item \textbf{Input format}: what the argument looks like.
+  Not just the type---the structure, the allowed values,
+  the invariants it satisfies.
+\item \textbf{Output format}: what the result looks like.
+  Same level of detail.
+\item \textbf{What changes}: if it is a pure function
+  (no side effects) or if it mutates global state.
+\end{itemize}
+
+\begin{lstlisting}
+;; chp3-lower-expr : CHP-3 expression -> cspc expression
+;;   Input:  CHP-3 AST expression node (from elaborator).
+;;           May contain: member-access, call, set-literal,
+;;           rep, abstract, decode, enum-val, etc.
+;;   Output: cspc-format expression.  All CHP-3-specific
+;;           nodes resolved.  Booleans are booleans (#t/#f).
+;;           Identifiers are symbols.
+;;   Pure: no side effects (reads *cast3c-enum-types* etc.
+;;         but does not modify them).
+\end{lstlisting}
+
+\subsection{Loop invariants}
+
+Any non-trivial loop (\fn{let loop}, \fn{do}, named-let
+recursion) must document what is true at the top of each
+iteration:
+
+\begin{lstlisting}
+;; Expand replicated guards into flat guard list.
+;; Loop invariant: acc contains the already-expanded
+;; guards in reverse order.  gs is the remaining
+;; unprocessed guard elements.
+(let loop ((gs guard-list) (acc '()))
+  ...)
+\end{lstlisting}
+
+\subsection{Module-level invariants}
+
+When a file (module) transforms data from one format to
+another, the file header must state:
+
+\begin{itemize}[nosep]
+\item What format goes in (with a reference to the
+  defining document).
+\item What format comes out.
+\item What the differences are between the two formats.
+\item A reference to the design document that explains why.
+\end{itemize}
+
+Without this, the file is a black box.  Readers cannot tell
+whether a given transformation is correct, because they do
+not know what ``correct'' means.
+
+%% ============================================================
 \section{Scheme Coding Style}
 
 \subsection{Short procedures}

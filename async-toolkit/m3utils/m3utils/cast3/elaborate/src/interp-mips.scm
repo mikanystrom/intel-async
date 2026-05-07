@@ -209,9 +209,9 @@
     ((eq? (car expr) 'bool-lit)
      (let ((v (cadr expr)))
        (cond
-         ((eq? v #t) 1) ((eq? v #f) 0)
-         ((eq? v 'true) 1) ((eq? v 'false) 0)
-         (else (if v 1 0)))))
+         ((eq? v #t) #t) ((eq? v #f) #f)
+         ((eq? v 'true) #t) ((eq? v 'false) #f)
+         (else v))))
 
     ;; Array access with sparse-array support
     ((eq? (car expr) 'array-access)

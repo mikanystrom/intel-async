@@ -122,21 +122,10 @@
 
 ;; Override fold-constants boolean-binops for CHP-3 mode.
 ;; FCSP uses Scheme's `and`/`or` for & | operators (boolean coercion).
-;; CHP-3 uses & | as BITWISE integer operators. When boolean #f (from
-;; CHP-3 `false`) is operand to &, Scheme `and` produces (if #f ...)
-;; instead of integer bitwise AND. Use bitwise-and/bitwise-ior instead.
-(define (chp3-bitwise-and a b)
-  (if (boolean? a) (set! a (if a 1 0)))
-  (if (boolean? b) (set! b (if b 1 0)))
-  (bitwise-and a b))
-(define (chp3-bitwise-or a b)
-  (if (boolean? a) (set! a (if a 1 0)))
-  (if (boolean? b) (set! b (if b 1 0)))
-  (bitwise-ior a b))
-(define (chp3-bitwise-xor a b)
-  (if (boolean? a) (set! a (if a 1 0)))
-  (if (boolean? b) (set! b (if b 1 0)))
-  (bitwise-xor a b))
+;; CHP-3 uses & | ^ as BITWISE integer operators.
+(define (chp3-bitwise-and a b) (bitwise-and a b))
+(define (chp3-bitwise-or a b) (bitwise-ior a b))
+(define (chp3-bitwise-xor a b) (bitwise-xor a b))
 (set! *boolean-binops*
   (list
    `(== integer ,=)

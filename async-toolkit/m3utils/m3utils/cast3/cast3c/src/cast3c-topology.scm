@@ -427,9 +427,9 @@
 (define (cast3c-resolve-strap-value expr)
   (cond
     ((number? expr) expr)
-    ((boolean? expr) (if expr 1 0))
+    ((boolean? expr) expr)
     ((and (pair? expr) (eq? (sexp-tag expr) 'bool-lit))
-     (if (eq? (get-lit-value expr) 'true) 1 0))
+     (if (eq? (get-lit-value expr) 'true) #t #f))
     (else #f)))
 
 ;; Find a .cast3 source file by process name in the search path.

@@ -1330,7 +1330,7 @@
   (cond
     ;; Atoms
     ((number? expr) expr)
-    ((boolean? expr) (if expr 1 0))
+    ((boolean? expr) expr)
     ((string? expr) expr)
 
     ;; S-expression nodes

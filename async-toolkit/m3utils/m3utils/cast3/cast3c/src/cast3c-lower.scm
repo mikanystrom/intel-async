@@ -3,11 +3,7 @@
 ;; then converts the result to cspc's internal format.
 ;; See cast3/doc/adapter-elimination-plan-v2.tex, Phases 3-4.
 
-;; filter polyfill (not built into standalone mscheme).
-(define (filter pred lst)
-  (cond ((null? lst) '())
-        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
-        (else (filter pred (cdr lst)))))
+;; filter is in scheme-lib (loaded by cspc.scm).
 
 ;; Resolve a type name from various formats.
 (define (lower-resolve-type-name ty-expr)
@@ -126,8 +122,9 @@
     ((eq? (car ty) 'integer)
      (let ((signed (caddr ty)) (width (cadddr ty)))
        (if (and signed (number? width)) (- (expt 2 (- width 1))) 0)))
-    ((eq? (car ty) 'boolean) 0)
-    ((memq (car ty) '(nat-sugar-type bits-type bool-type)) 0)
+    ((eq? (car ty) 'boolean) #f)
+    ((eq? (car ty) 'bool-type) #f)
+    ((memq (car ty) '(nat-sugar-type bits-type)) 0)
     ((eq? (car ty) 'sbits-type)
      (let ((w (lower-type-width-of ty)))
        (if (number? w) (- (expt 2 (- w 1))) 0)))
@@ -157,14 +154,14 @@
        (if (number? width)
            (if signed (- (expt 2 (- width 1)) 1) (- (expt 2 width) 1))
            0)))
-    ((eq? (car ty) 'boolean) 1)
+    ((eq? (car ty) 'boolean) #t)
+    ((eq? (car ty) 'bool-type) #t)
     ((memq (car ty) '(nat-sugar-type bits-type))
      (let ((w (lower-type-width-of ty)))
        (if (number? w) (- (expt 2 w) 1) 0)))
     ((eq? (car ty) 'sbits-type)
      (let ((w (lower-type-width-of ty)))
        (if (number? w) (- (expt 2 (- w 1)) 1) 0)))
-    ((eq? (car ty) 'bool-type) 1)
     ((memq (car ty) '(nat-type int-type))
      (lower-lit-value (caddr ty) 0))
     ((eq? (car ty) 'enum-type)
@@ -213,7 +210,7 @@
 (define (chp3-lower-expr expr)
   (cond
     ((number? expr) expr)
-    ((boolean? expr) (if expr 1 0))
+    ((boolean? expr) expr)
     ((string? expr) expr)
     ((not (pair? expr)) expr)
     ((null? expr) expr)
@@ -255,8 +252,10 @@
                            (if (symbol? n) (symbol->string n) n)))
                         (else #f))))
        (cond
-         ((and name (string=? name "b2i"))  (chp3-lower-expr (caddr expr)))
-         ((and name (string=? name "i2b"))  (list '!= (chp3-lower-expr (caddr expr)) 0))
+         ((and name (string=? name "b2i"))
+          (list 'call-intrinsic 'b2i (chp3-lower-expr (caddr expr))))
+         ((and name (string=? name "i2b"))
+          (list 'call-intrinsic 'i2b (chp3-lower-expr (caddr expr))))
          ((and name (string=? name "ord"))  (chp3-lower-expr (caddr expr)))
          ((and name (string=? name "val"))  (chp3-lower-expr (caddr expr)))
          ((and name (string=? name "succ")) (list '+ (chp3-lower-expr (caddr expr)) 1))
@@ -352,8 +351,10 @@
     ((eq? (car expr) 'ord) (chp3-lower-expr (cadr expr)))
 
     ;; --- b2i/i2b (standalone, not via call) ---
-    ((eq? (car expr) 'b2i) (chp3-lower-expr (cadr expr)))
-    ((eq? (car expr) 'i2b) (list '!= (chp3-lower-expr (cadr expr)) 0))
+    ((eq? (car expr) 'b2i)
+     (list 'call-intrinsic 'b2i (chp3-lower-expr (cadr expr))))
+    ((eq? (car expr) 'i2b)
+     (list 'call-intrinsic 'i2b (chp3-lower-expr (cadr expr))))
 
     ;; --- rep/abstract/decode ---
     ((eq? (car expr) 'rep)
