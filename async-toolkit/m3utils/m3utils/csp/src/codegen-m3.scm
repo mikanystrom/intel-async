@@ -2377,6 +2377,12 @@
                      ((<=) "<=") ((>=) ">="))))
            (sa "( " a " " op " " b " )")))
 
+        ;; CHP-3: type tuple leaked into value context (#72)
+        ;; This happens when enum-val nodes or unresolved types survive
+        ;; to codegen.  Treat the type tuple as its default value (0).
+        ((and (chp3-mode?) (pair? x) (eq? (car x) 'integer))
+         "0")
+
         ;; CHP-3: regular integers (from pack/unpack bit masks)
         ((and (number? x) (integer? x) (eq? int-class 'native))
          (number->string x))

@@ -218,6 +218,12 @@
     ((not (pair? expr)) expr)
     ((null? expr) expr)
 
+    ;; --- Enum value: (enum-val TYPE VALUE) → bare integer ---
+    ;; The elaborator wraps first()/last() results to preserve enum
+    ;; type info; strip the wrapper — cspc needs the integer.
+    ((eq? (car expr) 'enum-val)
+     (chp3-lower-expr (caddr expr)))
+
     ;; --- Enum/constant member-access ---
     ((eq? (car expr) 'member-access)
      (let* ((base-raw (cadr expr))
