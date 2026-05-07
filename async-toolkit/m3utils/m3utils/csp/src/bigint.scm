@@ -144,6 +144,8 @@
 
 (define big^ bitwise-xor)
 
+(define bignot bitwise-not)
+
 (define (bigbits x a b)
   (let* ((w    (+ 1 (- b a)))
          (sx   (big>> x a))
