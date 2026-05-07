@@ -1,13 +1,13 @@
 (cast3-file
   (interface "IOLib"
-    (func-external "readWord"
+    (func-external readWord
       (formals (formal "addr" - (integer #f #f () ())))
       (integer #f #f 32 ()))
-    (func-external "addWords"
+    (func-external addWords
       (formals (formal "a" - (integer #f #f 32 ())) (formal "b" - (integer #f #f 32 ())))
       (integer #f #f 32 ())))
   (module "TestIO" (exports "TestIO")
     (import (id IOLib))
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 32 ())) (var-decl "y" (integer #f #f 32 ())) (sequence (assign (id x) (call-qualified "IOLib" "readWord" 0)) (assign (id y) (call-qualified "IOLib" "addWords" (id x) (id x))) (eval (apply (id print) (id y)))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 32 ()) none)) (var1 (decl1 (id y) (integer #f #f 32 ()) none)) (sequence (assign (id x) (call-qualified "IOLib" "readWord" 0)) (assign (id y) (call-qualified "IOLib" "addWords" (id x) (id x))) (eval (apply (id print) (id y))))))))))

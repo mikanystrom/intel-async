@@ -2,4 +2,4 @@
   (module "SubrangeOverflow" (exports "SubrangeOverflow")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 4 (0 10))) (sequence (assign (id x) 11) skip))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 4 (0 10)) none)) (sequence (assign (id x) 11) skip)))))))
