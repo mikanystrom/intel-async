@@ -454,76 +454,43 @@
     ((eq? (car sexp) 'func-external) (list sexp))
     (else (apply append (map cast3c-extract-proc-externals (cdr sexp))))))
 
-;; Procedure table: name → (formals return-type body)
-;; func-def: (func-def "name" (formals (formal "x" type) ...) ret-type body)
-(define *cast3c-proc-table* '())
-
 ;; External procedure table: name → ("lang" "Module.Proc" formals ret-type)
 (define *cast3c-external-table* '())
 
 (define (cast3c-register-procs! sexp)
-  ;; Don't reset — merge with existing entries (design-level functions
-  ;; persist across per-process compilations).
-  (cast3c-register-builtins!)
+  ;; Register procedure skeletons in the proc-table.
+  ;; Procedures are compiled as separate cspc compilation units.
+  ;; Tasks go in the func-tbl for inlining by cspc's inline.scm.
   (let ((func-defs (cast3c-extract-proc-defs sexp)))
-    ;; CHP-3 mode: func-defs are procedures — compiled as separate
-    ;; cspc compilation units (see procedure-compilation.tex).
-    ;; Tasks go in the func-tbl for inlining by inline.scm.
-    ;; FCSP mode: all functions are inlined (original behavior).
-    (if (not (chp3-mode?))
+    (if (not *the-proc-tbl*)
+        (set! *the-proc-tbl*
+              (make-object-hash-table
+               (lambda (x) (if (pair? x) (cadr x) ""))
+               '())))
+    (if (not (null? func-defs))
         (begin
           (for-each
            (lambda (fd)
              (let* ((name (get-func-def-name fd))
-                    (formals-node (get-func-def-formals fd))
-                    (ret-type (get-func-def-ret-type fd))
-                    (body-raw (get-func-def-body fd))
-                    (body (cast3c-substitute-constants body-raw)))
-               (set! *cast3c-proc-table*
-                     (cons (list name formals-node ret-type body)
-                           *cast3c-proc-table*))))
+                    (sym-name (if (string? name)
+                                  (string->symbol name) name))
+                    (formals (get-func-def-formals fd))
+                    (ret-type-raw (get-func-def-ret-type fd))
+                    (is-void-raw (or (null? ret-type-raw)
+                                    (and (pair? ret-type-raw)
+                                         (eq? (car ret-type-raw) 'void-type))))
+                    (ret-type (if is-void-raw
+                                 '()
+                                 (convert-type-to-csp ret-type-raw)))
+                    (skeleton `(function ,sym-name ,formals
+                                         ,ret-type
+                                         (procedure-skeleton))))
+               (*the-proc-tbl* 'add-entry! sym-name skeleton)))
            func-defs)
-          (if (not (null? *cast3c-proc-table*))
-              (begin
-                (display (string-append "cast3c: registered "
-                                        (number->string (length *cast3c-proc-table*))
-                                        " procedure(s) for inlining"))
-                (newline))))
-        ;; CHP-3: register procedure skeletons in the proc-table
-        ;; (separate from func-tbl — procedures are not inlined).
-        (begin
-          ;; Ensure proc-tbl and func-tbl exist.
-          (if (not *the-proc-tbl*)
-              (set! *the-proc-tbl*
-                    (make-object-hash-table
-                     (lambda (x) (if (pair? x) (cadr x) ""))
-                     '())))
-          (if (not (null? func-defs))
-              (begin
-                (for-each
-                 (lambda (fd)
-                   (let* ((name (get-func-def-name fd))
-                          (sym-name (if (string? name)
-                                        (string->symbol name) name))
-                          (formals (get-func-def-formals fd))
-                          (ret-type-raw (get-func-def-ret-type fd))
-                          (is-void-raw (or (null? ret-type-raw)
-                                          (and (pair? ret-type-raw)
-                                               (eq? (car ret-type-raw) 'void-type))))
-                          (ret-type (if is-void-raw
-                                       '()
-                                       (convert-type-to-csp ret-type-raw)))
-                          (skeleton `(function ,sym-name ,formals
-                                               ,ret-type
-                                               (procedure-skeleton))))
-                     ;; Register in proc-tbl only (not func-tbl).
-                     ;; Pipeline type inference uses cast3c-proc-tbl-lookup.
-                     (*the-proc-tbl* 'add-entry! sym-name skeleton)))
-                 func-defs)
-                (display (string-append "cast3c: registered "
-                                        (number->string (length func-defs))
-                                        " procedure skeleton(s)"))
-                (newline)))))
+          (display (string-append "cast3c: registered "
+                                  (number->string (length func-defs))
+                                  " procedure skeleton(s)"))
+          (newline))))
     ;; Register external procedures (with M3 bindings)
     (let ((ext-defs (cast3c-extract-proc-externals sexp)))
       (for-each
@@ -549,388 +516,11 @@
             (display (string-append "cast3c: registered "
                                     (number->string (length *cast3c-external-table*))
                                     " external procedure(s)"))
-            (newline))))))
+            (newline)))))
 
 ;; ===================================================================
-;; Built-in utility functions: min, max, abs, log2
+;; Constant substitution
 ;; ===================================================================
-;;
-;; FCSP has these as primitives.  CHP-3 users expect min(a,b), max(a,b),
-;; abs(x), and log2(x) to work.  We inline them as if/else patterns
-;; through the existing cast3c-inline-func-calls mechanism.
-
-(define *cast3c-builtins-registered* #f)
-
-(define (cast3c-register-builtins!)
-  (if (not *cast3c-builtins-registered*)
-      (let ((nat-t '(nat-unbounded)))
-        ;; min(a, b): if a < b then a else b
-        ;;   result := a; if b < a then result := b; else skip
-        (set! *cast3c-proc-table*
-              (cons
-               (list "min"
-                     (list 'formals
-                           (list 'formal "a" nat-t)
-                           (list 'formal "b" nat-t))
-                     nat-t
-                     (list 'sequence
-                           (list 'assign (list 'id (string->symbol "min")) (list 'id (string->symbol "a")))
-                           (list 'if
-                                 (list (list 'lt (list 'id (string->symbol "b")) (list 'id (string->symbol "a")))
-                                       (list 'assign (list 'id (string->symbol "min")) (list 'id (string->symbol "b"))))
-                                 (list 'else (list 'skip)))))
-               *cast3c-proc-table*))
-        ;; max(a, b): if a > b then a else b
-        (set! *cast3c-proc-table*
-              (cons
-               (list "max"
-                     (list 'formals
-                           (list 'formal "a" nat-t)
-                           (list 'formal "b" nat-t))
-                     nat-t
-                     (list 'sequence
-                           (list 'assign (list 'id (string->symbol "max")) (list 'id (string->symbol "a")))
-                           (list 'if
-                                 (list (list 'gt (list 'id (string->symbol "b")) (list 'id (string->symbol "a")))
-                                       (list 'assign (list 'id (string->symbol "max")) (list 'id (string->symbol "b"))))
-                                 (list 'else (list 'skip)))))
-               *cast3c-proc-table*))
-        ;; abs(x): if x < 0 then -x else x
-        ;; Since CHP-3 nat types can't be negative, abs is usually identity.
-        ;; For signed int types, check sign bit.  Simple form: just return x
-        ;; (conservative — caller should use signed comparison for real abs).
-        (set! *cast3c-proc-table*
-              (cons
-               (list "abs"
-                     (list 'formals (list 'formal "x" nat-t))
-                     nat-t
-                     (list 'assign (list 'id (string->symbol "abs")) (list 'id (string->symbol "x"))))
-               *cast3c-proc-table*))
-        ;; log2(x): ceiling log base 2.  Unrolled as a cascade of shifts
-        ;; up to 32 bits (covers all practical uses).  For each bit,
-        ;; check if x has reached that power of 2.  This is loop-free
-        ;; so the inliner can handle it at expression lift.
-        ;;
-        ;; Simplified: return 0 for now.  Constant-propagation in cspc
-        ;; can often compute log2 at compile time for literal args.
-        ;; For runtime log2, user should use bit manipulation directly.
-        (set! *cast3c-proc-table*
-              (cons
-               (list "log2"
-                     (list 'formals (list 'formal "x" nat-t))
-                     nat-t
-                     (list 'assign (list 'id (string->symbol "log2")) 0))
-               *cast3c-proc-table*))
-        ;; b2i(x): boolean-to-integer.
-        ;; Input x is boolean (comparison result).  The inline expansion
-        ;; creates a boolean-typed parameter that the guard can use
-        ;; directly.  Result is nat (0 or 1).
-        ;;   b2i := 0; [ x -> b2i := 1 [] else -> skip ]
-        (set! *cast3c-proc-table*
-              (cons
-               (list "b2i"
-                     (list 'formals (list 'formal "x" '(bool-type)))
-                     nat-t
-                     (list 'sequence
-                           (list 'assign (list 'id (string->symbol "b2i")) 0)
-                           (list 'if
-                                 (list (list 'id (string->symbol "x"))
-                                       (list 'assign (list 'id (string->symbol "b2i")) 1))
-                                 (list 'else (list 'skip)))))
-               *cast3c-proc-table*))
-        (set! *cast3c-builtins-registered* #t))))
-
-
-;; Inline function calls in a sexp tree.
-;; Two modes:
-;;   1. (assign LHS (call "name" args...)) at statement level:
-;;      → (sequence decls param-assigns body (assign LHS (id ret-var)))
-;;   2. (call "name" args...) in expression context:
-;;      Creates a temp variable and wraps the containing statement
-;;      with the inlined body prelude.
-;;
-;; Expression-level calls are handled by lifting them to a temp variable.
-;; We first walk the sexp to find (call ...) in expr context and replace
-;; them with (id temp), collecting prelude statements.
-(define *cast3c-inline-counter* 0)
-
-;; Extract local variable names from a function body.
-;; Finds all (var1 (decl1 (id sym) ...)) nodes.
-(define (cast3c-extract-local-vars body)
-  (cond
-    ((not (pair? body)) '())
-    ((eq? (car body) 'var1)
-     ;; Extract name from (var1 (decl1 (id sym) type dir))
-     (if (and (pair? (cadr body))
-              (eq? (car (cadr body)) 'decl1)
-              (pair? (cadr (cadr body)))
-              (eq? (car (cadr (cadr body))) 'id))
-         (let ((sym (cadr (cadr (cadr body)))))
-           (list (if (symbol? sym) (symbol->string sym) sym)))
-         '()))
-    (else (apply append (map cast3c-extract-local-vars (cdr body))))))
-
-(define (cast3c-make-inline-block name args sfx)
-  ;; Build the inline prelude for a function call.
-  ;; Returns (ret-var-ident . prelude-stmts) where prelude-stmts is a
-  ;; list of statements to prepend before use.
-  (let* ((entry (assoc name *cast3c-proc-table*))
-         (formals-node (cadr entry))
-         (ret-type (caddr entry))
-         (body (cadddr entry))
-         (formals (filter (lambda (f) (and (pair? f) (eq? (car f) 'formal)))
-                           (cdr formals-node)))
-         (param-names (map cadr formals))
-         (ret-var (string-append name sfx))
-         ;; Also rename local variables to avoid name collisions when
-         ;; the inlined body is inserted into a context that has
-         ;; variables with the same names.
-         (local-vars (cast3c-extract-local-vars body))
-         (all-renames (append
-                       (list (cons name ret-var))
-                       (map (lambda (p) (cons p (string-append p sfx)))
-                            param-names)
-                       (map (lambda (v) (cons v (string-append v sfx)))
-                            local-vars)))
-         (subst-body (cast3c-rename-in-sexp body all-renames))
-         (param-assigns
-          (map (lambda (formal arg)
-                 (list 'assign (list 'id (string->symbol (string-append (cadr formal) sfx))) arg))
-               formals args))
-         ;; Extract formal type: (formal name type) → type is 3rd elem,
-         ;; but (formal name dir type) with a direction marker (-, +, +-)
-         ;; means type is 4th elem.  Direction markers are symbols like
-         ;; -, +, +- from `procedure f(x : -word)`.
-         (param-decls
-          (map (lambda (formal)
-                 (let ((ty (if (and (= (length formal) 4)
-                                    (memq (caddr formal) '(- + +-)))
-                               (cadddr formal)   ;; skip direction
-                               (caddr formal)))) ;; no direction
-                   (list 'var1 (list 'decl1
-                                     (list 'id (string->symbol (string-append (cadr formal) sfx)))
-                                     ty 'none))))
-               formals))
-         ;; Skip return-var declaration for void procedures
-         (is-void (and (pair? ret-type) (eq? (car ret-type) 'void-type)))
-         (ret-decl (if is-void '() (list (list 'var1 (list 'decl1
-                                                           (list 'id (string->symbol ret-var))
-                                                           ret-type 'none))))))
-    (cons ret-var
-          (append ret-decl param-decls param-assigns (list subst-body)))))
-
-;; Generate copy-back assignments for output (+) and read-write (+-)
-;; parameters.  After inlining, modifications to the local copy need
-;; to propagate back to the actual argument.
-(define (cast3c-make-copybacks formals args sfx)
-  (let loop ((fs formals) (as args) (acc '()))
-    (if (or (null? fs) (null? as))
-        (reverse acc)
-        (let* ((formal (car fs))
-               (arg (car as))
-               (dir (if (and (= (length formal) 4)
-                             (memq (caddr formal) '(- + +-)))
-                        (caddr formal) '-))
-               (param-name (cadr formal)))
-          (if (memq dir '(+ +-))
-              ;; Output param: copy inlined var back to actual
-              (loop (cdr fs) (cdr as)
-                    (cons (list 'assign arg
-                                (list 'id (string->symbol (string-append param-name sfx))))
-                          acc))
-              (loop (cdr fs) (cdr as) acc))))))
-
-(define (cast3c-inline-func-calls sexp)
-  (cond
-    ((not (pair? sexp)) sexp)
-
-    ;; Dequalify: (call-qualified "Mod" "name" args...) → (call "name" args...)
-    ;; then recurse so the normal call-inline modes can match.
-    ((eq? (car sexp) 'call-qualified)
-     (cast3c-inline-func-calls
-      (cons 'call (cons (caddr sexp) (cdddr sexp)))))
-
-    ;; Mode 1: (assign LHS (call "name" args...))
-    ((and (eq? (car sexp) 'assign)
-          (pair? (caddr sexp))
-          (eq? (car (caddr sexp)) 'call)
-          (string? (cadr (caddr sexp)))
-          (assoc (cadr (caddr sexp)) *cast3c-proc-table*))
-     (let* ((lhs (cadr sexp))
-            (call-expr (caddr sexp))
-            (name (cadr call-expr))
-            (args (map cast3c-inline-func-calls (cddr call-expr)))
-            (sfx (begin (set! *cast3c-inline-counter*
-                              (+ *cast3c-inline-counter* 1))
-                        (string-append "_il" (number->string *cast3c-inline-counter*))))
-            (block (cast3c-make-inline-block name args sfx))
-            (ret-var (car block))
-            (prelude (cdr block))
-            ;; Copy-back for output parameters
-            (entry (assoc name *cast3c-proc-table*))
-            (formals-node (cadr entry))
-            (formals (filter (lambda (f) (and (pair? f) (eq? (car f) 'formal)))
-                             (cdr formals-node)))
-            (copybacks (cast3c-make-copybacks formals args sfx)))
-       (cast3c-inline-func-calls
-        (cons 'sequence (append prelude
-                           (list (list 'assign lhs (list 'id (string->symbol ret-var))))
-                           copybacks)))))
-
-    ;; Mode 4: bare (call "name" args...) at statement level (void call)
-    ((and (eq? (car sexp) 'call)
-          (string? (cadr sexp))
-          (assoc (cadr sexp) *cast3c-proc-table*))
-     (let* ((name (cadr sexp))
-            (args (map cast3c-inline-func-calls (cddr sexp)))
-            (sfx (begin (set! *cast3c-inline-counter*
-                              (+ *cast3c-inline-counter* 1))
-                        (string-append "_il" (number->string *cast3c-inline-counter*))))
-            (block (cast3c-make-inline-block name args sfx))
-            (prelude (cdr block))
-            ;; Add copy-back for output parameters
-            (entry (assoc name *cast3c-proc-table*))
-            (formals-node (cadr entry))
-            (formals (filter (lambda (f) (and (pair? f) (eq? (car f) 'formal)))
-                             (cdr formals-node)))
-            (copybacks (cast3c-make-copybacks formals args sfx)))
-       (cast3c-inline-func-calls
-        (cons 'sequence (append prelude copybacks)))))
-
-    ;; Mode 3: statements with function calls in sub-expressions
-    ;; e.g., (send port (call "fn" args)) or (assign lhs (add x (call "fn" y)))
-    ;; Lift all calls to prelude assignments, replace with temp idents
-    ((and (pair? sexp)
-          (memq (car sexp) '(send assign print))
-          (cast3c-has-func-call? sexp))
-     (let* ((result (cast3c-lift-func-calls-from-stmt sexp))
-            (new-stmt (car result))
-            (prelude (cdr result))
-            (prelude (map cast3c-inline-func-calls prelude)))
-       (if (null? prelude)
-           (cast3c-inline-func-calls new-stmt)
-           (cast3c-inline-func-calls
-            (cons 'sequence (append prelude (list new-stmt)))))))
-
-    ;; Recurse
-    (else (map cast3c-inline-func-calls sexp))))
-
-;; Check if a sexp contains a (call ...) to a known function
-(define (cast3c-has-func-call? sexp)
-  (cond
-    ((not (pair? sexp)) #f)
-    ((and (eq? (car sexp) 'call)
-          (string? (cadr sexp))
-          (assoc (cadr sexp) *cast3c-proc-table*))
-     #t)
-    ;; Also match (call-qualified "Mod" "name" ...) where "name" is known
-    ((and (eq? (car sexp) 'call-qualified)
-          (string? (caddr sexp))
-          (assoc (caddr sexp) *cast3c-proc-table*))
-     #t)
-    (else (or (cast3c-has-func-call? (car sexp))
-              (cast3c-has-func-call? (cdr sexp))))))
-
-;; Lift function calls from an expression to prelude statements.
-;; Returns (new-expr . prelude-stmts)
-(define (cast3c-lift-func-calls expr)
-  (cond
-    ((not (pair? expr)) (cons expr '()))
-    ((and (eq? (car expr) 'call)
-          (string? (cadr expr))
-          (assoc (cadr expr) *cast3c-proc-table*))
-     (let* ((name (cadr expr))
-            (args (cddr expr))
-            (sfx (begin (set! *cast3c-inline-counter*
-                              (+ *cast3c-inline-counter* 1))
-                        (string-append "_il" (number->string *cast3c-inline-counter*))))
-            (block (cast3c-make-inline-block name args sfx))
-            (ret-var (car block))
-            (prelude (cdr block)))
-       (cons (list 'id (string->symbol ret-var)) prelude)))
-    ;; Dequalify call-qualified then handle as regular call
-    ((and (eq? (car expr) 'call-qualified)
-          (string? (caddr expr))
-          (assoc (caddr expr) *cast3c-proc-table*))
-     (cast3c-lift-func-calls
-      (cons 'call (cons (caddr expr) (cdddr expr)))))
-    (else
-     ;; Recurse into sub-expressions, collecting preludes
-     (let loop ((items (cdr expr)) (new-items '()) (all-prelude '()))
-       (if (null? items)
-           (cons (cons (car expr) (reverse new-items)) all-prelude)
-           (let* ((result (cast3c-lift-func-calls (car items)))
-                  (new-item (car result))
-                  (prelude (cdr result)))
-             (loop (cdr items)
-                   (cons new-item new-items)
-                   (append all-prelude prelude))))))))
-
-;; Lift function calls from a statement's sub-expressions.
-;; Returns (new-stmt . prelude-stmts)
-(define (cast3c-lift-func-calls-from-stmt stmt)
-  ;; Apply cast3c-lift-func-calls to each sub-expression
-  (let loop ((items (cdr stmt)) (new-items '()) (all-prelude '()))
-    (if (null? items)
-        (cons (cons (car stmt) (reverse new-items)) all-prelude)
-        (let* ((item (car items))
-               (result (if (pair? item)
-                           (cast3c-lift-func-calls item)
-                           (cons item '())))
-               (new-item (car result))
-               (prelude (cdr result)))
-          (loop (cdr items)
-                (cons new-item new-items)
-                (append all-prelude prelude))))))
-
-;; Rename identifiers in a sexp tree (cspc format: (id sym)).
-;; renames: ((old-name . new-name) ...) where names are strings.
-(define (cast3c-rename-in-sexp sexp renames)
-  (cond
-    ((not (pair? sexp)) sexp)
-    ;; (id sym) → (id new-sym)
-    ((and (eq? (car sexp) 'id)
-          (symbol? (cadr sexp))
-          (assoc (symbol->string (cadr sexp)) renames))
-     (list 'id (string->symbol (cdr (assoc (symbol->string (cadr sexp)) renames)))))
-    ;; (var1 (decl1 (id sym) type dir)) → rename the id
-    ((and (eq? (car sexp) 'var1)
-          (pair? (cadr sexp))
-          (eq? (car (cadr sexp)) 'decl1)
-          (pair? (cadr (cadr sexp)))
-          (eq? (car (cadr (cadr sexp))) 'id)
-          (symbol? (cadr (cadr (cadr sexp))))
-          (assoc (symbol->string (cadr (cadr (cadr sexp)))) renames))
-     (let* ((decl (cadr sexp))
-            (old-sym (cadr (cadr decl)))
-            (new-name (cdr (assoc (symbol->string old-sym) renames)))
-            (new-id (list 'id (string->symbol new-name))))
-       (list 'var1
-             (cons 'decl1
-                   (cons new-id
-                         (map (lambda (s) (cast3c-rename-in-sexp s renames))
-                              (cddr decl)))))))
-    ;; Recurse
-    (else (map (lambda (s) (cast3c-rename-in-sexp s renames))
-               sexp))))
-
-;; Substitute formal parameter names with actual argument expressions
-(define (cast3c-subst-in-sexp sexp param-names actuals)
-  (cond
-    ((not (pair? sexp)) sexp)
-    ;; (id sym) → actual
-    ((and (eq? (car sexp) 'id)
-          (symbol? (cadr sexp))
-          (member (symbol->string (cadr sexp)) param-names))
-     (let loop ((ps param-names) (as actuals))
-       (cond
-         ((null? ps) sexp)
-         ((equal? (car ps) (symbol->string (cadr sexp))) (car as))
-         (else (loop (cdr ps) (cdr as))))))
-    ;; Recurse
-    (else (map (lambda (s) (cast3c-subst-in-sexp s param-names actuals))
-               sexp))))
-
 
 ;; ===================================================================
 ;; Constant substitution
@@ -1903,12 +1493,10 @@
   (let ((sexp (if (null? *cast3c-constants*)
                   sexp
                   (cast3c-substitute-constants sexp))))
-  ;; Step 0a2: Register and inline function calls.
-  ;; Extract func-def nodes and inline (call ...) at call sites.
+  ;; Step 0a2: Register procedure skeletons in proc-tbl.
+  ;; Task/function inlining is handled by cspc's inline.scm.
   (cast3c-register-procs! sexp)
-  (let ((sexp (if (null? *cast3c-proc-table*)
-                  sexp
-                  (cast3c-inline-func-calls sexp))))
+  (let ((sexp sexp)) ;; preserve let-chain for downstream scope
 
   ;; Step 0b: Process type definitions (Phase E).
   ;; Don't reset if design-level types are already registered

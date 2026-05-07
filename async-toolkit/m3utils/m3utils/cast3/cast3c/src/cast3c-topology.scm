@@ -1142,7 +1142,6 @@
   ;; inlined function bodies retain (ident "MASK32") references that
   ;; the per-process compilation can't resolve (the per-process
   ;; wrapper has no const-defs).
-  (set! *cast3c-proc-table* '())
   (set! *cast3c-constants* '())
   (set! *cast3c-iface-constants* '())
   (cast3c-register-constants! design)
