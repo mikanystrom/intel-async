@@ -1,17 +1,17 @@
 (cast3-file
   (interface "SelNested"
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "SelNested" (exports "SelNested")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (det-sel
-                (guard (bool-lit #t)
-                  (det-sel
-                (guard (bool-lit #t)
-                  (send (ident "R") (int-lit 2)))
-                (else-guard
-                  (send (ident "R") (int-lit 1)))))
-                (else-guard
-                  (send (ident "R") (int-lit 0))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (if
+                (#t
+                  (if
+                (#t
+                  (send (id R) 2))
+                (else
+                  (send (id R) 1))))
+                (else
+                  (send (id R) 0))))))))))

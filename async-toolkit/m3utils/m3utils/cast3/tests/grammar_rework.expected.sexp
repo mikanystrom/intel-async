@@ -7,7 +7,7 @@
   (module "Arith" (exports "Arith")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (eval (apply (id assert) (<= (+ (id a) (id b)) 255))) (send (id R) (+ (id a) (id b))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (eval (apply (id assert) (<= (+ (id a) (id b)) 255))) (send (id R) (+ (id a) (id b)))))))))
   (interface "DetSel"
     (type-opaque "T" (process-type
         (port "X" - (integer #f #f 8 (0 255)))
@@ -15,11 +15,11 @@
   (module "DetSel" (exports "DetSel")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id X) (id x)) (if
-                (guard (< (id x) 128)
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id X) (id x)) (if
+                ((< (id x) 128)
                   (send (id R) 0))
-                (guard (>= (id x) 128)
-                  (send (id R) 1))))))))))
+                ((>= (id x) 128)
+                  (send (id R) 1)))))))))
   (interface "ForwardTest"
     (func-forward "helper"
       (formals (formal "x" - (integer #f #f () ())))
@@ -44,11 +44,11 @@
   (module "AbortDemo" (exports "AbortDemo")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id X) (id x)) (nondet-if
-                (guard (> (id x) 200)
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id X) (id x)) (nondet-if
+                ((> (id x) 200)
                   (eval (apply (id abort))))
-                (guard (<= (id x) 200)
-                  skip)))))))))
+                ((<= (id x) 200)
+                  skip))))))))
   (interface "Bases"
     (const-def "HEX_MASK" 255)
     (const-def "BIN_PAT" 170)

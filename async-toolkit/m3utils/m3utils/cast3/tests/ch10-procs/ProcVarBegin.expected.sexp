@@ -1,20 +1,20 @@
 (cast3-file
   (interface "ProcVarBegin"
     (func-forward "median"
-      (formals (formal "a" - (nat-unbounded)) (formal "b" - (nat-unbounded)) (formal "c" - (nat-unbounded)))
-      (nat-unbounded)))
+      (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())) (formal "c" - (integer #f #f () ())))
+      (integer #f #f () ())))
   (module "ProcVarBegin" (exports "ProcVarBegin")
     (func-def "median"
-      (formals (formal "a" - (nat-unbounded)) (formal "b" - (nat-unbounded)) (formal "c" - (nat-unbounded)))
-      (nat-unbounded)
-      (seq (var-decl "lo" (nat-unbounded)) (var-decl "hi" (nat-unbounded)) (var-decl "mid" (nat-unbounded)) (seq (det-sel
-                (guard (le (ident "a") (ident "b"))
-                  (seq (assign (ident "lo") (ident "a")) (assign (ident "hi") (ident "b"))))
-                (else-guard
-                  (seq (assign (ident "lo") (ident "b")) (assign (ident "hi") (ident "a"))))) (det-sel
-                (guard (le (ident "c") (ident "lo"))
-                  (assign (ident "mid") (ident "lo")))
-                (guard (ge (ident "c") (ident "hi"))
-                  (assign (ident "mid") (ident "hi")))
-                (else-guard
-                  (assign (ident "mid") (ident "c")))) (assign (ident "median") (ident "mid")))))))
+      (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())) (formal "c" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (sequence (var1 (decl1 (id lo) (integer #f #f () ()) none)) (var1 (decl1 (id hi) (integer #f #f () ()) none)) (var1 (decl1 (id mid) (integer #f #f () ()) none)) (sequence (if
+                ((<= (id a) (id b))
+                  (sequence (assign (id lo) (id a)) (assign (id hi) (id b))))
+                (else
+                  (sequence (assign (id lo) (id b)) (assign (id hi) (id a))))) (if
+                ((<= (id c) (id lo))
+                  (assign (id mid) (id lo)))
+                ((>= (id c) (id hi))
+                  (assign (id mid) (id hi)))
+                (else
+                  (assign (id mid) (id c)))) (assign (id median) (id mid)))))))

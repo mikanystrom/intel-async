@@ -1,11 +1,11 @@
 (cast3-file
   (interface "ReplDetSel"
     (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+        (port "In" - (integer #f #f 8 (0 255)))
+        (port "Out" + (integer #f #f 8 (0 255))))))
   (module "ReplDetSel" (exports "ReplDetSel")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (repl-sel "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1)))
-                (guard (eq (ident "x") (ident "i"))
-                  (send (ident "Out") (ident "i"))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id In) (id x)) (repl-nondet-if "i" (range 0 (- 4 1))
+                ((== (id x) (id i))
+                  (send (id Out) (id i)))))))))))

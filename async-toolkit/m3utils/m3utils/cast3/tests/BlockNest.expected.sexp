@@ -8,9 +8,9 @@
       (chp
         (chp-proc-def "inc" (formals (formal "v" - (integer #f #f 8 ()))) (integer #f #f 8 ()) (assign (id inc) (+ (id v) 1)))
         (chp-proc-def "dbl" (formals (formal "v" - (integer #f #f 8 ()))) (integer #f #f 8 ()) (assign (id dbl) (+ (id v) (id v))))
-        (chp-block (sequence (var-decl "x" (integer #f #f 8 ())) (do
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (do
           (sequence (recv (id L) (id x)) (nondet-if
-                (guard (< (id x) 128)
-                  (chp-block (sequence (var-decl "tmp" (integer #f #f 8 ())) (sequence (assign (id tmp) (apply (id dbl) (id x))) (send (id R) (id tmp))))))
-                (guard (>= (id x) 128)
-                  (send (id R) (apply (id inc) (id x))))))))))))))
+                ((< (id x) 128)
+                  (sequence (var1 (decl1 (id tmp) (integer #f #f 8 ()) none)) (sequence (assign (id tmp) (apply (id dbl) (id x))) (send (id R) (id tmp)))))
+                ((>= (id x) 128)
+                  (send (id R) (apply (id inc) (id x)))))))))))))

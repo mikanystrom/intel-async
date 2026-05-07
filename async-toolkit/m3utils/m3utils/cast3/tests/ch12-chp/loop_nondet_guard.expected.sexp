@@ -1,17 +1,16 @@
 (cast3-file
   (interface "LoopNondetGuard"
     (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 8)))
-        (port "B" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 ()))
+        (port "B" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "LoopNondetGuard" (exports "LoopNondetGuard")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (seq (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b")) (loop
-          (det-sel
-                (guard (ne (ident "a") (ident "b"))
-                  (det-sel
-                (guard (gt (ident "a") (ident "b"))
-                  (assign (ident "a") (sub (ident "a") (ident "b"))))
-                (guard (gt (ident "b") (ident "a"))
-                  (assign (ident "b") (sub (ident "b") (ident "a")))))))) (send (ident "R") (ident "a"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 ()) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (do
+                ((!= (id a) (id b))
+                  (if
+                ((> (id a) (id b))
+                  (assign (id a) (- (id a) (id b))))
+                ((> (id b) (id a))
+                  (assign (id b) (- (id b) (id a))))))) (send (id R) (id a)))))))))

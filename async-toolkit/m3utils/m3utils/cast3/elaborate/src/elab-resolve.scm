@@ -559,13 +559,8 @@
                                             (cons (resolve-expr (cadr inner-guard) loop-env)
                                                   (map (lambda (s) (resolve-expr s loop-env))
                                                        (cddr inner-guard)))))))
-                                  ((eq? (sexp-tag g) 'guard)
-                                   ;; legacy guard: emit cspc bare pair (expr body...)
-                                   (cons (resolve-expr (cadr g) env)
-                                         (map (lambda (s) (resolve-expr s env))
-                                              (cddr g))))
                                   (else
-                                   ;; already a bare-pair guard or unknown
+                                   ;; bare-pair guard (expr body...)
                                    (cons (resolve-expr (car g) env)
                                          (map (lambda (s) (resolve-expr s env))
                                               (cdr g))))))
@@ -591,11 +586,11 @@
                         ((memq (sexp-tag g) '(else-guard else))
                          `(else ,@(map (lambda (s) (resolve-expr s loop-env))
                                        (cdr g))))
-                        ((eq? (sexp-tag g) 'guard)
-                         (cons (resolve-expr (cadr g) loop-env)
+                        (else
+                         ;; bare-pair guard (expr body...)
+                         (cons (resolve-expr (car g) loop-env)
                                (map (lambda (s) (resolve-expr s loop-env))
-                                    (cddr g))))
-                        (else (resolve-expr g loop-env))))
+                                    (cdr g))))))
                     template-guards))))
 
         ((loop do nondet-do)

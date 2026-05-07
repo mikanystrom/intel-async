@@ -7,9 +7,9 @@
   (module "EnumFuncs" (exports "EnumFuncs")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "d" (id day)) (var-decl "r" (integer #f #f 8 (0 255))) (do
+        (sequence (var1 (decl1 (id d) (id day) none)) (var1 (decl1 (id r) (integer #f #f 8 (0 255)) none)) (do
           (sequence (recv (id D) (id d)) (assign (id r) (apply (id ord) (id d))) (assign (id r) (apply (id ord) (first (id day)))) (assign (id r) (apply (id ord) (last (id day)))) (nondet-if
-                (guard (!= (id d) (last (id day)))
+                ((!= (id d) (last (id day)))
                   (assign (id d) (apply (id succ) (id d))))
-                (guard (== (id d) (last (id day)))
-                  (assign (id d) (first (id day))))) (send (id R) (id r)))))))))))
+                ((== (id d) (last (id day)))
+                  (assign (id d) (first (id day))))) (send (id R) (id r))))))))))

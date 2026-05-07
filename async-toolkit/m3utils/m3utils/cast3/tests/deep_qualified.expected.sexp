@@ -25,12 +25,12 @@
     (reveal (id T) (process
       (chp
         (do
-          (chp-block (sequence (var-decl "a" (member-access (id Types) word)) (var-decl "b" (member-access (id Types) word)) (var-decl "cmd" (member-access (id WordALU) op)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (recv (id Op) (id cmd)) (nondet-if
-                (guard (== (id cmd) (member-access (id WordALU) alu_add))
+          (sequence (var1 (decl1 (id a) (member-access (id Types) word) none)) (var1 (decl1 (id b) (member-access (id Types) word) none)) (var1 (decl1 (id cmd) (member-access (id WordALU) op) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (recv (id Op) (id cmd)) (nondet-if
+                ((== (id cmd) (member-access (id WordALU) alu_add))
                   (send (id R) (+ (id a) (id b))))
-                (guard (== (id cmd) (member-access (id WordALU) alu_sub))
+                ((== (id cmd) (member-access (id WordALU) alu_sub))
                   (send (id R) (- (id a) (id b))))
-                (guard (== (id cmd) (member-access (id WordALU) alu_xor))
+                ((== (id cmd) (member-access (id WordALU) alu_xor))
                   (send (id R) (^ (id a) (id b))))
-                (guard (== (id cmd) (member-access (id WordALU) alu_and))
-                  (send (id R) (& (id a) (id b))))))))))))))
+                ((== (id cmd) (member-access (id WordALU) alu_and))
+                  (send (id R) (& (id a) (id b)))))))))))))

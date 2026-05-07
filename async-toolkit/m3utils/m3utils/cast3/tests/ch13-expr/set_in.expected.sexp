@@ -2,13 +2,13 @@
   (interface "SetIn"
     (type-def "opfield" (enum-type "ADD" "SUB" "MUL" "DIV"))
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "SetIn" (exports "SetIn")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "op" (ident "opfield")) (seq (recv (ident "L") (ident "x")) (assign (ident "op") (val (bit-and (ident "x") (int-lit 3)) (ident "opfield"))) (det-sel
-                (guard (set-member (ident "op") (set-literal (ident "opfield") "ADD" "SUB"))
-                  (send (ident "R") (int-lit 1)))
-                (else-guard
-                  (send (ident "R") (int-lit 0))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (var1 (decl1 (id op) (id opfield) none)) (sequence (recv (id L) (id x)) (assign (id op) (val (& (id x) 3) (id opfield))) (if
+                ((set-member (id op) (set-literal (id opfield) "opfield.ADD" "opfield.SUB"))
+                  (send (id R) 1))
+                (else
+                  (send (id R) 0))))))))))

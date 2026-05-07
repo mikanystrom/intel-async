@@ -1,15 +1,15 @@
 (cast3-file
   (interface "ProbeGuard"
     (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 8)))
-        (port "B" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 ()))
+        (port "B" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "ProbeGuard" (exports "ProbeGuard")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (loop
-          (det-sel
-                (guard (probe (ident "A"))
-                  (seq (recv (ident "A") (ident "x")) (send (ident "R") (ident "x"))))
-                (guard (probe (ident "B"))
-                  (seq (recv (ident "B") (ident "x")) (send (ident "R") (ident "x")))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (do
+          (if
+                ((probe (id A))
+                  (sequence (recv (id A) (id x)) (send (id R) (id x))))
+                ((probe (id B))
+                  (sequence (recv (id B) (id x)) (send (id R) (id x))))))))))))

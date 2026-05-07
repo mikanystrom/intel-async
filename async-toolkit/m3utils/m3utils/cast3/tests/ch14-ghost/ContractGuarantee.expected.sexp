@@ -1,13 +1,13 @@
 (cast3-file
   (interface "ContractGuarantee"
     (type-opaque "T" (process-type
-        (port "Count" + (nat-sugar-type (int-lit 8)))))
-    (ghost-var "n" (nat-unbounded))
-    (guarantee "monotone" (ge (ident "n") (int-lit 0))))
+        (port "Count" + (integer #f #f 8 (0 255)))))
+    (ghost-var "n" (integer #f #f () ()))
+    (guarantee "monotone" (>= (id n) 0)))
   (module "ContractGuarantee" (exports "ContractGuarantee")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "i" (nat-sugar-type (int-lit 8))) (seq (ghost-assign (ident "n") (int-lit 0)) (assign (ident "i") (int-lit 0)) (loop
-          (sel
-                (guard (lt (ident "i") (int-lit 10))
-                  (seq (ghost-assign (ident "n") (add (ident "n") (int-lit 1))) (send (ident "Count") (ident "i")) (assign (ident "i") (add (ident "i") (int-lit 1)))))))))))))))
+        (sequence (var1 (decl1 (id i) (integer #f #f 8 (0 255)) none)) (sequence (ghost-assign (id n) 0) (assign (id i) 0) (do
+          (nondet-if
+                ((< (id i) 10)
+                  (sequence (ghost-assign (id n) (+ (id n) 1)) (send (id Count) (id i)) (assign (id i) (+ (id i) 1)))))))))))))

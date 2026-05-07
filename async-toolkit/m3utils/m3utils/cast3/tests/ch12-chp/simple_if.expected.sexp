@@ -1,13 +1,14 @@
 (cast3-file
   (interface "SimpleIf"
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "SimpleIf" (exports "SimpleIf")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (simple-if
-                (guard (bool-lit #t)
-                  (assign (ident "x") (int-lit 10)))
-                (guard (bit-not (bool-lit #t))
-                  (assign (ident "x") (int-lit 1)))) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (if
+                (#t
+                  (assign (id x) 10))
+                ((not #t)
+                  (assign (id x) 1))
+          (else skip)) (send (id R) (id x)))))))))

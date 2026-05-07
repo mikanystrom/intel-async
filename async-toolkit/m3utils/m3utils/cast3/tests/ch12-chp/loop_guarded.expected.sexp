@@ -1,14 +1,14 @@
 (cast3-file
   (interface "LoopGuarded"
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "LoopGuarded" (exports "LoopGuarded")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "a")) (recv (ident "L") (ident "b")) (loop
-          (sel
-                (guard (bool-lit #t)
-                  (post-dec (ident "a")))
-                (guard (bool-lit #t)
-                  (post-dec (ident "b"))))) (send (ident "R") (ident "a"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 ()) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id a)) (recv (id L) (id b)) (do
+          (nondet-if
+                (#t
+                  (post-dec (id a)))
+                (#t
+                  (post-dec (id b))))) (send (id R) (id a)))))))))

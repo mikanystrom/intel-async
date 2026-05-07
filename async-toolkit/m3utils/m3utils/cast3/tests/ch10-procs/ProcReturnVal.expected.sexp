@@ -1,18 +1,18 @@
 (cast3-file
   (interface "ProcReturnVal"
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "ProcReturnVal" (exports "ProcReturnVal")
     (func-def "clamp"
-      (formals (formal "x" - (nat-unbounded)) (formal "lo" - (nat-unbounded)) (formal "hi" - (nat-unbounded)))
-      (nat-unbounded)
-      (seq (var-decl "r" (nat-unbounded)) (seq (det-sel
-                (guard (lt (ident "x") (ident "lo"))
-                  (assign (ident "r") (ident "lo")))
-                (guard (gt (ident "x") (ident "hi"))
-                  (assign (ident "r") (ident "hi")))
-                (else-guard
-                  (assign (ident "r") (ident "x")))) (assign (ident "clamp") (ident "r")))))
-    (reveal (ident "T") (process
+      (formals (formal "x" - (integer #f #f () ())) (formal "lo" - (integer #f #f () ())) (formal "hi" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (sequence (var1 (decl1 (id r) (integer #f #f () ()) none)) (sequence (if
+                ((< (id x) (id lo))
+                  (assign (id r) (id lo)))
+                ((> (id x) (id hi))
+                  (assign (id r) (id hi)))
+                (else
+                  (assign (id r) (id x)))) (assign (id clamp) (id r)))))
+    (reveal (id T) (process
       (chp
-        (send (ident "R") (call "clamp" (int-lit 200) (int-lit 10) (int-lit 100))))))))
+        (send (id R) (apply (id clamp) 200 10 100)))))))

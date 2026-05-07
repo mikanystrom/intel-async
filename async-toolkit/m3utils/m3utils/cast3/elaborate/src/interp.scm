@@ -3532,22 +3532,16 @@
 ;; If >1 true, raise IMMEDIATE ERROR with guard details.
 ;; If 0 true and else-guard present, execute else branch.
 ;; If 0 true and no else, return sel-none.
-;; Guard accessors: handle both cspc bare-pair and legacy tagged format.
-;; cspc:    (guard-expr body...)   — bare pair, (car g) is the expression
-;; legacy:  (guard guard-expr body...)  — tagged, (cadr g) is the expression
-(define (guard-expr g)
-  (if (eq? (car g) 'guard) (cadr g) (car g)))
-(define (guard-body g)
-  (if (eq? (car g) 'guard) (cddr g) (cdr g)))
+;; Guard accessors: bare-pair format (EXPR BODY...).
+;; (car g) is the guard expression, (cdr g) is the body.
+(define (guard-expr g) (car g))
+(define (guard-body g) (cdr g))
 
 ;; Check if a guard is an else-guard:
-;;   (else-guard ...) OR (else ...) OR (#t ...) OR (guard #t ...)
+;;   (else-guard ...) OR (else ...) OR (#t ...)
 (define (is-else-guard? g)
   (or (memq (car g) '(else-guard else))
-      (eq? (car g) #t)
-      (and (eq? (car g) 'guard)
-           (pair? (cdr g))
-           (eq? (cadr g) #t))))
+      (eq? (car g) #t)))
 
 (define (interp-sel-det guards env channels trace)
   ;; Expand replicated guard elements before processing

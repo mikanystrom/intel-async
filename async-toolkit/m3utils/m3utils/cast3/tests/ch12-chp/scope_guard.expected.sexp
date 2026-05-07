@@ -1,13 +1,13 @@
 (cast3-file
   (interface "ScopeGuard"
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "ScopeGuard" (exports "ScopeGuard")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (det-sel
-                (guard (bool-lit #t)
-                  (chp-block (seq (var-decl "tmp" (bits-type (int-lit 8))) (seq (assign (ident "tmp") (ident "x")) (send (ident "R") (ident "tmp"))))))
-                (else-guard
-                  (send (ident "R") (ident "x"))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (if
+                (#t
+                  (sequence (var1 (decl1 (id tmp) (integer #f #f 8 ()) none)) (sequence (assign (id tmp) (id x)) (send (id R) (id tmp)))))
+                (else
+                  (send (id R) (id x)))))))))))

@@ -927,7 +927,7 @@ guard_element: { val : TEXT; }
   repl_nondet { $$.val := "                (repl-nondet-guard " & Q($1) & " " & $2 & "\n" & $3 & ")" }
 
 guard: { val : TEXT; }
-  x          { $$.val := "                (guard " & $1 & "\n                  " & $2 & ")" }
+  x          { $$.val := "                (" & $1 & "\n                  " & $2 & ")" }
   else_guard { $$.val := "                (else\n                  " & $1 & ")" }
 
 expr: { val : TEXT; }

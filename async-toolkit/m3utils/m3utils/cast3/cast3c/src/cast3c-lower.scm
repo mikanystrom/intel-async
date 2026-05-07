@@ -474,8 +474,6 @@
 ;; Convert a guard clause, lowering sub-expressions.
 (define (chp3-lower-guard g)
   (cond
-    ((and (pair? g) (eq? (car g) 'guard))
-     (list (chp3-lower-expr (cadr g)) (chp3-lower-stmt (caddr g))))
     ((and (pair? g) (eq? (car g) 'else))
      (list 'else (chp3-lower-stmt (cadr g))))
     ((and (pair? g) (pair? (car g)))

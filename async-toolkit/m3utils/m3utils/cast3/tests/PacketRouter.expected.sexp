@@ -12,8 +12,8 @@
     (reveal (id T) (process
       (chp
         (do
-          (chp-block (sequence (var-decl "h" (id header)) (sequence (recv (id L) (id h)) (nondet-if
-                (guard (!= (member-access (id h) dst) 0)
+          (sequence (var1 (decl1 (id h) (id header) none)) (sequence (recv (id L) (id h)) (nondet-if
+                ((!= (member-access (id h) dst) 0)
                   (sequence (send (id R) (id h)) (send (id Drop) #f)))
-                (guard (== (member-access (id h) dst) 0)
-                  (send (id Drop) #t))))))))))))
+                ((== (member-access (id h) dst) 0)
+                  (send (id Drop) #t)))))))))))

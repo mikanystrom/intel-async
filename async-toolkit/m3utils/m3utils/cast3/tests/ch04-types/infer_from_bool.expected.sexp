@@ -1,14 +1,14 @@
 (cast3-file
   (interface "InferFromBool"
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "InferFromBool" (exports "InferFromBool")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))
+        (port "R" + (integer #f #f 8 (0 255))))
       (chp
-        (chp-block (seq (var-decl "x" (bool-type)) (seq (assign (ident "x") (bool-lit #t)) (det-sel
-                (guard (eq (ident "x") (bool-lit #t))
-                  (send (ident "R") (int-lit 1)))
-                (else-guard
-                  (send (ident "R") (int-lit 0))))))))))))
+        (sequence (var1 (decl1 (id x) (boolean #f) none)) (sequence (assign (id x) #t) (if
+                ((== (id x) #t)
+                  (send (id R) 1))
+                (else
+                  (send (id R) 0))))))))))

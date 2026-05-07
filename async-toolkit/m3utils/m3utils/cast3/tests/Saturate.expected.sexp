@@ -7,12 +7,12 @@
     (const-def "MAX" (- (** 2 (id W)) 1))
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f () (0 (id MAX)))) (do
+        (sequence (var1 (decl1 (id x) (integer #f #f () (0 (id MAX))) none)) (do
           (sequence (recv (id L) (id x)) (nondet-if
-                (guard (>= (id x) (id MAX))
+                ((>= (id x) (id MAX))
                   (send (id R) (id MAX)))
-                (guard (< (id x) (id MAX))
-                  (send (id R) (+ (id x) 1))))))))))))
+                ((< (id x) (id MAX))
+                  (send (id R) (+ (id x) 1)))))))))))
   (interface-inst "Sat8" (instantiated-type (id Saturate) (actuals 8))
 )
   (interface-inst "Sat16" (instantiated-type (id Saturate) (actuals 16))

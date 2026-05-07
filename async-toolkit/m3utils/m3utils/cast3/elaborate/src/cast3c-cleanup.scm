@@ -112,14 +112,16 @@
     (else stmt)))
 
 (define (cast3c-strip-ghost-guard g)
-  ;; Recurse into guard bodies
+  ;; Recurse into guard bodies.
+  ;; Guards are bare pairs (EXPR BODY) or (else BODY).
   (cond
-    ((and (pair? g) (eq? (node-tag g) 'guard))
-     (let ((body (cast3c-strip-ghosts (get-guard-body-stmt g))))
-       (list 'guard (get-guard-expr g) (or body '(skip)))))
-    ((and (pair? g) (memq (node-tag g) '(else-guard else)))
-     (let ((body (cast3c-strip-ghosts (get-else-guard-body-stmt g))))
-       (list (node-tag g) (or body '(skip)))))
+    ((and (pair? g) (memq (car g) '(else-guard else)))
+     (let ((body (cast3c-strip-ghosts (cadr g))))
+       (list (car g) (or body '(skip)))))
+    ((pair? g)
+     ;; Bare pair: (expr body...)
+     (let ((body (cast3c-strip-ghosts (cadr g))))
+       (list (car g) (or body '(skip)))))
     (else g)))
 
 

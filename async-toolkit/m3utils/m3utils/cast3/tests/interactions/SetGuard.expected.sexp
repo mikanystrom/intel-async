@@ -2,15 +2,15 @@
   (interface "SetGuard"
     (type-def "opcode" (enum-type "ADD" "SUB" "MUL" "DIV" "NOP"))
     (type-opaque "T" (process-type
-        (port "L" - (ident "opcode"))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "L" - (id opcode))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "SetGuard" (exports "SetGuard")
-    (const-def "arith_ops" (set-literal (ident "opcode") "ADD" "SUB" "MUL" "DIV"))
-    (reveal (ident "T") (process
+    (const-def "arith_ops" (set-literal (id opcode) "opcode.ADD" "opcode.SUB" "opcode.MUL" "opcode.DIV"))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "op" (ident "opcode")) (loop
-          (seq (recv (ident "L") (ident "op")) (det-sel
-                (guard (set-member (ident "op") (ident "arith_ops"))
-                  (send (ident "R") (int-lit 1)))
-                (else-guard
-                  (send (ident "R") (int-lit 0)))))))))))))
+        (sequence (var1 (decl1 (id op) (id opcode) none)) (do
+          (sequence (recv (id L) (id op)) (if
+                ((set-member (id op) (id arith_ops))
+                  (send (id R) 1))
+                (else
+                  (send (id R) 0)))))))))))

@@ -1652,14 +1652,14 @@
     (if (null? guards) ""
         (let* ((g (car guards))
                (is-else (or (memq (car g) '(else-guard else))
-                            (and (eq? (car g) 'guard)
-                                 (pair? (cadr g))
-                                 (eq? (car (cadr g)) 'bool-lit)
-                                 (cadr (cadr g)))))
-               (guard-expr (if is-else #f (cadr g)))
+                            (eq? (car g) #t)
+                            (and (pair? (car g))
+                                 (eq? (car (car g)) 'bool-lit)
+                                 (cadr (car g)))))
+               (guard-expr (if is-else #f (car g)))
                (body (if is-else
-                         (if (memq (car g) '(else-guard else)) (cdr g) (cddr g))
-                         (cddr g)))
+                         (if (memq (car g) '(else-guard else)) (cdr g) (cdr g))
+                         (cdr g)))
                (rest (cdr guards)))
           (if is-else
               (apply string-append

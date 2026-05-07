@@ -1,14 +1,13 @@
 (cast3-file
   (interface "ReplGuardInLoop"
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "ReplGuardInLoop" (exports "ReplGuardInLoop")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "flags" (array-type (subrange-type (int-lit 0) (int-lit 3)) (bool-type))) (var-decl "count" (nat-sugar-type (int-lit 8))) (seq (assign (array-access (ident "flags") (int-lit 0)) (bool-lit #t)) (assign (array-access (ident "flags") (int-lit 1)) (bool-lit #t)) (assign (array-access (ident "flags") (int-lit 2)) (bool-lit #t)) (assign (array-access (ident "flags") (int-lit 3)) (bool-lit #t)) (assign (ident "count") (int-lit 0)) (loop
-          (det-sel
-                (guard (lt (ident "count") (int-lit 4))
-                  (sel
-                (repl-det-guard "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1)))
-                (guard (array-access (ident "flags") (ident "i"))
-                  (seq (assign (array-access (ident "flags") (ident "i")) (bool-lit #f)) (assign (ident "count") (add (ident "count") (int-lit 1)))))))))) (print (ident "count")) (send (ident "R") (ident "count"))))))))))
+        (sequence (var1 (decl1 (id flags) (array-type (subrange-type 0 3) (boolean #f)) none)) (var1 (decl1 (id count) (integer #f #f 8 (0 255)) none)) (sequence (assign (array-access (id flags) 0) #t) (assign (array-access (id flags) 1) #t) (assign (array-access (id flags) 2) #t) (assign (array-access (id flags) 3) #t) (assign (id count) 0) (do
+                ((< (id count) 4)
+                  (nondet-if
+                (repl-det-guard "i" (range 0 (- 4 1))
+                ((array-access (id flags) (id i))
+                  (sequence (assign (array-access (id flags) (id i)) #f) (assign (id count) (+ (id count) 1)))))))) (eval (apply (id print) (id count))) (send (id R) (id count)))))))))

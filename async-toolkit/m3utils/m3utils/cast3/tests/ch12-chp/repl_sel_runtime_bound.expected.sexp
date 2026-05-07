@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ReplSelRuntimeBound"
     (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "ReplSelRuntimeBound" (exports "ReplSelRuntimeBound")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (nat-sugar-type (int-lit 8))) (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (assign (ident "n") (int-lit 4)) (assign (ident "x") (int-lit 2)) (repl-sel "i" (range (int-lit 0) (sub (ident "n") (int-lit 1)))
-                (guard (eq (ident "x") (ident "i"))
-                  (print (ident "i")))) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id n) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (assign (id n) 4) (assign (id x) 2) (repl-nondet-if "i" (range 0 (- (id n) 1))
+                ((== (id x) (id i))
+                  (eval (apply (id print) (id i))))) (send (id R) (id x)))))))))

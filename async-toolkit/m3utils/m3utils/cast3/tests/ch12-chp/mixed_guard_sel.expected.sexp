@@ -1,16 +1,16 @@
 (cast3-file
   (interface "MixedGuardSel"
     (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "MixedGuardSel" (exports "MixedGuardSel")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (sel
-                (guard (eq (ident "x") (int-lit 0))
-                  (send (ident "R") (int-lit 100)))
-                (repl-nondet-guard "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1)))
-                (guard (eq (ident "x") (add (ident "i") (int-lit 1)))
-                  (send (ident "R") (ident "i"))))
-                (else-guard
-                  (send (ident "R") (int-lit 255))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (nondet-if
+                ((== (id x) 0)
+                  (send (id R) 100))
+                (repl-nondet-guard "i" (range 0 (- 4 1))
+                ((== (id x) (+ (id i) 1))
+                  (send (id R) (id i))))
+                (else
+                  (send (id R) 255))))))))))

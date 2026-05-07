@@ -1,16 +1,15 @@
 (cast3-file
   (interface "LoopDetGuard"
     (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 ()))
+        (port "R" + (integer #f #f 8 ())))))
   (module "LoopDetGuard" (exports "LoopDetGuard")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "done" (bool-type)) (seq (assign (ident "done") (bool-lit #f)) (loop
-          (det-sel
-                (guard (bit-not (ident "done"))
-                  (seq (recv (ident "L") (ident "x")) (det-sel
-                (guard (bool-lit #t)
-                  (assign (ident "done") (bool-lit #t)))
-                (else-guard
-                  (send (ident "R") (ident "x"))))))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (var1 (decl1 (id done) (boolean #f) none)) (sequence (assign (id done) #f) (do
+                ((not (id done))
+                  (sequence (recv (id L) (id x)) (if
+                (#t
+                  (assign (id done) #t))
+                (else
+                  (send (id R) (id x))))))))))))))

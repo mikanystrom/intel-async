@@ -10,5 +10,5 @@
       (chp
         (do
           (nondet-if
-                (guard #t
-                  (chp-block (sequence (var-decl "p" (set-type (id irq))) (var-decl "m" (set-type (id irq))) (var-decl "a" (set-type (id irq))) (sequence (recv (id Pending) (id p)) (recv (id Mask) (id m)) (assign (id a) (* (id p) (id m))) (send (id Active) (+ (id a) (id p))))))))))))))
+                (#t
+                  (sequence (var1 (decl1 (id p) (set-type (id irq)) none)) (var1 (decl1 (id m) (set-type (id irq)) none)) (var1 (decl1 (id a) (set-type (id irq)) none)) (sequence (recv (id Pending) (id p)) (recv (id Mask) (id m)) (assign (id a) (* (id p) (id m))) (send (id Active) (+ (id a) (id p)))))))))))))

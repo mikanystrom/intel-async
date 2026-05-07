@@ -10,14 +10,14 @@
     (reveal (id T) (process
       (chp
         (do
-          (chp-block (sequence (var-decl "p" (id pair)) (var-decl "a" (integer #f #f (id W) ())) (var-decl "b" (integer #f #f (id W) ())) (sequence (recv (id In) (id p)) (assign (id a) (member-access (id p) a)) (assign (id b) (member-access (id p) b)) (do
+          (sequence (var1 (decl1 (id p) (id pair) none)) (var1 (decl1 (id a) (integer #f #f (id W) ()) none)) (var1 (decl1 (id b) (integer #f #f (id W) ()) none)) (sequence (recv (id In) (id p)) (assign (id a) (member-access (id p) a)) (assign (id b) (member-access (id p) b)) (do
           (nondet-if
-                (guard (!= (id a) (id b))
+                ((!= (id a) (id b))
                   (nondet-if
-                (guard (> (id a) (id b))
+                ((> (id a) (id b))
                   (assign (id a) (- (id a) (id b))))
-                (guard (> (id b) (id a))
-                  (assign (id b) (- (id b) (id a)))))))) (send (id Result) (id a))))))))))
+                ((> (id b) (id a))
+                  (assign (id b) (- (id b) (id a)))))))) (send (id Result) (id a)))))))))
   (generic-interface "DualGCD" (params (param-nat "W"))
     (type-def "pair" (record-type
         (field "a" (integer #f #f (id W) ()))
@@ -36,7 +36,7 @@
         (instance "g1" (instantiated-type (inst-type (id GCDUnit) (actuals (id W)) "T") (actuals (id In1) (id r1)))))       (chp
         (do
           (nondet-if
-                (guard (probe (id r0))
-                  (chp-block (sequence (var-decl "v" (integer #f #f (id W) ())) (sequence (recv (id r0) (id v)) (send (id Result) (id v))))))
-                (guard (probe (id r1))
-                  (chp-block (sequence (var-decl "v" (integer #f #f (id W) ())) (sequence (recv (id r1) (id v)) (send (id Result) (id v)))))))))))))
+                ((probe (id r0))
+                  (sequence (var1 (decl1 (id v) (integer #f #f (id W) ()) none)) (sequence (recv (id r0) (id v)) (send (id Result) (id v)))))
+                ((probe (id r1))
+                  (sequence (var1 (decl1 (id v) (integer #f #f (id W) ()) none)) (sequence (recv (id r1) (id v)) (send (id Result) (id v))))))))))))

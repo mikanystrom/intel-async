@@ -1,14 +1,14 @@
 (cast3-file
   (interface "GuardScoping"
     (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+        (port "L" - (integer #f #f 8 (0 255)))
+        (port "R" + (integer #f #f 8 (0 255))))))
   (module "GuardScoping" (exports "GuardScoping")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (det-sel
-                (guard (lt (ident "x") (int-lit 128))
-                  (chp-block (seq (var-decl "lo" (nat-sugar-type (int-lit 8))) (seq (assign (ident "lo") (mul (ident "x") (int-lit 2))) (send (ident "R") (ident "lo"))))))
-                (else-guard
-                  (chp-block (seq (var-decl "hi" (bits-type (int-lit 8))) (seq (assign (ident "hi") (bit-range (ident "x") (int-lit 7) (int-lit 0))) (send (ident "R") (ident "hi"))))))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (sequence (recv (id L) (id x)) (if
+                ((< (id x) 128)
+                  (sequence (var1 (decl1 (id lo) (integer #f #f 8 (0 255)) none)) (sequence (assign (id lo) (* (id x) 2)) (send (id R) (id lo)))))
+                (else
+                  (sequence (var1 (decl1 (id hi) (integer #f #f 8 ()) none)) (sequence (assign (id hi) (bits (id x) 7 0)) (send (id R) (id hi))))))))))))))

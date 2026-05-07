@@ -386,13 +386,13 @@
 (define *original-interp-sel-det* interp-sel-det)
 
 (define (is-else-guard? g)
-  ;; Check if guard is (guard (bool-lit true) ...) or (else-guard ...) or (else ...)
+  ;; Check if guard is (else ...) or (else-guard ...)
+  ;; or bare pair whose expr is (bool-lit true) or #t
   (or (memq (car g) '(else-guard else))
-      (and (eq? (car g) 'guard)
-           (pair? (cdr g))
-           (pair? (cadr g))
-           (eq? (car (cadr g)) 'bool-lit)
-           (let ((v (cadr (cadr g))))
+      (eq? (car g) #t)
+      (and (pair? (car g))
+           (eq? (car (car g)) 'bool-lit)
+           (let ((v (cadr (car g))))
              (or (eq? v #t) (eq? v 'true))))))
 
 (define (interp-sel-det guards env channels trace)

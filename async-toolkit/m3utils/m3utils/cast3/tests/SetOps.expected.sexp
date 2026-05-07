@@ -8,7 +8,7 @@
   (module "SetOps" (exports "SetOps")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "pending" (id irq_set)) (var-decl "mask" (id irq_set)) (var-decl "active" (id irq_set)) (do
+        (sequence (var1 (decl1 (id pending) (id irq_set) none)) (var1 (decl1 (id mask) (id irq_set) none)) (var1 (decl1 (id active) (id irq_set) none)) (do
           (nondet-if
-                (guard #t
-                  (sequence (recv (id Pending) (id pending)) (assign (id active) (* (id pending) (id mask))) (send (id Active) (id active)))))))))))))
+                (#t
+                  (sequence (recv (id Pending) (id pending)) (assign (id active) (* (id pending) (id mask))) (send (id Active) (id active))))))))))))

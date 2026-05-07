@@ -197,20 +197,23 @@
 
           ;; --- Selection ---
           ((nondet-if)
-           ;; Already in new format, convert children
+           ;; Convert guard children: bare pair (EXPR BODY...) or (else BODY)
            (let ((guards (cdr stmt)))
              `(nondet-if
                ,@(map (lambda (gc)
-                        (if (and (pair? gc) (eq? (car gc) 'guard))
-                            (let* ((cond-expr (convert-expr-to-csp (guard-expr gc)))
-                                   (body-stmts (guard-body gc))
-                                   (body (if (= (length body-stmts) 1)
-                                             (convert-stmt-to-csp (car body-stmts))
-                                             `(sequence
-                                                ,@(map convert-stmt-to-csp
-                                                       body-stmts)))))
-                              (list cond-expr body))
-                            gc))
+                        (cond
+                          ((and (pair? gc) (eq? (car gc) 'else))
+                           gc)
+                          ((pair? gc)
+                           (let* ((cond-expr (convert-expr-to-csp (car gc)))
+                                  (body-stmts (cdr gc))
+                                  (body (if (= (length body-stmts) 1)
+                                            (convert-stmt-to-csp (car body-stmts))
+                                            `(sequence
+                                               ,@(map convert-stmt-to-csp
+                                                      body-stmts)))))
+                             (list cond-expr body)))
+                          (else gc)))
                       guards))))
 
           ((if)
@@ -218,16 +221,19 @@
            (let ((guards (cdr stmt)))
              `(if
                ,@(map (lambda (gc)
-                        (if (and (pair? gc) (eq? (car gc) 'guard))
-                            (let* ((cond-expr (convert-expr-to-csp (guard-expr gc)))
-                                   (body-stmts (guard-body gc))
-                                   (body (if (= (length body-stmts) 1)
-                                             (convert-stmt-to-csp (car body-stmts))
-                                             `(sequence
-                                                ,@(map convert-stmt-to-csp
-                                                       body-stmts)))))
-                              (list cond-expr body))
-                            gc))
+                        (cond
+                          ((and (pair? gc) (eq? (car gc) 'else))
+                           gc)
+                          ((pair? gc)
+                           (let* ((cond-expr (convert-expr-to-csp (car gc)))
+                                  (body-stmts (cdr gc))
+                                  (body (if (= (length body-stmts) 1)
+                                            (convert-stmt-to-csp (car body-stmts))
+                                            `(sequence
+                                               ,@(map convert-stmt-to-csp
+                                                      body-stmts)))))
+                             (list cond-expr body)))
+                          (else gc)))
                       guards))))
 
           ;; --- Loop ---

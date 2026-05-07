@@ -4,17 +4,17 @@
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
       (nondet-if
-                (guard (>= (id a) (id b))
+                ((>= (id a) (id b))
                   (assign (id max) (id a)))
-                (guard (< (id a) (id b))
+                ((< (id a) (id b))
                   (assign (id max) (id b)))))
     (func-def "min"
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
       (nondet-if
-                (guard (<= (id a) (id b))
+                ((<= (id a) (id b))
                   (assign (id min) (id a)))
-                (guard (> (id a) (id b))
+                ((> (id a) (id b))
                   (assign (id min) (id b)))))
     (func-def "clamp"
       (formals (formal "x" - (integer #f #f () ())) (formal "lo" - (integer #f #f () ())) (formal "hi" - (integer #f #f () ())))
@@ -27,5 +27,5 @@
   (module "TernaryWorkaround" (exports "TernaryWorkaround")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (do
-          (sequence (recv (id L) (id x)) (send (id R) (apply (id clamp) (id x) 10 200)))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (sequence (recv (id L) (id x)) (send (id R) (apply (id clamp) (id x) 10 200))))))))))

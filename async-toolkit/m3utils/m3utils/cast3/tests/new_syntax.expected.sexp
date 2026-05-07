@@ -24,7 +24,7 @@
   (module "ArithTest" (exports "ArithTest")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (var-decl "q" (integer #f #f 8 (0 255))) (var-decl "r" (integer #f #f 8 (0 255))) (sequence (recv (id X) (id x)) (assign (id q) (/ (id x) 10)) (assign (id r) (% (id x) 10)) (send (id Q) (id q)) (send (id R) (id r)))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id q) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id r) (integer #f #f 8 (0 255)) none)) (sequence (recv (id X) (id x)) (assign (id q) (/ (id x) 10)) (assign (id r) (% (id x) 10)) (send (id Q) (id q)) (send (id R) (id r))))))))
   (interface "BaseLit"
     (const-def "MASK" 255)
     (const-def "BITS" 10)
@@ -35,15 +35,15 @@
   (module "AbortTest" (exports "AbortTest")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id L) (id x)) (nondet-if
-                (guard (> (id x) 200)
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (nondet-if
+                ((> (id x) 200)
                   (eval (apply (id abort))))
-                (guard (<= (id x) 200)
-                  skip)))))))))
+                ((<= (id x) 200)
+                  skip))))))))
   (interface "AssertParen"
     (type-opaque "T" (process-type
         (port "L" - (integer #f #f 8 (0 255))))))
   (module "AssertParen" (exports "AssertParen")
     (reveal (id T) (process
       (chp
-        (chp-block (sequence (var-decl "x" (integer #f #f 8 (0 255))) (sequence (recv (id L) (id x)) (eval (apply (id assert) (<= (id x) 255)))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (eval (apply (id assert) (<= (id x) 255))))))))))

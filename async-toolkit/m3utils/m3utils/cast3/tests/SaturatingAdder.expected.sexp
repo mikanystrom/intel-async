@@ -12,8 +12,8 @@
     (reveal (id T) (process
       (chp
         (do
-          (chp-block (sequence (var-decl "a" (integer #f #f 8 (0 255))) (var-decl "b" (integer #f #f 8 (0 255))) (var-decl "sum" (integer #f #t () ())) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id sum) (+ (id a) (id b))) (nondet-if
-                (guard (<= (id sum) 255)
+          (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id sum) (integer #f #t () ()) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id sum) (+ (id a) (id b))) (nondet-if
+                ((<= (id sum) 255)
                   (send (id S) (id sum)))
-                (guard (> (id sum) 255)
-                  (send (id S) 255))))))))))))
+                ((> (id sum) 255)
+                  (send (id S) 255)))))))))))

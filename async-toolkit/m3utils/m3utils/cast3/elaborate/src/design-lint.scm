@@ -1287,10 +1287,11 @@
                 (guard-exprs
                  (let loop ((a arms) (acc '()))
                    (cond ((null? a) (reverse acc))
+                         ;; Bare pair guard: (EXPR BODY) — car is the expr
                          ((and (pair? (car a))
-                               (eq? (car (car a)) 'guard)
+                               (pair? (car (car a)))
                                (>= (length (car a)) 2))
-                          (loop (cdr a) (cons (guard-expr (car a)) acc)))
+                          (loop (cdr a) (cons (car (car a)) acc)))
                          (else (loop (cdr a) acc)))))
                 (discs (let loop ((gs guard-exprs) (acc '()))
                          (cond ((null? gs) (reverse acc))

@@ -797,28 +797,6 @@
        (cast3c-inline-func-calls
         (cons 'sequence (append prelude copybacks)))))
 
-    ;; Mode 2: (guard (eq (call "name" args...) val) body)
-    ;; Lift the call to a temp, insert prelude before the guard context
-    ;; Generic: any (call ...) in a guard expression → lift to prelude
-    ((and (eq? (car sexp) 'guard)
-          (cast3c-has-func-call? (cadr sexp)))
-     (let* ((result (cast3c-lift-func-calls (cadr sexp)))
-            (new-expr (car result))
-            (prelude (cdr result))
-            ;; Recursively inline in prelude (handles nested calls like
-            ;; sub_overflows calling add_overflows)
-            (prelude (map cast3c-inline-func-calls prelude))
-            (new-body (cast3c-inline-func-calls (caddr sexp))))
-       (if (null? prelude)
-           (list 'guard new-expr new-body)
-           ;; Wrap: guard becomes (guard #t (seq prelude (sel (guard expr body) (else skip))))
-           (list 'guard #t
-                 (cons 'sequence
-                       (append prelude
-                               (list (list 'nondet-if
-                                           (list 'guard new-expr new-body)
-                                           (list 'else '(skip))))))))))
-
     ;; Mode 3: statements with function calls in sub-expressions
     ;; e.g., (send port (call "fn" args)) or (assign lhs (add x (call "fn" y)))
     ;; Lift all calls to prelude assignments, replace with temp idents

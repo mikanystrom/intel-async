@@ -1,19 +1,19 @@
 (cast3-file
   (interface "DeepNesting"
     (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "X" + (nat-sugar-type (int-lit 8)))
-        (port "Y" + (nat-sugar-type (int-lit 8))))))
+        (port "A" - (integer #f #f 8 (0 255)))
+        (port "B" - (integer #f #f 8 (0 255)))
+        (port "X" + (integer #f #f 8 (0 255)))
+        (port "Y" + (integer #f #f 8 (0 255))))))
   (module "DeepNesting" (exports "DeepNesting")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (par (loop
-          (det-sel
-                (guard (probe (ident "A"))
-                  (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (seq (recv (ident "A") (ident "a")) (send (ident "X") (ident "a"))))))
-                (guard (probe (ident "B"))
-                  (chp-block (seq (var-decl "b" (nat-sugar-type (int-lit 8))) (seq (recv (ident "B") (ident "b")) (send (ident "Y") (ident "b")))))))) (loop
-          (sel
-                (guard (probe (ident "A"))
-                  (chp-block (seq (var-decl "a2" (nat-sugar-type (int-lit 8))) (seq (recv (ident "A") (ident "a2")) (send (ident "Y") (ident "a2")))))))))))))))
+        (parallel (do
+          (if
+                ((probe (id A))
+                  (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (sequence (recv (id A) (id a)) (send (id X) (id a)))))
+                ((probe (id B))
+                  (sequence (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (sequence (recv (id B) (id b)) (send (id Y) (id b))))))) (do
+          (nondet-if
+                ((probe (id A))
+                  (sequence (var1 (decl1 (id a2) (integer #f #f 8 (0 255)) none)) (sequence (recv (id A) (id a2)) (send (id Y) (id a2)))))))))))))
