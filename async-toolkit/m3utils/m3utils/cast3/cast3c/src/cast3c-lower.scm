@@ -1,0 +1,845 @@
+;; cast3c-lower.scm — CHP-3 lowering pass
+;; Lowers CHP-3-specific constructs to cspc-compatible forms,
+;; then converts the result to cspc's internal format.
+;; See cast3/doc/adapter-elimination-plan-v2.tex, Phases 3-4.
+
+;; filter polyfill (not built into standalone mscheme).
+(define (filter pred lst)
+  (cond ((null? lst) '())
+        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
+        (else (filter pred (cdr lst)))))
+
+;; Resolve a type name from various formats.
+(define (lower-resolve-type-name ty-expr)
+  (cond
+    ((string? ty-expr) ty-expr)
+    ((symbol? ty-expr) (symbol->string ty-expr))
+    ((not (pair? ty-expr)) #f)
+    ((eq? (car ty-expr) 'named-type) (cadr ty-expr))
+    ((eq? (car ty-expr) 'id)
+     (let ((n (cadr ty-expr)))
+       (if (symbol? n) (symbol->string n) n)))
+    ((eq? (car ty-expr) 'field-access)
+     (let ((f (caddr ty-expr)))
+       (if (string? f) f (if (symbol? f) (symbol->string f) #f))))
+    (else #f)))
+
+;; Width extraction for sized-integer types.
+(define (lower-type-width-of ty)
+  (cond
+    ((not (pair? ty)) #f)
+    ((eq? (car ty) 'integer)
+     (let ((w (cadddr ty))) (if (number? w) w #f)))
+    (else (let ((w (cadr ty))) (if (number? w) w #f)))))
+
+;; Extract numeric value, evaluating simple arithmetic.
+(define (lower-lit-value x default)
+  (cond
+    ((number? x) x)
+    ((and (pair? x) (memq (car x) '(sub -)))
+     (let ((a (lower-lit-value (cadr x) #f))
+           (b (lower-lit-value (caddr x) #f)))
+       (if (and a b) (- a b) default)))
+    ((and (pair? x) (memq (car x) '(add +)))
+     (let ((a (lower-lit-value (cadr x) #f))
+           (b (lower-lit-value (caddr x) #f)))
+       (if (and a b) (+ a b) default)))
+    (else default)))
+
+;; Find char index in string, or #f.
+(define (lower-string-index-of s ch)
+  (let loop ((i 0))
+    (cond ((>= i (string-length s)) #f)
+          ((char=? (string-ref s i) ch) i)
+          (else (loop (+ i 1))))))
+
+;; Substitute (id sym) matching name with value in an sexp tree.
+(define (lower-subst-ident sexp name value)
+  (cond
+   ((not (pair? sexp)) sexp)
+   ((and (eq? (car sexp) 'id) (pair? (cdr sexp))
+         (symbol? (cadr sexp))
+         (string=? (symbol->string (cadr sexp)) name))
+    value)
+   (else (map (lambda (c) (lower-subst-ident c name value)) sexp))))
+
+;; Find the first element in a list whose car matches tag.
+(define (lower-assq-from-list lst tag)
+  (cond ((null? lst) #f) ((not (pair? lst)) #f)
+        ((and (pair? (car lst)) (eq? (caar lst) tag)) (car lst))
+        (else (lower-assq-from-list (cdr lst) tag))))
+
+;; Variable → represents-type name map for abstract() inference.
+(define *chp3-var-repr-types* '())
+
+(define (chp3-register-var-repr-type! var-name type-expr)
+  (let ((tname (cond
+                ((let ((n (lower-resolve-type-name type-expr)))
+                   (and n (assoc n *cast3c-enum-types*)
+                        (not (cast3c-enum-is-ordinal? n)) n))
+                 => (lambda (n) n))
+                ((and (pair? type-expr) (eq? (car type-expr) 'represents-type))
+                 (let* ((inner (cadr type-expr))
+                        (names (if (and (pair? inner) (eq? (car inner) 'enum-type))
+                                   (map (lambda (v) (if (symbol? v) (symbol->string v) v))
+                                        (cdr inner)) '())))
+                   (let loop ((types *cast3c-enum-types*))
+                     (cond ((null? types) #f)
+                           ((and (not (cast3c-enum-is-ordinal? (caar types)))
+                                 (equal? (map car (cdar types)) names))
+                            (caar types))
+                           (else (loop (cdr types)))))))
+                (else #f))))
+    (if tname
+        (set! *chp3-var-repr-types*
+              (cons (cons var-name tname) *chp3-var-repr-types*)))))
+
+(define (chp3-lookup-var-repr-type var-expr)
+  (if (and (pair? var-expr) (eq? (car var-expr) 'id))
+      (let* ((sym (cadr var-expr))
+             (name (if (symbol? sym) (symbol->string sym) sym)))
+        (let ((e (assoc name *chp3-var-repr-types*)))
+          (if e (cdr e) #f)))
+      #f))
+
+;; Emit an encoding chain: ordinal → encoded value.
+(define (lower-encoding-chain val-expr table)
+  (cons 'if
+    (append
+      (map (lambda (e) (list (list '== val-expr (car e)) (cdr e))) table)
+      (list (list 'else val-expr)))))
+
+;; Emit a decoding chain: encoded value → ordinal.
+(define (lower-decoding-chain val-expr table)
+  (cons 'if
+    (append
+      (map (lambda (e) (list (list '== val-expr (cdr e)) (car e))) table)
+      (list (list 'else 0)))))
+
+;; ===================================================================
+;; Type intrinsic helpers: first(T), last(T), val(n,T)
+;; ===================================================================
+
+(define (lower-type-first ty)
+  (cond
+    ((not (pair? ty)) 0)
+    ((eq? (car ty) 'integer)
+     (let ((signed (caddr ty)) (width (cadddr ty)))
+       (if (and signed (number? width)) (- (expt 2 (- width 1))) 0)))
+    ((eq? (car ty) 'boolean) 0)
+    ((memq (car ty) '(nat-sugar-type bits-type bool-type)) 0)
+    ((eq? (car ty) 'sbits-type)
+     (let ((w (lower-type-width-of ty)))
+       (if (number? w) (- (expt 2 (- w 1))) 0)))
+    ((memq (car ty) '(nat-type int-type))
+     (lower-lit-value (cadr ty) 0))
+    ((eq? (car ty) 'enum-type)
+     (let ((vals (cdr ty)))
+       (if (null? vals) 0
+           (let ((hit (cast3c-lookup-enum-constant (car vals))))
+             (if hit (cdr hit) 0)))))
+    ((eq? (car ty) 'represents-type) (lower-type-first (cadr ty)))
+    ((memq (car ty) '(named-type id))
+     (let* ((raw (cadr ty))
+            (name (if (symbol? raw) (symbol->string raw) raw)))
+       (let ((ud (cast3c-lookup-type-def name)))
+         (if ud (lower-type-first ud)
+             (let ((entry (assoc name *cast3c-enum-types*)))
+               (if (and entry (pair? (cdr entry)))
+                   (cdr (car (cdr entry))) 0))))))
+    (else 0)))
+
+(define (lower-type-last ty)
+  (cond
+    ((not (pair? ty)) 0)
+    ((eq? (car ty) 'integer)
+     (let ((signed (caddr ty)) (width (cadddr ty)))
+       (if (number? width)
+           (if signed (- (expt 2 (- width 1)) 1) (- (expt 2 width) 1))
+           0)))
+    ((eq? (car ty) 'boolean) 1)
+    ((memq (car ty) '(nat-sugar-type bits-type))
+     (let ((w (lower-type-width-of ty)))
+       (if (number? w) (- (expt 2 w) 1) 0)))
+    ((eq? (car ty) 'sbits-type)
+     (let ((w (lower-type-width-of ty)))
+       (if (number? w) (- (expt 2 (- w 1)) 1) 0)))
+    ((eq? (car ty) 'bool-type) 1)
+    ((memq (car ty) '(nat-type int-type))
+     (lower-lit-value (caddr ty) 0))
+    ((eq? (car ty) 'enum-type)
+     (let ((vals (cdr ty)))
+       (if (null? vals) 0
+           (let ((hit (cast3c-lookup-enum-constant (car (reverse vals)))))
+             (if hit (cdr hit) (- (length vals) 1))))))
+    ((eq? (car ty) 'represents-type) (lower-type-last (cadr ty)))
+    ((memq (car ty) '(named-type id))
+     (let* ((raw (cadr ty))
+            (name (if (symbol? raw) (symbol->string raw) raw)))
+       (let ((ud (cast3c-lookup-type-def name)))
+         (if ud (lower-type-last ud)
+             (let ((entry (assoc name *cast3c-enum-types*)))
+               (if (and entry (pair? (cdr entry)))
+                   (let loop ((vs (cdr entry)) (last-v 0))
+                     (if (null? vs) last-v (loop (cdr vs) (cdr (car vs)))))
+                   0))))))
+    (else 0)))
+
+(define (lower-eval-val n ty)
+  (cond
+    ((not (number? n)) n)
+    ((and (pair? ty) (eq? (car ty) 'enum-type))
+     (let ((vals (cdr ty)))
+       (if (and (>= n 0) (< n (length vals)))
+           (let ((hit (cast3c-lookup-enum-constant (list-ref vals n))))
+             (if hit (cdr hit) n))
+           n)))
+    ((and (pair? ty) (eq? (car ty) 'represents-type))
+     (lower-eval-val n (cadr ty)))
+    ((and (pair? ty) (memq (car ty) '(named-type id)))
+     (let* ((raw (cadr ty))
+            (name (if (symbol? raw) (symbol->string raw) raw)))
+       (let ((ud (cast3c-lookup-type-def name)))
+         (if ud (lower-eval-val n ud)
+             (let ((entry (assoc name *cast3c-enum-types*)))
+               (if (and entry (>= n 0) (< n (length (cdr entry))))
+                   (cdr (list-ref (cdr entry) n)) n))))))
+    (else n)))
+
+;; ===================================================================
+;; Expression lowering
+;; ===================================================================
+
+(define (chp3-lower-expr expr)
+  (cond
+    ((number? expr) expr)
+    ((boolean? expr) (if expr 1 0))
+    ((string? expr) expr)
+    ((not (pair? expr)) expr)
+    ((null? expr) expr)
+
+    ;; --- Enum/constant member-access ---
+    ((eq? (car expr) 'member-access)
+     (let* ((base-raw (cadr expr))
+            (field-sym (caddr expr))
+            (field-str (if (symbol? field-sym) (symbol->string field-sym) field-sym))
+            (base-name (if (and (pair? base-raw) (eq? (car base-raw) 'id))
+                           (let ((n (cadr base-raw)))
+                             (if (symbol? n) (symbol->string n) n))
+                           #f))
+            (enum-val (if base-name (cast3c-enum-lookup base-name field-str) #f)))
+       (if enum-val enum-val
+           (let* ((iface-entry (if base-name
+                                   (assoc base-name *cast3c-iface-constants*) #f))
+                  (const-val (or (if iface-entry
+                                    (let ((cv (assoc field-str (cdr iface-entry))))
+                                      (if cv (cdr cv) #f)) #f)
+                                 (let ((cv (assoc field-str *cast3c-constants*)))
+                                   (if cv (cdr cv) #f)))))
+             (if const-val
+                 (if (number? const-val) const-val (chp3-lower-expr const-val))
+                 (list 'member-access (chp3-lower-expr base-raw) field-sym))))))
+
+    ;; --- call builtins: b2i, i2b, ord, val, succ, pred ---
+    ((eq? (car expr) 'call)
+     (let* ((callee (cadr expr))
+            (name (cond ((string? callee) callee)
+                        ((and (pair? callee) (eq? (car callee) 'id))
+                         (let ((n (cadr callee)))
+                           (if (symbol? n) (symbol->string n) n)))
+                        (else #f))))
+       (cond
+         ((and name (string=? name "b2i"))  (chp3-lower-expr (caddr expr)))
+         ((and name (string=? name "i2b"))  (list '!= (chp3-lower-expr (caddr expr)) 0))
+         ((and name (string=? name "ord"))  (chp3-lower-expr (caddr expr)))
+         ((and name (string=? name "val"))  (chp3-lower-expr (caddr expr)))
+         ((and name (string=? name "succ")) (list '+ (chp3-lower-expr (caddr expr)) 1))
+         ((and name (string=? name "pred")) (list '- (chp3-lower-expr (caddr expr)) 1))
+         ;; Not a lowering builtin — check proc-tbl for proc-call vs apply
+         (else
+          (let* ((sym-name (if name (string->symbol name) #f))
+                 (is-proc (and sym-name *the-proc-tbl*
+                               (not (eq? (*the-proc-tbl* 'retrieve sym-name)
+                                         '*hash-table-search-failed*))))
+                 (tag (if is-proc 'proc-call 'apply))
+                 (callee-node (if is-proc
+                                  sym-name
+                                  (cond ((string? callee) (list 'id (string->symbol callee)))
+                                        ((and (pair? callee) (eq? (car callee) 'id)) callee)
+                                        (else (chp3-lower-expr callee))))))
+            (cons tag (cons callee-node (map chp3-lower-expr (cddr expr)))))))))
+
+    ;; --- call-qualified: check proc-tbl ---
+    ((eq? (car expr) 'call-qualified)
+     (let* ((func-name (caddr expr))
+            (sym-name (string->symbol func-name))
+            (is-proc (and *the-proc-tbl*
+                          (not (eq? (*the-proc-tbl* 'retrieve sym-name)
+                                    '*hash-table-search-failed*))))
+            (tag (if is-proc 'proc-call 'apply))
+            (callee-node (if is-proc sym-name (list 'id sym-name))))
+       (cons tag (cons callee-node (map chp3-lower-expr (cdddr expr))))))
+
+    ;; --- apply: check proc-tbl for elaborator-converted calls ---
+    ((eq? (car expr) 'apply)
+     (let* ((callee (cadr expr))
+            (name (if (and (pair? callee) (eq? (car callee) 'id))
+                      (cadr callee) #f))
+            (is-proc (and name *the-proc-tbl*
+                          (not (eq? (*the-proc-tbl* 'retrieve name)
+                                    '*hash-table-search-failed*)))))
+       (if is-proc
+           (cons 'proc-call (cons name (map chp3-lower-expr (cddr expr))))
+           (cons 'apply (map chp3-lower-expr (cdr expr))))))
+
+    ;; --- Pack/unpack intrinsics ---
+    ((eq? (car expr) 'pack)
+     (list 'call-intrinsic 'pack (chp3-lower-expr (cadr expr))))
+    ((eq? (car expr) 'unpack)
+     (list 'call-intrinsic 'unpack (chp3-lower-expr (cadr expr))))
+
+    ;; --- Reduction expressions ---
+    ((eq? (car expr) 'reduce-add)
+     (list 'loop-expression (chp3-lower-expr (cadr expr))
+           (chp3-lower-expr (caddr expr)) '+ (chp3-lower-expr (cadddr expr))))
+    ((eq? (car expr) 'reduce-and)
+     (list 'loop-expression (chp3-lower-expr (cadr expr))
+           (chp3-lower-expr (caddr expr)) '& (chp3-lower-expr (cadddr expr))))
+
+    ;; --- Type intrinsics ---
+    ((eq? (car expr) 'bitsize)  (cast3c-type-bit-width (cadr expr)))
+    ((eq? (car expr) 'bytesize)
+     (let ((bits (cast3c-type-bit-width (cadr expr))))
+       (if (number? bits) (quotient (+ bits 7) 8) bits)))
+    ((eq? (car expr) 'first)  (lower-type-first (cadr expr)))
+    ((eq? (car expr) 'last)   (lower-type-last (cadr expr)))
+    ((eq? (car expr) 'number)
+     (let ((tn (lower-resolve-type-name (cadr expr))))
+       (if tn (let ((c (cast3c-enum-count tn)))
+                (if (> c 0) c (chp3-lower-expr (cadr expr))))
+           (chp3-lower-expr (cadr expr)))))
+
+    ;; --- succ/pred with bounds checking ---
+    ((eq? (car expr) 'succ)
+     (let ((v (chp3-lower-expr (cadr expr)))
+           (tn (if (> (length expr) 2) (lower-resolve-type-name (caddr expr)) #f)))
+       (if (number? v) (+ v 1)
+           (if (and tn (> (cast3c-enum-count tn) 0))
+               (let ((last-val (- (cast3c-enum-count tn) 1)))
+                 (list 'if (list (list '== v last-val)
+                                 (list 'eval (list 'call-intrinsic 'assert #f)))
+                       (list 'else (list '+ v 1))))
+               (list '+ v 1)))))
+    ((eq? (car expr) 'pred)
+     (let ((v (chp3-lower-expr (cadr expr)))
+           (tn (if (> (length expr) 2) (lower-resolve-type-name (caddr expr)) #f)))
+       (if (number? v) (- v 1)
+           (if (and tn (> (cast3c-enum-count tn) 0))
+               (list 'if (list (list '== v 0)
+                               (list 'eval (list 'call-intrinsic 'assert #f)))
+                     (list 'else (list '- v 1)))
+               (list '- v 1)))))
+
+    ;; --- val/ord ---
+    ((eq? (car expr) 'val)
+     (lower-eval-val (chp3-lower-expr (cadr expr)) (caddr expr)))
+    ((eq? (car expr) 'ord) (chp3-lower-expr (cadr expr)))
+
+    ;; --- b2i/i2b (standalone, not via call) ---
+    ((eq? (car expr) 'b2i) (chp3-lower-expr (cadr expr)))
+    ((eq? (car expr) 'i2b) (list '!= (chp3-lower-expr (cadr expr)) 0))
+
+    ;; --- rep/abstract/decode ---
+    ((eq? (car expr) 'rep)
+     (let* ((v (chp3-lower-expr (cadr expr)))
+            (tn (lower-resolve-type-name (caddr expr))))
+       (if (or (not tn) (cast3c-enum-is-ordinal? tn)) v
+           (let ((table (cast3c-enum-encoding-table tn)))
+             (if (number? v)
+                 (let ((enc (assoc v table))) (if enc (cdr enc) v))
+                 (lower-encoding-chain v table))))))
+    ((eq? (car expr) 'abstract)
+     (let ((v (chp3-lower-expr (cadr expr))))
+       (let ((tn (if (> (length expr) 2) (lower-resolve-type-name (caddr expr))
+                     (chp3-lookup-var-repr-type (cadr expr)))))
+         (if (or (not tn) (cast3c-enum-is-ordinal? tn)) v
+             (let ((table (cast3c-enum-encoding-table tn)))
+               (if (number? v)
+                   (let ((ord (cast3c-enum-encoding-to-ordinal tn v)))
+                     (if ord ord v))
+                   v))))))
+    ((eq? (car expr) 'decode)
+     (let* ((v (chp3-lower-expr (cadr expr)))
+            (tn (lower-resolve-type-name (caddr expr))))
+       (if (or (not tn) (cast3c-enum-is-ordinal? tn)) v
+           (let ((table (cast3c-enum-encoding-table tn)))
+             (if (number? v)
+                 (let ((ord (cast3c-enum-encoding-to-ordinal tn v)))
+                   (if ord ord (list 'call-intrinsic 'assert #f)))
+                 v)))))
+
+    ;; --- some/nondet/none ---
+    ((eq? (car expr) 'some) (chp3-lower-expr (cadr expr)))
+    ((memq (car expr) '(nondet none)) 0)
+
+    ;; --- Set operations → bitwise ops ---
+    ((eq? (car expr) 'set-union)
+     (list '| (chp3-lower-expr (cadr expr)) (chp3-lower-expr (caddr expr))))
+    ((eq? (car expr) 'set-intersect)
+     (list '& (chp3-lower-expr (cadr expr)) (chp3-lower-expr (caddr expr))))
+    ((eq? (car expr) 'set-diff)
+     (list '& (chp3-lower-expr (cadr expr))
+              (list '~ (chp3-lower-expr (caddr expr)))))
+    ((eq? (car expr) 'set-eq)
+     (list '== (chp3-lower-expr (cadr expr)) (chp3-lower-expr (caddr expr))))
+    ((eq? (car expr) 'set-ne)
+     (list '!= (chp3-lower-expr (cadr expr)) (chp3-lower-expr (caddr expr))))
+    ((eq? (car expr) 'set-subset)
+     (list '== (list '& (chp3-lower-expr (cadr expr))
+                        (list '~ (chp3-lower-expr (caddr expr)))) 0))
+
+    ;; --- Set-literal → bitmask constant ---
+    ((eq? (car expr) 'set-literal)
+     (let* ((members (cddr expr))
+            (ordinals (map (lambda (m)
+                            (cond
+                              ((number? m) m)
+                              ((string? m)
+                               (let ((dot (lower-string-index-of m #\.)))
+                                 (if dot
+                                     (or (cast3c-enum-lookup
+                                          (substring m 0 dot)
+                                          (substring m (+ dot 1) (string-length m))) 0)
+                                     (let el ((enums *cast3c-enum-types*))
+                                       (cond ((null? enums) 0)
+                                             ((assoc m (cdr (car enums)))
+                                              => (lambda (e) (cdr e)))
+                                             (else (el (cdr enums))))))))
+                              (else (let ((v (chp3-lower-expr m)))
+                                      (if (number? v) v 0)))))
+                          members)))
+       (apply + (map (lambda (ord) (expt 2 ord)) ordinals))))
+
+    ;; --- Set-member → bit test ---
+    ((eq? (car expr) 'set-member)
+     (let* ((test-expr (chp3-lower-expr (cadr expr)))
+            (set-expr (caddr expr))
+            (resolved
+             (if (and (pair? set-expr) (eq? (car set-expr) 'id))
+                 (let ((name (let ((n (cadr set-expr)))
+                               (if (symbol? n) (symbol->string n) n))))
+                   (or (let ((c (assoc name *cast3c-constants*)))
+                         (if (and c (pair? (cdr c)) (eq? (car (cdr c)) 'set-literal))
+                             (cdr c) #f))
+                       (let ((td (assoc name *cast3c-type-defs-table*)))
+                         (if (and td (pair? (cdr td)) (eq? (car (cdr td)) 'set-literal))
+                             (cdr td) #f))
+                       set-expr))
+                 set-expr))
+            (runtime-var (and (pair? resolved) (eq? (car resolved) 'id))))
+       (if runtime-var
+           ;; Runtime set: (s >> test) & 1
+           (list '!= (list '& (list '>> (chp3-lower-expr resolved) test-expr) 1) 0)
+           ;; Constant set
+           (if (and (pair? resolved) (eq? (car resolved) 'set-literal))
+               (let ((lowered (chp3-lower-expr resolved)))
+                 (if (number? lowered)
+                     (list '!= (list '& (list '>> lowered test-expr) 1) 0)
+                     0))
+               ;; Expanded member list
+               (let* ((members (if (pair? resolved) (cdr resolved) '()))
+                      (eqs (map (lambda (m)
+                                  (list '== test-expr (chp3-lower-expr m)))
+                                members)))
+                 (cond ((null? eqs) 0)
+                       ((null? (cdr eqs)) (car eqs))
+                       (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
+                               (if (null? rest) acc
+                                   (fold (cdr rest) (list '| acc (car rest))))))))))))
+
+    ;; --- Default: recurse ---
+    (else (map chp3-lower-expr expr))))
+
+
+;; ===================================================================
+;; Statement lowering
+;; ===================================================================
+
+;; Convert a guard clause, lowering sub-expressions.
+(define (chp3-lower-guard g)
+  (cond
+    ((and (pair? g) (eq? (car g) 'guard))
+     (list (chp3-lower-expr (cadr g)) (chp3-lower-stmt (caddr g))))
+    ((and (pair? g) (eq? (car g) 'else))
+     (list 'else (chp3-lower-stmt (cadr g))))
+    ((and (pair? g) (pair? (car g)))
+     (list (chp3-lower-expr (car g)) (chp3-lower-stmt (cadr g))))
+    ((and (pair? g) (pair? (cdr g))
+          (or (boolean? (car g)) (symbol? (car g)) (number? (car g))))
+     (list (car g) (chp3-lower-stmt (cadr g))))
+    (else (list #t (chp3-lower-stmt g)))))
+
+;; Expand replicated guards, lowering each instance.
+(define (chp3-expand-and-lower-guards guard-list)
+  (let loop ((gs guard-list) (acc '()))
+    (if (null? gs) (reverse acc)
+        (let ((g (car gs)))
+          (if (and (pair? g) (memq (car g) '(repl-det-guard repl-nondet-guard
+                                              repl-if repl-nondet-if)))
+              (let* ((idx (cadr g)) (rng (caddr g)) (tmpl (cadddr g))
+                     (lo (lower-lit-value (cadr rng) 0))
+                     (hi (lower-lit-value (caddr rng) 0))
+                     (expanded
+                      (let il ((i lo) (ea '()))
+                        (if (> i hi) (reverse ea)
+                            (il (+ i 1)
+                                (cons (chp3-lower-guard
+                                       (lower-subst-ident tmpl idx i)) ea))))))
+                (loop (cdr gs) (append (reverse expanded) acc)))
+              (loop (cdr gs) (cons (chp3-lower-guard g) acc)))))))
+
+;; Check for runtime (non-constant bounds) replicated guard.
+(define (chp3-check-runtime-repl guard-list)
+  (and (= (length guard-list) 1)
+       (pair? (car guard-list))
+       (memq (car (car guard-list))
+             '(repl-det-guard repl-nondet-guard repl-if repl-nondet-if))
+       (let* ((g (car guard-list))
+              (rng (caddr g))
+              (lo (lower-lit-value (cadr rng) #f))
+              (hi (lower-lit-value (caddr rng) #f)))
+         (if (and lo hi) #f g))))
+
+;; Emit a runtime replicated selection IR node.
+(define (chp3-emit-runtime-repl idx-name range-node guard-template)
+  (let* ((idx-sym (string->symbol idx-name))
+         (lo (chp3-lower-expr (cadr range-node)))
+         (hi (chp3-lower-expr (caddr range-node)))
+         (converted (chp3-lower-guard guard-template)))
+    (list 'runtime-repl-if idx-sym (list 'range lo hi)
+          (car converted) (cadr converted))))
+
+;; Unroll a replicated selection to individual guards.
+(define (chp3-unroll-repl-sel idx-name range-node guard-template result-tag)
+  (let* ((lo (lower-lit-value (cadr range-node) #f))
+         (hi (lower-lit-value (caddr range-node) #f)))
+    (if (and lo hi)
+        (if (> lo hi)
+            (list 'eval (list 'call-intrinsic 'assert #f))
+            (let ((guards
+                   (let loop ((i lo) (acc '()))
+                     (if (> i hi) (reverse acc)
+                         (loop (+ i 1)
+                               (cons (chp3-lower-guard
+                                      (lower-subst-ident guard-template idx-name i))
+                                     acc))))))
+              (cons result-tag guards)))
+        (chp3-emit-runtime-repl idx-name range-node guard-template))))
+
+(define (chp3-lower-stmt stmt)
+  (cond
+    ((not (pair? stmt)) stmt)
+    ((null? stmt) 'skip)
+
+    ;; --- Ghost nodes → skip ---
+    ((memq (car stmt) '(ghost-assign ghost-var-decl ghost-var-decl-init)) 'skip)
+    ((eq? (car stmt) 'pragma) 'skip)
+
+    ;; --- Post-increment/decrement ---
+    ((eq? (car stmt) 'post-inc)
+     (let ((lv (chp3-lower-expr (cadr stmt))))
+       (list 'assign lv (list '+ lv 1))))
+    ((eq? (car stmt) 'post-dec)
+     (let ((lv (chp3-lower-expr (cadr stmt))))
+       (list 'assign lv (list '- lv 1))))
+
+    ;; --- Assign with unpack/pack/abstract/decode special cases ---
+    ((eq? (car stmt) 'assign)
+     (let ((rhs (caddr stmt)))
+       (cond
+         ;; unpack
+         ((and (pair? rhs) (eq? (car rhs) 'unpack))
+          (list 'eval (list 'call-intrinsic 'unpack
+                            (chp3-lower-expr (cadr stmt))
+                            (chp3-lower-expr (cadr rhs)))))
+         ;; pack
+         ((and (pair? rhs) (eq? (car rhs) 'pack))
+          (list 'assign (chp3-lower-expr (cadr stmt))
+                (list 'call-intrinsic 'pack (chp3-lower-expr (cadr rhs)))))
+         ;; abstract/decode with non-ordinal encoding → decoding chain
+         ((and (pair? rhs) (memq (car rhs) '(abstract decode))
+               (let ((tn (if (> (length rhs) 2)
+                             (lower-resolve-type-name (caddr rhs))
+                             (chp3-lookup-var-repr-type (cadr rhs)))))
+                 (and tn (not (cast3c-enum-is-ordinal? tn)) tn)))
+          => (lambda (tn)
+               (let* ((v (chp3-lower-expr (cadr rhs)))
+                      (lhs (chp3-lower-expr (cadr stmt)))
+                      (table (cast3c-enum-encoding-table tn)))
+                 (if (number? v)
+                     (let ((ord (cast3c-enum-encoding-to-ordinal tn v)))
+                       (if ord (list 'assign lhs ord)
+                           (list 'eval (list 'call-intrinsic 'assert #f))))
+                     (cons 'local-if
+                           (append
+                            (map (lambda (e)
+                                   (list (list '== v (cdr e))
+                                         (list 'assign lhs (car e)))) table)
+                            (list (list 'else (list 'assign lhs 0)))))))))
+         ;; Normal assign — recurse
+         (else (list 'assign (chp3-lower-expr (cadr stmt))
+                     (chp3-lower-expr (caddr stmt)))))))
+
+    ;; --- var1: track represents-type, convert type ---
+    ((eq? (car stmt) 'var1)
+     (let* ((decl (cadr stmt)) (id-node (cadr decl))
+            (name-sym (cadr id-node)) (ty (caddr decl))
+            (init (if (> (length decl) 3) (cadddr decl) 'none)))
+       (chp3-register-var-repr-type! (symbol->string name-sym) ty)
+       (list 'var1 (list 'decl1 id-node (convert-type-to-csp ty) init))))
+
+    ;; --- Replicated selections ---
+    ((memq (car stmt) '(repl-sel repl-if))
+     (chp3-unroll-repl-sel (cadr stmt) (caddr stmt) (cadddr stmt) 'if))
+    ((eq? (car stmt) 'repl-det-sel)
+     (chp3-unroll-repl-sel (cadr stmt) (caddr stmt) (cadddr stmt) 'if))
+    ((memq (car stmt) '(repl-nondet-sel repl-nondet-if))
+     (chp3-unroll-repl-sel (cadr stmt) (caddr stmt) (cadddr stmt) 'nondet-if))
+    ((memq (car stmt) '(repl-det-guard repl-nondet-guard))
+     (chp3-unroll-repl-sel (cadr stmt) (caddr stmt) (cadddr stmt) 'if))
+
+    ;; --- if/nondet-if: check for replicated guards, expand ---
+    ((eq? (car stmt) 'if)
+     (let ((rt (chp3-check-runtime-repl (cdr stmt))))
+       (if rt (chp3-emit-runtime-repl (cadr rt) (caddr rt) (cadddr rt))
+           (let ((guards (chp3-expand-and-lower-guards (cdr stmt))))
+             (if (null? guards)
+                 (list 'eval (list 'call-intrinsic 'assert #f))
+                 (cons 'if guards))))))
+    ((eq? (car stmt) 'nondet-if)
+     (let ((rt (chp3-check-runtime-repl (cdr stmt))))
+       (if rt (chp3-emit-runtime-repl (cadr rt) (caddr rt) (cadddr rt))
+           (let ((guards (chp3-expand-and-lower-guards (cdr stmt))))
+             (if (null? guards)
+                 (list 'eval (list 'call-intrinsic 'assert #f))
+                 (cons 'if guards))))))
+
+    ;; --- Structural: recurse into sub-statements ---
+    ((eq? (car stmt) 'sequence)
+     (cons 'sequence (map chp3-lower-stmt (cdr stmt))))
+    ((eq? (car stmt) 'parallel)
+     (cons 'parallel (map chp3-lower-stmt (cdr stmt))))
+
+    ;; Loop/do: (loop body) or (do body) → (do (#t body)) or extract guards
+    ((memq (car stmt) '(do nondet-do loop))
+     (let ((body (chp3-lower-stmt (cadr stmt))))
+       (cond
+         ((eq? body 'skip) 'skip)
+         ((and (pair? body) (eq? (car body) 'eval)
+               (pair? (cadr body)) (eq? (car (cadr body)) 'call-intrinsic))
+          'skip)
+         ((and (pair? body) (eq? (car body) 'if))
+          (cons 'do (cdr body)))
+         (else (list 'do (list #t body))))))
+
+    ;; Sequential loop: idx string→symbol, recurse
+    ((memq (car stmt) '(elab-loop sequential-loop))
+     (let ((idx (if (string? (cadr stmt)) (string->symbol (cadr stmt)) (cadr stmt)))
+           (rng (caddr stmt)))
+       (list 'sequential-loop idx
+             (list 'range (chp3-lower-expr (cadr rng)) (chp3-lower-expr (caddr rng)))
+             (chp3-lower-stmt (cadddr stmt)))))
+
+    ;; Parallel loop: same
+    ((memq (car stmt) '(elab-par-loop parallel-loop))
+     (let ((idx (if (string? (cadr stmt)) (string->symbol (cadr stmt)) (cadr stmt)))
+           (rng (caddr stmt)))
+       (list 'parallel-loop idx
+             (list 'range (chp3-lower-expr (cadr rng)) (chp3-lower-expr (caddr rng)))
+             (chp3-lower-stmt (cadddr stmt)))))
+
+    ;; Send/recv
+    ((eq? (car stmt) 'send)
+     (list 'send (chp3-lower-expr (cadr stmt)) (chp3-lower-expr (caddr stmt))))
+    ((eq? (car stmt) 'recv)
+     (list 'recv (chp3-lower-expr (cadr stmt)) (chp3-lower-expr (caddr stmt))))
+
+    ;; Eval
+    ((eq? (car stmt) 'eval)
+     (list 'eval (chp3-lower-expr (cadr stmt))))
+
+    ;; Discard-assign: _ := expr → (eval expr)
+    ((eq? (car stmt) 'discard-assign)
+     (list 'eval (chp3-lower-expr (cadr stmt))))
+
+    ;; Receive-discard: port? → (recv port (id _discard))
+    ((eq? (car stmt) 'recv-discard)
+     (list 'recv (chp3-lower-expr (cadr stmt)) (list 'id '_discard)))
+
+    ;; Skip
+    ((eq? (car stmt) 'skip) 'skip)
+
+    ;; Dead declarations: skip
+    ((memq (car stmt) '(procedure-skeleton func-def func-forward
+                        type-def const-def task-def))
+     'skip)
+
+    ;; CHP block: unwrap
+    ((eq? (car stmt) 'chp) (chp3-lower-stmt (cadr stmt)))
+
+    ;; Block (M3-style): flatten to sequence
+    ((eq? (car stmt) 'block)
+     (let ((decls-node (lower-assq-from-list stmt 'decls))
+           (body-node  (lower-assq-from-list stmt 'body)))
+       (cons 'sequence
+             (append (if decls-node (map chp3-lower-stmt (cdr decls-node)) '())
+                     (if body-node (map chp3-lower-stmt (cdr body-node)) '())))))
+
+    ;; Statement-level call → (eval (apply ...))
+    ((memq (car stmt) '(call call-qualified call-lvalue apply))
+     (list 'eval (chp3-lower-expr stmt)))
+
+    ;; Default: pass through
+    (else stmt)))
+
+;; ===================================================================
+;; Alpha-renaming for nested block scopes (#65)
+;; ===================================================================
+;;
+;; CHP-3 allows variable shadowing (M3 rule): a nested block can
+;; declare a variable with the same name as an ancestor scope.
+;; FCSP/cspc does NOT allow shadowing.  This pre-pass renames
+;; variables declared in inner scopes that collide with outer
+;; names by appending a unique suffix.
+
+(define *alpha-rename-counter* 0)
+
+;; Generate a unique suffix for renamed variables.
+(define (alpha-rename-fresh-suffix)
+  (set! *alpha-rename-counter* (+ *alpha-rename-counter* 1))
+  (string-append "_s" (number->string *alpha-rename-counter*)))
+
+;; Rename all occurrences of old-sym to new-sym in a sexp tree.
+;; Handles (id SYM) references and (var1 (decl1 (id SYM) ...))
+;; declarations.  Does NOT recurse into chp-proc-def or
+;; chp-task-def bodies (separate compilation units).
+(define (alpha-rename-refs sexp old-sym new-sym)
+  (cond
+    ((not (pair? sexp)) sexp)
+    ;; (id SYM) → (id NEW-SYM)
+    ((and (eq? (car sexp) 'id)
+          (eq? (cadr sexp) old-sym))
+     (list 'id new-sym))
+    ;; Do not recurse into procedure/task definitions
+    ((memq (car sexp) '(chp-proc-def chp-task-def func-def))
+     sexp)
+    ;; Recurse
+    (else (map (lambda (s) (alpha-rename-refs s old-sym new-sym))
+               sexp))))
+
+;; Walk a CHP statement tree and rename shadowed variables.
+;; outer-names: list of symbols declared in ancestor scopes.
+;; Returns the renamed sexp.
+(define (alpha-rename-block sexp outer-names)
+  (cond
+    ((not (pair? sexp)) sexp)
+
+    ;; Sequence: scan for var1 declarations and process the body.
+    ;; When a var1 is found, check if the name shadows an outer
+    ;; name.  If so, rename it and all references in the rest.
+    ((eq? (car sexp) 'sequence)
+     (let rename-seq ((items (cdr sexp))
+                      (current-names outer-names)
+                      (acc '()))
+       (if (null? items)
+           (cons 'sequence (reverse acc))
+           (let ((item (car items)))
+             (cond
+               ;; var1 declaration: check for shadowing
+               ((and (pair? item)
+                     (eq? (car item) 'var1)
+                     (pair? (cadr item))
+                     (eq? (car (cadr item)) 'decl1)
+                     (pair? (cadr (cadr item)))
+                     (eq? (car (cadr (cadr item))) 'id))
+                (let* ((old-sym (cadr (cadr (cadr item))))
+                       (shadows? (memq old-sym outer-names)))
+                  (if shadows?
+                      ;; Rename this variable
+                      (let* ((sfx (alpha-rename-fresh-suffix))
+                             (new-sym (string->symbol
+                                       (string-append
+                                        (symbol->string old-sym)
+                                        sfx)))
+                             ;; Rename the declaration
+                             (new-decl
+                              (list 'var1
+                                    (cons 'decl1
+                                          (cons (list 'id new-sym)
+                                                (cddr (cadr item))))))
+                             ;; Rename references in the rest of this sequence
+                             (rest-renamed
+                              (map (lambda (s)
+                                     (alpha-rename-refs s old-sym new-sym))
+                                   (cdr items))))
+                        ;; Continue with renamed rest, new name in scope
+                        (rename-seq rest-renamed
+                                    (cons new-sym current-names)
+                                    (cons new-decl acc)))
+                      ;; No shadowing: add name to scope, continue
+                      (rename-seq (cdr items)
+                                  (cons old-sym current-names)
+                                  (cons item acc)))))
+
+               ;; var-decl-init with same pattern
+               ((and (pair? item)
+                     (eq? (car item) 'var-decl-init))
+                (let* ((vname (cadr item))
+                       (old-sym (if (string? vname)
+                                    (string->symbol vname) vname))
+                       (shadows? (memq old-sym outer-names)))
+                  (if shadows?
+                      (let* ((sfx (alpha-rename-fresh-suffix))
+                             (new-sym (string->symbol
+                                       (string-append
+                                        (symbol->string old-sym) sfx)))
+                             (new-decl
+                              (cons 'var-decl-init
+                                    (cons (symbol->string new-sym)
+                                          (cddr item))))
+                             (rest-renamed
+                              (map (lambda (s)
+                                     (alpha-rename-refs s old-sym new-sym))
+                                   (cdr items))))
+                        (rename-seq rest-renamed
+                                    (cons new-sym current-names)
+                                    (cons new-decl acc)))
+                      (rename-seq (cdr items)
+                                  (cons old-sym current-names)
+                                  (cons item acc)))))
+
+               ;; Any other item: recurse into it for nested blocks
+               (else
+                (rename-seq (cdr items)
+                            current-names
+                            (cons (alpha-rename-block item current-names)
+                                  acc))))))))
+
+    ;; Other compound forms: recurse
+    (else
+     (map (lambda (s) (alpha-rename-block s outer-names))
+          sexp))))
+
+;; ===================================================================
+;; Main entry point
+;; ===================================================================
+
+;; Lower all CHP-3 constructs in a statement tree.
+;; Alpha-renames shadowed variables, then lowers CHP-3 → cspc format.
+(define (chp3-lower sexp)
+  (set! *chp3-var-repr-types* '())
+  (set! *alpha-rename-counter* 0)
+  (chp3-lower-stmt (alpha-rename-block sexp '())))
+
+(display "cast3c-lower.scm loaded.")
+(newline)

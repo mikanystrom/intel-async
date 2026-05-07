@@ -3125,6 +3125,10 @@
   )
   )
 
+;; Bare proc-call at statement level: (proc-call name args...)
+(define (m3-compile-proc-call pc stmt)
+  (m3-compile-eval pc (list 'eval stmt)))
+
 (define (m3-compile-eval pc stmt)
   (dis "m3-compile-eval : " stmt dnl)
   (let ((expr (cadr stmt)))
@@ -3616,7 +3620,7 @@
 
 (define *known-stmt-types*
   '(recv send assign eval goto local-if while sequence sequential-loop skip
-         structdecl lock unlock waitfor var1)
+         structdecl lock unlock waitfor var1 proc-call)
   )
 
 (define (m3-space-comments txt)
@@ -4390,7 +4394,7 @@
                                        (memq (car ftype-raw)
                                              '(nat-unbounded int-unbounded))))
                      (cspc-type (if (and (pair? ftype-raw) (not is-unbounded))
-                                    (cast3c-convert-type ftype-raw)
+                                    (convert-type-to-csp ftype-raw)
                                     #f))
                      (proposed (if *proposed-types*
                                    (*proposed-types* 'retrieve sym)
@@ -4457,7 +4461,7 @@
                                  '*hash-table-search-failed*))
                ;; Always compute declared return type — it's the contract.
                (ret-cspc (if (pair? proc-ret-type)
-                             (cast3c-convert-type proc-ret-type)
+                             (convert-type-to-csp proc-ret-type)
                              #f))
                (ret-m3 (cond
                         ;; Struct return: use M3 RECORD type
@@ -4526,7 +4530,7 @@
                                  #f))
              (ret-decl-type (if (and (not (void-return-type? proc-ret-type))
                                      (pair? proc-ret-type))
-                                (cast3c-convert-type proc-ret-type)
+                                (convert-type-to-csp proc-ret-type)
                                 #f)))
         ;; Set globals for body compilation to redirect assignments.
         (set! *procedure-return-name* (if ret-result-sym ret-sym #f))

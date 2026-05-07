@@ -136,12 +136,12 @@
 ;;      fields) — see section 5.2.8 of csp/doc/csp/csp.tex.
 (define (cast3c-compute-layout fields)
   ;; Returns ((field-name offset width cspc-type) ...).
-  ;; cspc-type is the field type converted via cast3c-convert-type
+  ;; cspc-type is the field type converted via convert-type-to-csp
   ;; (e.g., (boolean #f) for bool, (integer #f #t 32 ()) for sbits[32]).
   (let* ((widths (map (lambda (f)
                         (cast3c-resolve-type-width (caddr f)))
                       fields))
-         (types  (map (lambda (f) (cast3c-convert-type (caddr f))) fields))
+         (types  (map (lambda (f) (convert-type-to-csp (caddr f))) fields))
          (positions (map cast3c-field-explicit-position fields))
          (any-explicit? (exists (lambda (p) p) positions))
          (all-explicit? (forall (lambda (p) p) positions)))
@@ -450,6 +450,9 @@
 ;; Global table of enum types.
 ;; Each entry: (name . ((value-name . integer) ...))
 (define *cast3c-enum-types* '())
+
+;; Variable → represents-type name map (used by lowering pass).
+(define *chp3-var-repr-types* '())
 
 ;; Register an enum type.
 ;; Input: name (string), values (list of strings), encoding info.
@@ -772,7 +775,7 @@
   (set! *cast3c-enum-types* '())
   (set! *cast3c-type-widths* '())
   (set! *cast3c-type-defs-table* '())
-  (set! *cast3c-var-repr-types* '())
+  (set! *chp3-var-repr-types* '())
   'ok)
 
 
