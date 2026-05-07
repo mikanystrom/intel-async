@@ -478,7 +478,8 @@ The following decisions supersede the original draft manual:
 \item \textbf{Call-by-reference for \texttt{+} and \texttt{+-} parameters}
   (M3 \texttt{VAR} semantics), departing from FCSP's value-result.
   The formal is an alias for the actual.  Modifications are visible
-  immediately, not at function epilog.  Exact type match required.
+  immediately, not at function epilog.  The actual's type must be structurally identical to the
+  formal's type (\S\ref{sec:type-equiv}).
 
 \item \textbf{Modules have no parameter list.}
   Parameters come from the like-named interface.
@@ -1057,12 +1058,42 @@ When types differ, the following rules apply
 \end{itemize}
 
 \section{Type Equivalence}
+\label{sec:type-equiv}
 \index[general]{type equivalence}
 \index[general]{structural equivalence}
+\index[general]{structural identity}
 
-CHP-3 uses structural equivalence: two types with the same
-structure are the same type.  There is no \keyword{branded}
-keyword, so structural equivalence is the only rule.
+CHP-3 uses \emph{structural equivalence} (following M3,
+SRC-RR-52~\cite{srcrr52}~\S2.3): two types are
+\emph{structurally identical} if and only if their fully
+expanded definitions are the same.  Type aliases are expanded,
+generic parameters are substituted, and the resulting type
+expressions are compared.  There is no \keyword{branded}
+keyword; structural equivalence is the only rule.
+
+Two types are structurally identical when:
+\begin{itemize}[nosep]
+\item \textbf{Integer types:} same signedness and width.
+  \texttt{bits[8]} = \texttt{bits[8]}.
+  \texttt{bits[8]} $\neq$ \texttt{sbits[8]}.
+  \texttt{nat[0..255]} = \texttt{bits[8]} (both unsigned, 8-bit).
+\item \textbf{Bool:} \texttt{bool} = \texttt{bool}.
+\item \textbf{Enum types:} same member names in the same order.
+\item \textbf{Record types:} same field names, same field types
+  (recursively), in the same order.
+\item \textbf{Array types:} same index range and structurally
+  identical element type.
+\item \textbf{Set types:} same base enum type.
+\item \textbf{Represents types:} same base enum type and same
+  encoding.
+\item \textbf{Named types:} expand the alias and compare the
+  underlying type.
+\item \textbf{Generic instances:} expand the generic with its
+  actual parameters and compare the resulting type.
+\end{itemize}
+
+Type names are irrelevant.  \texttt{type A = bits[8]} and
+\texttt{type B = bits[8]} are the same type.
 
 Generics are not types --- they produce types.  Types
 produced by different derived interfaces are compared
@@ -1321,7 +1352,8 @@ no value: \texttt{Interrupt?} completes the handshake.
 A channel is an untyped connection handle.  It connects exactly
 one sender (output port) to one receiver (input port).  The type
 belongs to the ports, not the channel; the elaborator checks
-that connected ports have compatible types.
+that connected ports have structurally identical types
+(\S\ref{sec:type-equiv}).
 
 \begin{lstlisting}
 var c := new(channel(1));       (* single-buffer, common case *)
@@ -2187,7 +2219,8 @@ procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
   and \emph{can} modify it (changes do not affect the caller).
 \item \op{+} (out): the formal is an \emph{alias} for the actual
   (M3 \texttt{VAR} semantics; see SRC-RR-52~\cite{srcrr52}~\S3, p.~19).
-  Exact type match required.
+  The actual's type must be structurally identical to the
+  formal's type (\S\ref{sec:type-equiv}).
   In the procedure prolog, the aliased variable is initialized
   to the type's default value (see~\S\ref{sec:default-init}).
   Signature initializers (\texttt{:= expr}) are not permitted
@@ -2198,7 +2231,8 @@ procedure decode(-a : nat; +result : nat; +-mem : dmem_t) : bool;
 \item \op{+-} (VAR / in-out): the formal is an \emph{alias}
   for the actual (M3 \texttt{VAR} semantics;
   see SRC-RR-52~\cite{srcrr52}~\S3, p.~19).  Callee may read and modify.
-  Exact type match required.  No prolog initialization --- the callee
+  The actual's type must be structurally identical to the
+  formal's type (\S\ref{sec:type-equiv}).  No prolog initialization --- the callee
   sees the caller's current value.
   Signature initializers (\texttt{:= expr}) are not permitted
   on \texttt{+-} formals, following M3 (SRC-RR-52~\cite{srcrr52}~\S2, p.~10).

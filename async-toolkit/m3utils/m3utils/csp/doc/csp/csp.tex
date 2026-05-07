@@ -1066,6 +1066,26 @@ will result in \verb!s! containing the string:
    The answer is 42
 \end{Verbatim}
 
+\subsubsection{Struct-to-integer assignment (channel packing)}
+\label{sec:struct-int-assign}
+
+A struct value is assignable to an integer variable via implicit
+packing: the compiler inserts \verb!pack! (see
+section~\ref{sec:pack}) to convert the struct to its packed
+integer representation.  Conversely, an integer value is
+assignable to a struct variable via implicit unpacking: the
+compiler inserts \verb!unpack!.
+
+This exception to the general assignability rule applies in
+channel communication contexts (send and receive), where the
+transacted value is always an integer of the channel's width.
+Sending a struct on a channel implicitly packs it; receiving
+into a struct implicitly unpacks the received integer.
+
+In ordinary assignment statements (\verb!v = e!), implicit
+packing does not apply: the programmer must call \verb!pack!
+and \verb!unpack! explicitly.
+
 \subsubsection{Expression assignment}\label{sec:expr-ass}
 
 An expression \verb!e! is {\em assignable\/} to a type \verb!T! if \verb!e! is
@@ -1422,8 +1442,10 @@ The send statement is
 \begin{Verbatim}[samepage=true]
    OPort ! e
 \end{Verbatim}
-where \verb!OPort! an output port of width \verb!W! and
+where \verb!OPort! is an output port of width \verb!W! and
 \verb!e! is an expression assignable to a variable of type \verb!int(W)!.
+If \verb!e! is a struct, it is implicitly packed
+(see section~\ref{sec:struct-int-assign}).
 (Compare to section~\ref{sec:expr-ass}.)
 
 The statement \verb,OPort ! e, results in an assignment to a writable
@@ -1442,6 +1464,8 @@ The receive statement is
 where \verb!IPort! is an input port of width \verb!W!
 and \verb!v! is a writable designator assignable from an expression
 of type \verb!int(W)!.
+If \verb!v! is a struct, the received integer is implicitly
+unpacked (see section~\ref{sec:struct-int-assign}).
 (Compare to section~\ref{sec:expr-ass}.)
 
 The statement \verb,IPort ? v, results in the assignment to \verb!v!
@@ -1974,6 +1998,7 @@ be printed to the terminal, and if \verb!x! is \verb!true!, \verb!-0x1! will
 be printed to the terminal.
 
 \subsection{Packing and unpacking of structs}
+\label{sec:pack}
 
 \subsubsection{Packing structs}
 
