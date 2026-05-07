@@ -1,0 +1,11 @@
+(* Synchronization-only channel: receive with no data. *)
+interface ChanNilReceiver;
+  type T <: process (-X : port nil);
+end ChanNilReceiver.
+
+module ChanNilReceiver;
+  reveal T = process
+    chp { begin X ?; print(2) end }
+  end;
+begin
+end ChanNilReceiver.

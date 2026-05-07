@@ -1,0 +1,7 @@
+(* Shared type definition for record channel test. *)
+interface ChanRecordTypes;
+  type pair = record
+    x : bits[8];
+    y : bits[8];
+  end;
+end ChanRecordTypes.

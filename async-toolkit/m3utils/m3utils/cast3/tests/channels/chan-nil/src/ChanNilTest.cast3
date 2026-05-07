@@ -1,0 +1,20 @@
+(* Test: nil channel — pure synchronization.
+   Both processes sync, then print. Expected output: 1 2 or 2 1
+   (order depends on scheduling). *)
+interface ChanNilTest;
+  type T <: process ();
+end ChanNilTest.
+
+module ChanNilTest;
+  import ChanNilSender;
+  import ChanNilReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(0)); (* rendezvous *)
+    var s := new(ChanNilSender.T(c));
+    var r := new(ChanNilReceiver.T(c));
+  }
+  end;
+begin
+end ChanNilTest.

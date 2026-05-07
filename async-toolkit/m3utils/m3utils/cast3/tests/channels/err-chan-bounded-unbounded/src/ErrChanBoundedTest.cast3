@@ -1,0 +1,19 @@
+(* ERROR TEST: bits[32] port connected to nat (unbounded) port.
+   Must be rejected. *)
+interface ErrChanBoundedTest;
+  type T <: process ();
+end ErrChanBoundedTest.
+
+module ErrChanBoundedTest;
+  import ErrChanBoundedSender;
+  import ErrChanBoundedReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ErrChanBoundedSender.T(c));
+    var r := new(ErrChanBoundedReceiver.T(c));
+  }
+  end;
+begin
+end ErrChanBoundedTest.

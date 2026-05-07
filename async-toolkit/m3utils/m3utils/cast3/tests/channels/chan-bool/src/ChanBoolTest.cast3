@@ -1,0 +1,19 @@
+(* Test: bool channel — sender sends true then false,
+   receiver prints b2i of each. Expected output: 1 0 *)
+interface ChanBoolTest;
+  type T <: process ();
+end ChanBoolTest.
+
+module ChanBoolTest;
+  import ChanBoolSender;
+  import ChanBoolReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanBoolSender.T(c));
+    var r := new(ChanBoolReceiver.T(c));
+  }
+  end;
+begin
+end ChanBoolTest.

@@ -1,0 +1,20 @@
+(* Send a record on a typed channel. *)
+interface ChanRecordSender;
+  type T <: process (+X : port ChanRecordTypes.pair);
+end ChanRecordSender.
+
+module ChanRecordSender;
+  import ChanRecordTypes;
+
+  reveal T = process
+    chp {
+      var p : ChanRecordTypes.pair;
+      begin
+        p::x := 10;
+        p::y := 20;
+        X ! p
+      end
+    }
+  end;
+begin
+end ChanRecordSender.

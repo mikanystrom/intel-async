@@ -1,0 +1,18 @@
+(* Test: bits[8] channel. Expected output: 42 255 *)
+interface ChanBitsTest;
+  type T <: process ();
+end ChanBitsTest.
+
+module ChanBitsTest;
+  import ChanBitsSender;
+  import ChanBitsReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanBitsSender.T(c));
+    var r := new(ChanBitsReceiver.T(c));
+  }
+  end;
+begin
+end ChanBitsTest.

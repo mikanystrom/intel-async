@@ -1,0 +1,18 @@
+(* Test: record channel. Expected output: 10 20 *)
+interface ChanRecordTest;
+  type T <: process ();
+end ChanRecordTest.
+
+module ChanRecordTest;
+  import ChanRecordSender;
+  import ChanRecordReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanRecordSender.T(c));
+    var r := new(ChanRecordReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecordTest.

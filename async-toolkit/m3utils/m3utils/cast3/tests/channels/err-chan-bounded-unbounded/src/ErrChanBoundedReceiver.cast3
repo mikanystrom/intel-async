@@ -1,0 +1,13 @@
+interface ErrChanBoundedReceiver;
+  type T <: process (-X : port nat);
+end ErrChanBoundedReceiver.
+
+module ErrChanBoundedReceiver;
+  reveal T = process
+    chp {
+      var v : nat;
+      begin X ? v; print(v) end
+    }
+  end;
+begin
+end ErrChanBoundedReceiver.

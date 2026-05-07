@@ -1,0 +1,11 @@
+(* Send a boolean value on a bool channel. *)
+interface ChanBoolSender;
+  type T <: process (+X : port bool);
+end ChanBoolSender.
+
+module ChanBoolSender;
+  reveal T = process
+    chp { begin X ! true; X ! false end }
+  end;
+begin
+end ChanBoolSender.

@@ -1,0 +1,19 @@
+(* ERROR TEST: bool port connected to bits[1] port.
+   Must be rejected: bool and bits[1] are not structurally identical. *)
+interface ErrChanBoolBitsTest;
+  type T <: process ();
+end ErrChanBoolBitsTest.
+
+module ErrChanBoolBitsTest;
+  import ErrChanBoolBitsSender;
+  import ErrChanBoolBitsReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ErrChanBoolBitsSender.T(c));
+    var r := new(ErrChanBoolBitsReceiver.T(c));
+  }
+  end;
+begin
+end ErrChanBoolBitsTest.

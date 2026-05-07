@@ -1,0 +1,20 @@
+(* Receive a record and print its fields. *)
+interface ChanRecordReceiver;
+  type T <: process (-X : port ChanRecordTypes.pair);
+end ChanRecordReceiver.
+
+module ChanRecordReceiver;
+  import ChanRecordTypes;
+
+  reveal T = process
+    chp {
+      var p : ChanRecordTypes.pair;
+      begin
+        X ? p;
+        print(p::x);
+        print(p::y)
+      end
+    }
+  end;
+begin
+end ChanRecordReceiver.

@@ -1,0 +1,17 @@
+(* Receive boolean values and print them. *)
+interface ChanBoolReceiver;
+  type T <: process (-X : port bool);
+end ChanBoolReceiver.
+
+module ChanBoolReceiver;
+  reveal T = process
+    chp {
+      var b : bool;
+      begin
+        X ? b; print(b2i(b));
+        X ? b; print(b2i(b))
+      end
+    }
+  end;
+begin
+end ChanBoolReceiver.

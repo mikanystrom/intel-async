@@ -1,0 +1,12 @@
+(* ERROR TEST: sender has bool port, receiver has bits[1].
+   Port types are not structurally identical. Must be rejected. *)
+interface ErrChanBoolBitsSender;
+  type T <: process (+X : port bool);
+end ErrChanBoolBitsSender.
+
+module ErrChanBoolBitsSender;
+  reveal T = process
+    chp { begin X ! true end }
+  end;
+begin
+end ErrChanBoolBitsSender.

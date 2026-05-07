@@ -1,0 +1,13 @@
+interface ErrChanBoolBitsReceiver;
+  type T <: process (-X : port bits[1]);
+end ErrChanBoolBitsReceiver.
+
+module ErrChanBoolBitsReceiver;
+  reveal T = process
+    chp {
+      var v : bits[1];
+      begin X ? v; print(v) end
+    }
+  end;
+begin
+end ErrChanBoolBitsReceiver.

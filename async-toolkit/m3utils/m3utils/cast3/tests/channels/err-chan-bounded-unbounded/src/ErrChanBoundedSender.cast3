@@ -1,0 +1,12 @@
+(* ERROR TEST: sender has bits[32], receiver has nat (unbounded).
+   Must be rejected: bounded and unbounded are not structurally identical. *)
+interface ErrChanBoundedSender;
+  type T <: process (+X : port bits[32]);
+end ErrChanBoundedSender.
+
+module ErrChanBoundedSender;
+  reveal T = process
+    chp { begin X ! 42 end }
+  end;
+begin
+end ErrChanBoundedSender.
