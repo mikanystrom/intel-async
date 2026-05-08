@@ -1,0 +1,8 @@
+% m3makefile -- scope-shadow-sel
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("ScopeShadowSel")
+cast3_topology("ScopeShadowSelTest")
+cast3_simulation("test")

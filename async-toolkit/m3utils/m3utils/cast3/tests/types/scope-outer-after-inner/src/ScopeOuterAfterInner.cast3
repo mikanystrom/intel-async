@@ -1,0 +1,25 @@
+(* Outer variable is still usable and modifiable after an inner
+   scope that shadowed it has exited. *)
+interface ScopeOuterAfterInner;
+  type T <: process ();
+end ScopeOuterAfterInner.
+
+module ScopeOuterAfterInner;
+  reveal T = process
+    chp {
+      var x : bits[16];
+      begin
+        x := 1000;
+        var x : bits[8];
+        begin
+          x := 255;
+          print(x)
+        end;
+        (* Outer x is still 1000; modify it *)
+        x := x + 1;
+        print(x)
+      end
+    }
+  end;
+begin
+end ScopeOuterAfterInner.

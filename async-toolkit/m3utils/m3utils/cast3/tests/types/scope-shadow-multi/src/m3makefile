@@ -1,0 +1,8 @@
+% m3makefile -- scope-shadow-multi
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("ScopeShadowMulti")
+cast3_topology("ScopeShadowMultiTest")
+cast3_simulation("test")

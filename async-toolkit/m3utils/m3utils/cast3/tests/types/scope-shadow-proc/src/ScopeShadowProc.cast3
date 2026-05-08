@@ -1,0 +1,28 @@
+(* Procedure parameter x does not affect caller's x.
+   Procedures have their own scope — parameters are local. *)
+interface ScopeShadowProc;
+  procedure modify(-x : bits[8]) : bits[8];
+  type T <: process ();
+end ScopeShadowProc.
+
+module ScopeShadowProc;
+  procedure modify(-x : bits[8]) : bits[8] =
+  begin
+    x := x + 10;
+    modify := x
+  end modify;
+
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var r : bits[8];
+      begin
+        x := 5;
+        r := modify(x);
+        print(r);
+        print(x)
+      end
+    }
+  end;
+begin
+end ScopeShadowProc.

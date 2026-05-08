@@ -1,0 +1,26 @@
+(* Variable declared in while-loop body shadows outer variable.
+   Inner x gets fresh default (0) each iteration; outer x
+   is decremented and controls the loop. *)
+interface ScopeShadowWhile;
+  type T <: process ();
+end ScopeShadowWhile.
+
+module ScopeShadowWhile;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 3;
+        *[ x > 0 ->
+          var x : bits[8];
+          begin
+            print(x)
+          end;
+          x := x - 1
+        ];
+        print(x)
+      end
+    }
+  end;
+begin
+end ScopeShadowWhile.

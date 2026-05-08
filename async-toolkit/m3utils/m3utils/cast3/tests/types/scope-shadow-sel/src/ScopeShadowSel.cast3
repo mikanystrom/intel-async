@@ -1,0 +1,25 @@
+(* Variable declared in a selection arm shadows outer variable.
+   Each guard branch has its own scope. *)
+interface ScopeShadowSel;
+  type T <: process ();
+end ScopeShadowSel.
+
+module ScopeShadowSel;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 100;
+        [ true ->
+          var x : bits[8];
+          begin
+            x := 42;
+            print(x)
+          end
+        ];
+        print(x)
+      end
+    }
+  end;
+begin
+end ScopeShadowSel.

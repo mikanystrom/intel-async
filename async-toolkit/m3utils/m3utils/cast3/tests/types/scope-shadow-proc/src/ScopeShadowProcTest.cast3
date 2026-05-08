@@ -1,0 +1,9 @@
+interface ScopeShadowProcTest;
+  type T <: process ();
+end ScopeShadowProcTest.
+module ScopeShadowProcTest;
+  import ScopeShadowProc;
+  reveal T = process () =
+  subcells { var p := new(ScopeShadowProc.T); }
+  end;
+begin end ScopeShadowProcTest.

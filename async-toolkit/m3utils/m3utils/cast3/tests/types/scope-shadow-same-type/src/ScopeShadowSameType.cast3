@@ -1,0 +1,26 @@
+(* Shadow variable with the SAME type. The inner x is still
+   a different variable — it gets the default value, not the
+   outer x's value. *)
+interface ScopeShadowSameType;
+  type T <: process ();
+end ScopeShadowSameType.
+
+module ScopeShadowSameType;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 77;
+        print(x);
+        var x : bits[8];
+        begin
+          print(x);
+          x := 99;
+          print(x)
+        end;
+        print(x)
+      end
+    }
+  end;
+begin
+end ScopeShadowSameType.

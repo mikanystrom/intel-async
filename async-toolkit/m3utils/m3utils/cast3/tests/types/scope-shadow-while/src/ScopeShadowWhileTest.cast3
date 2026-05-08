@@ -1,0 +1,9 @@
+interface ScopeShadowWhileTest;
+  type T <: process ();
+end ScopeShadowWhileTest.
+module ScopeShadowWhileTest;
+  import ScopeShadowWhile;
+  reveal T = process () =
+  subcells { var p := new(ScopeShadowWhile.T); }
+  end;
+begin end ScopeShadowWhileTest.
