@@ -3,9 +3,9 @@
 
 GENERIC MODULE WordArrayElem(Type);
 
-<*NOWARN*>IMPORT Type;
-
 PROCEDURE Copy(VAR dst : T; READONLY src : T) =
   BEGIN dst := src END Copy;
 
-BEGIN END WordArrayElem.
+BEGIN
+  EVAL Type.Brand;  (* reference formal to suppress unused warning *)
+END WordArrayElem.

@@ -2974,8 +2974,10 @@
     (sa "IF NOT " port-typenam ".SendNative( " m3-pname ", "
         (m3-compile-value pc 'native rhs) " , cl) THEN RETURN FALSE END"))
    ((and literal (boolean? rhs))
-    (sa "IF NOT " port-typenam ".SendBoolean( " m3-pname ", "
-        (m3-compile-value pc 'x rhs) " , cl) THEN RETURN FALSE END"))
+    ;; Boolean literal: convert to integer via ORD for SendNative.
+    ;; UIntNChan has no SendBoolean — channels carry integers.
+    (sa "IF NOT " port-typenam ".SendNative( " m3-pname ", ORD("
+        (m3-compile-value pc 'x rhs) ") , cl) THEN RETURN FALSE END"))
    (else
     (let* ((rhs-type  (if literal (literal-type rhs) (declared-type pc rhs)))
            (rhs-class (cond ((and (integer-type? rhs-type)
@@ -3057,8 +3059,9 @@
                          (m3-compile-value pc 'native rhs)))
                     
                     ((boolean? rhs)
-                     (sa ".SendBoolean( " m3-pname ", "
-                         (m3-compile-value pc 'x rhs)))
+                     ;; Boolean: convert via ORD for SendNative
+                     (sa ".SendNative( " m3-pname ", ORD("
+                         (m3-compile-value pc 'x rhs) ")"))
                     
                     (else (error "can't send on channel: literal " rhs dnl))
                     );;dnoc
