@@ -241,7 +241,7 @@
     ;; Handle (named-type "X") and (id sym)
     ((memq (car ty) '(named-type id))
      (let* ((raw (cadr ty))
-            (name (if (symbol? raw) (symbol->string raw) raw)))
+            (name (if (string? raw) (string->symbol raw) raw)))
        (let ((entry (assoc name *cast3c-type-widths*)))
          (if entry (cdr entry)
              ;; Try type-defs table for alias resolution
@@ -259,10 +259,11 @@
             (encoding (caddr ty))
             ;; Resolve inner type name to enum entry
             (inner-name (cond
-                         ((string? inner) inner)
+                         ((string? inner) (string->symbol inner))
+                         ((symbol? inner) inner)
                          ((and (pair? inner) (memq (car inner) '(id named-type)))
                           (let ((n (cadr inner)))
-                            (if (symbol? n) (symbol->string n) n)))
+                            (if (string? n) (string->symbol n) n)))
                          (else #f)))
             ;; Look up enum in registry
             (enum-entry (if inner-name
@@ -329,7 +330,8 @@
   ;; type, matching the format cspc and codegen-m3 handle natively.
   (let* ((user-port-defs
           (map (lambda (port)
-                 (let* ((name-str (cadr port))
+                 (let* ((name-raw (cadr port))
+                        (name-sym (if (string? name-raw) (string->symbol name-raw) name-raw))
                         (dir  (case (caddr port)
                                 ((-) 'in)
                                 ((+) 'out)
@@ -346,15 +348,15 @@
                               (elem (caddr bounds))
                               (width (cast3c-type-bit-width elem))
                               (scalar-def (cast3c-make-port-def
-                                           (string->symbol name-str) dir width))
+                                           name-sym dir width))
                               ;; Extract the channel type from the scalar def
                               ;; (port-definition NAME DIR CHANNEL-TYPE)
                               (chan-type (cadddr scalar-def)))
-                         (list 'port-definition (string->symbol name-str) dir
+                         (list 'port-definition name-sym dir
                                (list 'array (list 'range lo hi) chan-type)))
                        ;; Scalar port
                        (let ((width (cast3c-type-bit-width ty)))
-                         (cast3c-make-port-def (string->symbol name-str) dir width)))))
+                         (cast3c-make-port-def name-sym dir width)))))
                ports))
          ;; Standard system ports that cspc expects on every process
          (sys-ports
@@ -473,7 +475,7 @@
           (for-each
            (lambda (fd)
              (let* ((name (get-func-def-name fd))
-                    (sym-name (string->symbol name))
+                    (sym-name (if (symbol? name) name (string->symbol name)))
                     (formals (get-func-def-formals fd))
                     (ret-type-raw (get-func-def-ret-type fd))
                     (is-void-raw (or (null? ret-type-raw)
@@ -570,8 +572,10 @@
      (let* ((raw-name (cadr sexp))
             (name (cond
                     ((and (pair? raw-name) (eq? (car raw-name) 'id))
-                     (cadr raw-name))
-                    ((symbol? raw-name) (symbol->string raw-name))
+                     (let ((n (cadr raw-name)))
+                       (if (string? n) (string->symbol n) n)))
+                    ((string? raw-name) (string->symbol raw-name))
+                    ((symbol? raw-name) raw-name)
                     (else raw-name))))
        (list (cons name (cast3c-extract-const-value (caddr sexp))))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
@@ -584,7 +588,8 @@
   (cond
     ((not (pair? sexp)) '())
     ((eq? (car sexp) 'interface)
-     (let* ((name (cadr sexp))
+     (let* ((name (let ((n (cadr sexp)))
+                    (if (string? n) (string->symbol n) n)))
             (body (cddr sexp))
             (consts (filter (lambda (item)
                               (and (pair? item) (memq (car item) '(const-def const))))
@@ -598,8 +603,10 @@
                                 (raw-cname (cadr cd))
                                 (cname (if (and (pair? raw-cname) (eq? (car raw-cname) 'id))
                                            (let ((n (cadr raw-cname)))
-                                             (if (symbol? n) (symbol->string n) n))
-                                           raw-cname))
+                                             (if (string? n) (string->symbol n) n))
+                                           (if (string? raw-cname)
+                                               (string->symbol raw-cname)
+                                               raw-cname)))
                                 (raw-val (caddr cd))
                                 ;; Substitute earlier consts into this value
                                 (subst-val (cast3c-fold-iface-const raw-val acc))
@@ -619,7 +626,8 @@
     ((not (pair? expr)) expr)
     ;; (id sym) → value if sym is in scope
     ((and (eq? (car expr) 'id) (cadr expr))
-     (let ((hit (assoc (cadr expr) scope)))
+     (let ((hit (assoc (let ((n (cadr expr)))
+                         (if (string? n) (string->symbol n) n)) scope)))
        (if (and hit (number? (cdr hit)))
            (cdr hit)
            expr)))
@@ -671,10 +679,12 @@
                                     (let* ((raw-n (cadr decl))
                                            (dn (cond
                                                  ((and (pair? raw-n) (eq? (car raw-n) 'id))
-                                                  (cadr raw-n))
-                                                 ((symbol? raw-n) (symbol->string raw-n))
+                                                  (let ((n (cadr raw-n)))
+                                                    (if (string? n) (string->symbol n) n)))
+                                                 ((string? raw-n) (string->symbol raw-n))
+                                                 ((symbol? raw-n) raw-n)
                                                  (else raw-n))))
-                                      (if (and (string? dn)
+                                      (if (and (symbol? dn)
                                                (pair? (caddr decl))
                                                (eq? (car (caddr decl)) 'set-literal))
                                           (if (not (assoc dn *cast3c-constants*))
@@ -692,11 +702,11 @@
     ;; but a constant with the same value pattern exists, bind it.
     ;; Specifically: if "wordsize" is defined and "N" is not, bind
     ;; N = wordsize (common generic parameter pattern).
-    (let ((ws (assoc "wordsize" *cast3c-constants*)))
+    (let ((ws (assoc 'wordsize *cast3c-constants*)))
       (if (and ws (number? (cdr ws))
-               (not (assoc "N" *cast3c-constants*)))
+               (not (assoc 'N *cast3c-constants*)))
           (set! *cast3c-constants*
-                (cons (cons "N" (cdr ws)) *cast3c-constants*))))
+                (cons (cons 'N (cdr ws)) *cast3c-constants*))))
     ;; Post-process: evaluate computed constants (e.g., jimmsize = wordsize - 6).
     ;; Iteratively resolve until no more changes.
     (let resolve-loop ((changed #t) (iters 0))
@@ -744,8 +754,12 @@
     ;; (id sym) where sym is a constant → bare number
     ((and (eq? (car sexp) 'id)
           (cadr sexp)
-          (assoc (cadr sexp) *cast3c-constants*))
-     (let ((val (cdr (assoc (cadr sexp) *cast3c-constants*))))
+          (let ((k (let ((n (cadr sexp)))
+                     (if (string? n) (string->symbol n) n))))
+            (assoc k *cast3c-constants*)))
+     (let* ((k (let ((n (cadr sexp)))
+                 (if (string? n) (string->symbol n) n)))
+            (val (cdr (assoc k *cast3c-constants*))))
        (if (number? val)
            val
            sexp)))
@@ -755,8 +769,10 @@
           (eq? (car (cadr sexp)) 'id)
           (cadr (cadr sexp))
           (caddr sexp))
-     (let* ((intf-name (cadr (cadr sexp)))
-            (member    (caddr sexp))
+     (let* ((intf-name (let ((n (cadr (cadr sexp))))
+                         (if (string? n) (string->symbol n) n)))
+            (member    (let ((m (caddr sexp)))
+                         (if (string? m) (string->symbol m) m)))
             (intf-entry (assoc intf-name *cast3c-iface-constants*)))
        (if intf-entry
            (let ((member-entry (assoc member (cdr intf-entry))))
@@ -791,11 +807,12 @@
             ;; If this is a T_enum type and there's a T_repr with
             ;; explicit encoding, use the repr's encoding value
             ;; (the hardware value) rather than the ordinal.
-            (repr-name (let ((len (string-length type-name)))
+            (type-str (if (symbol? type-name) (symbol->string type-name) type-name))
+            (repr-name (let ((len (string-length type-str)))
                          (if (and (> len 5)
-                                  (string=? (substring type-name (- len 5) len)
+                                  (string=? (substring type-str (- len 5) len)
                                             "_enum"))
-                             (string-append (substring type-name 0 (- len 5))
+                             (string-append (substring type-str 0 (- len 5))
                                             "_repr")
                              #f)))
             (repr-val (and repr-name
@@ -838,8 +855,8 @@
                       (rec-name (caddr ty)))
                   (set! result
                         (cons (cons var-name
-                                    (if (symbol? rec-name)
-                                        (symbol->string rec-name)
+                                    (if (string? rec-name)
+                                        (string->symbol rec-name)
                                         rec-name))
                               result))))
                ;; Also track array-typed vars for skip-zero-init
@@ -853,12 +870,9 @@
 
 ;; Look up which record type a variable has
 (define (cast3c-var-record-type-map var-name var-map)
-  ;; Try both symbol and string keys
-  (let ((entry (or (assoc var-name var-map)
-                   (assoc (if (symbol? var-name)
-                              (symbol->string var-name)
-                              (string->symbol var-name))
-                          var-map))))
+  ;; Normalize to symbol for lookup
+  (let ((entry (assoc (if (string? var-name)
+                          (string->symbol var-name) var-name) var-map)))
     (if entry (cdr entry) #f)))
 
 ;; cast3c-normalize-booleans: DELETED.

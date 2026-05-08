@@ -522,16 +522,16 @@
           ((id)
            (let ((n (cadr ty)))
              (convert-type-to-csp
-              (list 'named-type (if (symbol? n) (symbol->string n) n)))))
+              (list 'named-type (if (string? n) (string->symbol n) n)))))
 
           ;; Named type: look up in global tables
           ((named-type)
            (let* ((raw-name (cadr ty))
-                  (name (if (symbol? raw-name) (symbol->string raw-name) raw-name)))
+                  (name (if (string? raw-name) (string->symbol raw-name) raw-name)))
              (cond
               ;; Record type
               ((and (assoc name *cast3c-record-types*))
-               (list 'structure #f (string->symbol name)))
+               (list 'structure #f name))
               ;; Type-def that resolves to array or other compound type
               ((and (let ((td (assoc name *cast3c-type-defs-table*)))
                       (and td (pair? (cdr td))
@@ -546,10 +546,11 @@
 
           ;; Qualified type: resolve by unqualified name
           ((qualified-type)
-           (let ((name (caddr ty)))
+           (let ((name (let ((n (caddr ty)))
+                         (if (string? n) (string->symbol n) n))))
              (cond
               ((and (assoc name *cast3c-record-types*))
-               (list 'structure #f (string->symbol name)))
+               (list 'structure #f name))
               ((and (assoc name *cast3c-type-widths*))
                => (lambda (entry)
                     (list 'integer #f #f (cdr entry) '())))

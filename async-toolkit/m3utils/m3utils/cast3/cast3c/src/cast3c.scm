@@ -284,7 +284,7 @@
     ;; Named type: look up in the Phase E type-width table
     ((memq (sexp-tag ty) '(named-type id ident))
      (let* ((raw (get-named-value ty))
-            (name (if (symbol? raw) (symbol->string raw) raw)))
+            (name (if (string? raw) (string->symbol raw) raw)))
        (let ((entry (assoc name *cast3c-type-widths*)))
          (if entry (cdr entry)
              (let ((td (assoc name *cast3c-type-defs-table*)))
@@ -302,11 +302,12 @@
      (let* ((inner (get-represents-inner ty))
             (encoding (get-represents-encoding ty))
             (inner-name (cond
-                         ((string? inner) inner)
+                         ((string? inner) (string->symbol inner))
+                         ((symbol? inner) inner)
                          ((and (pair? inner)
                                (memq (sexp-tag inner) '(ident id named-type)))
                           (let ((n (get-named-value inner)))
-                            (if (symbol? n) (symbol->string n) n)))
+                            (if (string? n) (string->symbol n) n)))
                          (else #f)))
             (enum-entry (if inner-name
                             (assoc inner-name *cast3c-enum-types*)
