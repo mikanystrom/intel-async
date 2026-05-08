@@ -1,7 +1,7 @@
 (* Copyright (c) 2025 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-GENERIC INTERFACE Channel(Type);
+GENERIC INTERFACE Channel(Type, Elem);
 IMPORT CspChannel;
 IMPORT CspChannelOps1 AS CspChannelOps;
 IMPORT CspCompiledProcess AS Process;
@@ -20,7 +20,7 @@ CONST
   NWords   = (Type.Width - 1) DIV BITSIZE(Word.T) + 1;
 
 TYPE
-  Item     = ARRAY [ 0 .. NWords - 1 ] OF Word.T;
+  Item     = Elem.T;
 
 CONST Brand = "Channel(" & Type.Brand & ")";
 

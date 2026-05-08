@@ -42,6 +42,7 @@ Module   ("CspIntrinsics")
 c_source ("CspIntrinsicsC")
 interface("CspIntrinsicsP")
 
+Generic_module ("WordArrayElem")
 Generic_module ("Channel")
 template ("channel")
 

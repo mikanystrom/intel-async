@@ -1,7 +1,7 @@
 (* Copyright (c) 2025 Intel Corporation.  All rights reserved.  See the file COPYRIGHT for more information. *)
 (* SPDX-License-Identifier: Apache-2.0 *)
 
-GENERIC MODULE Channel(Type, CspDebug);
+GENERIC MODULE Channel(Type, Elem, CspDebug);
 
 IMPORT CspChannel;
 FROM CspChannel IMPORT ReadUpdate, WriteUpdate;
@@ -472,7 +472,7 @@ PROCEDURE Send(         c : T;
        space, we would have suspended on the previous Send 
     *)
     
-    c.data[c.wr] := x;
+    Elem.Copy(c.data[c.wr], x);
 
     IF NOT IsNilClosure(c.selecter) THEN
       IF sendDebug THEN
@@ -680,7 +680,7 @@ PROCEDURE Recv(         c : T;
         RETURN FALSE
       ELSE
         (* there is something in the channel, copy it in *)
-        x := c.data[nxtRd];
+        Elem.Copy(x, c.data[nxtRd]);
         c.rd := nxtRd;
         IF c.surrog # NIL AND NOT c.dirty THEN
           Scheduler.ReadDirty(c, cl);
