@@ -1,170 +1,221 @@
 # Channel Implementation Plan: Typed Channels via Extended Generic
 
-## Approach
+## Status
 
-Extend the existing `Channel.ig/mg` generic to support typed
-elements. No new generic. No code duplication. FCSP instantiations
-continue to work with no behavioral change.
+Steps 1-5 are DONE (committed). The Channel generic has been
+extended with an Elem parameter and all existing FCSP
+instantiations use WordArrayElem. verify-minimips passes.
 
-## Current state
+This document describes the remaining work (steps 6+).
 
-```
-GENERIC INTERFACE Channel(Type);
-```
+## Architecture
 
-`Type` provides:
-- `CONST Width : CARDINAL` — bit width
-- `CONST Brand : TEXT`
-
-The buffer element is computed from Width:
-```
-CONST NWords = (Type.Width - 1) DIV BITSIZE(Word.T) + 1;
-TYPE  Item   = ARRAY [0..NWords-1] OF Word.T;
-```
-
-Send does `c.data[c.wr] := x` (M3 array assignment).
-
-## Change
-
-Add an `Elem` parameter to the generic:
+The existing `Channel.ig/mg` generic takes two parameters:
 
 ```
 GENERIC INTERFACE Channel(Type, Elem);
 ```
 
-`Elem` provides:
-- `TYPE T` — the buffer element type
-- `CONST Brand : TEXT`
-- `PROCEDURE Copy(VAR dst : T; READONLY src : T)` — element copy
+- `Type` provides `Width` and `Brand` (existing, unchanged).
+- `Elem` provides:
+  - `TYPE T` --- the buffer element type.
+  - `CONST Brand : TEXT`
+  - `PROCEDURE Copy(VAR dst : T; READONLY src : T)` ---
+    deep copy for send/recv.
+  - `PROCEDURE Init(VAR x : T)` --- pre-initialize a
+    buffer slot (called once at channel creation, NOT on
+    the fast path).
 
-The buffer becomes:
-```
-TYPE Item = Elem.T;
-```
+The buffer is `REF ARRAY OF Elem.T`. Send does
+`Elem.Copy(c.data[c.wr], x)`. Recv does
+`Elem.Copy(x, c.data[c.rd])`. Channel `New` calls
+`Elem.Init(data[i])` for each buffer slot.
 
-Send does `Elem.Copy(c.data[c.wr], x)` instead of `:=`.
-Recv does `Elem.Copy(x, c.data[c.rd])` instead of `:=`.
+For FCSP, `WordArrayElem` provides `T = ARRAY OF Word.T`,
+`Copy = :=`, `Init = no-op`. This is already working.
 
-`SendNative` and `SendDynamic` become convenience wrappers
-that convert their argument to `Elem.T` and call `Send`.
-Or they stay as-is for backward compatibility.
+## No pre-written Elem modules
 
-## Elem modules
+The codegen generates an Elem module for each port type it
+encounters. There are no pre-written `BoolElem`, `IntElem`,
+etc. The codegen already knows the M3 type for each CHP-3
+type (it uses them for variable declarations). Generating
+an Elem module is the same mapping.
 
-For FCSP (backward compatible):
-```
-GENERIC INTERFACE WordArrayElem(Type);
-(* Elem.T = ARRAY [0..NWords-1] OF Word.T *)
-(* Elem.Copy = M3 array assignment *)
-(* Existing UIntN instantiations use this. *)
-END WordArrayElem.
-```
+## Type-to-Elem mapping
 
-For CHP-3:
-```
-INTERFACE BoolElem;
-  TYPE T = BOOLEAN;
-  CONST Brand = "Bool";
-  PROCEDURE Copy(VAR dst : T; READONLY src : T);
-  (* Copy = dst := src *)
-END BoolElem.
+The codegen generates an Elem `.i3` and `.m3` for each
+distinct port type used in a design:
 
-INTERFACE IntElem;
-  TYPE T = INTEGER;
-  CONST Brand = "Int";
-  PROCEDURE Copy(VAR dst : T; READONLY src : T);
-END IntElem.
+| CHP-3 port type | Elem.T | Copy | Init |
+|-----------------|--------|------|------|
+| `bool` | `BOOLEAN` | `:=` | no-op |
+| `bits[N]` (N <= 63) | `UIntN.T` (= `INTEGER`) | `:=` | no-op |
+| `bits[N]` (N > 63) | `ARRAY [0..K] OF Word.T` | `:=` | no-op |
+| `nat[N]` | same as `bits[N]` | `:=` | no-op |
+| `sbits[N]` | same as `bits[N]` | `:=` | no-op |
+| `int[lo..hi]` | same as `bits[N]` | `:=` | no-op |
+| `enum` | `INTEGER` | `:=` | no-op |
+| `set` | `INTEGER` | `:=` | no-op |
+| `record` | generated M3 `RECORD` | recursive Copy | recursive Init |
+| `array of T` | generated M3 `ARRAY` | recursive Copy | recursive Init |
+| `nat` (unbounded) | `DynamicInt.T` | `Mpz.set(dst,src)` | `DynamicInt.New()` |
+| `int` (unbounded) | `DynamicInt.T` | `Mpz.set(dst,src)` | `DynamicInt.New()` |
+| `nil` | unit (`BITS 0` or `BOOLEAN`) | no-op | no-op |
 
-INTERFACE MpzElem;
-  TYPE T = Mpz.T;
-  CONST Brand = "Mpz";
-  PROCEDURE Copy(VAR dst : T; READONLY src : T);
-  (* Copy = Mpz.set(dst, src) *)
-END MpzElem.
-```
+## Recursive Copy and Init
 
-For records, the codegen generates an Elem module per
-record type (same as it generates pack/unpack procedures
-today):
-```
-INTERFACE FooElem;
-  TYPE T = Foo.T;  (* the M3 RECORD type *)
-  CONST Brand = "Foo";
-  PROCEDURE Copy(VAR dst : T; READONLY src : T);
-  (* Copy = dst := src — records are value types *)
-END FooElem.
-```
+For records containing DynamicInt fields, `Copy` walks the
+fields: `:=` for fixed-width fields, `Mpz.set` for
+DynamicInt fields. `Init` allocates DynamicInt fields.
 
-## Instantiation
+Example: a record `{x : bits[32]; y : nat}` generates:
 
-FCSP (no change in behavior):
-```
-(* existing: *)
-INTERFACE UInt8Chan = Channel(UInt8, UInt8WordElem) END;
-MODULE    UInt8Chan = Channel(UInt8, UInt8WordElem, CspDebug) END;
+```modula3
+PROCEDURE Copy(VAR dst : T; READONLY src : T) =
+  BEGIN
+    dst.x := src.x;
+    Mpz.set(dst.y, src.y);
+  END Copy;
+
+PROCEDURE Init(VAR x : T) =
+  BEGIN
+    x.x := 0;
+    x.y := DynamicInt.New();
+  END Init;
 ```
 
-Where `UInt8WordElem` wraps the old `ARRAY [0..0] OF Word.T`
-with a trivial Copy.
+For records where ALL fields are fixed-width (the common case),
+Copy is just `dst := src` and Init is a no-op --- M3 handles
+both.
 
-CHP-3:
+Arrays follow the same pattern: if the element type is
+fixed-width, `:=` and no-op. If it contains DynamicInt,
+loop over elements calling the element's Copy/Init.
+
+## No allocation on the fast path
+
+All buffer slots are pre-initialized by `Channel.New`:
+
+```modula3
+res.data := NEW(REF ARRAY OF Elem.T, slack + 1);
+FOR i := 0 TO slack DO
+  Elem.Init(res.data[i])
+END;
 ```
-INTERFACE BoolChan = Channel(BoolType, BoolElem) END;
-INTERFACE MpzChan  = Channel(MpzType, MpzElem) END;
+
+After initialization, `Send` and `Recv` call only
+`Elem.Copy` --- no allocation, no NEW, no GC pressure.
+This matches the existing RefChannel behavior
+(RefChannel.mg lines 354-356).
+
+## Channel instantiation
+
+The codegen emits channel instantiation for each port type:
+
+```modula3
+(* Generated for: port bool *)
+INTERFACE Elem_bool = ... END;
+MODULE    Elem_bool = ... END;
+INTERFACE BoolChan  = Channel(BoolType, Elem_bool) END;
+MODULE    BoolChan  = Channel(BoolType, Elem_bool, CspDebug) END;
 ```
 
-The codegen emits these instantiations.
+The naming convention follows the existing UIntNChan pattern.
+The `Type` parameter still provides `Width` and `Brand`.
+For types without a natural bit width (bool, unbounded),
+`Width` can be set to a nominal value (1 for bool, 0 for
+unbounded).
 
-## What changes in Channel.mg
+## Codegen changes (codegen-m3.scm)
 
-1. `TYPE Item = Elem.T` (was computed from Type.Width)
-2. Send: `Elem.Copy(c.data[c.wr], x)` (was `:=`)
-3. Recv: `Elem.Copy(x, c.data[c.rd])` (was `:=`)
-4. Buffer allocation: `NEW(REF ARRAY OF Item, slack + 1)`
-   — unchanged, works for any fixed-size Item
-5. Surrogate copy: `Elem.Copy(...)` — same pattern
-6. All scheduler/probe/waiter code: unchanged
+### Send emission
 
-## What changes in codegen-m3.scm
+Currently, `m3-compile-refchan-send` (line 2972) dispatches
+on the value type: `SendNative` for native integers,
+`SendDynamic` for DynamicInt, `SendBoolean` (broken) for
+booleans.
 
-When `(chp3-mode?)`:
-1. For bool ports: emit `BoolChan.Send(ch, value, cl)`.
-   No ORD conversion. The channel carries BOOLEAN.
-2. For record ports: emit `FooChan.Send(ch, value, cl)`.
-   No pack/unpack. The channel carries the record.
-3. For bounded integer ports: emit
-   `IntChan.SendNative(ch, value, cl)` — same as before.
-4. For unbounded ports: emit
-   `MpzChan.SendDynamic(ch, value, cl)` — same as before.
+Change: when `(chp3-mode?)`, emit `<ChanType>.Send(ch, value, cl)`
+using the generated channel instantiation name. The value
+expression is emitted using the port's M3 type. No type
+conversion at the send boundary.
 
-The `SendBoolean` dead code is deleted.
+### Recv emission
 
-## What changes in the build system
+Same pattern. Currently `m3-compile-refchan-recv` dispatches
+on type. Change: emit `<ChanType>.Recv(ch, var, cl)`.
 
-The channel instantiation templates (channel.tmpl or similar)
-need to generate the Elem module alongside the channel
-instantiation. For FCSP, this is mechanical — wrap the
-existing Word.T array in a WordArrayElem. For CHP-3, the
-codegen handles it.
+### Channel declaration
 
-## Migration
+Currently, topology codegen emits `UIntNChan.New(...)` or
+`RefChan.New(...)`. Change: emit `<ChanType>.New(...)`.
 
-1. Add Elem parameter to Channel.ig/mg.
-2. Create WordArrayElem generic for FCSP backward compat.
-3. Update all existing UIntNChan instantiations to pass
-   WordArrayElem.
-4. Verify FCSP regression: all existing tests must pass
-   byte-identical.
-5. Create BoolElem, IntElem, MpzElem for CHP-3.
-6. Update codegen for CHP-3 channel operations.
-7. Run channel tests (tests/channels/).
+### Delete dead code
+
+- Remove `SendBoolean` code path (line 2976-2978).
+- Remove the second `SendBoolean` at line 3063.
+- Remove the `RefChan`-specific send/recv paths when
+  `(chp3-mode?)`.
+
+## Topology checker changes (cast3c-topology.scm)
+
+Add structural type comparison when connecting ports.
+Reject mismatches:
+
+```
+ERROR: port type mismatch on channel C:
+  sender X : bool
+  receiver Y : bits[1]
+```
+
+This check runs at elaboration/topology time, before codegen.
+
+## Build order
+
+For each CHP-3 design:
+
+1. Parser + elaborator produce flat design with typed ports.
+2. Topology checker verifies port type identity.
+3. Codegen generates Elem modules for each distinct port type.
+4. Codegen generates channel instantiations.
+5. Codegen generates process modules using the typed channels.
+6. cm3 compiles everything.
+
+The Elem modules and channel instantiations must appear in
+the m3makefile before the process modules that use them.
+
+## Migration steps (remaining)
+
+Steps 1-5 are done. Remaining:
+
+6. Add `Init` to the Elem interface. Update WordArrayElem
+   with a no-op Init. Update Channel.mg `New` to call
+   `Elem.Init` for each buffer slot.
+
+7. Implement Elem generation in codegen-m3.scm. For each
+   port type, emit an Elem `.i3`/`.m3` pair with T, Brand,
+   Copy, Init.
+
+8. Implement channel instantiation in codegen-m3.scm.
+   Emit the `Channel(Type, Elem)` instantiation for each
+   port type.
+
+9. Update send/recv codegen to use the typed channel.
+
+10. Update topology checker for structural type comparison.
+
+11. Delete `RefChannel.ig/mg` and all RefChan-specific code
+    paths (CHP-3 mode only --- FCSP keeps RefChan for now).
+
+12. Run tests:
+    - verify-minimips.sh (regression)
+    - tests/channels/ (positive and negative)
+    - FCSP regression
 
 ## Risk
 
-Low. The scheduler/probe/waiter code is untouched. The only
-change in the hot path is `:=` → `Elem.Copy`, which inlines
-to `:=` for value types. For Mpz, it's the same `Mpz.set`
-that RefChannel already does.
-
-FCSP regression is the key gate. Must pass before any CHP-3
-work begins.
+Low for steps 6-8 (mechanical code generation).
+Medium for step 9 (codegen send/recv is complex).
+Low for step 10 (type comparison is straightforward).
+Step 11 can be deferred.
