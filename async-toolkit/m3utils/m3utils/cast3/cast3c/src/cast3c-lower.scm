@@ -1,5 +1,3 @@
-;; Normalize a name (string or symbol) to a string for table keys.
-(define (as-str x) (if (symbol? x) (symbol->string x) x))
 
 ;; cast3c-lower.scm — CHP-3 lowering pass
 ;; Lowers CHP-3-specific constructs to cspc-compatible forms,
@@ -14,7 +12,7 @@
     ((string? ty-expr) ty-expr)
     ((symbol? ty-expr) (symbol->string ty-expr))
     ((not (pair? ty-expr)) #f)
-    ((eq? (car ty-expr) 'named-type) (as-str (cadr ty-expr)))
+    ((eq? (car ty-expr) 'named-type) (cadr ty-expr))
     ((eq? (car ty-expr) 'id)
      (let ((n (cadr ty-expr)))
        (if (symbol? n) (symbol->string n) n)))
@@ -281,7 +279,7 @@
 
     ;; --- call-qualified: check proc-tbl ---
     ((eq? (car expr) 'call-qualified)
-     (let* ((func-name (as-str (caddr expr)))
+     (let* ((func-name (caddr expr))
             (sym-name (string->symbol func-name))
             (is-proc (and *the-proc-tbl*
                           (not (eq? (*the-proc-tbl* 'retrieve sym-name)
@@ -417,7 +415,7 @@
                             (cond
                               ((number? m) m)
                               ((or (string? m) (symbol? m))
-                               (let ((ms (as-str m)))
+                               (let ((ms m))
                                  (let ((dot (lower-string-index-of ms #\.)))
                                    (if dot
                                        (or (cast3c-enum-lookup
