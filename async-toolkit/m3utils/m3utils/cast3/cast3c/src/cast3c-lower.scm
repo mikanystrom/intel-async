@@ -630,7 +630,7 @@
            (let ((guards (chp3-expand-and-lower-guards (cdr stmt))))
              (if (null? guards)
                  (list 'eval (list 'call-intrinsic 'assert #f))
-                 (cons 'if guards))))))
+                 (cons 'nondet-if guards))))))
 
     ;; --- Structural: recurse into sub-statements ---
     ((eq? (car stmt) 'sequence)
@@ -648,6 +648,8 @@
           'skip)
          ((and (pair? body) (eq? (car body) 'if))
           (cons 'do (cdr body)))
+         ((and (pair? body) (eq? (car body) 'nondet-if))
+          (cons 'nondet-do (cdr body)))
          (else (list 'do (list #t body))))))
 
     ;; Sequential loop: idx string→symbol, recurse
