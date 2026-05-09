@@ -45,6 +45,13 @@
           ((symbol? tag) (string=? (symbol->string tag) "string"))
           ((string? tag) (string=? tag "string"))
           (else #f)))))
+;; Check if a CHP-3 type expression represents boolean.
+;; Handles both cspc format (boolean ...) and parser format (bool-type).
+(define (val-target-boolean? ty)
+  (and (pair? ty)
+       (let ((tag (car ty)))
+         (or (eq? tag 'boolean)
+             (eq? tag 'bool-type)))))
 (define (integer-type? t)
   (and (pair? t) (symbol? (car t))
        (string=? (symbol->string (car t)) "integer")))
@@ -3382,14 +3389,41 @@
          );;*tel
        )
 
-      ;; ord(x): enum → integer ordinal. In cspc, enums are already
-      ;; integers, so ord is the identity.  Same for val, succ, pred.
-      ((ord val)
-       (m3-compile-value pc 'native (caddr expr)))
+      ;; ord(x): for booleans, ORD(x) converts BOOLEAN → INTEGER.
+      ;; For non-boolean enums, identity (already integers in cspc).
+      ((ord)
+       (let* ((arg (caddr expr))
+              (ty  (operand-type pc arg)))
+         (if (boolean-type? ty)
+             (sa "ORD(" (m3-compile-value pc 'native arg) ")")
+             (m3-compile-value pc 'native arg))))
+
+      ;; val(x, T): for boolean target, VAL(x, BOOLEAN) converts
+      ;; INTEGER → BOOLEAN.  For non-boolean, identity.
+      ((val)
+       (let* ((arg       (caddr expr))
+              (target-ty (if (pair? (cdddr expr)) (cadddr expr) #f)))
+         (if (and target-ty (val-target-boolean? target-ty))
+             (sa "VAL(" (m3-compile-value pc 'native arg) ", BOOLEAN)")
+             (m3-compile-value pc 'native arg))))
+
+      ;; succ(x): for booleans, VAL(ORD(x) + 1, BOOLEAN) with
+      ;; M3 bounds check.  For non-booleans, existing +1 arithmetic.
       ((succ)
-       (sa "(" (m3-compile-value pc 'native (caddr expr)) " + 1)"))
+       (let* ((arg (caddr expr))
+              (ty  (operand-type pc arg)))
+         (if (boolean-type? ty)
+             (sa "VAL(ORD(" (m3-compile-value pc 'native arg) ") + 1, BOOLEAN)")
+             (sa "(" (m3-compile-value pc 'native arg) " + 1)"))))
+
+      ;; pred(x): for booleans, VAL(ORD(x) - 1, BOOLEAN) with
+      ;; M3 bounds check.  For non-booleans, existing -1 arithmetic.
       ((pred)
-       (sa "(" (m3-compile-value pc 'native (caddr expr)) " - 1)"))
+       (let* ((arg (caddr expr))
+              (ty  (operand-type pc arg)))
+         (if (boolean-type? ty)
+             (sa "VAL(ORD(" (m3-compile-value pc 'native arg) ") - 1, BOOLEAN)")
+             (sa "(" (m3-compile-value pc 'native arg) " - 1)"))))
 
       ((abort)
        (sa "Process.Halt(\"abort\")"))
