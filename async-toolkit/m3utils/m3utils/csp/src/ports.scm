@@ -22,6 +22,11 @@
               (eq? 'standard.channel.ref (cadr ptype)))
          0)
 
+        ;; CHP-3: record-typed channel — width is first element of width list
+        ((and (eq? 'channel                 (car  ptype))
+              (eq? 'standard.channel.record (cadr ptype)))
+         (car (caddr ptype)))
+
         (else '*unknown-port-type*))
   )
 
@@ -43,6 +48,13 @@
         ((and (eq? 'channel              (car  ptype))
               (eq? 'standard.channel.ref (cadr ptype)))
          '(ref 0))
+
+        ;; CHP-3: record-typed channel
+        ;; Width list is (total-bits rec-name).
+        ((and (eq? 'channel                 (car  ptype))
+              (eq? 'standard.channel.record (cadr ptype)))
+         (let ((wlist (caddr ptype)))
+           `(record ,(cadr wlist))))
 
         (else '*unknown-port-type*))
   )

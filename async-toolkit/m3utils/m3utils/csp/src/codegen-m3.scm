@@ -243,8 +243,6 @@
                      
 (define (m3-type type)
   (set! *m3t* type)
-  (if (and (pair? type) (or (struct-type? type) (array-type? type)))
-      (begin (display (string-append "M3-TYPE: " (stringify type))) (newline)))
   (define (tag=? t s) (and (pair? t) (symbol? (car t))
                            (string=? (symbol->string (car t)) s)))
   (let ((decltype (m3-map-decltype type)))
@@ -252,18 +250,24 @@
           ((tag=? type "array")
            (let ((extent (cadr type))
                  (elem   (caddr type)))
-             (display (string-append "M3-TYPE-ARRAY: elem=" (stringify elem)
-                        " m3elem=" (m3-type elem))) (newline)
              (m3-make-array-decl
               (m3-native-literal (cadr extent))
               (m3-native-literal (caddr extent))
               (m3-type elem))
-
              );;tel
            )
 
           ((tag=? type "structure")
-           (m3-struct (struct-type-name type)))
+           ;; CHP-3: if this struct has a generated Type module,
+           ;; use struct_Name_Type.T so the variable type matches
+           ;; the Channel's Type.T exactly.
+           (let ((sn (struct-type-name type)))
+             (if (and (chp3-mode?)
+                      (assoc (stringify type) *generated-type-modules*))
+                 (string-append "struct_"
+                   (m3-safe-name (if (symbol? sn) (symbol->string sn) sn))
+                   "_Type.T")
+                 (m3-struct sn))))
 
           (decltype (sa decltype ".T"))
 
@@ -1181,11 +1185,23 @@
   (if (member 'BoolChan (map car intfs))
       (begin (w "<*NOWARN*>IMPORT BoolChan;" dnl)
              (w "<*NOWARN*>IMPORT BoolType;" dnl)))
+  ;; CHP-3: import record Type and Chan modules
+  (for-each
+   (lambda (i)
+     (if (eq? 'RecordChan (car i))
+         (let* ((rn (cdr i))
+                (ns (m3-safe-name (if (symbol? rn) (symbol->string rn) rn)))
+                (type-mod (string-append "struct_" ns "_Type"))
+                (chan-mod (string-append "struct_" ns "_Chan")))
+           (w "<*NOWARN*>IMPORT " type-mod ";" dnl)
+           (w "<*NOWARN*>IMPORT " chan-mod ";" dnl))))
+   intfs)
   (map (lambda(intf)(w "IMPORT " intf ";" dnl))
        (map format-intf-name
-            ;; Filter out RefChan, BoolChan — imported explicitly above
-            (filter (lambda(i)(and (not (eq? 'RefChan  (car i)))
-                                   (not (eq? 'BoolChan (car i)))))
+            ;; Filter out RefChan, BoolChan, RecordChan — imported explicitly above
+            (filter (lambda(i)(and (not (eq? 'RefChan    (car i)))
+                                   (not (eq? 'BoolChan   (car i)))
+                                   (not (eq? 'RecordChan (car i)))))
                     intfs)))
   )
 
@@ -1244,6 +1260,12 @@
           ((bd)   (string-append "UInt" (number->string (cadr stype) 10) "Chan"))
           ((bool) "BoolChan")   ;; CHP-3: typed boolean channel
           ((ref)  "RefChan")    ;; CHP-3: unbounded reference channel
+          ;; CHP-3: record-typed channel — struct_<name>_Chan
+          ((record)
+           (let ((rn (cadr stype)))
+             (string-append "struct_" (m3-safe-name
+                                       (if (symbol? rn) (symbol->string rn) rn))
+                            "_Chan")))
           (else (error))
           )
         )
@@ -1266,6 +1288,8 @@
           ((bd)    (cons 'UInt (cadr stype)))
           ((bool)  (cons 'BoolChan 0))   ;; CHP-3: BoolChan (no width suffix)
           ((ref)   (cons 'RefChan 0))    ;; CHP-3: no width parameter
+          ;; CHP-3: record-typed channel
+          ((record) (cons 'RecordChan (cadr stype)))
           (else (error))
           )
         )
@@ -1285,6 +1309,12 @@
           ((bd)   (string-append "UInt" (number->string (cadr stype) 10)))
           ((bool) "BoolType")    ;; CHP-3: data is BoolType.T = BOOLEAN
           ((ref)  "DynamicInt")  ;; CHP-3: data is DynamicInt.T
+          ;; CHP-3: record-typed channel — data is struct_<name>_Type.T
+          ((record)
+           (let ((rn (cadr stype)))
+             (string-append "struct_" (m3-safe-name
+                                       (if (symbol? rn) (symbol->string rn) rn))
+                            "_Type")))
           (else (error))
           )
         )
@@ -1304,12 +1334,13 @@
 
 (define (m3-convert-port-ass-category ptype)
   (let* ((base  (if (array? ptype) (caddr ptype) ptype))
-         (stype (port-type-short base))
-         (bits  (m3-convert-port-ass-bits ptype)))
-    (cond ((eq? 'ref  (car stype)) 'dynamic) ;; CHP-3: ref is always dynamic
-          ((eq? 'bool (car stype)) 'native)   ;; CHP-3: bool is native
-          ((> bits *target-word-size*) 'wide)
-          (else 'native))))
+         (stype (port-type-short base)))
+    (cond ((eq? 'ref    (car stype)) 'dynamic) ;; CHP-3: ref is always dynamic
+          ((eq? 'bool   (car stype)) 'native)  ;; CHP-3: bool is native
+          ((eq? 'record (car stype)) 'native)  ;; CHP-3: record is native (typed channel)
+          (else
+           (let ((bits (m3-convert-port-ass-bits ptype)))
+             (if (> bits *target-word-size*) 'wide 'native))))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -1407,9 +1438,12 @@
         ;; need to add struct here
 
         ((member-access? designator)
-         (sa (m3-format-designator pc (member-accessee designator))
-             "."
-             (m3-ident (member-accesser designator))))
+         (let ((accessor (member-accesser designator)))
+           (sa (m3-format-designator pc (member-accessee designator))
+               "."
+               (m3-ident (if (string? accessor)
+                             (string->symbol accessor)
+                             accessor)))))
         
         ;; CHP-3: array-slice → SUBARRAY(base, lo, hi-lo+1)
         ((and (pair? designator) (eq? (car designator) 'array-slice))
@@ -1617,6 +1651,8 @@
                     ((integer-type? ty)                   'wide)
                     ;; CHP-3: boolean types are native (0/1 fits in INTEGER)
                     ((and (pair? ty) (eq? (car ty) 'boolean)) 'native)
+                    ;; CHP-3: struct types are native (typed channel carries record)
+                    ((struct-type? ty) 'native)
                     (else (error "not an integer : " expr))
                     )
               )
@@ -1633,6 +1669,8 @@
                     ((integer-type? ty)                   'wide)
                     ;; CHP-3: boolean types are native (0/1 fits in INTEGER)
                     ((and (pair? ty) (eq? (car ty) 'boolean)) 'native)
+                    ;; CHP-3: struct types are native (typed channel carries record)
+                    ((struct-type? ty) 'native)
                     (else (error "not an integer : " ty))
                     )
               )
@@ -2796,9 +2834,20 @@
          ;; integers — use direct assignment, not struct_assign.
          (if *procedure-codegen-mode*
              (simple)
-             (let* ((snm    (struct-type-name ety))
-                    (m3snm  (m3-struct snm)))
-               (sa m3snm "_assign(" lhs-txt " , " rhs-txt ")")))
+             ;; CHP-3 with generated Type module: use Type.Copy
+             ;; Otherwise: use inline struct_assign
+             (let* ((snm (struct-type-name ety))
+                    (use-type-mod? (and (chp3-mode?)
+                                       (assoc (string-append "(structure #f "
+                                                (if (symbol? snm) (symbol->string snm) "?") ")")
+                                              *generated-type-modules*))))
+               (if use-type-mod?
+                   (let ((type-mod (string-append "struct_"
+                                     (m3-safe-name (if (symbol? snm) (symbol->string snm) snm))
+                                     "_Type")))
+                     (sa type-mod ".Copy(" lhs-txt " , " rhs-txt ")"))
+                   (let ((m3snm (m3-struct snm)))
+                     (sa m3snm "_assign(" lhs-txt " , " rhs-txt ")")))))
          )
 
          (else (error "can't assign to array element " lhs-txt " of type " ety))
@@ -2900,7 +2949,7 @@
            (m3-compile-scalar-int-assign pc stmt))
 
           (else
-           (error "???")))
+           (error "m3-compile-assign: unhandled LHS type" lty)))
     )
   )
 
@@ -2982,6 +3031,13 @@
     (and (pair? base)
          (eq? 'channel (car base))
          (eq? 'standard.channel.bool (cadr base)))))
+
+(define (m3-record-port? port-type)
+  ;; Detect standard.channel.record (peel array layers).
+  (let ((base (if (array? port-type) (caddr port-type) port-type)))
+    (and (pair? base)
+         (eq? 'channel (car base))
+         (eq? 'standard.channel.record (cadr base)))))
 
 (define (m3-compile-refchan-send pc port-typenam m3-pname rhs literal)
   ;; RefChan.SendDynamic(c, x : DynamicInt.T, cl) : BOOLEAN
@@ -3798,6 +3854,23 @@
             "build_generic_intf(\"RefChan\", \"RefChannel\", [], VISIBLE)" dnl
             "build_generic_impl(\"RefChan\", \"RefChannel\", [\"CspDebug\"])" dnl))
 
+          ;; CHP-3: RecordChan — emit quake entries for Type module
+          ;; and Channel instantiation.  The .i3/.m3 files are already
+          ;; generated by do-m3! during the -c phase.
+          ((eq? intf-kind 'RecordChan)
+           (let* ((rec-name intf-width)
+                  (ns (m3-safe-name (if (symbol? rec-name)
+                                       (symbol->string rec-name) rec-name)))
+                  (type-mod (string-append "struct_" ns "_Type"))
+                  (chan-mod (string-append "struct_" ns "_Chan")))
+             (mkfile-write
+              "derived_interface(\"" type-mod "\", HIDDEN)" dnl
+              "derived_implementation(\"" type-mod "\")" dnl
+              "build_generic_intf(\"" chan-mod "\", \"Channel\", [\""
+              type-mod "\"], VISIBLE)" dnl
+              "build_generic_impl(\"" chan-mod "\", \"Channel\", [\""
+              type-mod "\", \"CspDebug\"])" dnl)))
+
           (else 'skip)
           )
     )
@@ -4556,9 +4629,10 @@
   )
 
 (define (node->uint-intf intf)
-  (cond ((eq? 'Node     (car intf)) (cons 'UInt (cdr intf)))
-        ((eq? 'RefChan  (car intf)) intf)  ;; CHP-3: pass through
-        ((eq? 'BoolChan (car intf)) intf)  ;; CHP-3: pass through
+  (cond ((eq? 'Node       (car intf)) (cons 'UInt (cdr intf)))
+        ((eq? 'RefChan    (car intf)) intf)  ;; CHP-3: pass through
+        ((eq? 'BoolChan   (car intf)) intf)  ;; CHP-3: pass through
+        ((eq? 'RecordChan (car intf)) intf)  ;; CHP-3: pass through
         (else intf))
   )
 
@@ -4582,19 +4656,34 @@
 (define (m3-format-struct-init id stype)
   (let* ((snm   (struct-type-name (base-type stype)))
          (adims (array-dims stype))
-         (m3snm (m3-struct snm))
          (m3id  (m3-ident id)))
 
-    (sa "(*struct-init "m3id"*)" dnl
-    (m3-initialize-array
-     (lambda(txt)
-       (sa "      " m3snm "_initialize( " txt " );" dnl))
-     (sa "frame." m3id)
-     adims
-     'struct_init
-     )
-    )
-    )
+    (let ((use-type-mod? (and (chp3-mode?)
+                             (assoc (string-append "(structure #f "
+                                      (if (symbol? snm) (symbol->string snm) "?") ")")
+                                    *generated-type-modules*))))
+      (if use-type-mod?
+          ;; CHP-3: use the generated Type module's Init procedure
+          (let ((type-mod (string-append "struct_"
+                            (m3-safe-name (if (symbol? snm) (symbol->string snm) snm))
+                            "_Type")))
+            (sa "(*struct-init "m3id"*)" dnl
+            (m3-initialize-array
+             (lambda(txt)
+               (sa "      " type-mod ".Init( " txt " );" dnl))
+             (sa "frame." m3id)
+             adims
+             'struct_init)))
+          ;; FCSP / non-channel: use the inline struct_pair_initialize procedure
+          (let ((m3snm (m3-struct snm)))
+            (sa "(*struct-init "m3id"*)" dnl
+            (m3-initialize-array
+             (lambda(txt)
+               (sa "      " m3snm "_initialize( " txt " );" dnl))
+             (sa "frame." m3id)
+             adims
+             'struct_init))))))
+  )
   )
 
 
@@ -5101,17 +5190,19 @@
            (filter (lambda(pt)(eq? 'Node (car pt))) m3-port-data-intfs)
            ;;)
 
-           ;; CHP-3: RefChan and BoolChan are their own types (no Chan suffix)
-           (filter (lambda(pt)(eq? 'RefChan  (car pt))) m3-port-data-intfs)
-           (filter (lambda(pt)(eq? 'BoolChan (car pt))) m3-port-data-intfs)
+           ;; CHP-3: RefChan, BoolChan, RecordChan are their own types (no Chan suffix)
+           (filter (lambda(pt)(eq? 'RefChan    (car pt))) m3-port-data-intfs)
+           (filter (lambda(pt)(eq? 'BoolChan   (car pt))) m3-port-data-intfs)
+           (filter (lambda(pt)(eq? 'RecordChan (car pt))) m3-port-data-intfs)
 
            (map (lambda(pt)(cons (symbol-append (car pt) 'Chan)
                                  (cdr pt)
                                  ))
 
-                (filter (lambda(pt)(and (not (eq? 'Node     (car pt)))
-                                       (not (eq? 'RefChan  (car pt)))
-                                       (not (eq? 'BoolChan (car pt)))))
+                (filter (lambda(pt)(and (not (eq? 'Node       (car pt)))
+                                       (not (eq? 'RefChan    (car pt)))
+                                       (not (eq? 'BoolChan   (car pt)))
+                                       (not (eq? 'RecordChan (car pt)))))
                         m3-port-data-intfs))))
 
          (m3-var-intfs
@@ -5168,6 +5259,41 @@
     (set! *the-decls* the-decls)
     (set! *the-var-intfs* m3-var-intfs)
     (set! text10 the-exec-blocks)
+
+    ;; CHP-3: Generate record Type modules and channel instantiations
+    ;; for any record-typed ports (RecordChan entries in m3-port-data-intfs).
+    (if (chp3-mode?)
+        (for-each
+         (lambda (intf)
+           (if (eq? 'RecordChan (car intf))
+               (let* ((rec-name (cdr intf))
+                      (td (assoc (if (string? rec-name)
+                                     (string->symbol rec-name) rec-name)
+                                 *cast3c-type-defs-table*)))
+                 (if td
+                     (let* ((type-mod (m3-gen-record-type-module
+                                       (cdr td) rec-name (build-dir)))
+                            (ns (m3-safe-name (if (symbol? rec-name)
+                                                  (symbol->string rec-name) rec-name)))
+                            (chan-mod (string-append "struct_" ns "_Chan"))
+                            (chan-i3 (string-append (build-dir) chan-mod ".i3"))
+                            (chan-m3 (string-append (build-dir) chan-mod ".m3")))
+                       ;; Generate Channel instantiation
+                       (let ((cwr (FileWr.Open chan-i3)))
+                         (Wr.PutText cwr
+                           (string-append
+                            "(*generated by cast3c*)" dnl
+                            "INTERFACE " chan-mod " = Channel("
+                            type-mod ") END " chan-mod "." dnl))
+                         (Wr.Close cwr))
+                       (let ((cwr (FileWr.Open chan-m3)))
+                         (Wr.PutText cwr
+                           (string-append
+                            "(*generated by cast3c*)" dnl
+                            "MODULE " chan-mod " = Channel("
+                            type-mod ", CspDebug) END " chan-mod "." dnl))
+                         (Wr.Close cwr)))))))
+         m3-port-data-intfs))
 
     (dis "do-m3! : m3-port-data-intfs : " m3-port-data-intfs dnl)
     (dis "do-m3! : m3-port-chan-intfs : " m3-port-chan-intfs dnl)
@@ -5260,9 +5386,20 @@
                          )))
       (set! *proc-context* pc)
 
-      (let ((structs  (find-structdecls the-blocks)))
-        (map (yrruc modu dnl) (map (curry m3-convert-structdecl pc) structs))
-        )
+      ;; Generate inline struct declarations.
+      ;; CHP-3: skip structs that have generated Type modules.
+      (let ((structs (find-structdecls the-blocks)))
+        (let ((to-gen (if (chp3-mode?)
+                          (filter (lambda (sd)
+                                    (let ((sn (cadr sd)))
+                                      (not (assoc (string-append
+                                                   "(structure #f "
+                                                   (if (symbol? sn) (symbol->string sn) "?")
+                                                   ")")
+                                                  *generated-type-modules*))))
+                                  structs)
+                          structs)))
+          (map (yrruc modu dnl) (map (curry m3-convert-structdecl pc) to-gen))))
 
       (m3-write-build-defn      modu
                                 cell-info the-exec-blocks the-decls fork-counts

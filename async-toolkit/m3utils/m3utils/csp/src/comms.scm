@@ -2,12 +2,14 @@
 ; SPDX-License-Identifier: Apache-2.0
 
 (define (convert-send-struct s syms vals tg func-tbl struct-tbl cell-info)
-  
+  ;; CHP-3: typed channels carry records directly — no pack needed.
+  (if (chp3-mode?) s
+
   (let ((lhs (get-send-lhs s))
         (rhs (get-send-rhs s)))
     (if (simple-operand? rhs)
         (let* (
-               (oldtype (derive-type rhs syms func-tbl struct-tbl cell-info)) 
+               (oldtype (derive-type rhs syms func-tbl struct-tbl cell-info))
                )
           (if (struct-type? oldtype)
               (let*
@@ -29,15 +31,17 @@
         s
         )
     )
-  )
-  
+  ))
+
 (define (convert-recv-struct s syms vals tg func-tbl struct-tbl cell-info)
-  
+  ;; CHP-3: typed channels carry records directly — no unpack needed.
+  (if (chp3-mode?) s
+
   (let ((lhs (get-recv-lhs s))
         (rhs (get-recv-rhs s)))
     (if (simple-operand? rhs)
         (let* (
-               (oldtype (derive-type rhs syms func-tbl struct-tbl cell-info)) 
+               (oldtype (derive-type rhs syms func-tbl struct-tbl cell-info))
                )
           (if (struct-type? oldtype)
               (let*
@@ -58,5 +62,5 @@
         s
         )
     )
-  )
-  
+  ))
+

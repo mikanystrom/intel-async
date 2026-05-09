@@ -680,14 +680,22 @@
 ;; (channel-type (nat-sugar-type (int-lit 8))) -> 8
 ;; (channel-type (bits-type (int-lit 32))) -> 32
 (define (cast3c-channel-type-width chan-type)
-  ;; Returns width as integer, or 'bool for boolean channel types.
+  ;; Returns width as integer, 'bool for boolean, or (record <name> <bits>)
+  ;; for record-typed channel types.
   (if (and (pair? chan-type) (eq? (sexp-tag chan-type) 'channel-type))
       (let ((inner (get-channel-type-inner chan-type)))
-        (if (and (chp3-mode?)
-                 (pair? inner)
-                 (eq? (car inner) 'boolean))
-            'bool
-            (cast3c-type-bit-width inner)))
+        (cond ((and (chp3-mode?)
+                    (pair? inner)
+                    (eq? (car inner) 'boolean))
+               'bool)
+              ;; Record-typed channel
+              ((and (chp3-mode?)
+                    (pair? inner)
+                    (eq? (car inner) 'record-type))
+               (let* ((rec-name (cast3c-record-type-name inner))
+                      (total-bits (cast3c-type-bit-width inner)))
+                 (list 'record rec-name total-bits)))
+              (else (cast3c-type-bit-width inner))))
       32))
 
 ;; Extract an integer slack value from a constant expression.  The
@@ -1219,12 +1227,18 @@
                                 (else (ploop (cdr ps)))))))
                       (if port-entry
                           (let* ((pty (get-port-type port-entry))
-                                 (w (if (and (chp3-mode?)
-                                             (pair? pty)
-                                             (eq? (car pty) 'boolean))
-                                        'bool
-                                        (cast3c-type-bit-width pty))))
+                                 (w (cond
+                                      ((and (chp3-mode?) (pair? pty)
+                                            (eq? (car pty) 'boolean))
+                                       'bool)
+                                      ((and (chp3-mode?) (pair? pty)
+                                            (eq? (car pty) 'record-type))
+                                       (list 'record
+                                             (cast3c-record-type-name pty)
+                                             (cast3c-type-bit-width pty)))
+                                      (else (cast3c-type-bit-width pty)))))
                             (if (or (eq? w 'bool)
+                                    (and (pair? w) (eq? (car w) 'record))
                                     (and (number? w) (> w 0)))
                                 (if (not (assoc chan-name chan-width-map))
                                     (set! chan-width-map
@@ -1298,11 +1312,14 @@
                            (else (string c)))))))))
 
     ;; Determine channel types needed
-    ;; For simplicity, all channels use UInt<W>Chan
     (define (chan-type-name width)
-      (if (eq? width 'bool)
-          "BoolChan"
-          (string-append "UInt" (number->string width) "Chan")))
+      (cond ((eq? width 'bool) "BoolChan")
+            ((and (pair? width) (eq? (car width) 'record))
+             (let ((rn (cadr width)))
+               (string-append "struct_"
+                              (m3-safe-name (if (symbol? rn) (symbol->string rn) rn))
+                              "_Chan")))
+            (else (string-append "UInt" (number->string width) "Chan"))))
 
     ;; Collect unique channel type names
     (define (unique-chan-types)
@@ -1742,8 +1759,13 @@
          (for-each
           (lambda (entry)
             (if (pair? entry)
-                (let ((key (string-append (symbol->string (car entry))
-                                          "." (number->string (cdr entry)))))
+                (let ((key (string-append
+                            (symbol->string (car entry)) "."
+                            (let ((v (cdr entry)))
+                              (cond ((number? v) (number->string v))
+                                    ((symbol? v) (symbol->string v))
+                                    ((string? v) v)
+                                    (else (stringify v)))))))
                   (if (not (member key seen))
                       (begin
                         (set! seen (cons key seen))

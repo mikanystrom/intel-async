@@ -92,12 +92,16 @@
   )
 
 (define (get-struct-decl-field-type struct-decl fld)
-  (define (recurse p)
-    (cond ((null? p) #f)
-          ((equal? (cadar p) `(id ,fld)) (caddar p))
-          (else (recurse (cdr p)))))
-
-  (recurse (get-struct-decl-fields struct-decl)))
+  ;; fld may be a symbol or string (CHP-3 emits strings).
+  ;; Normalize to symbol for comparison with (id sym) in decl1 nodes.
+  (let ((fld-sym (cond ((symbol? fld) fld)
+                       ((string? fld) (string->symbol fld))
+                       (else fld))))
+    (define (recurse p)
+      (cond ((null? p) #f)
+            ((equal? (cadar p) `(id ,fld-sym)) (caddar p))
+            (else (recurse (cdr p)))))
+    (recurse (get-struct-decl-fields struct-decl))))
 
 ;; struct is a reference to a struct type (an instance declaration)
 (define (struct? struct)

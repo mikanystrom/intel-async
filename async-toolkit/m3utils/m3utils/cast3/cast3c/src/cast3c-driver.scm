@@ -176,6 +176,20 @@
      *cast3c-record-types*)))
 
 
+;; Extract the name of a record type from its field list.
+;; Looks up *cast3c-record-types* by matching field names.
+;; Falls back to "anon" if no match.
+(define (cast3c-record-type-name rec-type-expr)
+  (let ((field-names (map cadr
+                          (filter (lambda (f)
+                                    (and (pair? f) (eq? (car f) 'field)))
+                                  (cdr rec-type-expr)))))
+    (let loop ((recs *cast3c-record-types*))
+      (cond ((null? recs) 'anon)
+            ((equal? (map car (cdr (car recs))) field-names)
+             (car (car recs)))
+            (else (loop (cdr recs)))))))
+
 ;; --- Shared width helpers (used by type-bit-width, records, cspc) ---
 
 ;; Ceiling of log2(n), minimum 1.
@@ -326,6 +340,24 @@
                                     (list 'port-definition 'a 'in '(node #f 1)))))
                   (list 'port-definition 'D 'out
                         (list 'node #t 1))))))
+    ((and (pair? width) (eq? (car width) 'record))
+     ;; Record channel: typed struct_Name_Chan (CHP-3 only).
+     ;; width = (record <name-symbol> <total-bits> <type-expr>)
+     ;; Channel marker: (channel standard.channel.record (<total-bits> <name>)
+     ;;                   ...)  — name rides in the width-list.
+     (let ((rec-name (cadr width))
+           (total-bits (caddr width)))
+       (list 'port-definition name dir
+             (list 'channel 'standard.channel.record
+                   (list total-bits rec-name)
+                   1 0 'f
+                   (list
+                    (list 'port-definition 'C 'out
+                          (list 'structure 'standard.channel.bdc
+                                (list (list 'port-definition 'q 'out '(node #f 1))
+                                      (list 'port-definition 'a 'in '(node #f 1)))))
+                    (list 'port-definition 'D 'out
+                          (list 'node #t total-bits)))))))
     (else
      ;; Bounded channel: existing width-based path.
      (list 'port-definition name dir
@@ -374,11 +406,21 @@
                          (list 'port-definition name-sym dir
                                (list 'array (list 'range lo hi) chan-type)))
                        ;; Scalar port
-                       (let ((width (if (and (chp3-mode?)
-                                            (pair? ty)
-                                            (eq? (car ty) 'boolean))
-                                       'bool
-                                       (cast3c-type-bit-width ty))))
+                       (let ((width (cond
+                                     ((and (chp3-mode?)
+                                           (pair? ty)
+                                           (eq? (car ty) 'boolean))
+                                      'bool)
+                                     ;; Record-typed port: pass record marker
+                                     ;; with name, total width, and type expression.
+                                     ((and (chp3-mode?)
+                                           (pair? ty)
+                                           (eq? (car ty) 'record-type))
+                                      (let* ((rec-name (cast3c-record-type-name ty))
+                                             (total-bits (cast3c-type-bit-width ty)))
+                                        (list 'record rec-name total-bits ty)))
+                                     (else
+                                      (cast3c-type-bit-width ty)))))
                          (cast3c-make-port-def name-sym dir width)))))
                ports))
          ;; Standard system ports that cspc expects on every process
