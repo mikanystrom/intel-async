@@ -1,0 +1,179 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\title{CAST-3 Project Status Report\\
+  \large As of 2026-05-09}
+\author{Mika Nystr\"om}
+\date{May 9, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Executive Summary}
+
+Major architectural cleanup completed over May~6--9.  The adapter
+layer is deleted ($-1838$ lines).  The Channel generic is redesigned
+for typed values (single \texttt{Type} parameter, typed
+\texttt{Send}/\texttt{Recv}).  The lowering pass is being cleaned
+of accumulated copy-paste bugs.  RTL synthesis produces correct
+SystemVerilog for simple sequential processes.  349~documents
+cataloged and categorized.
+
+\section{Component Status}
+
+\begin{center}
+\begin{tabular}{llrl}
+\toprule
+\textbf{Component} & \textbf{Status} & \textbf{Size} & \textbf{Notes} \\
+\midrule
+Parser (\texttt{cast3fe}) & Working & 1580~lines & Symbols, bare-pair guards \\
+Elaborator & Working & 8039~lines & Multi-file, type checking \\
+Interpreter & Partial & 6907~lines & rep/abstract/decode broken (\#27) \\
+Lowering pass & Cleaning & 863~lines & Was 1838 (adapter); 3 items remain \\
+Driver & Working & 2686~lines & Was 3913; dead code deleted \\
+Topology & Working & 1903~lines & Structural type comparison added \\
+Synthesizer & Phase 1 & 3167~lines & Buffer end-to-end; see status \\
+Channel runtime & Redesigned & --- & Typed Send/Recv; BoolChan working \\
+Manual & 5057~lines & 21~ch & LRM deltas tracked separately \\
+Documents & 349 & --- & Cataloged in \texttt{CATALOG.md} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Changes This Session (May 6--9)}
+
+\subsection{Adapter elimination (\#61)}
+
+\texttt{cast3c-adapter.scm} deleted (1838~lines).  Replaced by
+\texttt{cast3c-lower.scm} (863~lines).  Type resolution moved to
+elaborator (\texttt{cast3-to-csp.scm}).  The original Phases~2--4
+were reverted due to stale base; redone from scratch incorporating
+the proc-tbl fix and alpha-rename.  Net: $-1687$~lines.
+
+\subsection{Guard tag removal (\#76)}
+
+Parser no longer emits \texttt{(guard COND BODY)}.  All 15~consumer
+files updated.  89~expected sexp files regenerated.
+
+\subsection{Dead code deletion (\#59)}
+
+Driver's \texttt{cast3c-inline-func-calls} and related functions
+deleted ($-434$~lines).  cspc's \texttt{inline.scm} handles task
+inlining; cspc's expression passes handle call lifting.  Eliminated
+the semantic bug where function-call lifting broke while-loop exit.
+
+\subsection{Symbols not strings (\#73)}
+
+Parser emits bare symbols for identifiers.  Elaborator, driver,
+lowering pass, records, topology, and cspc \texttt{type.scm}
+updated.  \texttt{as-str} normalization helper deleted.  Table
+keys are symbols throughout.
+
+\subsection{Boolean cleanup}
+
+Boolean-to-integer conversion removed from lowering pass, topology,
+\texttt{setup.scm}, interpreter.  \texttt{not} moved to
+\texttt{*polymorphic-ops*} in cspc \texttt{expr.scm} (polymorphic
+per FCSP LRM \S8.5).  \texttt{bignot} added to \texttt{bigint.scm}.
+
+\subsection{Typed channels (\#89)}
+
+Channel generic redesigned: single \texttt{Type} parameter providing
+\texttt{T}, \texttt{Width}, \texttt{Brand}, \texttt{Copy},
+\texttt{Init}.  \texttt{Send(c, x : Type.T, cl)} carries typed
+values directly.  No word-packing for CHP-3 channels.  FCSP
+backward compatible---existing \texttt{UIntN} modules get trivial
+\texttt{Copy} and \texttt{Init}.  BoolChan working.  Surrogates
+disabled (\#92).  Topology type checker added.  Type module
+generation spec written; implementation in progress.
+
+\subsection{Lowering pass cleanup (\#86)}
+
+Incremental removal of non-CHP-3 code:
+\begin{itemize}[nosep]
+\item post-inc/post-dec rewrite deleted (\#85)
+\item Reimplemented library functions deleted (\#81)
+\item succ/pred/ord/val changed to call-intrinsic (\#80)
+\item call-qualified, reduce-add/and removal in progress
+\end{itemize}
+
+\subsection{RTL synthesis}
+
+\texttt{synth-rtl.scm} updated for current elaborator output.
+Buffer process synthesizes end-to-end to IEEE~1800-2017
+SystemVerilog with elastic valid/ready protocol.  Status report:
+\texttt{doc/rtl-synthesis-status.md}.
+
+\subsection{Documentation}
+
+349~documents cataloged in \texttt{doc/CATALOG.md} with refined
+categories (SPECIFICATION, DESIGN, IMPLEMENTATION, EPHEMERAL,
+REVIEW, REFERENCE, TEST, OBSOLETE).  One-sentence summaries for
+all documents.  \texttt{REJECTED\_PATTERNS.md} created.
+\texttt{coding-practices.tex} updated with invariants section.
+CHP-3 type system technical report written.
+
+\section{Test Coverage}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Test Suite} & \textbf{Count} \\
+\midrule
+Channel type tests & 39 \\
+Scope tests & 23 \\
+Procedure/task tests & 19 \\
+Parse tests (expected sexp) & 89 \\
+Synth SV outputs & 143 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\texttt{verify-minimips.sh}: PASS (output = 42).
+
+\section{Issue Tracker}
+
+19~open, 30~closed.
+
+\begin{center}
+\begin{longtable}{rllp{6cm}}
+\toprule
+\textbf{\#} & \textbf{Pri} & \textbf{Status} & \textbf{Title} \\
+\midrule
+86 & HIGH & In progress & Lowering pass rewrite \\
+89 & HIGH & In progress & Typed channels \\
+93 & MED & Study & Elaborator/interpreter convergence \\
+56 & MED & Stale & Nested codegen failures (needs re-count) \\
+91 & MED & Tests written & Type system test suite \\
+77 & LOW & In progress & Mixed det/nondet separator check \\
+27 & LOW & Blocked & Interpreter rep/abstract/decode \\
+29 & LOW & Open & Interpreter build integration \\
+90 & --- & Awareness & Elab/interp shared semantics \\
+92 & --- & Deferred & Distributed simulation \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section{Pipeline}
+
+\begin{verbatim}
+cast3fe --> elaborator --> cast3c-lower --> cspc --> codegen-m3
+  OK          OK          cleaning up      OK      mostly OK
+\end{verbatim}
+
+\section{Next Steps}
+
+\begin{enumerate}[nosep]
+\item Complete lowering pass cleanup (\#86).
+\item Complete type module generation for records/arrays (\#89).
+\item Elaborator/interpreter study (\#93).
+\item Run comprehensive type tests against current codebase.
+\item RTL synthesis: function call inlining, then par with
+  communication.
+\end{enumerate}
+
+\end{document}
