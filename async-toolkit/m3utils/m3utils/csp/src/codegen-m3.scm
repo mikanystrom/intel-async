@@ -3963,6 +3963,422 @@
     )
   )
 
+;; ===================================================================
+;; m3-gen-type-module — recursive Type module generation (CHP-3)
+;; ===================================================================
+;;
+;; Single recursive function that generates a Type module (.i3/.m3)
+;; for ANY CHP-3 type.  Dispatches on the type expression form:
+;;
+;;   Scalar (bool, bounded int, unbounded, enum, set):
+;;     return pre-existing module name, no generation.
+;;   Record: recurse on each field, generate struct_Name_Type module.
+;;   Array:  recurse on element type, generate array_Lo_Hi_Elem_Type.
+;;   Named:  expand alias and recurse.
+;;
+;; Each generated module satisfies the Channel generic contract:
+;;   TYPE T; CONST Width, Brand; PROCEDURE Copy, Init.
+;;
+;; Caching: *generated-type-modules* maps type-key → module-name.
+
+(define *generated-type-modules* '())
+
+;; Capitalize first character.  "pair" -> "Pair".
+(define (m3-capitalize-first s)
+  (if (or (= (string-length s) 0)
+          (not (char>=? (string-ref s 0) #\a))
+          (not (char<=? (string-ref s 0) #\z)))
+      s
+      (string-append
+       (string (integer->char (- (char->integer (string-ref s 0)) 32)))
+       (substring s 1 (string-length s)))))
+
+;; Normalize a name for use in M3 module names.
+;; Removes dots, underscores become double underscores.
+(define (m3-safe-name s)
+  (let ((s (if (symbol? s) (symbol->string s) s)))
+    (let loop ((i 0) (acc ""))
+      (if (= i (string-length s)) acc
+          (let ((c (string-ref s i)))
+            (cond ((char=? c #\.) (loop (+ i 1) (string-append acc "_")))
+                  (else (loop (+ i 1) (string-append acc (string c))))))))))
+
+;; Type expression tag comparison robust to symbol interning issues.
+(define (type-tag=? type tag-str)
+  (and (pair? type) (symbol? (car type))
+       (string=? (symbol->string (car type)) tag-str)))
+
+;; Is this an unbounded integer type (DynamicInt)?
+(define (m3-unbounded-int? ty)
+  (and (type-tag=? ty "integer")
+       (let ((w (cadddr ty)))
+         (or (null? w)
+             (and (not (number? w)) (not (bigint? w)))))))
+
+;; Main entry point.
+;; type-expr: cspc-format type expression
+;; dir:       output directory (string, with trailing /)
+;; Returns:   M3 module name (string)
+(define (m3-gen-type-module type-expr dir)
+  ;; Check cache
+  (let ((cached (assoc (stringify type-expr) *generated-type-modules*)))
+    (if cached (cdr cached)
+        (m3-gen-type-module-uncached type-expr dir))))
+
+(define (m3-gen-type-module-uncached type-expr dir)
+  (cond
+    ;; --- Boolean ---
+    ((type-tag=? type-expr "boolean")
+     "BoolType")
+
+    ;; --- Bounded integer (natively representable) ---
+    ((and (type-tag=? type-expr "integer")
+          (not (m3-unbounded-int? type-expr)))
+     (let* ((signed (eq? (caddr type-expr) #t))
+            (width  (cadddr type-expr))
+            (w      (if (bigint? width) (bf width) (number->string width))))
+       (if signed (string-append "SInt" w)
+           (string-append "UInt" w))))
+
+    ;; --- Unbounded integer ---
+    ((and (type-tag=? type-expr "integer")
+          (m3-unbounded-int? type-expr))
+     "DynIntType")
+
+    ;; --- Nil type ---
+    ((type-tag=? type-expr "nil-type")
+     "BoolType")  ;; Width=0 channel uses BoolType with Width overridden
+
+    ;; --- Enum type: UInt of ceil(log2(count)) ---
+    ((type-tag=? type-expr "enum-type")
+     (let* ((count (length (cdr type-expr)))
+            (w (if (<= count 1) 1 (cast3c-ceiling-log2 count))))
+       (string-append "UInt" (number->string w))))
+
+    ;; --- Set type: UInt of enum count ---
+    ((type-tag=? type-expr "set-type")
+     (let* ((base (cadr type-expr))
+            (count (if (and (pair? base) (type-tag=? base "enum-type"))
+                       (length (cdr base))
+                       32)))
+       (string-append "UInt" (number->string count))))
+
+    ;; --- Represents type: UInt of encoding width ---
+    ((type-tag=? type-expr "represents-type")
+     (let ((w (cast3c-resolve-type-width type-expr)))
+       (string-append "UInt" (number->string (if (number? w) w 32)))))
+
+    ;; --- Named type / id: expand alias and recurse ---
+    ((or (type-tag=? type-expr "named-type")
+         (type-tag=? type-expr "id"))
+     (let* ((raw (cadr type-expr))
+            (name (if (string? raw) (string->symbol raw) raw))
+            (td (assoc name *cast3c-type-defs-table*)))
+       (if td
+           (m3-gen-type-module (cdr td) dir)
+           ;; Fallback: try type-widths for integer alias
+           (let ((w (assoc name *cast3c-type-widths*)))
+             (if w
+                 (string-append "UInt" (number->string (cdr w)))
+                 (error "m3-gen-type-module: unresolved named type: "
+                        type-expr))))))
+
+    ;; --- Structure (cspc format) ---
+    ((type-tag=? type-expr "structure")
+     (let ((sname (caddr type-expr)))
+       ;; Look up the record type definition from the registry
+       (let ((td (assoc (if (string? sname) (string->symbol sname) sname)
+                        *cast3c-type-defs-table*)))
+         (if (and td (pair? (cdr td)) (type-tag=? (cdr td) "record-type"))
+             (m3-gen-record-type-module (cdr td) sname dir)
+             ;; Try the record type registry directly
+             (let ((entry (assoc (if (string? sname)
+                                     (string->symbol sname) sname)
+                                 *cast3c-record-types*)))
+               (if entry
+                   (m3-gen-record-from-registry sname entry dir)
+                   (error "m3-gen-type-module: unresolved structure: "
+                          type-expr)))))))
+
+    ;; --- Record type (raw elaborator format) ---
+    ((type-tag=? type-expr "record-type")
+     (m3-gen-record-type-module type-expr 'anon dir))
+
+    ;; --- Array type ---
+    ((or (type-tag=? type-expr "array")
+         (type-tag=? type-expr "array-type"))
+     (m3-gen-array-type-module type-expr dir))
+
+    (else
+     (error "m3-gen-type-module: unhandled type expression: "
+            type-expr))))
+
+
+;; ---------------------------------------------------------------
+;; Record type module generation
+;; ---------------------------------------------------------------
+
+;; Generate a Type module from a record-type S-expression.
+;; type-expr: (record-type (field "name1" type1) (field "name2" type2) ...)
+;; rec-name:  symbol or string, the record name (for module naming)
+;; dir:       output directory
+(define (m3-gen-record-type-module type-expr rec-name dir)
+  (let* ((name-str (cond ((symbol? rec-name) (symbol->string rec-name))
+                         ((string? rec-name) rec-name)
+                         (else "anon")))
+         (mod-name (string-append "struct_" (m3-safe-name name-str) "_Type"))
+         (fields   (filter (lambda (f)
+                             (and (pair? f) (type-tag=? f "field")))
+                           (cdr type-expr)))
+         ;; Recurse on each field type to get its Type module name
+         (field-info
+          (map (lambda (f)
+                 (let* ((fname (cadr f))
+                        (ftype-raw (caddr f))
+                        (ftype (if (pair? ftype-raw)
+                                   (convert-type-to-csp ftype-raw)
+                                   ftype-raw))
+                        (fmod  (m3-gen-type-module ftype dir))
+                        (fwidth (cast3c-resolve-type-width ftype-raw)))
+                   (list fname fmod fwidth)))
+               fields))
+         (total-width (apply + (map caddr field-info)))
+         (type-key (stringify type-expr)))
+
+    ;; Check cache (may have been generated by a recursive call)
+    (let ((cached (assoc type-key *generated-type-modules*)))
+      (if cached (cdr cached)
+          (begin
+            ;; Cache before writing (in case of mutual references)
+            (set! *generated-type-modules*
+                  (cons (cons type-key mod-name)
+                        *generated-type-modules*))
+
+            ;; Collect unique imports
+            (let ((imports (let loop ((fi field-info) (acc '()))
+                             (if (null? fi) (reverse acc)
+                                 (let ((fmod (cadr (car fi))))
+                                   (if (member fmod acc)
+                                       (loop (cdr fi) acc)
+                                       (loop (cdr fi) (cons fmod acc))))))))
+
+              ;; Write .i3
+              (let ((iwr (FileWr.Open (sa dir mod-name ".i3"))))
+                (define (iw . x) (Wr.PutText iwr (apply string-append x)))
+                (iw "(* Generated by cast3c — record type module *)" dnl)
+                (iw "INTERFACE " mod-name ";" dnl)
+                (for-each (lambda (imp) (iw "IMPORT " imp ";" dnl))
+                          imports)
+                (iw dnl)
+                (iw "TYPE T = RECORD" dnl)
+                (for-each
+                 (lambda (fi)
+                   (iw "  " (car fi) " : " (cadr fi) ".T;" dnl))
+                 field-info)
+                (iw "END;" dnl dnl)
+                (iw "CONST Width = " (number->string total-width) ";" dnl)
+                (iw "CONST Brand = \"" name-str "\";" dnl dnl)
+                (iw "PROCEDURE Copy(VAR dst : T; READONLY src : T);" dnl)
+                (iw "PROCEDURE Init(VAR x : T);" dnl dnl)
+                (iw "END " mod-name "." dnl)
+                (Wr.Close iwr))
+
+              ;; Write .m3
+              (let ((mwr (FileWr.Open (sa dir mod-name ".m3"))))
+                (define (mw . x) (Wr.PutText mwr (apply string-append x)))
+                (mw "(* Generated by cast3c — record type module *)" dnl)
+                (mw "MODULE " mod-name ";" dnl)
+                (for-each (lambda (imp) (mw "IMPORT " imp ";" dnl))
+                          imports)
+                (mw dnl)
+
+                ;; Copy: call FieldType.Copy for every field
+                (mw "PROCEDURE Copy(VAR dst : T; READONLY src : T) =" dnl)
+                (mw "  BEGIN" dnl)
+                (for-each
+                 (lambda (fi)
+                   (mw "    " (cadr fi) ".Copy(dst." (car fi)
+                       ", src." (car fi) ");" dnl))
+                 field-info)
+                (mw "  END Copy;" dnl dnl)
+
+                ;; Init: call FieldType.Init for every field
+                (mw "PROCEDURE Init(VAR x : T) =" dnl)
+                (mw "  BEGIN" dnl)
+                (for-each
+                 (lambda (fi)
+                   (mw "    " (cadr fi) ".Init(x." (car fi) ");" dnl))
+                 field-info)
+                (mw "  END Init;" dnl dnl)
+                (mw "BEGIN END " mod-name "." dnl)
+                (Wr.Close mwr))
+
+              (display (string-append "m3-gen-type-module: generated "
+                                      mod-name " (" (number->string (length fields))
+                                      " fields, " (number->string total-width) " bits)"))
+              (newline)
+              mod-name))))))
+
+;; Generate record Type module from the *cast3c-record-types* registry.
+;; Registry entries: (name . ((field-name offset width cspc-type) ...))
+(define (m3-gen-record-from-registry rec-name entry dir)
+  (let* ((name-str (if (symbol? rec-name) (symbol->string rec-name) rec-name))
+         (mod-name (string-append "struct_" (m3-safe-name name-str) "_Type"))
+         (layout (cdr entry))
+         ;; Recurse on each field's cspc-type
+         (field-info
+          (map (lambda (f)
+                 (let* ((fname (car f))
+                        (fwidth (caddr f))
+                        (cspc-type (cadddr f))
+                        (fmod (m3-gen-type-module cspc-type dir)))
+                   (list fname fmod fwidth)))
+               layout))
+         (total-width (apply + (map caddr field-info)))
+         (type-key (string-append "structure:" name-str)))
+
+    ;; Check cache
+    (let ((cached (assoc type-key *generated-type-modules*)))
+      (if cached (cdr cached)
+          (begin
+            (set! *generated-type-modules*
+                  (cons (cons type-key mod-name) *generated-type-modules*))
+
+            (let ((imports (let loop ((fi field-info) (acc '()))
+                             (if (null? fi) (reverse acc)
+                                 (let ((fmod (cadr (car fi))))
+                                   (if (member fmod acc)
+                                       (loop (cdr fi) acc)
+                                       (loop (cdr fi) (cons fmod acc))))))))
+
+              ;; Write .i3
+              (let ((iwr (FileWr.Open (sa dir mod-name ".i3"))))
+                (define (iw . x) (Wr.PutText iwr (apply string-append x)))
+                (iw "(* Generated by cast3c — record type module *)" dnl)
+                (iw "INTERFACE " mod-name ";" dnl)
+                (for-each (lambda (imp) (iw "IMPORT " imp ";" dnl)) imports)
+                (iw dnl)
+                (iw "TYPE T = RECORD" dnl)
+                (for-each
+                 (lambda (fi) (iw "  " (car fi) " : " (cadr fi) ".T;" dnl))
+                 field-info)
+                (iw "END;" dnl dnl)
+                (iw "CONST Width = " (number->string total-width) ";" dnl)
+                (iw "CONST Brand = \"" name-str "\";" dnl dnl)
+                (iw "PROCEDURE Copy(VAR dst : T; READONLY src : T);" dnl)
+                (iw "PROCEDURE Init(VAR x : T);" dnl dnl)
+                (iw "END " mod-name "." dnl)
+                (Wr.Close iwr))
+
+              ;; Write .m3
+              (let ((mwr (FileWr.Open (sa dir mod-name ".m3"))))
+                (define (mw . x) (Wr.PutText mwr (apply string-append x)))
+                (mw "(* Generated by cast3c — record type module *)" dnl)
+                (mw "MODULE " mod-name ";" dnl)
+                (for-each (lambda (imp) (mw "IMPORT " imp ";" dnl)) imports)
+                (mw dnl)
+                (mw "PROCEDURE Copy(VAR dst : T; READONLY src : T) =" dnl)
+                (mw "  BEGIN" dnl)
+                (for-each
+                 (lambda (fi)
+                   (mw "    " (cadr fi) ".Copy(dst." (car fi)
+                       ", src." (car fi) ");" dnl))
+                 field-info)
+                (mw "  END Copy;" dnl dnl)
+                (mw "PROCEDURE Init(VAR x : T) =" dnl)
+                (mw "  BEGIN" dnl)
+                (for-each
+                 (lambda (fi)
+                   (mw "    " (cadr fi) ".Init(x." (car fi) ");" dnl))
+                 field-info)
+                (mw "  END Init;" dnl dnl)
+                (mw "BEGIN END " mod-name "." dnl)
+                (Wr.Close mwr))
+
+              (display (string-append "m3-gen-type-module: generated "
+                                      mod-name " (from registry, "
+                                      (number->string (length layout)) " fields)"))
+              (newline)
+              mod-name))))))
+
+
+;; ---------------------------------------------------------------
+;; Array type module generation
+;; ---------------------------------------------------------------
+
+(define (m3-gen-array-type-module type-expr dir)
+  (let* ((bounds (if (type-tag=? type-expr "array-type")
+                     (array-type-bounds type-expr)
+                     ;; cspc format: (array (range lo hi) elem)
+                     (list (cadr (cadr type-expr))
+                           (caddr (cadr type-expr))
+                           (caddr type-expr))))
+         (lo (car bounds))
+         (hi (cadr bounds))
+         (elem-type (caddr bounds))
+         ;; Recurse on element type
+         (elem-mod (m3-gen-type-module elem-type dir))
+         (lo-str (number->string lo))
+         (hi-str (number->string hi))
+         (mod-name (string-append "array_" lo-str "_" hi-str "_"
+                                  elem-mod "_Type"))
+         (count (+ 1 (- hi lo)))
+         (elem-width (cast3c-resolve-type-width
+                      (if (type-tag=? type-expr "array-type")
+                          (caddr bounds) elem-type)))
+         (total-width (if (number? elem-width) (* count elem-width) -1))
+         (type-key (stringify type-expr)))
+
+    ;; Check cache
+    (let ((cached (assoc type-key *generated-type-modules*)))
+      (if cached (cdr cached)
+          (begin
+            (set! *generated-type-modules*
+                  (cons (cons type-key mod-name) *generated-type-modules*))
+
+            ;; Write .i3
+            (let ((iwr (FileWr.Open (sa dir mod-name ".i3"))))
+              (define (iw . x) (Wr.PutText iwr (apply string-append x)))
+              (iw "(* Generated by cast3c — array type module *)" dnl)
+              (iw "INTERFACE " mod-name ";" dnl)
+              (iw "IMPORT " elem-mod ";" dnl dnl)
+              (iw "TYPE T = ARRAY [" lo-str " .. " hi-str "] OF "
+                  elem-mod ".T;" dnl dnl)
+              (iw "CONST Width = " (number->string total-width) ";" dnl)
+              (iw "CONST Brand = \"array_" lo-str "_" hi-str "_"
+                  elem-mod "\";" dnl dnl)
+              (iw "PROCEDURE Copy(VAR dst : T; READONLY src : T);" dnl)
+              (iw "PROCEDURE Init(VAR x : T);" dnl dnl)
+              (iw "END " mod-name "." dnl)
+              (Wr.Close iwr))
+
+            ;; Write .m3
+            (let ((mwr (FileWr.Open (sa dir mod-name ".m3"))))
+              (define (mw . x) (Wr.PutText mwr (apply string-append x)))
+              (mw "(* Generated by cast3c — array type module *)" dnl)
+              (mw "MODULE " mod-name ";" dnl)
+              (mw "IMPORT " elem-mod ";" dnl dnl)
+              (mw "PROCEDURE Copy(VAR dst : T; READONLY src : T) =" dnl)
+              (mw "  BEGIN" dnl)
+              (mw "    FOR i := " lo-str " TO " hi-str " DO" dnl)
+              (mw "      " elem-mod ".Copy(dst[i], src[i])" dnl)
+              (mw "    END" dnl)
+              (mw "  END Copy;" dnl dnl)
+              (mw "PROCEDURE Init(VAR x : T) =" dnl)
+              (mw "  BEGIN" dnl)
+              (mw "    FOR i := " lo-str " TO " hi-str " DO" dnl)
+              (mw "      " elem-mod ".Init(x[i])" dnl)
+              (mw "    END" dnl)
+              (mw "  END Init;" dnl dnl)
+              (mw "BEGIN END " mod-name "." dnl)
+              (Wr.Close mwr))
+
+            (display (string-append "m3-gen-type-module: generated "
+                                    mod-name))
+            (newline)
+            mod-name)))))
+
+
 (define (m3-get-intf-range intf)
   (get-type-range (int-intf->type intf))
   )

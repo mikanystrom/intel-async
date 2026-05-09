@@ -49,6 +49,7 @@ Generic_module ("RefChannel")
 
 % CHP-3 typed channel Type modules
 Module ("BoolType")
+Module ("DynIntType")
 
 Generic_interface ("Node")
 template ("node")
