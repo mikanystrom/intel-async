@@ -557,20 +557,29 @@
                                     (cdr g))))))
                     template-guards))))
 
-        ((loop do nondet-do)
-         ;; Desugar: *[ S ] → *[ true -> S ] (manual §12.5)
-         ;; If body is already a selection (det-sel/sel/if/nondet-if), keep as-is.
-         ;; Otherwise wrap in (if (#t body...)) — cspc bare-pair guard.
-         ;; Preserves the original tag (loop, do, or nondet-do).
-         (let ((resolved-body (map (lambda (s) (resolve-expr s env)) (cdr expr))))
-           (if (and (= (length resolved-body) 1)
-                    (pair? (car resolved-body))
-                    (memq (car (car resolved-body))
-                          '(det-sel sel ndet-sel if nondet-if
-                            repl-det-guard repl-nondet-guard
-                            repl-if repl-nondet-if)))
-               `(,(car expr) ,(car resolved-body))
-               `(,(car expr) (if (#t ,@resolved-body))))))
+        ((do nondet-do)
+         ;; do/nondet-do children are guard pairs (COND BODY).
+         ;; Resolve condition as expression, body as statement.
+         ;; Do NOT restructure — preserve the parser's format.
+         (cons (car expr)
+               (map (lambda (guard-pair)
+                      (cond
+                        ((and (pair? guard-pair)
+                              (eq? (car guard-pair) #t))
+                         ;; Infinite repetition: (#t body)
+                         (list #t (resolve-expr (cadr guard-pair) env)))
+                        ((and (pair? guard-pair)
+                              (memq (car guard-pair) '(else else-guard)))
+                         ;; else guard
+                         `(else ,@(map (lambda (s) (resolve-expr s env))
+                                       (cdr guard-pair))))
+                        ((pair? guard-pair)
+                         ;; Normal guard: (expr body...)
+                         (cons (resolve-expr (car guard-pair) env)
+                               (map (lambda (s) (resolve-expr s env))
+                                    (cdr guard-pair))))
+                        (else guard-pair)))
+                    (cdr expr))))
 
         ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
         ;; <i:N:body> — N evaluated once at entry, i scoped to body.
