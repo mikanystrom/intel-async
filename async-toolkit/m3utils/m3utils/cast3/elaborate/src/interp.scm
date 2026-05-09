@@ -1495,8 +1495,12 @@
     (eval-expr (car raw-args) env channels))
    ((string=? proc-name "b2i")
     ;; b2i(x) — bool to int: true→1, false→0.
+    ;; The parser emits Scheme booleans #t/#f, not numbers.
     (let ((v (eval-expr (car raw-args) env channels)))
-      (if (and (number? v) (not (= v 0))) 1 0)))
+      (cond ((eq? v #t) 1)
+            ((eq? v #f) 0)
+            ((number? v) (if (not (= v 0)) 1 0))
+            (else 0))))
    ((string=? proc-name "i2b")
     ;; i2b(x) — int to bool: 0→false(0), nonzero→true(1).
     (let ((v (eval-expr (car raw-args) env channels)))
