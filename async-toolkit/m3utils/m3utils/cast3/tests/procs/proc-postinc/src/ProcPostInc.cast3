@@ -1,0 +1,26 @@
+(* Post-increment on array element: verify single evaluation *)
+interface ProcPostInc;
+  type T <: process ();
+end ProcPostInc.
+
+module ProcPostInc;
+  reveal T = process
+    chp {
+      var a : array [4] of nat[8];
+      var i : nat[8];
+      begin
+        a[0] := 10;
+        a[1] := 20;
+        a[2] := 30;
+        a[3] := 40;
+        i := 1;
+        a[i]++;
+        print(a[0]);
+        print(a[1]);
+        print(a[2]);
+        print(a[3])
+      end
+    }
+  end;
+begin
+end ProcPostInc.

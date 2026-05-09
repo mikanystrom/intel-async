@@ -557,13 +557,15 @@
     ((memq (car stmt) '(ghost-assign ghost-var-decl ghost-var-decl-init)) 'skip)
     ((eq? (car stmt) 'pragma) 'skip)
 
-    ;; --- Post-increment/decrement ---
+    ;; --- Post-increment/decrement: pass through to cspc ---
+    ;; cspc's convert.scm handles (increment LV) and (decrement LV).
+    ;; CHP-3 uses post-inc/post-dec tags; map to cspc's tags.
+    ;; The previous rewrite to (assign lv (+ lv 1)) was a semantic bug:
+    ;; it evaluated the lvalue twice (#85).
     ((eq? (car stmt) 'post-inc)
-     (let ((lv (chp3-lower-expr (cadr stmt))))
-       (list 'assign lv (list '+ lv 1))))
+     (list 'increment (chp3-lower-expr (cadr stmt))))
     ((eq? (car stmt) 'post-dec)
-     (let ((lv (chp3-lower-expr (cadr stmt))))
-       (list 'assign lv (list '- lv 1))))
+     (list 'decrement (chp3-lower-expr (cadr stmt))))
 
     ;; --- Assign with unpack/pack/abstract/decode special cases ---
     ((eq? (car stmt) 'assign)
