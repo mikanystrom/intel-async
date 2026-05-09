@@ -4918,16 +4918,19 @@
                               (string->symbol fname) fname))
                      (m3id (m3-ident sym))
                      ;; Signature type from the func-def formal.
+                     ;; Formals arrive pre-converted to cspc format.
                      ;; Bounded types (bits[N], bool, arrays, structs):
                      ;;   use the declared type — it's the contract.
-                     ;; Unbounded types (nat, int):
+                     ;; Unbounded types (nat, int) — cspc format (integer #f S () ()):
                      ;;   use the pipeline's proposed type — the pipeline
                      ;;   narrows unbounded→concrete for the 30-50X win.
                      (is-unbounded (and (pair? ftype-raw)
-                                       (memq (car ftype-raw)
-                                             '(nat-unbounded int-unbounded))))
+                                       (or (memq (car ftype-raw)
+                                                 '(nat-unbounded int-unbounded))
+                                           (and (eq? (car ftype-raw) 'integer)
+                                                (null? (cadddr ftype-raw))))))
                      (cspc-type (if (and (pair? ftype-raw) (not is-unbounded))
-                                    (convert-type-to-csp ftype-raw)
+                                    ftype-raw
                                     #f))
                      (proposed (if *proposed-types*
                                    (*proposed-types* 'retrieve sym)

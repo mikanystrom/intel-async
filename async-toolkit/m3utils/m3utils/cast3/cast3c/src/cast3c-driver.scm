@@ -946,29 +946,15 @@
 ;; Boolean formals use CspBoolean.T.  Integer-context use of booleans
 ;; emits ORD().  Guard variables keep their boolean type.
 
-;; Build var1 declarations and self-assignments for procedure parameters.
-;; The var1s go in *the-inits* so the pipeline sees them as "global"
-;; declarations. The self-assignments (assign x x) mark each parameter
-;; as "initialized" so patch-uninitialized-uses won't insert x := 0.
-(define (cast3c-build-param-inits formals-node)
-  (define (formal->decls f)
-    (let* ((fname (cadr f))
-           (rest (cddr f))
-           (ftype (if (null? rest) (list 'integer #f #f '() '()) (car rest)))
-           (cspc-type (convert-type-to-csp ftype))
-           (sym (if (string? fname) (string->symbol fname) fname)))
-      (list (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none '()))
-            (list 'assign (list 'id sym) (list 'id sym)))))
-  (if (and (pair? formals-node)
-           (eq? (car formals-node) 'formals))
-      (apply append (map formal->decls (cdr formals-node)))
-      '()))
 
 ;; Build cspc program text for a procedure body.
 ;; Parameters are NOT included (they go in *the-inits*).
 ;; Includes parameter declarations (for type info), the return-value
 ;; declaration, and the body.  Parameters are also in *the-initvars*
 ;; to prevent patch-uninitialized-uses from patching them.
+;; IMPORTANT: formals-node types must ALREADY be in cspc format
+;; (converted at the compilation loop entry point, line 1465).
+;; ret-type is still RAW — converted here for the pipeline var1.
 (define (cast3c-build-proc-text name formals-node ret-type cspc-body)
   (let* ((param-vars (cast3c-build-param-var1s formals-node))
          (ret-sym (if (string? name) (string->symbol name) name))
@@ -986,6 +972,8 @@
 ;; Build var1 nodes for parameters (type declarations for the pipeline).
 ;; Formals can be (formal "name" type) or (formal "name" dir type)
 ;; where dir is -, +, or +-.
+;; IMPORTANT: formals-node types must ALREADY be in cspc format
+;; (converted at line 1465 in cast3c-compile-all-procedures).
 (define (cast3c-build-param-var1s formals-node)
   (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
       (map (lambda (f)
@@ -999,9 +987,8 @@
                              (if (pair? (cdr rest)) (cadr rest)
                                  (list 'integer #f #f '() '())))
                             (else (car rest))))
-                    (cspc-type (convert-type-to-csp ftype))
                     (sym (if (string? fname) (string->symbol fname) fname)))
-               (list 'var1 (list 'decl1 (list 'id sym) cspc-type 'none))))
+               (list 'var1 (list 'decl1 (list 'id sym) ftype 'none))))
            (cdr formals-node))
       '()))
 
