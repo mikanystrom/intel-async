@@ -1,0 +1,21 @@
+(* ERROR TEST: mixed deterministic and nondeterministic separators.
+   [ g1 -> S1 : g2 -> S2 [] g3 -> S3 ] mixes : and [] — must be rejected. *)
+interface ErrMixedGuards;
+  type T <: process ();
+end ErrMixedGuards.
+
+module ErrMixedGuards;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        [ x > 3 -> x := 1
+        : x > 1 -> x := 2
+        [] x = 0 -> x := 3
+        ]
+      end
+    }
+  end;
+begin
+end ErrMixedGuards.

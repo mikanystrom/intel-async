@@ -1,0 +1,21 @@
+(* ERROR TEST: mixed separators — det first, then nondet.
+   [ g1 -> S1 [] g2 -> S2 : g3 -> S3 ] must be rejected. *)
+interface ErrMixedGuardsRev;
+  type T <: process ();
+end ErrMixedGuardsRev.
+
+module ErrMixedGuardsRev;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        [ x > 3 -> x := 1
+        [] x > 1 -> x := 2
+        : x = 0 -> x := 3
+        ]
+      end
+    }
+  end;
+begin
+end ErrMixedGuardsRev.

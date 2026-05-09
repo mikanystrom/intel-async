@@ -918,8 +918,18 @@ var_block_item: { val : TEXT; }
 
 guard_list: { val : TEXT; cnt : INTEGER; }
   single      { $$.val := $1; $$.cnt := 0 }
-  nondet_cons { $$.val := $1 & "\n" & $2; $$.cnt := 1 }
-  det_cons    { $$.val := $1 & "\n" & $2; $$.cnt := 2 }
+  nondet_cons {
+    IF $1.cnt = 2 THEN
+      self.getLex().error("mixed deterministic ([]) and nondeterministic (:) guards in the same selection")
+    END;
+    $$.val := $1 & "\n" & $2; $$.cnt := 1
+  }
+  det_cons    {
+    IF $1.cnt = 1 THEN
+      self.getLex().error("mixed deterministic ([]) and nondeterministic (:) guards in the same selection")
+    END;
+    $$.val := $1 & "\n" & $2; $$.cnt := 2
+  }
 
 guard_element: { val : TEXT; }
   plain       { $$.val := $1 }
