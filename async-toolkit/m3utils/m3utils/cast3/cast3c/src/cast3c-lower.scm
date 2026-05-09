@@ -180,27 +180,6 @@
                    0))))))
     (else 0)))
 
-(define (lower-eval-val n ty)
-  (cond
-    ((not (number? n)) n)
-    ((and (pair? ty) (eq? (car ty) 'enum-type))
-     (let ((vals (cdr ty)))
-       (if (and (>= n 0) (< n (length vals)))
-           (let ((hit (cast3c-lookup-enum-constant (list-ref vals n))))
-             (if hit (cdr hit) n))
-           n)))
-    ((and (pair? ty) (eq? (car ty) 'represents-type))
-     (lower-eval-val n (cadr ty)))
-    ((and (pair? ty) (memq (car ty) '(named-type id)))
-     (let* ((raw (cadr ty))
-            (name (if (string? raw) (string->symbol raw) raw)))
-       (let ((ud (cast3c-lookup-type-def name)))
-         (if ud (lower-eval-val n ud)
-             (let ((entry (assoc name *cast3c-enum-types*)))
-               (if (and entry (>= n 0) (< n (length (cdr entry))))
-                   (cdr (list-ref (cdr entry) n)) n))))))
-    (else n)))
-
 ;; ===================================================================
 ;; Expression lowering
 ;; ===================================================================
@@ -255,10 +234,14 @@
           (list 'call-intrinsic 'b2i (chp3-lower-expr (caddr expr))))
          ((and name (string=? name "i2b"))
           (list 'call-intrinsic 'i2b (chp3-lower-expr (caddr expr))))
-         ((and name (string=? name "ord"))  (chp3-lower-expr (caddr expr)))
-         ((and name (string=? name "val"))  (chp3-lower-expr (caddr expr)))
-         ((and name (string=? name "succ")) (list '+ (chp3-lower-expr (caddr expr)) 1))
-         ((and name (string=? name "pred")) (list '- (chp3-lower-expr (caddr expr)) 1))
+         ((and name (string=? name "ord"))
+          (list 'call-intrinsic 'ord (chp3-lower-expr (caddr expr))))
+         ((and name (string=? name "val"))
+          (list 'call-intrinsic 'val (chp3-lower-expr (caddr expr))))
+         ((and name (string=? name "succ"))
+          (list 'call-intrinsic 'succ (chp3-lower-expr (caddr expr))))
+         ((and name (string=? name "pred"))
+          (list 'call-intrinsic 'pred (chp3-lower-expr (caddr expr))))
          ;; Not a lowering builtin — check proc-tbl for proc-call vs apply
          (else
           (let* ((sym-name (if name (string->symbol name) #f))
@@ -324,31 +307,16 @@
                 (if (> c 0) c (chp3-lower-expr (cadr expr))))
            (chp3-lower-expr (cadr expr)))))
 
-    ;; --- succ/pred with bounds checking ---
+    ;; --- succ/pred/ord/val: emit call-intrinsic ---
+    ;; Codegen (codegen-m3.scm m3-compile-intrinsic) handles semantics.
     ((eq? (car expr) 'succ)
-     (let ((v (chp3-lower-expr (cadr expr)))
-           (tn (if (> (length expr) 2) (lower-resolve-type-name (caddr expr)) #f)))
-       (if (number? v) (+ v 1)
-           (if (and tn (> (cast3c-enum-count tn) 0))
-               (let ((last-val (- (cast3c-enum-count tn) 1)))
-                 (list 'if (list (list '== v last-val)
-                                 (list 'eval (list 'call-intrinsic 'assert #f)))
-                       (list 'else (list '+ v 1))))
-               (list '+ v 1)))))
+     (list 'call-intrinsic 'succ (chp3-lower-expr (cadr expr))))
     ((eq? (car expr) 'pred)
-     (let ((v (chp3-lower-expr (cadr expr)))
-           (tn (if (> (length expr) 2) (lower-resolve-type-name (caddr expr)) #f)))
-       (if (number? v) (- v 1)
-           (if (and tn (> (cast3c-enum-count tn) 0))
-               (list 'if (list (list '== v 0)
-                               (list 'eval (list 'call-intrinsic 'assert #f)))
-                     (list 'else (list '- v 1)))
-               (list '- v 1)))))
-
-    ;; --- val/ord ---
+     (list 'call-intrinsic 'pred (chp3-lower-expr (cadr expr))))
     ((eq? (car expr) 'val)
-     (lower-eval-val (chp3-lower-expr (cadr expr)) (caddr expr)))
-    ((eq? (car expr) 'ord) (chp3-lower-expr (cadr expr)))
+     (list 'call-intrinsic 'val (chp3-lower-expr (cadr expr))))
+    ((eq? (car expr) 'ord)
+     (list 'call-intrinsic 'ord (chp3-lower-expr (cadr expr))))
 
     ;; --- b2i/i2b (standalone, not via call) ---
     ((eq? (car expr) 'b2i)
