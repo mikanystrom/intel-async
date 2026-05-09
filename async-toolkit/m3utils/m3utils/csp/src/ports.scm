@@ -12,6 +12,11 @@
               (eq? 'standard.channel.bd (cadr ptype)))
          (caaddr ptype))
 
+        ;; CHP-3: boolean channel (BOOLEAN)
+        ((and (eq? 'channel               (car  ptype))
+              (eq? 'standard.channel.bool (cadr ptype)))
+         1)
+
         ;; CHP-3: unbounded reference channel (DynamicInt.T)
         ((and (eq? 'channel              (car  ptype))
               (eq? 'standard.channel.ref (cadr ptype)))
@@ -28,6 +33,11 @@
         ((and (eq? 'channel             (car  ptype))
               (eq? 'standard.channel.bd (cadr ptype)))
          `(bd ,(caaddr ptype)))
+
+        ;; CHP-3: boolean channel (BoolChan)
+        ((and (eq? 'channel               (car  ptype))
+              (eq? 'standard.channel.bool (cadr ptype)))
+         '(bool 1))
 
         ;; CHP-3: unbounded reference channel (DynamicInt.T)
         ((and (eq? 'channel              (car  ptype))

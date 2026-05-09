@@ -299,30 +299,45 @@
 
 ;; Build a single port-definition entry for cellinfo.
 (define (cast3c-make-port-def name dir width)
-  (if (eq? width 'unbounded)
-      ;; Reference channel: unbounded type, no bit width.
-      ;; Uses standard.channel.ref marker (CHP-3 only).
-      (list 'port-definition name dir
-            (list 'channel 'standard.channel.ref '(0)
-                  1 0 'f
-                  (list
-                   (list 'port-definition 'C 'out
-                         (list 'structure 'standard.channel.bdc
-                               (list (list 'port-definition 'q 'out '(node #f 1))
-                                     (list 'port-definition 'a 'in '(node #f 1)))))
-                   (list 'port-definition 'D 'out
-                         (list 'node #t 0)))))
-      ;; Bounded channel: existing width-based path.
-      (list 'port-definition name dir
-            (list 'channel 'standard.channel.bd (list width)
-                  1 (expt 2 width) 'f
-                  (list
-                   (list 'port-definition 'C 'out
-                         (list 'structure 'standard.channel.bdc
-                               (list (list 'port-definition 'q 'out '(node #f 1))
-                                     (list 'port-definition 'a 'in '(node #f 1)))))
-                   (list 'port-definition 'D 'out
-                         (list 'node #t width)))))))
+  (cond
+    ((eq? width 'unbounded)
+     ;; Reference channel: unbounded type, no bit width.
+     ;; Uses standard.channel.ref marker (CHP-3 only).
+     (list 'port-definition name dir
+           (list 'channel 'standard.channel.ref '(0)
+                 1 0 'f
+                 (list
+                  (list 'port-definition 'C 'out
+                        (list 'structure 'standard.channel.bdc
+                              (list (list 'port-definition 'q 'out '(node #f 1))
+                                    (list 'port-definition 'a 'in '(node #f 1)))))
+                  (list 'port-definition 'D 'out
+                        (list 'node #t 0))))))
+    ((eq? width 'bool)
+     ;; Boolean channel: typed BoolChan, width 1.
+     ;; Uses standard.channel.bool marker (CHP-3 only).
+     (list 'port-definition name dir
+           (list 'channel 'standard.channel.bool '(1)
+                 1 2 'f
+                 (list
+                  (list 'port-definition 'C 'out
+                        (list 'structure 'standard.channel.bdc
+                              (list (list 'port-definition 'q 'out '(node #f 1))
+                                    (list 'port-definition 'a 'in '(node #f 1)))))
+                  (list 'port-definition 'D 'out
+                        (list 'node #t 1))))))
+    (else
+     ;; Bounded channel: existing width-based path.
+     (list 'port-definition name dir
+           (list 'channel 'standard.channel.bd (list width)
+                 1 (expt 2 width) 'f
+                 (list
+                  (list 'port-definition 'C 'out
+                        (list 'structure 'standard.channel.bdc
+                              (list (list 'port-definition 'q 'out '(node #f 1))
+                                    (list 'port-definition 'a 'in '(node #f 1)))))
+                  (list 'port-definition 'D 'out
+                        (list 'node #t width))))))))
 
 (define (cast3c-build-cellinfo proc-name ports)
   ;; Build cellinfo matching cspc's expected format.
@@ -346,7 +361,11 @@
                               (lo   (cast3c-lit-value (car bounds) 0))
                               (hi   (cast3c-lit-value (cadr bounds) 0))
                               (elem (caddr bounds))
-                              (width (cast3c-type-bit-width elem))
+                              (width (if (and (chp3-mode?)
+                                            (pair? elem)
+                                            (eq? (car elem) 'boolean))
+                                       'bool
+                                       (cast3c-type-bit-width elem)))
                               (scalar-def (cast3c-make-port-def
                                            name-sym dir width))
                               ;; Extract the channel type from the scalar def
@@ -355,7 +374,11 @@
                          (list 'port-definition name-sym dir
                                (list 'array (list 'range lo hi) chan-type)))
                        ;; Scalar port
-                       (let ((width (cast3c-type-bit-width ty)))
+                       (let ((width (if (and (chp3-mode?)
+                                            (pair? ty)
+                                            (eq? (car ty) 'boolean))
+                                       'bool
+                                       (cast3c-type-bit-width ty))))
                          (cast3c-make-port-def name-sym dir width)))))
                ports))
          ;; Standard system ports that cspc expects on every process

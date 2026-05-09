@@ -340,8 +340,14 @@
 ;; (channel-type (nat-sugar-type (int-lit 8))) -> 8
 ;; (channel-type (bits-type (int-lit 32))) -> 32
 (define (cast3c-channel-type-width chan-type)
+  ;; Returns width as integer, or 'bool for boolean channel types.
   (if (and (pair? chan-type) (eq? (sexp-tag chan-type) 'channel-type))
-      (cast3c-type-bit-width (get-channel-type-inner chan-type))
+      (let ((inner (get-channel-type-inner chan-type)))
+        (if (and (chp3-mode?)
+                 (pair? inner)
+                 (eq? (car inner) 'boolean))
+            'bool
+            (cast3c-type-bit-width inner)))
       32))
 
 ;; Extract an integer slack value from a constant expression.  The
@@ -627,9 +633,14 @@
                                               (car ps))
                                              (else (ploop (cdr ps)))))))
                                    (if port-entry
-                                       (let ((w (cast3c-type-bit-width
-                                                 (get-port-type port-entry))))
-                                         (if (and (number? w) (> w 0))
+                                       (let* ((pty (get-port-type port-entry))
+                                              (w (if (and (chp3-mode?)
+                                                          (pair? pty)
+                                                          (eq? (car pty) 'boolean))
+                                                     'bool
+                                                     (cast3c-type-bit-width pty))))
+                                         (if (or (eq? w 'bool)
+                                                 (and (number? w) (> w 0)))
                                              (if (not (assoc chan-name
                                                              chan-width-map))
                                                  (set! chan-width-map
@@ -867,9 +878,14 @@
                                  (car ps))
                                 (else (ploop (cdr ps)))))))
                       (if port-entry
-                          (let ((w (cast3c-type-bit-width
-                                    (get-port-type port-entry))))
-                            (if (and (number? w) (> w 0))
+                          (let* ((pty (get-port-type port-entry))
+                                 (w (if (and (chp3-mode?)
+                                             (pair? pty)
+                                             (eq? (car pty) 'boolean))
+                                        'bool
+                                        (cast3c-type-bit-width pty))))
+                            (if (or (eq? w 'bool)
+                                    (and (number? w) (> w 0)))
                                 (if (not (assoc chan-name chan-width-map))
                                     (set! chan-width-map
                                           (cons (cons chan-name w)
@@ -944,7 +960,9 @@
     ;; Determine channel types needed
     ;; For simplicity, all channels use UInt<W>Chan
     (define (chan-type-name width)
-      (string-append "UInt" (number->string width) "Chan"))
+      (if (eq? width 'bool)
+          "BoolChan"
+          (string-append "UInt" (number->string width) "Chan")))
 
     ;; Collect unique channel type names
     (define (unique-chan-types)
@@ -1320,7 +1338,9 @@
    (lambda (ch)
      (display (string-append "  " (tchan-name ch)
                              " : channel("
-                             (number->string (tchan-width ch)) ")"))
+                             (if (eq? (tchan-width ch) 'bool)
+                                 "bool"
+                                 (number->string (tchan-width ch))) ")"))
      (newline))
    (topo-channels topology))
   (display "Instances:")
