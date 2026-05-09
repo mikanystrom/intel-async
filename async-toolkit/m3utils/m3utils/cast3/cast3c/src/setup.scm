@@ -246,6 +246,7 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/env.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/generics.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-util.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/cast3-accessors.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-const.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-resolve.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-typecheck.scm"))

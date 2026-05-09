@@ -5,48 +5,10 @@
 ;; 0. S-expression node accessors
 ;; ===================================================================
 ;;
-;; Accessors for structured AST nodes processed in this file.
-;; These replace bare car/cdr on known node types, per
-;; coding-practices.tex.
-
-;; Generic tag accessor for any tagged S-expression node.
-;; (sexp-tag '(foo bar)) = (car '(foo bar)) = 'foo
-(define (sexp-tag node) (car node))
-
-;; Generic 2nd/3rd/4th/5th element accessors for tagged nodes:
-;;   (node-arg1 '(tag A B C)) = A = (cadr node)
-;;   (node-arg2 '(tag A B C)) = B = (caddr node)
-;;   (node-arg3 '(tag A B C)) = C = (cadddr node)
-;;   (node-arg4 '(tag A B C D)) = D = (car (cddddr node))
-;; Used when a node has positional fields.
-(define (node-arg1 n) (cadr n))
-(define (node-arg2 n) (caddr n))
-(define (node-arg3 n) (cadddr n))
-(define (node-arg4 n) (car (cddddr n)))
-
-;; Node children (everything after tag):
-;; (node-children '(tag A B C)) = (A B C) = (cdr node)
-(define (node-children n) (cdr n))
-
-;; Node rest after position 3: (tag a b c REST...)
-;; (node-rest3 n) = (cdddr n)
-(define (node-rest3 n) (cdddr n))
-
-;; type-def / type-opaque / const-def: (tag "Name" body)
-;; (get-def-name d) = (cadr d)
-(define (get-def-name d) (cadr d))
-;; (get-def-body d) = (caddr d)
-(define (get-def-body d) (caddr d))
-
-;; id node: (id name-or-sym)
-;; (get-id-name node) = (cadr node) for (id NAME)
-(define (get-id-name node) (cadr node))
-
-;; range node: (range lo hi)
-;; (get-range-lo r) = (cadr r) for (range LO hi)
-(define (get-range-lo r) (cadr r))
-;; (get-range-hi r) = (caddr r) for (range lo HI)
-(define (get-range-hi r) (caddr r))
+;; Defined in cast3-accessors.scm (loaded before this file).
+;; See cast3-accessors.scm for: sexp-tag, node-tag, node-arg1/2/3/4,
+;; node-children, node-rest3, get-def-name, get-def-body, get-id-name,
+;; get-range-lo, get-range-hi, and all type predicates.
 
 ;; ===================================================================
 ;; Type resolver — concretize type expressions

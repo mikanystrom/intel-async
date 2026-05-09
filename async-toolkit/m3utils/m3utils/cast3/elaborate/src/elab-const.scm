@@ -1,5 +1,5 @@
 ; elab-const.scm — Elaboration-time constant evaluation
-; Depends on: elab-util.scm, types.scm, env.scm
+; Depends on: cast3-accessors.scm, elab-util.scm, types.scm, env.scm
 ;; ===================================================================
 ;; Constant expression evaluator
 ;; ===================================================================
@@ -97,93 +97,15 @@
 ;;   (represents-type BASE ENCODING):
 ;;     (get-represents-encoding x)  ≡ (caddr x)
 
-;; --- Predicates ---
-
-(define (const-def? x)
-  (and (pair? x) (eq? (car x) 'const-def)))
-
-(define (type-def? x)
-  (and (pair? x) (eq? (car x) 'type-def)))
-
-(define (func-def? x)
-  (and (pair? x) (eq? (car x) 'func-def)))
-
-(define (module-node? x)
-  (and (pair? x) (eq? (car x) 'module)))
-
-(define (id? x)
-  (and (pair? x) (eq? (car x) 'id)))
-
-(define (formals-node? x)
-  (and (pair? x) (eq? (car x) 'formals)))
-
-(define (generic-node? x)
-  (and (pair? x) (memq (car x) '(generic-interface generic-module))))
-
-(define (type-opaque? x)
-  (and (pair? x) (eq? (car x) 'type-opaque)))
-
-(define (encoding-explicit? x)
-  (and (pair? x) (eq? (car x) 'encoding-explicit)))
-
-(define (represents-type? x)
-  (and (pair? x) (eq? (car x) 'represents-type)))
-
-;; --- Generic accessor ---
-
-(define (node-tag x) (car x))
-
-;; --- Field accessors ---
-
-(define (get-id-name x) (cadr x))
-
-(define (get-named-arg-val x) (caddr x))
-
-(define (get-enum-val-value x) (caddr x))
-
-(define (get-qualified-intf x) (cadr x))
-(define (get-qualified-member x) (caddr x))
-
-(define (get-inst-qualified-intf x) (cadr x))
-(define (get-inst-qualified-actuals x) (caddr x))
-(define (get-inst-qualified-member x) (cadddr x))
-
-(define (get-instantiated-intf x) (cadr x))
-(define (get-instantiated-actuals x) (caddr x))
-
-(define (get-member-access-base x) (cadr x))
-(define (get-member-access-field x) (caddr x))
-
-(define (get-const-def-name x) (cadr x))
-(define (get-const-def-expr x) (caddr x))
-
-(define (get-type-def-name x) (cadr x))
-(define (get-type-def-type x) (caddr x))
-
-(define (get-func-def-formals x) (caddr x))
-
-(define (get-formals-list x) (cdr x))
-
-(define (get-apply-proc x) (cadr x))
-(define (get-apply-actuals x) (cddr x))
-
-(define (get-bits-expr x) (cadr x))
-(define (get-bits-hi x) (caddr x))
-(define (get-bits-lo x) (cadddr x))
-
-(define (get-val-n x) (cadr x))
-(define (get-val-type x) (caddr x))
-
-(define (get-binop-lhs x) (cadr x))
-(define (get-binop-rhs x) (caddr x))
-
-(define (get-unop-arg x) (cadr x))
-
-(define (get-enum-type-vals x) (cdr x))
-
-(define (get-encoding-explicit-pairs x) (cdr x))
-
-(define (get-represents-encoding x) (caddr x))
+;; --- Predicates and accessors ---
+;; Defined in cast3-accessors.scm (loaded before this file).
+;; See cast3-accessors.scm for: node-tag, get-id-name, get-binop-lhs/rhs,
+;; get-unop-arg, get-member-access-base/field, get-const-def-name/expr,
+;; get-type-def-name/type, get-qualified-intf/member, get-bits-expr/hi/lo,
+;; get-apply-proc/actuals, get-val-n/type, get-named-arg-val,
+;; get-enum-val-value, get-enum-type-vals, get-encoding-explicit-pairs,
+;; get-represents-encoding, and all type predicates (const-def?, type-def?,
+;; func-def?, id?, module-node?, generic-node?, type-opaque?, etc.).
 
 ;; ===================================================================
 
