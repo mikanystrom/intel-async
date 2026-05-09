@@ -1,0 +1,7 @@
+(* Element type for generic stack: bits[32]. *)
+interface WordData;
+  type T = bits[32];
+end WordData.
+
+module WordData;
+begin end WordData.

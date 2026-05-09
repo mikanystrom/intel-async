@@ -1,0 +1,7 @@
+(* Element type: bits[16]. *)
+interface HalfType;
+  type T = bits[16];
+end HalfType.
+
+module HalfType;
+begin end HalfType.

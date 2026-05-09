@@ -1,0 +1,21 @@
+(* int[-50..50] — assign in range, print. *)
+interface IntRangeCheck;
+  type T <: process ();
+end IntRangeCheck.
+
+module IntRangeCheck;
+  reveal T = process
+    chp {
+      var x : int[-50..50];
+      begin
+        x := -50;
+        print(x);
+        x := 0;
+        print(x);
+        x := 50;
+        print(x)
+      end
+    }
+  end;
+begin
+end IntRangeCheck.

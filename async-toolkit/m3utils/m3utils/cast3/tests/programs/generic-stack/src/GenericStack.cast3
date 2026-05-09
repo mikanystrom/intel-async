@@ -1,0 +1,29 @@
+(* Generic stack with push/pop/top.
+   Push 5 values, pop and print all. *)
+interface Stack(Elem : interface);
+  type T <: process ();
+end Stack.
+
+module Stack;
+  reveal T = process
+    chp {
+      var data : array [0..7] of Elem.T;
+      var sp : nat[4];
+      begin
+        sp := 0;
+        (* push 10, 20, 30, 40, 50 *)
+        data[0] := 10; sp := 1;
+        data[1] := 20; sp := 2;
+        data[2] := 30; sp := 3;
+        data[3] := 40; sp := 4;
+        data[4] := 50; sp := 5;
+        (* pop and print all (LIFO: 50, 40, 30, 20, 10) *)
+        *[ sp > 0 ->
+           sp := sp - 1;
+           print(b2i(data[sp]))
+        ]
+      end
+    }
+  end;
+begin
+end Stack.

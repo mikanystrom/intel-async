@@ -1,0 +1,3 @@
+(* Derived interface: instantiate Stack with WordData. *)
+interface WordStack = Stack(WordData);
+end WordStack.

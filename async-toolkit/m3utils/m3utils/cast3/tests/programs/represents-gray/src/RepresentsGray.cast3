@@ -1,0 +1,38 @@
+(* Represents with gray encoding. Convert between ordinal and encoded. *)
+interface RepresentsGray;
+  type level = { off, low, mid, high };
+  type level_g = represents level as gray;
+  type T <: process ();
+end RepresentsGray.
+
+module RepresentsGray;
+  reveal T = process
+    chp {
+      var lv : level;
+      var eg : level_g;
+      begin
+        (* Gray code: 0→0, 1→1, 2→3, 3→2 *)
+        lv := level.off;
+        eg := rep(lv, level_g);
+        print(b2i(eg));
+        print(ord(abstract(eg)));
+
+        lv := level.low;
+        eg := rep(lv, level_g);
+        print(b2i(eg));
+        print(ord(abstract(eg)));
+
+        lv := level.mid;
+        eg := rep(lv, level_g);
+        print(b2i(eg));
+        print(ord(abstract(eg)));
+
+        lv := level.high;
+        eg := rep(lv, level_g);
+        print(b2i(eg));
+        print(ord(abstract(eg)))
+      end
+    }
+  end;
+begin
+end RepresentsGray.

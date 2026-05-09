@@ -1,0 +1,37 @@
+(* Record containing record containing array. 3 levels deep. *)
+interface Nested3Deep;
+  type T <: process ();
+end Nested3Deep.
+
+module Nested3Deep;
+  type inner = record
+    vals : array [0..1] of bits[8];
+  end;
+
+  type middle = record
+    tag : bits[8];
+    payload : inner;
+  end;
+
+  type outer = record
+    id : bits[8];
+    body : middle;
+  end;
+
+  reveal T = process
+    chp {
+      var o : outer;
+      begin
+        o.id := 7;
+        o.body.tag := 42;
+        o.body.payload.vals[0] := 100;
+        o.body.payload.vals[1] := 200;
+        print(b2i(o.id));
+        print(b2i(o.body.tag));
+        print(b2i(o.body.payload.vals[0]));
+        print(b2i(o.body.payload.vals[1]))
+      end
+    }
+  end;
+begin
+end Nested3Deep.

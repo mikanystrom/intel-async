@@ -1,0 +1,14 @@
+(* Top-level: use WordStack instance. *)
+interface StackTest;
+  type T <: process ();
+end StackTest.
+
+module StackTest;
+  import WordStack;
+  reveal T = process () =
+  subcells {
+    var s := new(WordStack.T());
+  }
+  end;
+begin
+end StackTest.

@@ -1,0 +1,29 @@
+(* Set iteration: iterate over set members using bitmask. *)
+interface SetIteration;
+  type color = { red, green, blue, yellow };
+  type T <: process ();
+end SetIteration.
+
+module SetIteration;
+  const warm = set of color { color.red, color.yellow };
+
+  reveal T = process
+    chp {
+      var s : set of color;
+      var i : nat[8];
+      begin
+        s := warm;
+        (* Iterate by checking each ordinal *)
+        i := 0;
+        *[ i < number(color) ->
+           [ val(i, color) in s ->
+               print(b2i(i))
+           [] else -> skip
+           ];
+           i := i + 1
+        ]
+      end
+    }
+  end;
+begin
+end SetIteration.

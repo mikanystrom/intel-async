@@ -1,0 +1,31 @@
+(* Generic FIFO buffer with depth parameter.
+   Fill and drain, print. *)
+interface GBuf(Depth : nat);
+  type T <: process ();
+end GBuf.
+
+module GBuf;
+  reveal T = process
+    chp {
+      var buf : array [0..Depth - 1] of bits[8];
+      var head : nat[8];
+      var tail : nat[8];
+      var count : nat[8];
+      begin
+        head := 0; tail := 0; count := 0;
+        (* enqueue 4 items: 11, 22, 33, 44 *)
+        buf[tail] := 11; tail := tail + 1; count := count + 1;
+        buf[tail] := 22; tail := tail + 1; count := count + 1;
+        buf[tail] := 33; tail := tail + 1; count := count + 1;
+        buf[tail] := 44; tail := tail + 1; count := count + 1;
+        (* dequeue and print all (FIFO: 11, 22, 33, 44) *)
+        *[ count > 0 ->
+           print(b2i(buf[head]));
+           head := head + 1;
+           count := count - 1
+        ]
+      end
+    }
+  end;
+begin
+end GBuf.

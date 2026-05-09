@@ -1,0 +1,41 @@
+(* Set operations: union, intersect, diff, subset, membership. *)
+interface SetOperations;
+  type fruit = { apple, banana, cherry, date, elderberry };
+  type T <: process ();
+end SetOperations.
+
+module SetOperations;
+  const tropics = set of fruit { fruit.banana, fruit.date };
+  const reds = set of fruit { fruit.apple, fruit.cherry };
+  const all5 = set of fruit { fruit.apple, fruit.banana, fruit.cherry,
+                                fruit.date, fruit.elderberry };
+
+  reveal T = process
+    chp {
+      var combined : set of fruit;
+      var overlap : set of fruit;
+      var diff : set of fruit;
+      begin
+        (* union: tropics + reds = {apple, banana, cherry, date} *)
+        combined := tropics + reds;
+        (* print membership: apple=1, banana=1, cherry=1, date=1, elderberry=0 *)
+        print(b2i(fruit.apple in combined));
+        print(b2i(fruit.banana in combined));
+        print(b2i(fruit.cherry in combined));
+        print(b2i(fruit.date in combined));
+        print(b2i(fruit.elderberry in combined));
+
+        (* intersect: tropics * reds = {} (empty) *)
+        overlap := tropics * reds;
+        print(b2i(fruit.apple in overlap));
+
+        (* diff: all5 - tropics = {apple, cherry, elderberry} *)
+        diff := all5 - tropics;
+        print(b2i(fruit.apple in diff));
+        print(b2i(fruit.banana in diff));
+        print(b2i(fruit.elderberry in diff))
+      end
+    }
+  end;
+begin
+end SetOperations.

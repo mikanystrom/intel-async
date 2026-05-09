@@ -1,0 +1,3 @@
+(* Derived interface: Pair(ByteType, HalfType). *)
+interface ByteHalf = Pair(ByteType, HalfType);
+end ByteHalf.

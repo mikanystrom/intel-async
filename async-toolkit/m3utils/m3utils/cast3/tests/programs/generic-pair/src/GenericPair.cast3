@@ -1,0 +1,10 @@
+(* Generic pair type. *)
+interface Pair(A : interface; B : interface);
+  type T = record
+    fst : A.T;
+    snd : B.T;
+  end;
+end Pair.
+
+module Pair;
+begin end Pair.

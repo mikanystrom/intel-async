@@ -1,0 +1,7 @@
+(* Element type: bits[8]. *)
+interface ByteType;
+  type T = bits[8];
+end ByteType.
+
+module ByteType;
+begin end ByteType.

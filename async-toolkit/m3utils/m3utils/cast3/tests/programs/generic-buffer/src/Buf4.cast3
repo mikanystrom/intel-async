@@ -1,0 +1,3 @@
+(* Derived interface: GBuf with Depth=4. *)
+interface Buf4 = GBuf(4);
+end Buf4.

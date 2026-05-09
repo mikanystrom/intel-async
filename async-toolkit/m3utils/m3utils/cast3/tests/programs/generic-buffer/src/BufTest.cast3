@@ -1,0 +1,14 @@
+(* Top-level: use Buf4 instance. *)
+interface BufTest;
+  type T <: process ();
+end BufTest.
+
+module BufTest;
+  import Buf4;
+  reveal T = process () =
+  subcells {
+    var b := new(Buf4.T());
+  }
+  end;
+begin
+end BufTest.

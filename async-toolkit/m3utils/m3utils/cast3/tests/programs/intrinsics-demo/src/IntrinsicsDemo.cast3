@@ -1,0 +1,39 @@
+(* Exercise bitsize, first, last, number, succ, pred, ord, val. *)
+interface IntrinsicsDemo;
+  type dir = { north, east, south, west };
+  type byte = bits[8];
+  type T <: process ();
+end IntrinsicsDemo.
+
+module IntrinsicsDemo;
+  reveal T = process
+    chp {
+      var d : dir;
+      begin
+        (* bitsize: byte = bits[8] = 8 bits *)
+        print(bitsize(byte));
+
+        (* first/last of dir: 0 and 3 *)
+        print(ord(first(dir)));
+        print(ord(last(dir)));
+
+        (* number of dir: 4 *)
+        print(number(dir));
+
+        (* succ/pred *)
+        d := dir.north;
+        d := succ(d);
+        print(ord(d));
+        d := pred(d);
+        print(ord(d));
+
+        (* ord/val round-trip *)
+        d := dir.south;
+        print(ord(d));
+        d := val(1, dir);
+        print(ord(d))
+      end
+    }
+  end;
+begin
+end IntrinsicsDemo.

@@ -1,0 +1,21 @@
+(* Instantiate Pair with (bits[8], bits[16]). Access fields, print. *)
+interface PairTest;
+  type T <: process ();
+end PairTest.
+
+module PairTest;
+  import ByteHalf;
+
+  reveal T = process
+    chp {
+      var p : ByteHalf.T;
+      begin
+        p.fst := 42;
+        p.snd := 1000;
+        print(b2i(p.fst));
+        print(b2i(p.snd))
+      end
+    }
+  end;
+begin
+end PairTest.

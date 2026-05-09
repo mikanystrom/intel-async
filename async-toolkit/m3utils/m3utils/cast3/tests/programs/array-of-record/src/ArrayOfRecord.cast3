@@ -1,0 +1,30 @@
+(* Array of records. Initialize each, print fields. *)
+interface ArrayOfRecord;
+  type T <: process ();
+end ArrayOfRecord.
+
+module ArrayOfRecord;
+  type point = record
+    x : bits[8];
+    y : bits[8];
+  end;
+
+  reveal T = process
+    chp {
+      var pts : array [0..2] of point;
+      var i : nat[8];
+      begin
+        pts[0].x := 1; pts[0].y := 2;
+        pts[1].x := 3; pts[1].y := 4;
+        pts[2].x := 5; pts[2].y := 6;
+        i := 0;
+        *[ i < 3 ->
+           print(b2i(pts[i].x));
+           print(b2i(pts[i].y));
+           i := i + 1
+        ]
+      end
+    }
+  end;
+begin
+end ArrayOfRecord.

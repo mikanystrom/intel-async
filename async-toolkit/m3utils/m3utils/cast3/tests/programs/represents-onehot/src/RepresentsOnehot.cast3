@@ -1,0 +1,35 @@
+(* Represents with one-hot encoding. Rep/abstract. Print encoded and decoded. *)
+interface RepresentsOnehot;
+  type state = { idle, run, done };
+  type state_oh = represents state as onehot;
+  type T <: process ();
+end RepresentsOnehot.
+
+module RepresentsOnehot;
+  reveal T = process
+    chp {
+      var s : state;
+      var e : state_oh;
+      begin
+        (* idle = ordinal 0, one-hot = 1 (bit 0) *)
+        s := state.idle;
+        e := rep(s, state_oh);
+        print(b2i(e));
+        print(ord(abstract(e)));
+
+        (* run = ordinal 1, one-hot = 2 (bit 1) *)
+        s := state.run;
+        e := rep(s, state_oh);
+        print(b2i(e));
+        print(ord(abstract(e)));
+
+        (* done = ordinal 2, one-hot = 4 (bit 2) *)
+        s := state.done;
+        e := rep(s, state_oh);
+        print(b2i(e));
+        print(ord(abstract(e)))
+      end
+    }
+  end;
+begin
+end RepresentsOnehot.

@@ -1,0 +1,21 @@
+(* nat[0..100] — assign in range, print. *)
+interface NatRangeCheck;
+  type T <: process ();
+end NatRangeCheck.
+
+module NatRangeCheck;
+  reveal T = process
+    chp {
+      var x : nat[0..100];
+      begin
+        x := 0;
+        print(b2i(x));
+        x := 50;
+        print(b2i(x));
+        x := 100;
+        print(b2i(x))
+      end
+    }
+  end;
+begin
+end NatRangeCheck.
