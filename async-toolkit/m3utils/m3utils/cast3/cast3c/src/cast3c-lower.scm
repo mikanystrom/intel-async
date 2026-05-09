@@ -638,19 +638,18 @@
     ((eq? (car stmt) 'parallel)
      (cons 'parallel (map chp3-lower-stmt (cdr stmt))))
 
-    ;; Loop/do: (loop body) or (do body) → (do (#t body)) or extract guards
-    ((memq (car stmt) '(do nondet-do loop))
+    ;; Loop/do: lower the body and extract guards.
+    ;; The elaborator wraps guards in (if ...) or (nondet-if ...);
+    ;; cspc expects (do guard1 guard2 ...) with bare-pair guards.
+    ((memq (car stmt) '(do nondet-do))
      (let ((body (chp3-lower-stmt (cadr stmt))))
        (cond
-         ((eq? body 'skip) 'skip)
-         ((and (pair? body) (eq? (car body) 'eval)
-               (pair? (cadr body)) (eq? (car (cadr body)) 'call-intrinsic))
-          'skip)
          ((and (pair? body) (eq? (car body) 'if))
           (cons 'do (cdr body)))
          ((and (pair? body) (eq? (car body) 'nondet-if))
           (cons 'nondet-do (cdr body)))
-         (else (list 'do (list #t body))))))
+         (else
+          (list (car stmt) (list #t body))))))
 
     ;; Sequential loop: idx string→symbol, recurse
     ((memq (car stmt) '(elab-loop sequential-loop))
