@@ -469,8 +469,44 @@
                                (if (null? rest) acc
                                    (fold (cdr rest) (list '| acc (car rest))))))))))))
 
-    ;; --- Default: recurse ---
-    (else (map chp3-lower-expr expr))))
+    ;; --- cspc-native expressions: recurse into children ---
+    ((memq (car expr) '(
+        ;; Identifiers and literals
+        id int-lit bool-lit string-lit qualified
+        ;; Arithmetic
+        + - * / % ** pow div mod neg pos
+        ;; Comparison
+        == != < > <= >= eq ne lt gt le ge
+        ;; Bitwise
+        & | ^ ~ not bit-and bit-or bit-xor bit-not
+        ;; Shift
+        << >> shl shr
+        ;; Logical
+        && || and or
+        ;; Channel ops
+        probe recv-expr peek-expr
+        ;; Conditional expression
+        cond-expr if-expr
+        ;; Array/record access
+        array-access array-slice
+        ;; Bit range
+        bits
+        ;; Type intrinsics handled upstream
+        log2 abs min max string
+        ;; Post-inc/dec as expressions
+        post-inc post-dec
+        ;; Reduction expressions
+        reduce-add reduce-mul reduce-or reduce-and reduce-xor
+        ;; Other cspc nodes
+        call-intrinsic eval field-access ident
+        ;; Elaborated nodes
+        ForceRange nondet
+        ))
+     (cons (car expr) (map chp3-lower-expr (cdr expr))))
+
+    ;; --- Default: error on unknown expression type ---
+    (else (error "chp3-lower-expr: unknown expression type"
+                 (if (pair? expr) (car expr) expr)))))
 
 
 ;; ===================================================================
@@ -703,8 +739,18 @@
     ((memq (car stmt) '(call call-lvalue apply))
      (list 'eval (chp3-lower-expr stmt)))
 
-    ;; Default: pass through
-    (else stmt)))
+    ;; cspc-native statements: recurse into children
+    ((memq (car stmt) '(wait assert print abort simple-if
+                        counted-loop var-decl var-decl-init var1
+                        ghost-seq-push ghost-seq-pop
+                        ghost-map-put ghost-set-add))
+     (cons (car stmt) (map (lambda (child)
+                             (if (pair? child) (chp3-lower-expr child) child))
+                           (cdr stmt))))
+
+    ;; Default: error on unknown statement type
+    (else (error "chp3-lower-stmt: unknown statement type"
+                 (if (pair? stmt) (car stmt) stmt)))))
 
 ;; ===================================================================
 ;; Alpha-renaming for nested block scopes (#65)
