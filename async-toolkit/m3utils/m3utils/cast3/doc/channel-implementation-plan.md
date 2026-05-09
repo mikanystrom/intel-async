@@ -34,6 +34,27 @@ The buffer is `REF ARRAY OF Elem.T`. Send does
 For FCSP, `WordArrayElem` provides `T = ARRAY OF Word.T`,
 `Copy = :=`, `Init = no-op`. This is already working.
 
+## Width and unbounded types
+
+`Type.Width` is `CARDINAL` and is used by FCSP for `NWords`
+computation and stored in `CspChannelRep.width`.  For CHP-3
+typed channels, `Width` is not used for buffer layout (the
+buffer is `Elem.T`, not `Word.T` arrays).
+
+For bounded types, `Width` is the bit width as usual.
+
+For unbounded types (nat, int), set `Width = -1`.  Since
+`Width` is declared as `CARDINAL` (unsigned), `-1` is a
+type error at compile time.  This means any attempt to
+instantiate a word-packed channel with an unbounded type
+is rejected by the M3 compiler immediately --- no runtime
+check needed.  This is the correct behavior: unbounded
+types must use `Elem.T = DynamicInt.T` with `Elem.Copy =
+Mpz.set`, not word packing.
+
+`Brand` should move from `Type` to `Elem` since `Elem`
+is the authority on what the channel carries.
+
 ## No pre-written Elem modules
 
 The codegen generates an Elem module for each port type it
