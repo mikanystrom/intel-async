@@ -7,17 +7,17 @@
 (load "cast3/elaborate/src/elaborate.scm")
 (load "cast3/elaborate/src/interp.scm")
 
-(elab-set-parser! "/Users/cast3dev/agent-b-work/async-toolkit/m3utils/m3utils/cast3/parse/ARM64_DARWIN/cast3fe")
+(elab-set-parser! (string-append (Env.Get "M3UTILS") "/cast3/parse/" *target* "/cast3fe"))
 (elab-set-search-path!
- '("/Users/cast3dev/agent-b-work/async-toolkit/m3utils/m3utils/cast3/designs/buf_pipeline"
-   "."))
+ (list (string-append (Env.Get "M3UTILS") "/cast3/designs/buf_pipeline")
+       "."))
 (set! *elab-errors* '())
 (set! *elab-parsed-files* '())
 (set! *elab-loading-files* '())
 
 (define (parse-and-elab path)
   (let* ((tmp "/tmp/test_buf_pipeline.sexp")
-         (cmd (string-append "cast3/parse/ARM64_DARWIN/cast3fe " path
+         (cmd (string-append "cast3/parse/" *target* "/cast3fe " path
                              " > " tmp " 2>/dev/null"))
          (ret (system cmd)))
     (if (= ret 0)

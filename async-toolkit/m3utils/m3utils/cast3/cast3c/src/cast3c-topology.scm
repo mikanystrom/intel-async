@@ -1812,7 +1812,7 @@
 
   (let* ((m3u (Env.Get "M3UTILS"))
          (cast3-root (if m3u (string-append m3u "/cast3") "."))
-         (parser (string-append cast3-root "/parse/ARM64_DARWIN/cast3fe")))
+         (parser (string-append cast3-root "/parse/" *target* "/cast3fe")))
 
     (elab-set-parser! parser)
     ;; Root file directory first, then user search path, then cwd.

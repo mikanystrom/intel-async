@@ -14,6 +14,28 @@
 
 (define *m3utils* (Env.Get "M3UTILS"))
 
+;; Detect build target platform: ARM64_DARWIN, AMD64_LINUX, etc.
+;; Uses TARGET env var if set, else detects from uname.
+(define *target*
+  (let ((env-target (Env.Get "TARGET")))
+    (if (and (string? env-target) (> (string-length env-target) 0))
+        env-target
+        (let* ((tmp-file (string-append *m3utils* "/.target-detect"))
+               (_  (system (string-append
+                            "echo $(uname -m)_$(uname -s) > " tmp-file)))
+               (raw (call-with-input-file tmp-file
+                      (lambda (p)
+                        (let loop ((acc '()))
+                          (let ((c (read-char p)))
+                            (if (or (eof-object? c) (char=? c #\newline))
+                                (list->string (reverse acc))
+                                (loop (cons c acc))))))))
+               (_ (system (string-append "rm -f " tmp-file))))
+          (cond ((string=? raw "arm64_Darwin")  "ARM64_DARWIN")
+                ((string=? raw "x86_64_Linux")  "AMD64_LINUX")
+                ((string=? raw "x86_64_Darwin") "AMD64_DARWIN")
+                (else "ARM64_DARWIN"))))))
+
 ;; Add cspc and cast3c source directories to load path
 (set! **scheme-load-path**
   (cons (string-append *m3utils* "/cast3/cast3c/src")
