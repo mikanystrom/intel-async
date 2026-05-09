@@ -770,6 +770,10 @@ PROCEDURE New(nm : TEXT; id, slack : CARDINAL) : T =
                    writerNil := WriterNil,
                    
                    data   := NEW(REF Buff, slack + 1)) DO
+      (* Pre-initialize buffer slots so Send/Recv never allocate. *)
+      FOR i := 0 TO slack DO
+        Elem.Init(res.data[i])
+      END;
       CspSim.RegisterEdge(res);
       RETURN res
     END

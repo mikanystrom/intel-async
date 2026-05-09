@@ -18,5 +18,6 @@ TYPE
 CONST Brand = "WordArray(" & Type.Brand & ")";
 
 PROCEDURE Copy(VAR dst : T; READONLY src : T);
+PROCEDURE Init(VAR x : T);
 
 END WordArrayElem.
