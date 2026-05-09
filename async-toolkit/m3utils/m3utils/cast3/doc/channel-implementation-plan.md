@@ -210,8 +210,25 @@ Steps 1-5 are done. Remaining:
 
 12. Run tests:
     - verify-minimips.sh (regression)
-    - tests/channels/ (positive and negative)
+    - tests/channels/ (comprehensive type tests, see below)
     - FCSP regression
+
+## Test suite
+
+Issue #91 specifies a comprehensive test suite in
+`tests/channels/` covering every type form through channels:
+scalars (bool, bits, nat, sbits, subranges, unbounded, nil),
+enums (ordinal, one-hot, gray, explicit), represents, sets,
+records (simple, nested, with arrays, with unbounded fields),
+arrays (of scalars, records, enums, 2D), deep nesting
+combinations (4+ levels), and generic instantiations (type
+params, value params, nested generics, combined params).
+
+Negative tests verify rejection of structurally non-identical
+port types.
+
+Each test is a self-contained sender/receiver/topology design.
+Tests are written FIRST; implementation must pass them.
 
 ## Risk
 
