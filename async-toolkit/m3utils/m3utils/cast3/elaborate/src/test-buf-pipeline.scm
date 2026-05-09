@@ -16,7 +16,9 @@
 (set! *elab-loading-files* '())
 
 (define (parse-and-elab path)
-  (let* ((tmp "/tmp/test_buf_pipeline.sexp")
+  (let* ((tmpdir (let ((t (Env.Get "TMPDIR")))
+                   (if (and (string? t) (> (string-length t) 0)) t "/tmp")))
+         (tmp (string-append tmpdir "/test_buf_pipeline.sexp"))
          (cmd (string-append "cast3/parse/" *target* "/cast3fe " path
                              " > " tmp " 2>/dev/null"))
          (ret (system cmd)))

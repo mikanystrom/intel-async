@@ -1454,7 +1454,10 @@
 (define (lint-file cast3-file parser-cmd)
   ;; Parse the file, run lint, print results
   (let* ((sexp (call-with-input-file
-                    (string-append "/tmp/lint-parse-"
+                    (string-append
+                     (let ((t (Env.Get "TMPDIR")))
+                       (if (and (string? t) (> (string-length t) 0)) t "/tmp"))
+                     "/lint-parse-"
                                    (number->string (random 100000))
                                    ".sexp")
                   (lambda (dummy)

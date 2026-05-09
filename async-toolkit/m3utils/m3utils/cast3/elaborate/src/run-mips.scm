@@ -326,10 +326,12 @@
 ;; ====================================================================
 
 (define (run-mips-on-hex hex-path)
-  (run-mips-on-hex-with-files
-    "/tmp/cast3c_mips_seq_parsed.sexp"
-    "/tmp/cast3c_mips_seq_elab.sexp"
-    hex-path))
+  (let ((tmpdir (let ((t (Env.Get "TMPDIR")))
+                  (if (and (string? t) (> (string-length t) 0)) t "/tmp"))))
+    (run-mips-on-hex-with-files
+      (string-append tmpdir "/cast3c_mips_seq_parsed.sexp")
+      (string-append tmpdir "/cast3c_mips_seq_elab.sexp")
+      hex-path)))
 
 (define (run-mips-on-hex-with-files parsed-file elab-file hex-path)
   (display "=== MiniMIPS End-to-End Test ===") (newline)
