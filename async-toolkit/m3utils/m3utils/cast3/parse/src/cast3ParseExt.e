@@ -372,29 +372,10 @@ PROCEDURE SignedWidth(lo, hi : INTEGER) : INTEGER =
   END SignedWidth;
 
 PROCEDURE EmitCall(lvText, args : TEXT) : TEXT =
-  VAR len := Text.Length(lvText); argTail : TEXT;
+  VAR argTail : TEXT;
   BEGIN
     IF Text.Empty(args) THEN argTail := ""
     ELSE argTail := " " & args END;
-    (* Match (id name) — simple function call *)
-    IF len >= 5 AND Text.Equal(Text.Sub(lvText, 0, 4), "(id ")
-       AND Text.GetChar(lvText, len - 1) = ')' THEN
-      RETURN "(apply " & lvText & argTail & ")"
-    END;
-    (* Match (member-access (id I) N) — qualified call *)
-    IF len >= 20 AND Text.Equal(Text.Sub(lvText, 0, 19), "(member-access (id ") THEN
-      VAR i := 19;
-      BEGIN
-        WHILE i < len AND Text.GetChar(lvText, i) # ')' DO INC(i) END;
-        IF i < len - 2 THEN
-          VAR intf := Text.Sub(lvText, 19, i - 19);
-              meth := Text.Sub(lvText, i + 2, len - i - 3);
-          BEGIN
-            RETURN "(call-qualified " & Q(intf) & " " & Q(meth) & argTail & ")"
-          END
-        END
-      END
-    END;
     RETURN "(apply " & lvText & argTail & ")"
   END EmitCall;
 

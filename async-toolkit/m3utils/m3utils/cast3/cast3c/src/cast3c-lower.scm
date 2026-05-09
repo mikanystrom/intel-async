@@ -4,7 +4,7 @@
 ;; Input:  CHP-3 AST from the elaborator (elab-resolve.scm output).
 ;;         Tags: assign, post-inc, post-dec, send, recv, if, nondet-if,
 ;;         do, nondet-do, loop, sequence, parallel, var1, block, chp,
-;;         call, call-qualified, apply, repl-sel, repl-det-sel,
+;;         call, apply, repl-sel, repl-det-sel,
 ;;         repl-nondet-sel, sequential-loop, parallel-loop, eval,
 ;;         skip, ghost-assign, pragma, func-def, type-def, const-def,
 ;;         procedure-skeleton, task-def, func-forward,
@@ -298,22 +298,21 @@
                                         (else (chp3-lower-expr callee))))))
             (cons tag (cons callee-node (map chp3-lower-expr (cddr expr)))))))))
 
-    ;; --- call-qualified: check proc-tbl ---
-    ((eq? (car expr) 'call-qualified)
-     (let* ((func-name (caddr expr))
-            (sym-name (string->symbol func-name))
-            (is-proc (and *the-proc-tbl*
-                          (not (eq? (*the-proc-tbl* 'retrieve sym-name)
-                                    '*hash-table-search-failed*))))
-            (tag (if is-proc 'proc-call 'apply))
-            (callee-node (if is-proc sym-name (list 'id sym-name))))
-       (cons tag (cons callee-node (map chp3-lower-expr (cdddr expr))))))
-
-    ;; --- apply: check proc-tbl for elaborator-converted calls ---
+    ;; --- apply: check proc-tbl for calls ---
+    ;; Handles (apply (id name) args) and (apply (member-access (id I) N) args).
+    ;; The parser emits member-access for qualified calls (Intf.proc);
+    ;; we extract the bare function name and look it up in proc-tbl.
     ((eq? (car expr) 'apply)
      (let* ((callee (cadr expr))
-            (name (if (and (pair? callee) (eq? (car callee) 'id))
-                      (cadr callee) #f))
+            (name (cond
+                    ((and (pair? callee) (eq? (car callee) 'id))
+                     (cadr callee))
+                    ((and (pair? callee) (eq? (car callee) 'member-access))
+                     (let ((field (caddr callee)))
+                       (cond ((string? field) (string->symbol field))
+                             ((symbol? field) field)
+                             (else #f))))
+                    (else #f)))
             (is-proc (and name *the-proc-tbl*
                           (not (eq? (*the-proc-tbl* 'retrieve name)
                                     '*hash-table-search-failed*)))))
@@ -714,7 +713,7 @@
                      (if body-node (map chp3-lower-stmt (cdr body-node)) '())))))
 
     ;; Statement-level call → (eval (apply ...))
-    ((memq (car stmt) '(call call-qualified call-lvalue apply))
+    ((memq (car stmt) '(call call-lvalue apply))
      (list 'eval (chp3-lower-expr stmt)))
 
     ;; Default: pass through
