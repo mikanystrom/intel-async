@@ -1,0 +1,36 @@
+(* Enum state machine: 3 states, 5 transitions *)
+interface EnumStateMachine;
+  type state = { IDLE, RUNNING, DONE };
+  type T <: process ();
+end EnumStateMachine.
+
+module EnumStateMachine;
+  reveal T = process
+    chp {
+      var s : state;
+      var step : nat;
+      var count : nat;
+      begin
+        s := state.IDLE;
+        step := 0;
+        count := 0;
+        *[ count < 5 ->
+          [
+            s = state.IDLE ->
+              s := state.RUNNING; step := 1
+          []
+            s = state.RUNNING ->
+              #[ step < 4 -> step := step + 1 ];
+              #[ step >= 4 -> s := state.DONE ]
+          []
+            s = state.DONE ->
+              s := state.IDLE
+          ];
+          count := count + 1;
+          print(ord(s))
+        ]
+      end
+    }
+  end;
+begin
+end EnumStateMachine.

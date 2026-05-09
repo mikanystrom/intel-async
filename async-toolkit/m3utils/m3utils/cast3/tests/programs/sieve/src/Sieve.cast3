@@ -1,0 +1,32 @@
+(* Sieve of Eratosthenes: primes up to 50 *)
+interface Sieve;
+  type T <: process ();
+end Sieve.
+
+module Sieve;
+  reveal T = process
+    chp {
+      var is_prime : array [0..50] of bool;
+      var i : nat;
+      var j : nat;
+      begin
+        (* Initialize all to true *)
+        i := 2;
+        *[ i <= 50 -> is_prime[i] := true; i := i + 1 ];
+        (* Sieve *)
+        i := 2;
+        *[ i * i <= 50 ->
+          #[ is_prime[i] = true ->
+            j := i * i;
+            *[ j <= 50 -> is_prime[j] := false; j := j + i ]
+          ];
+          i := i + 1
+        ];
+        (* Print primes *)
+        i := 2;
+        *[ i <= 50 -> #[ is_prime[i] = true -> print(i) ]; i := i + 1 ]
+      end
+    }
+  end;
+begin
+end Sieve.

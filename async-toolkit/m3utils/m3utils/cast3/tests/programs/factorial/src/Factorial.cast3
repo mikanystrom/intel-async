@@ -1,0 +1,21 @@
+(* Recursive factorial: factorial(10) *)
+interface Factorial;
+  type T <: process ();
+end Factorial.
+
+module Factorial;
+  reveal T = process
+    chp {
+      procedure factorial(-n : nat) : nat =
+      begin
+        #[ n <= 1 -> factorial := 1 ];
+        #[ n > 1 -> factorial := n * factorial(n - 1) ]
+      end factorial;
+
+      begin
+        print(factorial(10))
+      end
+    }
+  end;
+begin
+end Factorial.

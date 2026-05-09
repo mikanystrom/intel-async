@@ -1,30 +1,24 @@
-(* Record containing an array field. Fill array, access through record, print. *)
+(* Record with array field *)
 interface RecordOfArray;
+  type packet = record
+    data : array [0..3] of bits[8];
+    len : bits[4]
+  end;
   type T <: process ();
 end RecordOfArray.
 
 module RecordOfArray;
-  type row = record
-    tag : bits[8];
-    data : array [0..3] of bits[8];
-  end;
-
   reveal T = process
     chp {
-      var r : row;
-      var i : nat[8];
+      var p : packet;
       begin
-        r.tag := 99;
-        i := 0;
-        *[ i < 4 ->
-           r.data[i] := (i + 1) * 10;
-           i := i + 1
-        ];
-        print(b2i(r.tag));
-        print(b2i(r.data[0]));
-        print(b2i(r.data[1]));
-        print(b2i(r.data[2]));
-        print(b2i(r.data[3]))
+        p.data[0] := 10;
+        p.data[1] := 20;
+        p.data[2] := 30;
+        p.data[3] := 40;
+        p.len := 4;
+        print(p.data[0] + p.data[3]);
+        print(p.len)
       end
     }
   end;

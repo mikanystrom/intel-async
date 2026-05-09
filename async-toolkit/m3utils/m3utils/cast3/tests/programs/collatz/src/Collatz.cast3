@@ -1,0 +1,23 @@
+(* Collatz: count steps from 27 to 1 *)
+interface Collatz;
+  type T <: process ();
+end Collatz.
+
+module Collatz;
+  reveal T = process
+    chp {
+      var n : nat;
+      var steps : nat;
+      begin
+        n := 27; steps := 0;
+        *[ n # 1 ->
+          #[ n % 2 = 0 -> n := n / 2 ];
+          #[ n % 2 # 0 -> n := 3 * n + 1 ];
+          steps := steps + 1
+        ];
+        print(steps)
+      end
+    }
+  end;
+begin
+end Collatz.

@@ -1,0 +1,21 @@
+(* Recursive GCD: gcd(48, 18) *)
+interface GcdRecursive;
+  type T <: process ();
+end GcdRecursive.
+
+module GcdRecursive;
+  reveal T = process
+    chp {
+      procedure gcd(-a : nat; -b : nat) : nat =
+      begin
+        #[ b = 0 -> gcd := a ];
+        #[ b # 0 -> gcd := gcd(b, a % b) ]
+      end gcd;
+
+      begin
+        print(gcd(48, 18))
+      end
+    }
+  end;
+begin
+end GcdRecursive.

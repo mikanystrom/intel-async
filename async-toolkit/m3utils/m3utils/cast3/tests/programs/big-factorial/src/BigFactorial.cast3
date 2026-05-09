@@ -1,0 +1,19 @@
+(* Big factorial: factorial(20) with unbounded nat *)
+interface BigFactorial;
+  type T <: process ();
+end BigFactorial.
+
+module BigFactorial;
+  reveal T = process
+    chp {
+      var n : nat;
+      var f : nat;
+      begin
+        n := 20; f := 1;
+        *[ n > 1 -> f := f * n; n := n - 1 ];
+        print(f)
+      end
+    }
+  end;
+begin
+end BigFactorial.

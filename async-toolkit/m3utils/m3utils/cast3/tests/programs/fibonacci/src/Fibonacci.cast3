@@ -1,0 +1,21 @@
+(* Recursive fibonacci: fib(15) *)
+interface Fibonacci;
+  type T <: process ();
+end Fibonacci.
+
+module Fibonacci;
+  reveal T = process
+    chp {
+      procedure fib(-n : nat) : nat =
+      begin
+        #[ n <= 1 -> fib := n ];
+        #[ n > 1 -> fib := fib(n - 1) + fib(n - 2) ]
+      end fib;
+
+      begin
+        print(fib(15))
+      end
+    }
+  end;
+begin
+end Fibonacci.
