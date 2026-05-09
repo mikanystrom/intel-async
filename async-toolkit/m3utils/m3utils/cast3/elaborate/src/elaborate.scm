@@ -562,6 +562,18 @@
                                           concrete-str "->" abstract-str)
                            item)))
 
+                      ;; Module body: executable code from begin..end.
+                      ;; Resolve names, then execute via interp-stmt.
+                      ;; Channel operations are fatal (no processes running).
+                      ((module-body)
+                       (let ((resolved (resolve-expr (cadr item) mod-env)))
+                         ;; Execute the module body statements
+                         (interp-stmt resolved mod-env '() '())
+                         ;; Preserve in flat-design for the compiler
+                         (set! externals
+                               (cons `(module-body ,mod-name ,resolved)
+                                     externals))))
+
                       ;; exports, import, from-import etc. are handled
                       ;; above or are structural nodes — pass through.
                       (else #f))))
