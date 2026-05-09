@@ -1,0 +1,19 @@
+(* Receive enum values and print their ordinals. *)
+interface ChanEnumReceiver;
+  type T <: process (-X : port ChanEnumTypes.color);
+end ChanEnumReceiver.
+
+module ChanEnumReceiver;
+  import ChanEnumTypes;
+
+  reveal T = process
+    chp {
+      var v : ChanEnumTypes.color;
+      begin
+        X ? v; print(ord(v));
+        X ? v; print(ord(v))
+      end
+    }
+  end;
+begin
+end ChanEnumReceiver.

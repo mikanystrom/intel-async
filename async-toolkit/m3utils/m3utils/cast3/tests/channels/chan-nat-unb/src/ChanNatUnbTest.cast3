@@ -1,0 +1,18 @@
+(* Test: nat (unbounded) channel. Expected output: 42 1000000 *)
+interface ChanNatUnbTest;
+  type T <: process ();
+end ChanNatUnbTest.
+
+module ChanNatUnbTest;
+  import ChanNatUnbSender;
+  import ChanNatUnbReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(32));
+    var s := new(ChanNatUnbSender.T(c));
+    var r := new(ChanNatUnbReceiver.T(c));
+  }
+  end;
+begin
+end ChanNatUnbTest.

@@ -1,0 +1,5 @@
+(* Shared type definition for enum-repr channel test. *)
+interface ChanEnumReprTypes;
+  type status_enum = { OK, ERR, BUSY };
+  type status = represents status_enum as { status_enum.OK = 0, status_enum.ERR = 5, status_enum.BUSY = 10 };
+end ChanEnumReprTypes.

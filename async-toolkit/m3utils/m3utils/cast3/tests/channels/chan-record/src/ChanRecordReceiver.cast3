@@ -11,8 +11,8 @@ module ChanRecordReceiver;
       var p : ChanRecordTypes.pair;
       begin
         X ? p;
-        print(p::x);
-        print(p::y)
+        print(p.x);
+        print(p.y)
       end
     }
   end;

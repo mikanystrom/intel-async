@@ -1,0 +1,18 @@
+(* Test: enum channel. Expected output: 0 2 *)
+interface ChanEnumTest;
+  type T <: process ();
+end ChanEnumTest.
+
+module ChanEnumTest;
+  import ChanEnumSender;
+  import ChanEnumReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(2));
+    var s := new(ChanEnumSender.T(c));
+    var r := new(ChanEnumReceiver.T(c));
+  }
+  end;
+begin
+end ChanEnumTest.

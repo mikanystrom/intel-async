@@ -1,0 +1,18 @@
+(* Test: bits[64] channel. Expected output: 42 0 *)
+interface ChanBits64Test;
+  type T <: process ();
+end ChanBits64Test.
+
+module ChanBits64Test;
+  import ChanBits64Sender;
+  import ChanBits64Receiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(64));
+    var s := new(ChanBits64Sender.T(c));
+    var r := new(ChanBits64Receiver.T(c));
+  }
+  end;
+begin
+end ChanBits64Test.

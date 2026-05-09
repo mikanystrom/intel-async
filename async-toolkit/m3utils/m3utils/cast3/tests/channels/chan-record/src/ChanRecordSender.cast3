@@ -10,8 +10,8 @@ module ChanRecordSender;
     chp {
       var p : ChanRecordTypes.pair;
       begin
-        p::x := 10;
-        p::y := 20;
+        p.x := 10;
+        p.y := 20;
         X ! p
       end
     }

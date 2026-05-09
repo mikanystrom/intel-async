@@ -1,0 +1,17 @@
+(* Send a set value on a channel. *)
+interface ChanSetSender;
+  type T <: process (+X : port ChanSetTypes.rgb_set);
+end ChanSetSender.
+
+module ChanSetSender;
+  import ChanSetTypes;
+
+  reveal T = process
+    chp {
+      begin
+        X ! set of ChanSetTypes.rgb { ChanSetTypes.R, ChanSetTypes.B }
+      end
+    }
+  end;
+begin
+end ChanSetSender.

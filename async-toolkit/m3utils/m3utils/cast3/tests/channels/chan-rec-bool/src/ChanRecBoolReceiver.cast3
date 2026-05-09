@@ -1,0 +1,20 @@
+(* Receive a record with a bool field and print its fields. *)
+interface ChanRecBoolReceiver;
+  type T <: process (-X : port ChanRecBoolTypes.flagged);
+end ChanRecBoolReceiver.
+
+module ChanRecBoolReceiver;
+  import ChanRecBoolTypes;
+
+  reveal T = process
+    chp {
+      var r : ChanRecBoolTypes.flagged;
+      begin
+        X ? r;
+        print(r.value);
+        print(b2i(r.flag))
+      end
+    }
+  end;
+begin
+end ChanRecBoolReceiver.

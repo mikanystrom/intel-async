@@ -1,0 +1,18 @@
+(* Test: nat[0..100] channel. Expected output: 0 99 *)
+interface ChanNatRangeTest;
+  type T <: process ();
+end ChanNatRangeTest.
+
+module ChanNatRangeTest;
+  import ChanNatRangeSender;
+  import ChanNatRangeReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(7));
+    var s := new(ChanNatRangeSender.T(c));
+    var r := new(ChanNatRangeReceiver.T(c));
+  }
+  end;
+begin
+end ChanNatRangeTest.

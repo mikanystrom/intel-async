@@ -1,0 +1,4 @@
+(* Shared type definition for record-with-bool channel test. *)
+interface ChanRecBoolTypes;
+  type flagged = record value : bits[8]; flag : bool end;
+end ChanRecBoolTypes.

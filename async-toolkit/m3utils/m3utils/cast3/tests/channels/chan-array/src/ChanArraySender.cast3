@@ -1,0 +1,21 @@
+(* Send an array on a channel. *)
+interface ChanArraySender;
+  type T <: process (+X : port ChanArrayTypes.vec3);
+end ChanArraySender.
+
+module ChanArraySender;
+  import ChanArrayTypes;
+
+  reveal T = process
+    chp {
+      var v : ChanArrayTypes.vec3;
+      begin
+        v[0] := 10;
+        v[1] := 20;
+        v[2] := 30;
+        X ! v
+      end
+    }
+  end;
+begin
+end ChanArraySender.

@@ -1,0 +1,17 @@
+interface ErrChanRecordFieldReceiver;
+  type B = record x : bits[16] end;
+  type T <: process (-X : port B);
+end ErrChanRecordFieldReceiver.
+
+module ErrChanRecordFieldReceiver;
+  reveal T = process
+    chp {
+      var r : B;
+      begin
+        X ? r;
+        print(r.x)
+      end
+    }
+  end;
+begin
+end ErrChanRecordFieldReceiver.

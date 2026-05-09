@@ -1,0 +1,19 @@
+(* ERROR TEST: record A (bits[8] field) connected to record B (bits[16] field).
+   Must be rejected: different field types are not structurally identical. *)
+interface ErrChanRecordFieldTest;
+  type T <: process ();
+end ErrChanRecordFieldTest.
+
+module ErrChanRecordFieldTest;
+  import ErrChanRecordFieldSender;
+  import ErrChanRecordFieldReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(8));
+    var s := new(ErrChanRecordFieldSender.T(c));
+    var r := new(ErrChanRecordFieldReceiver.T(c));
+  }
+  end;
+begin
+end ErrChanRecordFieldTest.

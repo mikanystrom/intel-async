@@ -1,0 +1,4 @@
+(* Shared type definition for array channel test. *)
+interface ChanArrayTypes;
+  type vec3 = array [0..2] of bits[8];
+end ChanArrayTypes.

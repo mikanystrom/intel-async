@@ -1,0 +1,12 @@
+(* ERROR TEST: sender has bits[8], receiver has bits[16].
+   Port types are not structurally identical. Must be rejected. *)
+interface ErrChanWidthSender;
+  type T <: process (+X : port bits[8]);
+end ErrChanWidthSender.
+
+module ErrChanWidthSender;
+  reveal T = process
+    chp { begin X ! 42 end }
+  end;
+begin
+end ErrChanWidthSender.

@@ -1,0 +1,17 @@
+(* Receive sbits[16] values and print them. *)
+interface ChanSbitsReceiver;
+  type T <: process (-X : port sbits[16]);
+end ChanSbitsReceiver.
+
+module ChanSbitsReceiver;
+  reveal T = process
+    chp {
+      var v : sbits[16];
+      begin
+        X ? v; print(v);
+        X ? v; print(v)
+      end
+    }
+  end;
+begin
+end ChanSbitsReceiver.

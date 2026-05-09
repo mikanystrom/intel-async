@@ -1,0 +1,19 @@
+(* ERROR TEST: bits[8] port connected to bits[16] port.
+   Must be rejected: different widths are not structurally identical. *)
+interface ErrChanWidthTest;
+  type T <: process ();
+end ErrChanWidthTest.
+
+module ErrChanWidthTest;
+  import ErrChanWidthSender;
+  import ErrChanWidthReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(8));
+    var s := new(ErrChanWidthSender.T(c));
+    var r := new(ErrChanWidthReceiver.T(c));
+  }
+  end;
+begin
+end ErrChanWidthTest.

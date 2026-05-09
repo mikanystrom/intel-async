@@ -1,0 +1,20 @@
+(* Receive a nested record and print its fields. *)
+interface ChanRecNestedReceiver;
+  type T <: process (-X : port ChanRecNestedTypes.outer);
+end ChanRecNestedReceiver.
+
+module ChanRecNestedReceiver;
+  import ChanRecNestedTypes;
+
+  reveal T = process
+    chp {
+      var r : ChanRecNestedTypes.outer;
+      begin
+        X ? r;
+        print(r.x.a);
+        print(r.y)
+      end
+    }
+  end;
+begin
+end ChanRecNestedReceiver.

@@ -1,0 +1,11 @@
+(* Send sbits[16] values on a channel. *)
+interface ChanSbitsSender;
+  type T <: process (+X : port sbits[16]);
+end ChanSbitsSender.
+
+module ChanSbitsSender;
+  reveal T = process
+    chp { begin X ! 100; X ! 0 end }
+  end;
+begin
+end ChanSbitsSender.

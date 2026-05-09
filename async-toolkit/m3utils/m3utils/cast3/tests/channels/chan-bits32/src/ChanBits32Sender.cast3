@@ -1,0 +1,11 @@
+(* Send bits[32] values on a channel. *)
+interface ChanBits32Sender;
+  type T <: process (+X : port bits[32]);
+end ChanBits32Sender.
+
+module ChanBits32Sender;
+  reveal T = process
+    chp { begin X ! 1000000; X ! 4294967295 end }
+  end;
+begin
+end ChanBits32Sender.

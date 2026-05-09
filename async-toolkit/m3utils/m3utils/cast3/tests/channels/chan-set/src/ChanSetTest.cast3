@@ -1,0 +1,18 @@
+(* Test: set channel. Expected output: 5 *)
+interface ChanSetTest;
+  type T <: process ();
+end ChanSetTest.
+
+module ChanSetTest;
+  import ChanSetSender;
+  import ChanSetReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(3));
+    var s := new(ChanSetSender.T(c));
+    var r := new(ChanSetReceiver.T(c));
+  }
+  end;
+begin
+end ChanSetTest.

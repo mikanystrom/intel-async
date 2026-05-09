@@ -1,0 +1,18 @@
+(* Test: bits[32] channel. Expected output: 1000000 4294967295 *)
+interface ChanBits32Test;
+  type T <: process ();
+end ChanBits32Test.
+
+module ChanBits32Test;
+  import ChanBits32Sender;
+  import ChanBits32Receiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(32));
+    var s := new(ChanBits32Sender.T(c));
+    var r := new(ChanBits32Receiver.T(c));
+  }
+  end;
+begin
+end ChanBits32Test.

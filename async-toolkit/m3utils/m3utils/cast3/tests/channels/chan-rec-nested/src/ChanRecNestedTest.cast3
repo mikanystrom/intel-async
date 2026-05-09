@@ -1,0 +1,18 @@
+(* Test: nested record channel. Expected output: 10 20 *)
+interface ChanRecNestedTest;
+  type T <: process ();
+end ChanRecNestedTest.
+
+module ChanRecNestedTest;
+  import ChanRecNestedSender;
+  import ChanRecNestedReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(16));
+    var s := new(ChanRecNestedSender.T(c));
+    var r := new(ChanRecNestedReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecNestedTest.

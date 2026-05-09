@@ -1,0 +1,5 @@
+(* Shared type definition for set channel test. *)
+interface ChanSetTypes;
+  type rgb = { R, G, B };
+  type rgb_set = set of rgb;
+end ChanSetTypes.

@@ -1,0 +1,18 @@
+(* Test: array channel. Expected output: 10 20 30 *)
+interface ChanArrayTest;
+  type T <: process ();
+end ChanArrayTest.
+
+module ChanArrayTest;
+  import ChanArraySender;
+  import ChanArrayReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(24));
+    var s := new(ChanArraySender.T(c));
+    var r := new(ChanArrayReceiver.T(c));
+  }
+  end;
+begin
+end ChanArrayTest.

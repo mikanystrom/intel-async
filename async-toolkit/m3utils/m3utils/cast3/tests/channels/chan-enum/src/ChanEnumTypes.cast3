@@ -1,0 +1,4 @@
+(* Shared type definition for enum channel test. *)
+interface ChanEnumTypes;
+  type color = { RED, GREEN, BLUE };
+end ChanEnumTypes.

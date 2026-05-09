@@ -1,0 +1,18 @@
+(* Send represents values on a channel. *)
+interface ChanEnumReprSender;
+  type T <: process (+X : port ChanEnumReprTypes.status);
+end ChanEnumReprSender.
+
+module ChanEnumReprSender;
+  import ChanEnumReprTypes;
+
+  reveal T = process
+    chp {
+      begin
+        X ! rep(ChanEnumReprTypes.OK, ChanEnumReprTypes.status);
+        X ! rep(ChanEnumReprTypes.BUSY, ChanEnumReprTypes.status)
+      end
+    }
+  end;
+begin
+end ChanEnumReprSender.

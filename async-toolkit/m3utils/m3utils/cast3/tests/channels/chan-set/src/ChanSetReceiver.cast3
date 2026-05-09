@@ -1,0 +1,19 @@
+(* Receive a set value and print its bitmask. *)
+interface ChanSetReceiver;
+  type T <: process (-X : port ChanSetTypes.rgb_set);
+end ChanSetReceiver.
+
+module ChanSetReceiver;
+  import ChanSetTypes;
+
+  reveal T = process
+    chp {
+      var s : ChanSetTypes.rgb_set;
+      begin
+        X ? s;
+        print(s)
+      end
+    }
+  end;
+begin
+end ChanSetReceiver.

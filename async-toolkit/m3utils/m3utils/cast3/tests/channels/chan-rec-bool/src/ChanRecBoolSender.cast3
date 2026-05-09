@@ -1,0 +1,20 @@
+(* Send a record with a bool field on a channel. *)
+interface ChanRecBoolSender;
+  type T <: process (+X : port ChanRecBoolTypes.flagged);
+end ChanRecBoolSender.
+
+module ChanRecBoolSender;
+  import ChanRecBoolTypes;
+
+  reveal T = process
+    chp {
+      var r : ChanRecBoolTypes.flagged;
+      begin
+        r.value := 42;
+        r.flag := true;
+        X ! r
+      end
+    }
+  end;
+begin
+end ChanRecBoolSender.

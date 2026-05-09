@@ -1,0 +1,20 @@
+(* Send a nested record on a channel. *)
+interface ChanRecNestedSender;
+  type T <: process (+X : port ChanRecNestedTypes.outer);
+end ChanRecNestedSender.
+
+module ChanRecNestedSender;
+  import ChanRecNestedTypes;
+
+  reveal T = process
+    chp {
+      var r : ChanRecNestedTypes.outer;
+      begin
+        r.x.a := 10;
+        r.y := 20;
+        X ! r
+      end
+    }
+  end;
+begin
+end ChanRecNestedSender.

@@ -1,0 +1,18 @@
+(* Test: sbits[16] channel. Expected output: 100 0 *)
+interface ChanSbitsTest;
+  type T <: process ();
+end ChanSbitsTest.
+
+module ChanSbitsTest;
+  import ChanSbitsSender;
+  import ChanSbitsReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(16));
+    var s := new(ChanSbitsSender.T(c));
+    var r := new(ChanSbitsReceiver.T(c));
+  }
+  end;
+begin
+end ChanSbitsTest.

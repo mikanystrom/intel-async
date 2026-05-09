@@ -1,0 +1,17 @@
+(* Receive bits[64] values and print them. *)
+interface ChanBits64Receiver;
+  type T <: process (-X : port bits[64]);
+end ChanBits64Receiver.
+
+module ChanBits64Receiver;
+  reveal T = process
+    chp {
+      var v : bits[64];
+      begin
+        X ? v; print(v);
+        X ? v; print(v)
+      end
+    }
+  end;
+begin
+end ChanBits64Receiver.

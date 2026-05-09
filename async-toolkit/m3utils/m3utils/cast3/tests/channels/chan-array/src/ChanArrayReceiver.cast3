@@ -1,0 +1,21 @@
+(* Receive an array and print its elements. *)
+interface ChanArrayReceiver;
+  type T <: process (-X : port ChanArrayTypes.vec3);
+end ChanArrayReceiver.
+
+module ChanArrayReceiver;
+  import ChanArrayTypes;
+
+  reveal T = process
+    chp {
+      var a : ChanArrayTypes.vec3;
+      begin
+        X ? a;
+        print(a[0]);
+        print(a[1]);
+        print(a[2])
+      end
+    }
+  end;
+begin
+end ChanArrayReceiver.

@@ -1,0 +1,19 @@
+(* ERROR TEST: sender record has bits[8] field, receiver has bits[16].
+   Port types are not structurally identical. Must be rejected. *)
+interface ErrChanRecordFieldSender;
+  type A = record x : bits[8] end;
+  type T <: process (+X : port A);
+end ErrChanRecordFieldSender.
+
+module ErrChanRecordFieldSender;
+  reveal T = process
+    chp {
+      var r : A;
+      begin
+        r.x := 42;
+        X ! r
+      end
+    }
+  end;
+begin
+end ErrChanRecordFieldSender.

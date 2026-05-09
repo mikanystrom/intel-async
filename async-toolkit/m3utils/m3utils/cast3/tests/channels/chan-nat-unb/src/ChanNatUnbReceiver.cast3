@@ -1,0 +1,17 @@
+(* Receive nat values and print them. *)
+interface ChanNatUnbReceiver;
+  type T <: process (-X : port nat);
+end ChanNatUnbReceiver.
+
+module ChanNatUnbReceiver;
+  reveal T = process
+    chp {
+      var v : nat;
+      begin
+        X ? v; print(v);
+        X ? v; print(v)
+      end
+    }
+  end;
+begin
+end ChanNatUnbReceiver.

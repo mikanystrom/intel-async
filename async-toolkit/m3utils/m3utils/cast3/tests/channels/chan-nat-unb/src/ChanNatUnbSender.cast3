@@ -1,0 +1,11 @@
+(* Send nat values on a channel. *)
+interface ChanNatUnbSender;
+  type T <: process (+X : port nat);
+end ChanNatUnbSender.
+
+module ChanNatUnbSender;
+  reveal T = process
+    chp { begin X ! 42; X ! 1000000 end }
+  end;
+begin
+end ChanNatUnbSender.

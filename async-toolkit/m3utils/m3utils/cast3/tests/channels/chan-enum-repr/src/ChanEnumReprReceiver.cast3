@@ -1,0 +1,19 @@
+(* Receive represents values and print their encodings. *)
+interface ChanEnumReprReceiver;
+  type T <: process (-X : port ChanEnumReprTypes.status);
+end ChanEnumReprReceiver.
+
+module ChanEnumReprReceiver;
+  import ChanEnumReprTypes;
+
+  reveal T = process
+    chp {
+      var v : ChanEnumReprTypes.status;
+      begin
+        X ? v; print(v);
+        X ? v; print(v)
+      end
+    }
+  end;
+begin
+end ChanEnumReprReceiver.

@@ -1,0 +1,18 @@
+(* Test: record-with-bool channel. Expected output: 42 1 *)
+interface ChanRecBoolTest;
+  type T <: process ();
+end ChanRecBoolTest.
+
+module ChanRecBoolTest;
+  import ChanRecBoolSender;
+  import ChanRecBoolReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(9));
+    var s := new(ChanRecBoolSender.T(c));
+    var r := new(ChanRecBoolReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecBoolTest.

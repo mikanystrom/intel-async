@@ -1,0 +1,18 @@
+(* Send enum values on a channel. *)
+interface ChanEnumSender;
+  type T <: process (+X : port ChanEnumTypes.color);
+end ChanEnumSender.
+
+module ChanEnumSender;
+  import ChanEnumTypes;
+
+  reveal T = process
+    chp {
+      begin
+        X ! ChanEnumTypes.RED;
+        X ! ChanEnumTypes.BLUE
+      end
+    }
+  end;
+begin
+end ChanEnumSender.

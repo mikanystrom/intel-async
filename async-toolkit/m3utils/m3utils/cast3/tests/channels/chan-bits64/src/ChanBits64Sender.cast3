@@ -1,0 +1,11 @@
+(* Send bits[64] values on a channel. *)
+interface ChanBits64Sender;
+  type T <: process (+X : port bits[64]);
+end ChanBits64Sender.
+
+module ChanBits64Sender;
+  reveal T = process
+    chp { begin X ! 42; X ! 0 end }
+  end;
+begin
+end ChanBits64Sender.
