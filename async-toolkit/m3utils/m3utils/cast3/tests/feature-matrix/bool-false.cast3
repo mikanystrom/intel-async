@@ -1,0 +1,13 @@
+(* bool-false: print b2i of false *)
+interface BoolFalse;
+  type T <: process (+R : port nat);
+end BoolFalse.
+
+module BoolFalse;
+  reveal T = process
+    chp {
+      print(b2i(false));
+      R!0
+    }
+  end;
+begin end BoolFalse.

@@ -1,0 +1,13 @@
+(* b2i-false: bool-to-int conversion of false *)
+interface B2iFalse;
+  type T <: process (+R : port nat);
+end B2iFalse.
+
+module B2iFalse;
+  reveal T = process
+    chp {
+      print(b2i(false));
+      R!0
+    }
+  end;
+begin end B2iFalse.

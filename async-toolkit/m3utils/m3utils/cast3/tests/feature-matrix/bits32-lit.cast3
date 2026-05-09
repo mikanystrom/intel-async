@@ -1,0 +1,17 @@
+(* bits32-lit: assign and print a bits[32] literal *)
+interface Bits32Lit;
+  type T <: process (+R : port nat);
+end Bits32Lit.
+
+module Bits32Lit;
+  reveal T = process
+    chp {
+      var x : bits[32];
+    begin
+      x := 1000000;
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end Bits32Lit.

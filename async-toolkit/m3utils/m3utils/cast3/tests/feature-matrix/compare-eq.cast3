@@ -1,0 +1,13 @@
+(* compare-eq: equality comparison *)
+interface CompareEq;
+  type T <: process (+R : port nat);
+end CompareEq.
+
+module CompareEq;
+  reveal T = process
+    chp {
+      print(b2i(3 = 3));
+      R!0
+    }
+  end;
+begin end CompareEq.

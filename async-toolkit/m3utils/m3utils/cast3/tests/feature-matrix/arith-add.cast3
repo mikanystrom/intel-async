@@ -1,0 +1,13 @@
+(* arith-add: addition operator *)
+interface ArithAdd;
+  type T <: process (+R : port nat);
+end ArithAdd.
+
+module ArithAdd;
+  reveal T = process
+    chp {
+      print(3 + 4);
+      R!0
+    }
+  end;
+begin end ArithAdd.

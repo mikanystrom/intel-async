@@ -1,0 +1,13 @@
+(* bitwise-or: bitwise OR operator *)
+interface BitwiseOr;
+  type T <: process (+R : port nat);
+end BitwiseOr.
+
+module BitwiseOr;
+  reveal T = process
+    chp {
+      print(8 | 3);
+      R!0
+    }
+  end;
+begin end BitwiseOr.

@@ -1,0 +1,17 @@
+(* nat-unbounded: assign and print an unbounded nat value *)
+interface NatUnbounded;
+  type T <: process (+R : port nat);
+end NatUnbounded.
+
+module NatUnbounded;
+  reveal T = process
+    chp {
+      var x : nat;
+    begin
+      x := 999999;
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end NatUnbounded.

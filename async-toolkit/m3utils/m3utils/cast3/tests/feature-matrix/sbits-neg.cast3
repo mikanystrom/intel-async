@@ -1,0 +1,17 @@
+(* sbits-neg: assign and print a negative sbits[8] value *)
+interface SbitsNeg;
+  type T <: process (+R : port nat);
+end SbitsNeg.
+
+module SbitsNeg;
+  reveal T = process
+    chp {
+      var x : sbits[8];
+    begin
+      x := -1;
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end SbitsNeg.

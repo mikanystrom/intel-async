@@ -1,0 +1,13 @@
+(* bitwise-and: bitwise AND operator *)
+interface BitwiseAnd;
+  type T <: process (+R : port nat);
+end BitwiseAnd.
+
+module BitwiseAnd;
+  reveal T = process
+    chp {
+      print(15 & 3);
+      R!0
+    }
+  end;
+begin end BitwiseAnd.

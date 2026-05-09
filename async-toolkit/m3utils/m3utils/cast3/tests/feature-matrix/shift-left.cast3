@@ -1,0 +1,13 @@
+(* shift-left: left shift operator *)
+interface ShiftLeft;
+  type T <: process (+R : port nat);
+end ShiftLeft.
+
+module ShiftLeft;
+  reveal T = process
+    chp {
+      print(1 << 4);
+      R!0
+    }
+  end;
+begin end ShiftLeft.

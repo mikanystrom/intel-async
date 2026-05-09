@@ -1,0 +1,18 @@
+(* while-basic: do-loop counting down to zero *)
+interface WhileBasic;
+  type T <: process (+R : port nat);
+end WhileBasic.
+
+module WhileBasic;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 3;
+        *[ x > 0 -> x := x - 1 ];
+        print(x);
+        R!0
+      end
+    }
+  end;
+begin end WhileBasic.

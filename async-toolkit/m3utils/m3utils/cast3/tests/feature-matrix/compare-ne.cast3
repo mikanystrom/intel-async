@@ -1,0 +1,13 @@
+(* compare-ne: not-equal comparison *)
+interface CompareNe;
+  type T <: process (+R : port nat);
+end CompareNe.
+
+module CompareNe;
+  reveal T = process
+    chp {
+      print(b2i(3 # 4));
+      R!0
+    }
+  end;
+begin end CompareNe.

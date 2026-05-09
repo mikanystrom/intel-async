@@ -1,0 +1,18 @@
+(* post-inc: post-increment operator *)
+interface PostInc;
+  type T <: process (+R : port nat);
+end PostInc.
+
+module PostInc;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        x++;
+        print(x);
+        R!0
+      end
+    }
+  end;
+begin end PostInc.

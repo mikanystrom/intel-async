@@ -1,0 +1,17 @@
+(* bits8-lit: assign and print a bits[8] literal *)
+interface Bits8Lit;
+  type T <: process (+R : port nat);
+end Bits8Lit.
+
+module Bits8Lit;
+  reveal T = process
+    chp {
+      var x : bits[8];
+    begin
+      x := 42;
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end Bits8Lit.

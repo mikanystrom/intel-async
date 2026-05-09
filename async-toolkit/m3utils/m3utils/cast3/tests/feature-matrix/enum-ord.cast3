@@ -1,0 +1,14 @@
+(* enum-ord: ordinal value of enum member *)
+interface EnumOrd;
+  type T <: process (+R : port nat);
+end EnumOrd.
+
+module EnumOrd;
+  type color = { red, green, blue };
+  reveal T = process
+    chp {
+      print(ord(color.green));
+      R!0
+    }
+  end;
+begin end EnumOrd.

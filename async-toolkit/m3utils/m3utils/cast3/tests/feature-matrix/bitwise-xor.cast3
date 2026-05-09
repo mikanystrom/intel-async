@@ -1,0 +1,13 @@
+(* bitwise-xor: bitwise XOR operator *)
+interface BitwiseXor;
+  type T <: process (+R : port nat);
+end BitwiseXor.
+
+module BitwiseXor;
+  reveal T = process
+    chp {
+      print(15 ^ 3);
+      R!0
+    }
+  end;
+begin end BitwiseXor.

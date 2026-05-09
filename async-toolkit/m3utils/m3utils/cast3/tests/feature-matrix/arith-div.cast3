@@ -1,0 +1,13 @@
+(* arith-div: division operator *)
+interface ArithDiv;
+  type T <: process (+R : port nat);
+end ArithDiv.
+
+module ArithDiv;
+  reveal T = process
+    chp {
+      print(42 / 6);
+      R!0
+    }
+  end;
+begin end ArithDiv.

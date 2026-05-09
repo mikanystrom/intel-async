@@ -1,0 +1,14 @@
+(* enum-val: val function to convert ordinal to enum *)
+interface EnumVal;
+  type T <: process (+R : port nat);
+end EnumVal.
+
+module EnumVal;
+  type color = { red, green, blue };
+  reveal T = process
+    chp {
+      print(ord(val(2, color)));
+      R!0
+    }
+  end;
+begin end EnumVal.

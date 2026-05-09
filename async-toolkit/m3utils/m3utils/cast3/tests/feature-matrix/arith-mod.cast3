@@ -1,0 +1,13 @@
+(* arith-mod: modulo operator *)
+interface ArithMod;
+  type T <: process (+R : port nat);
+end ArithMod.
+
+module ArithMod;
+  reveal T = process
+    chp {
+      print(10 % 3);
+      R!0
+    }
+  end;
+begin end ArithMod.

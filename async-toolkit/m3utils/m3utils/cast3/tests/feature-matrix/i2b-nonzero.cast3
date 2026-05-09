@@ -1,0 +1,13 @@
+(* i2b-nonzero: int-to-bool conversion of nonzero value *)
+interface I2bNonzero;
+  type T <: process (+R : port nat);
+end I2bNonzero.
+
+module I2bNonzero;
+  reveal T = process
+    chp {
+      print(b2i(i2b(42)));
+      R!0
+    }
+  end;
+begin end I2bNonzero.

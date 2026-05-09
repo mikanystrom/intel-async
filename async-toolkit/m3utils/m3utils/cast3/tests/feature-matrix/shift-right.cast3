@@ -1,0 +1,13 @@
+(* shift-right: right shift operator *)
+interface ShiftRight;
+  type T <: process (+R : port nat);
+end ShiftRight.
+
+module ShiftRight;
+  reveal T = process
+    chp {
+      print(16 >> 4);
+      R!0
+    }
+  end;
+begin end ShiftRight.

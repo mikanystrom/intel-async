@@ -1,0 +1,17 @@
+(* bitwise-not: bitwise NOT operator on bits[8] *)
+interface BitwiseNot;
+  type T <: process (+R : port nat);
+end BitwiseNot.
+
+module BitwiseNot;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := ~0;
+        print(x)
+      end;
+      R!0
+    }
+  end;
+begin end BitwiseNot.

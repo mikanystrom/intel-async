@@ -1,0 +1,18 @@
+(* while-count: do-loop counting up to five *)
+interface WhileCount;
+  type T <: process (+R : port nat);
+end WhileCount.
+
+module WhileCount;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 0;
+        *[ x < 5 -> x := x + 1 ];
+        print(x);
+        R!0
+      end
+    }
+  end;
+begin end WhileCount.

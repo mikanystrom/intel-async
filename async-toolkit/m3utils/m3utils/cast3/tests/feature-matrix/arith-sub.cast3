@@ -1,0 +1,13 @@
+(* arith-sub: subtraction operator *)
+interface ArithSub;
+  type T <: process (+R : port nat);
+end ArithSub.
+
+module ArithSub;
+  reveal T = process
+    chp {
+      print(10 - 3);
+      R!0
+    }
+  end;
+begin end ArithSub.

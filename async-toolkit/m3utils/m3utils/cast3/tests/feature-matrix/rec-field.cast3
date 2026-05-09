@@ -1,0 +1,18 @@
+(* rec-field: record field access *)
+interface RecField;
+  type T <: process (+R : port nat);
+end RecField.
+
+module RecField;
+  type r = record x : bits[8]; end;
+  reveal T = process
+    chp {
+      var v : r;
+      begin
+        v.x := 42;
+        print(v.x);
+        R!0
+      end
+    }
+  end;
+begin end RecField.

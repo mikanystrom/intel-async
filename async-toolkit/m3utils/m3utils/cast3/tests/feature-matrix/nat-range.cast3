@@ -1,0 +1,17 @@
+(* nat-range: assign and print a nat[0..100] value *)
+interface NatRange;
+  type T <: process (+R : port nat);
+end NatRange.
+
+module NatRange;
+  reveal T = process
+    chp {
+      var x : nat[0..100];
+    begin
+      x := 99;
+      print(x);
+      R!0
+    end
+    }
+  end;
+begin end NatRange.

@@ -1,0 +1,13 @@
+(* sel-det-false: deterministic selection with false guard *)
+interface SelDetFalse;
+  type T <: process (+R : port nat);
+end SelDetFalse.
+
+module SelDetFalse;
+  reveal T = process
+    chp {
+      [ false -> print(1) [] else -> print(0) ];
+      R!0
+    }
+  end;
+begin end SelDetFalse.

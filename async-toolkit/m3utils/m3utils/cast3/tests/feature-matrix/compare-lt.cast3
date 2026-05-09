@@ -1,0 +1,13 @@
+(* compare-lt: less-than comparison *)
+interface CompareLt;
+  type T <: process (+R : port nat);
+end CompareLt.
+
+module CompareLt;
+  reveal T = process
+    chp {
+      print(b2i(3 < 4));
+      R!0
+    }
+  end;
+begin end CompareLt.

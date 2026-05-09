@@ -1,0 +1,21 @@
+(* var-scope: nested variable scopes *)
+interface VarScope;
+  type T <: process (+R : port nat);
+end VarScope.
+
+module VarScope;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 1;
+        var y : bits[8];
+        begin
+          y := 2;
+          print(x + y);
+          R!0
+        end
+      end
+    }
+  end;
+begin end VarScope.

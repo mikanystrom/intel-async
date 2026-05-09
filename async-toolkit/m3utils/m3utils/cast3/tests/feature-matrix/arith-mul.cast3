@@ -1,0 +1,13 @@
+(* arith-mul: multiplication operator *)
+interface ArithMul;
+  type T <: process (+R : port nat);
+end ArithMul.
+
+module ArithMul;
+  reveal T = process
+    chp {
+      print(6 * 7);
+      R!0
+    }
+  end;
+begin end ArithMul.

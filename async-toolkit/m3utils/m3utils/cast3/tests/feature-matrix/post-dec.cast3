@@ -1,0 +1,18 @@
+(* post-dec: post-decrement operator *)
+interface PostDec;
+  type T <: process (+R : port nat);
+end PostDec.
+
+module PostDec;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 5;
+        x--;
+        print(x);
+        R!0
+      end
+    }
+  end;
+begin end PostDec.
