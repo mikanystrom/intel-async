@@ -167,6 +167,23 @@
     (error "synth-rtl: unbounded nat cannot be synthesized — use nat[lo..hi] for concrete width"))
    ((and (pair? ty) (eq? (car ty) 'int-unbounded))
     (error "synth-rtl: unbounded int cannot be synthesized — use int[lo..hi] for concrete width"))
+   ;; New elaborator format: (integer CONST? SIGNED? WIDTH (LO HI))
+   ;; WIDTH is a number or () for unbounded.
+   ((and (pair? ty) (eq? (car ty) 'integer))
+    (let ((w (cadddr ty)))
+      (cond
+        ((number? w) (max 1 w))
+        ((null? w)
+         ;; Unbounded — check for range in 5th element
+         (let ((ranges (if (> (length ty) 4) (car (cddddr ty)) '())))
+           (if (and (pair? ranges)
+                    (number? (car ranges))
+                    (number? (cadr ranges)))
+               (max 1 (ceiling-log2 (+ (- (cadr ranges) (car ranges)) 1)))
+               32)))  ;; fallback for truly unbounded
+        (else 32))))
+   ;; New elaborator format: (boolean #f) → 1 bit
+   ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
    ;; Process-type (appears in port declarations): default to 0
    ((and (pair? ty) (memq (car ty) '(process-type open-array-type)))
     0)
@@ -345,16 +362,17 @@
                              acc))
 
                 ;; var-decl: just note it (handled in register declarations)
-                ((var-decl var-decl-init)
+                ;; var1: elaborator wrapper for var declarations
+                ((var-decl var-decl-init var1)
                  (loop-stmts rest cur-name cur-actions acc))
 
-                ;; seq: flatten
-                ((seq)
+                ;; seq/sequence: flatten
+                ((seq sequence)
                  (loop-stmts (append (cdr stmt) rest)
                              cur-name cur-actions acc))
 
-                ;; sel: deterministic selection — emit a branch state
-                ((sel)
+                ;; sel/if/det-sel: deterministic selection — emit a branch state
+                ((sel if det-sel nondet-if)
                  (let* ((guards (cdr stmt))
                         (next-name (if (null? rest)
                                        loop-target
@@ -511,14 +529,29 @@
                 ((var-decl-init)
                  (loop (cdr ss)
                        (cons (list (cadr s) (caddr s) (cadddr s)) acc)))
-                ((seq)
+                ;; var1 wrapper: (var1 (decl1 (id name) type init))
+                ((var1)
+                 (let* ((decl (cadr s))
+                        (name-node (cadr decl))
+                        (name (if (and (pair? name-node) (eq? (car name-node) 'id))
+                                  (let ((n (cadr name-node)))
+                                    (if (symbol? n) (symbol->string n) n))
+                                  (if (symbol? name-node) (symbol->string name-node) name-node)))
+                        (ty (caddr decl))
+                        (init-tag (cadddr decl))
+                        (init (if (eq? init-tag 'none) #f init-tag)))
+                   (loop (cdr ss) (cons (list name ty init) acc))))
+                ((seq sequence)
                  (loop (append (cdr s) (cdr ss)) acc))
-                ((loop)
+                ((loop do nondet-do)
                  (loop (append (cdr s) (cdr ss)) acc))
-                ((sel)
+                ((sel if det-sel nondet-if)
                  (let ((guard-bodies
                         (apply append
-                               (map (lambda (g) (cddr g)) (cdr s)))))
+                               (map (lambda (g)
+                                      (if (and (pair? g) (pair? (cdr g)))
+                                          (cdr g) '()))
+                                    (cdr s)))))
                    (loop (append guard-bodies (cdr ss)) acc)))
                 (else (loop (cdr ss) acc))))))))
 
@@ -586,11 +619,12 @@
 
 ;; Sanitize identifier for SV (replace . with _)
 (define (sv-ident name)
+  (let* ((name (if (symbol? name) (symbol->string name) name)))
   (let loop ((chars (string->list name)) (acc '()))
     (if (null? chars) (list->string (reverse acc))
         (loop (cdr chars)
               (cons (if (char=? (car chars) #\.) #\_ (car chars))
-                    acc)))))
+                    acc))))))
 
 ;; Emit an expression reading from _r registers for local vars
 (define (emit-sv-expr-reg expr var-names)
@@ -706,8 +740,18 @@
   (let loop ((ss stmts))
     (if (null? ss) stmts  ;; no explicit loop found — treat whole body as loop
         (let ((s (car ss)))
-          (if (and (pair? s) (eq? (car s) 'loop))
-              (flatten-seq (cdr s))
+          (if (and (pair? s) (memq (car s) '(loop do nondet-do)))
+              ;; Unwrap: (do (if (#t body))) → body, (loop body...) → body...
+              (let ((inner (cdr s)))
+                (if (and (= (length inner) 1)
+                         (pair? (car inner))
+                         (eq? (car (car inner)) 'if)
+                         (pair? (cdr (car inner)))
+                         (pair? (car (cdr (car inner))))
+                         (eq? (car (car (cdr (car inner)))) #t))
+                    ;; (do (if (#t body))) → flatten body
+                    (flatten-seq (cdr (car (cdr (car inner)))))
+                    (flatten-seq inner)))
               (loop (cdr ss)))))))
 
 ;; Find pre-loop statements (var-decl-init before the loop)
@@ -715,7 +759,7 @@
   (let loop ((ss stmts) (acc '()))
     (if (null? ss) (reverse acc)
         (let ((s (car ss)))
-          (if (and (pair? s) (eq? (car s) 'loop))
+          (if (and (pair? s) (memq (car s) '(loop do nondet-do)))
               (reverse acc)
               (loop (cdr ss) (cons s acc)))))))
 
