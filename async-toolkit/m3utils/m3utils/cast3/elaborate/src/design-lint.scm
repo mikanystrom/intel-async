@@ -1125,7 +1125,7 @@
                         ;; only used inside
                         ((and (not found-loop)
                               (pair? (car stmts))
-                              (eq? (car (car stmts)) 'loop))
+                              (memq (car (car stmts)) '(do nondet-do)))
                          (let ((loop-body (car stmts)))
                            ;; For each outer var, check if it's first
                            ;; touched by a write inside the loop

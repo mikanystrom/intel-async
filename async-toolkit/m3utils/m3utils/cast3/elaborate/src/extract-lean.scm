@@ -422,10 +422,6 @@
      (string-append "(Stmt.sel "
                     (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'loop))
-     (string-append "(Stmt.loop "
-                    (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
-
     ;; Elaboration-time loops (should not appear in elaborated output,
     ;; but we handle them for completeness)
     ((and (pair? sexp) (eq? (car sexp) 'elab-loop))
@@ -1483,7 +1479,7 @@
 (define (extract-loop-body sexp)
   (cond
     ((not (pair? sexp)) #f)
-    ((eq? (car sexp) 'loop) (cadr sexp))
+    ((memq (car sexp) '(do nondet-do)) (cadr sexp))
     ((memq (car sexp) '(seq sequence))
      (let loop ((items (cdr sexp)))
        (if (null? items) #f
@@ -1624,11 +1620,6 @@
       ;; Skip, var1: no-op
       ((memq (car sexp) '(skip var1 ghost-var-decl ghost-var-decl-init))
        "")
-
-      ;; Loop inside the body (nested): recurse into body
-      ((eq? (car sexp) 'loop)
-       (string-append indent "-- nested loop (flattened)" nl
-                      (emit-step-stmts (cadr sexp) vars in-names out-names indent)))
 
       ;; Parallel composition: emit branches sequentially
       ;; (safe for independent assignments; for par with communication,

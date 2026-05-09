@@ -75,11 +75,6 @@
              ((= (length children) 1) (car children))
              (else (cons 'par children)))))
 
-    ;; Loop: recurse into body
-    ((eq? (node-tag stmt) 'loop)
-     (let ((body (cast3c-strip-ghosts (get-loop-body stmt))))
-       (if body (list 'loop body) '(skip))))
-
     ;; Selection: recurse into guard bodies
     ((memq (node-tag stmt) '(sel det-sel nondet-sel))
      (let ((guards (map cast3c-strip-ghost-guard (get-stmt-children stmt))))

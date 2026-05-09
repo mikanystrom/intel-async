@@ -281,8 +281,8 @@
        (mg-add-arc! mg t p-out)
        (list p-in p-out)))
 
-    ((eq? (car stmt) 'loop)
-     ;; Loop: translate body, add back-edge with token
+    ((memq (car stmt) '(do nondet-do))
+     ;; Do-loop: translate body, add back-edge with token
      (let* ((result (chp-translate! mg (cadr stmt)))
             (entry (car result))
             (exit  (cadr result))

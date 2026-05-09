@@ -1641,9 +1641,9 @@
          ;; Build the CHP body for the marked graph
          ;; Wrap in a loop node
          (loop-stmt (if (> (length loop-body-raw) 1)
-                        (list 'loop (cons 'sequence loop-body-raw))
+                        (list 'do (list #t (cons 'sequence loop-body-raw)))
                         (if (pair? loop-body-raw)
-                            (list 'loop (car loop-body-raw))
+                            (list 'do (list #t (car loop-body-raw)))
                             '(skip))))
          ;; Collect variables
          (vars (collect-vars (append pre-loop loop-body-raw))))
