@@ -416,11 +416,6 @@
                        (string-append (call-qualified-intf expr) "." (call-qualified-func expr))))
                  ,@(map convert-expr-to-csp (call-qualified-args expr))))
 
-        ;; --- Type operations: pass value through ---
-        ((succ) `(+ ,(convert-expr-to-csp (unop-arg expr)) 1))
-        ((pred) `(- ,(convert-expr-to-csp (unop-arg expr)) 1))
-        ((ord)  (convert-expr-to-csp (unop-arg expr)))
-
         ;; --- Reduce loops ---
         ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
          (let* ((idx (string->symbol (reduce-idx expr)))
