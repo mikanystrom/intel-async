@@ -230,6 +230,346 @@
 ;; (get-slack-expr s) = (cadr s) for (slack EXPR)
 (define (get-slack-expr s) (cadr s))
 
+;; Type node accessors — needed for structural type comparison.
+;; These may also be defined in cast3c.scm but must be available here
+;; since cast3c-topology.scm can be loaded independently via setup.scm.
+
+;; Type constructors with one parameter:
+;;   (nat-sugar-type expr), (bits-type expr), etc.
+;; (get-type-param ty) = (cadr ty) for (tag PARAM)
+(define (get-type-param ty) (cadr ty))
+
+;; Range types: (nat-type lo hi), (int-type lo hi)
+(define (get-range-type-lo ty) (cadr ty))
+(define (get-range-type-hi ty) (caddr ty))
+
+;; Named/ident/id value: (named-type name), (ident "name"), (id sym)
+(define (get-named-value node) (cadr node))
+
+;; Record type: (record-type field1 field2 ...)
+;; (get-record-type-items ty) = (cdr ty) for (record-type F1 F2 ...)
+(define (get-record-type-items ty) (cdr ty))
+
+;; Field node: (field name type)
+;; (get-field-type-expr f) = (caddr f) for (field name TYPE)
+(define (get-field-type-expr f) (caddr f))
+
+;; Enum type: (enum-type val1 val2 ...)
+;; (get-enum-values ty) = (cdr ty) for (enum-type V1 V2 ...)
+(define (get-enum-values ty) (cdr ty))
+
+;; Represents type: (represents-type inner encoding)
+(define (get-represents-inner ty) (cadr ty))
+(define (get-represents-encoding ty) (caddr ty))
+
+;; ===================================================================
+;; 1c. Structural type comparison for port type checking
+;; ===================================================================
+;;
+;; Implements the structural identity rule from the LRM (Section 5.2):
+;;   - Integer types: same signedness and width
+;;   - Bool: bool = bool
+;;   - Enum: same member names in same order
+;;   - Record: same field names, same field types (recursive), same order
+;;   - Array: same index range and identical element type
+;;   - Set: same base enum type
+;;   - Represents: same base enum type and same encoding
+;;   - Named types: expand alias and compare underlying type
+;;
+;; Input: raw CHP-3 type S-expressions as emitted by the elaborator.
+;; Uses *cast3c-type-defs-table* for named type expansion.
+
+;; Field name accessor: (field "name" type)
+;; (get-field-name-str f) = (cadr f) for (field NAME type)
+(define (get-field-name-str f) (cadr f))
+
+;; Resolve a type parameter that may be a bare number or (int-lit N).
+;; Returns a number, or the original value if not resolvable.
+(define (cast3c-resolve-type-param p)
+  (cond
+    ((number? p) p)
+    ((and (pair? p) (eq? (sexp-tag p) 'int-lit)) (get-lit-value p))
+    (else p)))
+
+;; Expand named types to their underlying definition.
+;; Recursively resolves through *cast3c-type-defs-table*.
+;; Returns the type unchanged if it is not a named reference.
+(define (cast3c-expand-named-type ty)
+  (cond
+    ((not (pair? ty)) ty)
+    ((memq (sexp-tag ty) '(named-type id ident))
+     (let* ((raw (get-named-value ty))
+            (name (if (string? raw) (string->symbol raw) raw))
+            (td (assoc name *cast3c-type-defs-table*)))
+       (if td
+           (cast3c-expand-named-type (cdr td))
+           ty)))
+    ((eq? (sexp-tag ty) 'qualified-type)
+     (let* ((mod-name (cadr ty))
+            (type-name (caddr ty))
+            ;; Try "Module.Type" key first
+            (qname (string->symbol
+                    (string-append
+                     (if (symbol? mod-name) (symbol->string mod-name) mod-name)
+                     "."
+                     (if (symbol? type-name) (symbol->string type-name) type-name))))
+            (td (assoc qname *cast3c-type-defs-table*)))
+       (if td
+           (cast3c-expand-named-type (cdr td))
+           ;; Try just the local name
+           (let* ((local (if (string? type-name) (string->symbol type-name) type-name))
+                  (td2 (assoc local *cast3c-type-defs-table*)))
+             (if td2
+                 (cast3c-expand-named-type (cdr td2))
+                 ty)))))
+    (else ty)))
+
+;; Normalize a type to its canonical structural form for comparison.
+;; Returns a canonical S-expression suitable for equal? comparison.
+;;
+;; Handles BOTH the raw parser format (bits-type, nat-sugar-type, etc.)
+;; AND the elaborator's internal format (integer, boolean, etc.).
+;;
+;; Normalization rules (from LRM Section 5.2):
+;;   - Integer types: same signedness and width → (integer SIGNED? WIDTH)
+;;   - Bool: (boolean) regardless of const flag
+;;   - Named/qualified types: expand alias and compare underlying type
+;;   - Compound types: normalize recursively
+(define (cast3c-normalize-type ty)
+  (let ((ty (cast3c-expand-named-type ty)))
+    (cond
+      ((not (pair? ty)) ty)
+
+      ;; --- Elaborator internal format ---
+      ;; Boolean: (boolean CONST?) → (boolean)
+      ((eq? (sexp-tag ty) 'boolean)
+       '(boolean))
+
+      ;; Integer: (integer CONST? SIGNED? WIDTH RANGES)
+      ;; Normalize to (integer SIGNED? WIDTH), dropping const and ranges.
+      ;; Width of () means unbounded.
+      ((eq? (sexp-tag ty) 'integer)
+       (let ((signed? (caddr ty))
+             (width   (cadddr ty)))
+         (if (or (null? width) (eq? width '()))
+             ;; Unbounded
+             (list 'integer signed? 'unbounded)
+             (list 'integer signed? width))))
+
+      ;; --- Raw parser format ---
+      ;; Bool
+      ((eq? (sexp-tag ty) 'bool-type)
+       '(boolean))
+
+      ;; Nil (synchronization-only channel)
+      ((eq? (sexp-tag ty) 'nil-type) '(nil-type))
+
+      ;; Unbounded types
+      ((eq? (sexp-tag ty) 'nat-unbounded)
+       (list 'integer #f 'unbounded))
+      ((eq? (sexp-tag ty) 'int-unbounded)
+       (list 'integer #t 'unbounded))
+
+      ;; Unsigned fixed-width: bits[N], nat[N]
+      ((memq (sexp-tag ty) '(bits-type nat-sugar-type))
+       (let ((w (cast3c-resolve-type-param (get-type-param ty))))
+         (list 'integer #f w)))
+
+      ;; Signed fixed-width: sbits[N], int[N]
+      ((memq (sexp-tag ty) '(sbits-type int-sugar-type))
+       (let ((w (cast3c-resolve-type-param (get-type-param ty))))
+         (list 'integer #t w)))
+
+      ;; Unsigned range: nat[lo..hi]
+      ((eq? (sexp-tag ty) 'nat-type)
+       (let ((lo (cast3c-resolve-type-param (get-range-type-lo ty)))
+             (hi (cast3c-resolve-type-param (get-range-type-hi ty))))
+         (if (and (number? lo) (number? hi))
+             (list 'integer #f (cast3c-ceiling-log2 (+ hi 1)))
+             ty)))
+
+      ;; Signed range: int[lo..hi]
+      ((eq? (sexp-tag ty) 'int-type)
+       (let ((lo (cast3c-resolve-type-param (get-range-type-lo ty)))
+             (hi (cast3c-resolve-type-param (get-range-type-hi ty))))
+         (if (and (number? lo) (number? hi))
+             (list 'integer #t (cast3c-signed-width lo hi))
+             ty)))
+
+      ;; Enum: values are part of the identity
+      ((eq? (sexp-tag ty) 'enum-type)
+       (cons 'enum-type (get-enum-values ty)))
+
+      ;; Record: normalize each field type recursively
+      ((eq? (sexp-tag ty) 'record-type)
+       (cons 'record-type
+             (map (lambda (f)
+                    (list 'field
+                          (get-field-name-str f)
+                          (cast3c-normalize-type (get-field-type-expr f))))
+                  (get-record-type-items ty))))
+
+      ;; Set: normalize base type
+      ((eq? (sexp-tag ty) 'set-type)
+       (list 'set-type (cast3c-normalize-type (cadr ty))))
+
+      ;; Array: normalize element type, resolve bounds
+      ;; Old format: (array-type lo hi elem-type) — 4 elements
+      ;; New format: (array-type index-type elem-type) — 3 elements
+      ((eq? (sexp-tag ty) 'array-type)
+       (if (= (length ty) 4)
+           ;; Old format: (array-type lo hi elem)
+           (list 'array-type
+                 (cast3c-resolve-type-param (cadr ty))
+                 (cast3c-resolve-type-param (caddr ty))
+                 (cast3c-normalize-type (cadddr ty)))
+           ;; New format: (array-type index-type elem)
+           (list 'array-type
+                 (cast3c-normalize-type (cadr ty))
+                 (cast3c-normalize-type (caddr ty)))))
+
+      ;; Represents: normalize base type, preserve encoding
+      ((eq? (sexp-tag ty) 'represents-type)
+       (list 'represents-type
+             (cast3c-normalize-type (get-represents-inner ty))
+             (get-represents-encoding ty)))
+
+      ;; Channel type (in case port type wraps one)
+      ((eq? (sexp-tag ty) 'channel-type)
+       (list 'channel-type
+             (cast3c-normalize-type (get-channel-type-inner ty))))
+
+      ;; Fallback: return as-is
+      (else ty))))
+
+;; Two types are structurally identical if their normalized forms are equal.
+(define (types-structurally-identical? t1 t2)
+  (equal? (cast3c-normalize-type t1) (cast3c-normalize-type t2)))
+
+;; Format a type S-expression as a human-readable string for error messages.
+;; Handles both raw parser format and elaborator internal format.
+(define (cast3c-type-to-string ty)
+  (cond
+    ((not (pair? ty)) (stringify ty))
+    ;; Elaborator format: (boolean CONST?)
+    ((eq? (sexp-tag ty) 'boolean) "bool")
+    ;; Elaborator format: (integer CONST? SIGNED? WIDTH RANGES)
+    ((eq? (sexp-tag ty) 'integer)
+     (let ((signed? (caddr ty))
+           (width   (cadddr ty)))
+       (cond
+         ((or (null? width) (eq? width '()))
+          (if signed? "int" "nat"))
+         (signed?
+          (string-append "sbits[" (number->string width) "]"))
+         (else
+          (string-append "bits[" (number->string width) "]")))))
+    ;; Raw parser format
+    ((eq? (sexp-tag ty) 'bool-type) "bool")
+    ((eq? (sexp-tag ty) 'nil-type)  "nil")
+    ((eq? (sexp-tag ty) 'nat-unbounded) "nat")
+    ((eq? (sexp-tag ty) 'int-unbounded) "int")
+    ((eq? (sexp-tag ty) 'bits-type)
+     (string-append "bits[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
+    ((eq? (sexp-tag ty) 'sbits-type)
+     (string-append "sbits[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
+    ((eq? (sexp-tag ty) 'nat-sugar-type)
+     (string-append "nat[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
+    ((eq? (sexp-tag ty) 'int-sugar-type)
+     (string-append "int[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
+    ((eq? (sexp-tag ty) 'nat-type)
+     (string-append "nat["
+       (stringify (cast3c-resolve-type-param (get-range-type-lo ty)))
+       ".."
+       (stringify (cast3c-resolve-type-param (get-range-type-hi ty)))
+       "]"))
+    ((eq? (sexp-tag ty) 'int-type)
+     (string-append "int["
+       (stringify (cast3c-resolve-type-param (get-range-type-lo ty)))
+       ".."
+       (stringify (cast3c-resolve-type-param (get-range-type-hi ty)))
+       "]"))
+    ((eq? (sexp-tag ty) 'enum-type)
+     (string-append "enum{" (stringify (get-enum-values ty)) "}"))
+    ((eq? (sexp-tag ty) 'record-type) "record{...}")
+    ((eq? (sexp-tag ty) 'named-type) (stringify (get-named-value ty)))
+    ((eq? (sexp-tag ty) 'qualified-type)
+     (string-append (stringify (cadr ty)) "." (stringify (caddr ty))))
+    (else (stringify ty))))
+
+;; Check that all ports connected to each channel have identical types.
+;;
+;; topology: topology record (from cast3c-extract-topology)
+;; design:   (flat-design ...) S-expression
+;;
+;; For each channel in the topology, collects the port types from all
+;; instances that bind to it, then verifies they are structurally
+;; identical.  Calls (error ...) on mismatch.
+(define (cast3c-check-channel-types! topology design)
+  ;; Build a map: channel-name → list of (inst-name port-name port-type)
+  (let ((chan-port-map '()))
+
+    (for-each
+     (lambda (inst)
+       (let* ((iname (tinst-name inst))
+              (ptype (tinst-proc-type inst))
+              (proc-def (cast3c-find-process-by-name design ptype))
+              (ports (if proc-def (cast3c-get-ports proc-def) '()))
+              (bindings (tinst-bindings inst)))
+         (for-each
+          (lambda (b)
+            (let* ((port-name (tbind-port b))
+                   (chan-name (tbind-channel b))
+                   ;; Find the port definition to get its type
+                   (port-entry
+                    (let ploop ((ps ports))
+                      (cond
+                        ((null? ps) #f)
+                        ((equal? (get-port-name (car ps)) port-name)
+                         (car ps))
+                        (else (ploop (cdr ps)))))))
+              (if port-entry
+                  (let* ((pty (get-port-type port-entry))
+                         (existing (assoc chan-name chan-port-map))
+                         (entry (list iname port-name pty)))
+                    (if existing
+                        ;; Append to existing list
+                        (set-cdr! existing
+                                  (cons entry (cdr existing)))
+                        ;; New channel entry
+                        (set! chan-port-map
+                              (cons (cons chan-name (list entry))
+                                    chan-port-map)))))))
+          bindings)))
+     (topo-instances topology))
+
+    ;; Check each channel: all port types must be structurally identical
+    (for-each
+     (lambda (entry)
+       (let ((chan-name (car entry))
+             (port-infos (cdr entry)))
+         (if (>= (length port-infos) 2)
+             ;; Compare all port types against the first
+             (let* ((first-info (car port-infos))
+                    (first-type (caddr first-info))
+                    (first-inst (car first-info))
+                    (first-port (cadr first-info)))
+               (for-each
+                (lambda (other-info)
+                  (let ((other-type (caddr other-info))
+                        (other-inst (car other-info))
+                        (other-port (cadr other-info)))
+                    (if (not (types-structurally-identical? first-type other-type))
+                        (error (string-append
+                                "port type mismatch on channel '" chan-name
+                                "': " first-inst "." first-port
+                                " : " (cast3c-type-to-string first-type)
+                                ", " other-inst "." other-port
+                                " : " (cast3c-type-to-string other-type))))))
+                (cdr port-infos))))))
+     chan-port-map)))
+
+
 ;; ===================================================================
 ;; 2. Extract topology from a flat-design S-expression
 ;; ===================================================================
@@ -1215,6 +1555,11 @@
                               (number->string (length instances)) " instances"))
       (newline)
 
+      ;; Step 1b: Verify port type compatibility on each channel.
+      ;; All ports connected to the same channel must have structurally
+      ;; identical types (LRM Section 5.2).  Fatal error on mismatch.
+      (cast3c-check-channel-types! topology design)
+
       ;; Step 2: Compile each leaf process
       ;; Collect (proc-name . escaped-module-name) pairs
       (let ((proc-modules '())
@@ -1525,6 +1870,9 @@
                   " -> " (number->string (length (topo-instances topology)))
                   " instances"))
                 (newline)))
+
+          ;; Check port type compatibility on each channel
+          (cast3c-check-channel-types! topology flat)
 
           ;; Build proc-modules list: each instance type maps to m3__Name
           (let ((proc-modules
