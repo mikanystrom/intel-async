@@ -161,6 +161,153 @@
 (define (get-def-name d) (cadr d))
 (define (get-def-body d) (caddr d))
 
-;; range: (range LO HI)
+;; range: bare pair (LO HI) used in guard/do contexts
 (define (get-range-lo r) (cadr r))
 (define (get-range-hi r) (caddr r))
+
+;; range: tagged (range LO HI) used in loop contexts
+(define (get-range-expr-lo r) (cadr r))
+(define (get-range-expr-hi r) (caddr r))
+
+
+;; ===================================================================
+;; Expression accessors (shared with interpreter)
+;; ===================================================================
+
+;; apply: (apply CALLEE ARGS...)
+(define (get-apply-callee x) (cadr x))
+(define (get-apply-args x) (cddr x))
+
+;; cond-expr: (cond-expr COND THEN ELSE)
+(define (get-cond-expr-cond x) (cadr x))
+(define (get-cond-expr-then x) (caddr x))
+(define (get-cond-expr-else x) (cadddr x))
+
+;; qualified: (qualified MODULE NAME) — expression context
+(define (get-qualified-module x) (cadr x))
+(define (get-qualified-name x) (caddr x))
+
+;; array-access: (array-access BASE INDEX)
+(define (get-array-access-base x) (cadr x))
+(define (get-array-access-index x) (caddr x))
+
+;; array-slice: (array-slice BASE LO HI)
+(define (get-array-slice-base x) (cadr x))
+(define (get-array-slice-lo x) (caddr x))
+(define (get-array-slice-hi x) (cadddr x))
+
+;; reduce: (loop-expression VAR COUNT OP BODY)
+(define (get-reduce-var x) (cadr x))
+(define (get-reduce-count x) (caddr x))
+(define (get-reduce-body x) (car (cddddr x)))
+
+;; probe: (probe PORT)
+(define (get-probe-port x) (cadr x))
+
+;; nondet: (nondet TYPE)
+(define (get-nondet-type x) (cadr x))
+
+;; post-inc/post-dec: (post-inc LVALUE) or (post-dec LVALUE)
+(define (get-post-op-lvalue x) (cadr x))
+
+;; typed operation: (first TYPE) or (last TYPE) etc.
+(define (get-typed-op-expr x) (cadr x))
+(define (get-typed-op-type x) (caddr x))
+
+;; enum-val literal: (enum-val ENUM-TYPE VALUE)
+(define (get-enum-lit-name x) (cadr x))
+(define (get-enum-lit-type x) (caddr x))
+
+;; set-literal: (set-literal TYPE ELEM...)
+(define (get-set-lit-elems x) (cddr x))
+
+;; record-constructor: (record-constructor TYPE FIELD-INIT...)
+(define (get-record-constructor-items x) (cddr x))
+(define (get-record-constructor-positional-type x) (cadr x))
+
+;; field-init: (field-init NAME EXPR)
+(define (get-field-init-name x) (cadr x))
+(define (get-field-init-expr x) (caddr x))
+
+;; method-call: (method-call NAME ARGS...)
+(define (get-method-call-name x) (cadr x))
+(define (get-method-call-args x) (cddr x))
+
+;; call-qualified: (call-qualified MODULE PROC ARGS...)
+(define (get-call-qualified-module x) (cadr x))
+(define (get-call-qualified-proc x) (caddr x))
+(define (get-call-qualified-args x) (cdddr x))
+
+;; array-constructor: (array-constructor TYPE ELEM...)
+(define (get-array-constructor-elems x) (cddr x))
+
+
+;; ===================================================================
+;; Type accessors (shared with interpreter)
+;; ===================================================================
+
+;; integer type: (integer CONST? SIGNED? WIDTH RANGES)
+(define (get-integer-type-signed x) (caddr x))
+(define (get-integer-type-width x) (cadddr x))
+(define (get-integer-type-ranges x) (car (cddddr x)))
+
+;; named-type: (named-type NAME)
+(define (get-named-type-name x) (cadr x))
+
+;; record-type: (record-type FIELD...)
+(define (get-record-type-fields x) (cdr x))
+
+;; field: (field NAME TYPE)
+(define (get-field-name x) (cadr x))
+(define (get-field-type x) (caddr x))
+
+;; enum-type: (enum-type VAL...) — same as get-enum-type-vals
+(define (get-enum-type-values x) (cdr x))
+
+;; array-type: (array-type INDEX-TYPE ELEM-TYPE)
+(define (get-array-type-index x) (cadr x))
+(define (get-array-type-elem x) (caddr x))
+
+
+;; ===================================================================
+;; Statement accessors (shared with interpreter)
+;; ===================================================================
+
+;; send: (send PORT VAL)
+(define (get-send-port x) (cadr x))
+(define (get-send-val x) (caddr x))
+
+;; recv: (recv PORT VAR)
+(define (get-recv-port x) (cadr x))
+(define (get-recv-var x) (caddr x))
+
+;; var-decl: (var-decl NAME TYPE) or (var1 (decl1 (id NAME) TYPE INIT))
+(define (get-var-decl-name x) (cadr x))
+(define (get-var-decl-type x) (caddr x))
+
+;; var-decl-init: (var-decl-init NAME TYPE EXPR)
+(define (get-var-decl-init-expr x) (cadddr x))
+
+;; loop: (do BODY) or (loop BODY)
+(define (get-loop-body-stmt x) (cadr x))
+
+;; elab-loop: (elab-loop VAR COUNT BODY) or (sequential-loop VAR RANGE BODY)
+(define (get-elab-loop-var x) (cadr x))
+(define (get-elab-loop-count x) (caddr x))
+(define (get-elab-loop-body x) (cadddr x))
+
+;; counted-loop: (counted-loop STMTS...)
+(define (get-counted-loop-stmts x) (cdr x))
+
+;; guard pair: (EXPR BODY) — bare pair
+(define (get-guard-expr x) (car x))
+(define (get-guard-body x) (cadr x))
+
+;; reveal method: (reveal-method NAME BODY)
+(define (get-reveal-method-name x) (cadr x))
+(define (get-reveal-method-body x) (caddr x))
+
+;; proc-def / func-def: (func-def NAME ...)
+(define (get-proc-def-name x) (cadr x))
+(define (get-func-def-name x) (cadr x))
+(define (get-func-def-body x) (car (cddddr x)))
