@@ -22,7 +22,7 @@ top_list:
 
 top_level:
   interface                T_INTERFACE T_IDENT opt_params ';' decl_list T_END T_IDENT '.'
-  module                   T_MODULE T_IDENT opt_exports ';' decl_list T_BEGIN T_END T_IDENT '.'
+  module                   T_MODULE T_IDENT opt_exports ';' decl_list T_BEGIN opt_func_body T_END T_IDENT '.'
   derived_intf             T_INTERFACE T_IDENT '=' type_expr ';' decl_list T_END T_IDENT '.'
 
 opt_params:
@@ -76,6 +76,10 @@ proc_body:
 
 func_body:
   chp                      chp_body
+
+opt_func_body:
+  empty
+  body                     func_body
 
 import_list:
   single                   import_item

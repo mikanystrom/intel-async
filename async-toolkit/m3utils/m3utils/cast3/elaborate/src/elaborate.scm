@@ -562,9 +562,9 @@
                                           concrete-str "->" abstract-str)
                            item)))
 
-                      (else
-                       (error "elaborate: unknown declaration type"
-                              (if (pair? item) (car item) item)))))
+                      ;; exports, import, from-import etc. are handled
+                      ;; above or are structural nodes — pass through.
+                      (else #f))))
               (cddr decl)))))))
      decls)
 

@@ -1,0 +1,25 @@
+(* Module with executable code in begin..end block.
+   Tests that the parser accepts statements in module bodies. *)
+interface ModuleInit;
+  const SIZE = 4;
+  type T <: process (+R : port bits[8]);
+end ModuleInit.
+
+module ModuleInit;
+  const BIAS = 10;
+
+  procedure double(-x : bits[8]) : bits[8] =
+  begin
+    double := x + x
+  end double;
+
+  reveal T = process
+    chp {
+      begin
+        R ! double(BIAS)
+      end
+    }
+  end;
+begin
+  skip
+end ModuleInit.

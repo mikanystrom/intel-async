@@ -455,11 +455,16 @@ top_level: { val : TEXT; }
     END
   }
   module        {
-    IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match module " & Q($1)) END;
+    IF NOT Text.Equal($1, $5) THEN self.getLex().error("end name " & Q($5) & " does not match module " & Q($1)) END;
     VAR exports := $2;
+    VAR body := $4;
     BEGIN
       IF Text.Empty(exports) THEN exports := Q($1) END;
-      $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
+      IF Text.Empty(body) THEN
+        $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
+      ELSE
+        $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & "\n    (module-body " & body & "))"
+      END
     END
   }
   derived_intf  { IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match interface " & Q($1)) END; $$.val := "  (interface-inst " & Q($1) & " " & $2 & "\n" & $3 & ")" }
@@ -519,6 +524,10 @@ proc_body: { val : TEXT; }
 
 func_body: { val : TEXT; }
   chp    { $$.val := $1 }
+
+opt_func_body: { val : TEXT; }
+  empty  { $$.val := "" }
+  body   { $$.val := $1 }
 
 import_list: { val : TEXT; }
   single { $$.val := $1 }
