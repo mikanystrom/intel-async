@@ -42,11 +42,13 @@ Module   ("CspIntrinsics")
 c_source ("CspIntrinsicsC")
 interface("CspIntrinsicsP")
 
-Generic_module ("WordArrayElem")
 Generic_module ("Channel")
 template ("channel")
 
 Generic_module ("RefChannel")
+
+% CHP-3 typed channel Type modules
+Module ("BoolType")
 
 Generic_interface ("Node")
 template ("node")

@@ -303,6 +303,10 @@ readonly proc cast3_simulation(name) is
   build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
   build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
 
+  % --- 2b. CHP-3 typed channel ---
+  build_generic_intf("BoolChan", "Channel", ["BoolType"], VISIBLE)
+  build_generic_impl("BoolChan", "Channel", ["BoolType", "CspDebug"])
+
   % --- 3. Generate integer type modules ---
   % Types MUST be registered before process modules (cm3 compiles in order)
   cast3_int_types()

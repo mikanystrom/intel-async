@@ -2,12 +2,8 @@
 % SPDX-License-Identifier: Apache-2.0
 
 readonly proc _channel (nm, of, vis) is
-        % Generate WordArrayElem instantiation for this type
-        build_generic_intf(nm & "WordElem", "WordArrayElem", [of], HIDDEN)
-        build_generic_impl(nm & "WordElem", "WordArrayElem", [of])
-        % Generate Channel instantiation with WordArrayElem
-        build_generic_intf(nm & "Chan", "Channel", [of, nm & "WordElem"], vis)
-        build_generic_impl(nm & "Chan",  "Channel", [of, nm & "WordElem", "CspDebug"])
+        build_generic_intf(nm & "Chan", "Channel", [of], vis)
+        build_generic_impl(nm & "Chan",  "Channel", [of, "CspDebug"])
 end
 
 readonly proc Channel (nm, of) is _channel (nm, of, VISIBLE) end

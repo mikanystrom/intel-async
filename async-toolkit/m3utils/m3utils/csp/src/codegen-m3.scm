@@ -3045,40 +3045,34 @@
     (if is-refchan
         (m3-compile-refchan-send pc port-typenam m3-pname rhs literal)
 
+    ;; Typed channel send — Item = Type.T, call Send directly.
     (if literal
         (sa "IF NOT " port-typenam
             (let* ((ty    (operand-type pc rhs))
                    (int   (integer-type? ty))
                    (class (if int (classify-operand-type pc ty) #f)))
               (cond ((eq? class 'native)
-                     (sa ".SendNative( " m3-pname ", "
+                     (sa ".Send( " m3-pname ", "
                          (m3-compile-value pc 'native rhs)))
-                    
+
                     ((eq? class 'dynamic)
-                     (sa ".SendDynamic( " m3-pname ", "
+                     (sa ".Send( " m3-pname ", "
                          (m3-compile-value pc 'native rhs)))
-                    
+
                     ((boolean? rhs)
-                     ;; Boolean: convert via ORD for SendNative
-                     (sa ".SendNative( " m3-pname ", ORD("
+                     (sa ".Send( " m3-pname ", ORD("
                          (m3-compile-value pc 'x rhs) ")"))
-                    
+
                     (else (error "can't send on channel: literal " rhs dnl))
                     );;dnoc
               );;*tel
             " , cl) THEN RETURN FALSE END"
             )
-        
-        (let* ((rhs-type     (declared-type pc rhs))
-               (m3-rhs-type  (m3-map-decltype rhs-type)))
-          (sa "VAR toSend : " 
-              port-typenam ".Item; BEGIN" dnl
-              m3-rhs-type "Ops.ToWordArray(" (m3-format-designator pc rhs) " , "
-              "toSend);" dnl
-              "IF NOT " port-typenam ".Send( " m3-pname " , toSend , cl ) THEN RETURN FALSE END" dnl
-              "END"
-              );;as
-          );;tel
+
+        ;; Variable send: pass variable directly to typed Send.
+        (sa "IF NOT " port-typenam ".Send( " m3-pname " , "
+            (m3-format-designator pc rhs) " , cl ) THEN RETURN FALSE END"
+            )
         );;fi
     ));;fi is-refchan
   )
@@ -3108,26 +3102,18 @@
     (if is-refchan
         (m3-compile-refchan-recv pc port-typenam m3-pname rhs)
 
-    (begin ;; standard packed-word path
+    (begin ;; typed channel recv — no word-array conversion needed
     (define (null-rhs)
-      (sa "VAR toRecv : "
-          port-typenam".Item; BEGIN " dnl
+      ;; Discard recv: recv into a temporary of the element type
+      (sa "VAR toRecv : " copy-type ".T; BEGIN " dnl
           "IF NOT "
           port-typenam ".Recv( " m3-pname " , toRecv , cl ) THEN RETURN FALSE END" dnl
-          "END")
-      )
+          "END"))
 
     (define (nonnull-rhs)
-      (let* ((rhs-type     (declared-type pc rhs))
-             (m3-rhs-type  (m3-map-decltype rhs-type)))
-        (sa "VAR toRecv : "
-            port-typenam".Item; BEGIN IF NOT "
-            port-typenam ".Recv( " m3-pname " , toRecv , cl ) THEN RETURN FALSE END;" dnl
-            m3-rhs-type "Ops.FromWordArray(" (m3-format-designator pc rhs) " , "
-            "toRecv) END"
-            )
-        )
-      )
+      ;; Recv directly into the variable
+      (sa "IF NOT " port-typenam ".Recv( " m3-pname " , "
+          (m3-format-designator pc rhs) " , cl ) THEN RETURN FALSE END"))
 
     (if (null? rhs) (null-rhs) (nonnull-rhs))
     ));;fi is-refchan
@@ -3870,6 +3856,8 @@
     (iw "CONST Brand = \"" inm "\";" dnl
         dnl
         "PROCEDURE ForceRange(VAR tgt : T;  src : T);" dnl
+        "PROCEDURE Copy(VAR dst : T; READONLY src : T);" dnl
+        "PROCEDURE Init(VAR x : T);" dnl
         dnl
         )
 
@@ -3904,6 +3892,13 @@
             "  END ForceRange;" dnl
             dnl)
         )
+
+    ;; Copy and Init for the Channel generic's Type parameter
+    (mw "PROCEDURE Copy(VAR dst : T; READONLY src : T) =" dnl
+        "  BEGIN dst := src END Copy;" dnl
+        "PROCEDURE Init(<*UNUSED*>VAR x : T) =" dnl
+        "  BEGIN END Init;" dnl
+        dnl)
 
     (mw dnl
         "VAR One : T;" dnl
