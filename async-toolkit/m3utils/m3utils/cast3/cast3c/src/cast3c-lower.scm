@@ -62,11 +62,6 @@
     value)
    (else (map (lambda (c) (lower-subst-ident c name value)) sexp))))
 
-;; Find the first element in a list whose car matches tag.
-(define (lower-assq-from-list lst tag)
-  (cond ((null? lst) #f) ((not (pair? lst)) #f)
-        ((and (pair? (car lst)) (eq? (caar lst) tag)) (car lst))
-        (else (lower-assq-from-list (cdr lst) tag))))
 
 ;; Variable → represents-type name map for abstract() inference.
 (define *chp3-var-repr-types* '())
@@ -703,8 +698,8 @@
 
     ;; Block (M3-style): flatten to sequence
     ((eq? (car stmt) 'block)
-     (let ((decls-node (lower-assq-from-list stmt 'decls))
-           (body-node  (lower-assq-from-list stmt 'body)))
+     (let ((decls-node (assq 'decls (cdr stmt)))
+           (body-node  (assq 'body  (cdr stmt))))
        (cons 'sequence
              (append (if decls-node (map chp3-lower-stmt (cdr decls-node)) '())
                      (if body-node (map chp3-lower-stmt (cdr body-node)) '())))))
