@@ -65,10 +65,12 @@ ELAB_FILE="/tmp/mips_seq_elab_$$.sexp"
 MIPS_DIR="$(cd "$(dirname "$MIPS_SRC")" && pwd)"
 echo "Step 2: Elaborating..."
 "$MSCHEME" -e "
+(load \"${ELAB_DIR}/cast3-accessors.scm\") 
 (load \"${ELAB_DIR}/types.scm\")
 (load \"${ELAB_DIR}/env.scm\")
 (load \"${ELAB_DIR}/generics.scm\")
 (load \"${ELAB_DIR}/elab-util.scm\")
+(load \"${ELAB_DIR}/interp.scm\") 
 (load \"${ELAB_DIR}/elab-const.scm\")
 (load \"${ELAB_DIR}/elab-resolve.scm\")
 (load \"${ELAB_DIR}/elab-typecheck.scm\")
@@ -105,6 +107,7 @@ echo "Step 3: Running interpreter..."
 echo ""
 
 "$MSCHEME" -e "
+(load \"${ELAB_DIR}/cast3-accessors.scm\")
 (load \"${ELAB_DIR}/interp.scm\")
 (load \"${CAST3_ROOT}/designs/minimips/src/mips-interp.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")

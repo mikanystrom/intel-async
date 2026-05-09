@@ -39,11 +39,13 @@ trap "rm -f '$SEXP_FILE' '$SCHEME_FILE'" EXIT
 
 # Write the Scheme test driver
 cat > "$SCHEME_FILE" << SCHEOF
-;; Load elaborator
+;; Load elaborator (interp.scm first — eval-const delegates to eval-expr)
+(load "${ELAB_DIR}/cast3-accessors.scm")
 (load "${ELAB_DIR}/types.scm")
 (load "${ELAB_DIR}/env.scm")
 (load "${ELAB_DIR}/generics.scm")
 (load "${ELAB_DIR}/elab-util.scm")
+(load "${ELAB_DIR}/interp.scm")
 (load "${ELAB_DIR}/elab-const.scm")
 (load "${ELAB_DIR}/elab-resolve.scm")
 (load "${ELAB_DIR}/elab-typecheck.scm")
@@ -58,8 +60,7 @@ cat > "$SCHEME_FILE" << SCHEOF
 (define *sexp* (call-with-input-file "${SEXP_FILE}" (lambda (p) (read p))))
 (define *flat* (elaborate *sexp*))
 
-;; Load interpreter AFTER elaboration (it redefines env-lookup)
-(load "${ELAB_DIR}/interp.scm")
+;; interp.scm already loaded above (eval-const needs eval-expr)
 
 ;; Test data: A = 1.0 (0x3F800000), B = 2.0 (0x40000000), Mode = 0 (RNE)
 (define *port-data*

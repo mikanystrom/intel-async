@@ -85,10 +85,12 @@ for test in $TESTS; do
     for i in $(seq 1 $RUNS); do
         SCHEME_FILE="/tmp/fp_nondet_run_${name}_${i}_$$.scm"
         cat > "$SCHEME_FILE" << SCHEOF
+(load "${ELAB_DIR}/cast3-accessors.scm")
 (load "${ELAB_DIR}/types.scm")
 (load "${ELAB_DIR}/env.scm")
 (load "${ELAB_DIR}/generics.scm")
 (load "${ELAB_DIR}/elab-util.scm")
+(load "${ELAB_DIR}/interp.scm")
 (load "${ELAB_DIR}/elab-const.scm")
 (load "${ELAB_DIR}/elab-resolve.scm")
 (load "${ELAB_DIR}/elab-typecheck.scm")
@@ -98,7 +100,6 @@ for test in $TESTS; do
 (elab-reset-caches!)
 (define *sexp* (call-with-input-file "${SEXP_FILE}" (lambda (p) (read p))))
 (define *flat* (elaborate *sexp*))
-(load "${ELAB_DIR}/interp.scm")
 (define *port-data*
   (list (cons "A" (list ${A}))
         (cons "B" (list ${B}))

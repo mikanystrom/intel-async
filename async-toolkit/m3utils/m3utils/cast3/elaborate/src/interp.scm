@@ -611,9 +611,9 @@
 (define (elab-env-bindings env) (vector-ref env 2))
 
 (define (elab-env-lookup env name)
-  ;; Walk parent chain, error if not found.
-  (if (not env)
-      (error (string-append "Undefined variable: " name))
+  ;; Walk parent chain, return #f if not found.
+  ;; Matches env.scm's env-lookup semantics.
+  (if (not env) #f
       (let ((found (assoc name (elab-env-bindings env))))
         (if found (cdr found)
             (elab-env-lookup (elab-env-parent env) name)))))
@@ -1255,10 +1255,13 @@
                (if (eq? cval *env-not-found*)
                    (error (string-append "Undefined variable: " name))
                    cval))
-             ;; Unwrap const-binding to get the value
-             (if (and (pair? val) (eq? (car val) 'const-binding))
-                 (cadr val)
-                 val)))))
+             ;; Unwrap const-binding or const-def to get the value
+             (cond
+               ((and (pair? val) (eq? (car val) 'const-binding))
+                (cadr val))
+               ((and (pair? val) (eq? (car val) 'const-def))
+                (eval-expr (caddr val) env channels))
+               (else val))))))
 
     ;; Parser tag alias: (ident "x") → same as (id x)
     ((eq? (car expr) 'ident)
@@ -1377,9 +1380,11 @@
             (v (eval-expr operand env channels))
             (ty (bit-not-operand-type operand)))
        (cond
-         ;; Bool: logical negation
+         ;; Bool: logical negation — returns 0/1 (integer)
          ((and (pair? ty) (eq? (car ty) 'boolean))
-          (if (= v 0) 1 0))
+          (cond ((eq? v #t) 0) ((eq? v #f) 1)
+                ((number? v) (if (= v 0) 1 0))
+                (else (if v 0 1))))
          ;; integer type with numeric width: flip W bits
          ((and (pair? ty) (eq? (car ty) 'integer)
                (number? (cadddr ty)))
@@ -1396,9 +1401,14 @@
                           (if (>= p (+ hi 1)) k (wloop (+ k 1) (* p 2))))))
                  (mask (- (expt 2 w) 1)))
             (bitwise-and (bitwise-not v) mask)))
-         ;; Fallback: boolean negation (safe for bool-valued expressions
-         ;; where the type is unknown)
-         (else (if (= v 0) 1 0)))))
+         ;; Fallback: if v is boolean (#t/#f), logical NOT → 0/1.
+         ;; If v is a number, bitwise NOT (unbounded: ~a = -1 - a).
+         (else
+          (cond
+            ((eq? v #t) 0)
+            ((eq? v #f) 1)
+            ((number? v) (- -1 v))
+            (else (if (= v 0) 1 0)))))))
     ((eq? (car expr) '<<)
      (arithmetic-shift (eval-expr (cadr expr) env channels)
                        (eval-expr (caddr expr) env channels)))
@@ -1801,7 +1811,7 @@
     ;; Parser emits cond-expr; also accept if-expr for compatibility.
     ((or (eq? (car expr) 'cond-expr) (eq? (car expr) 'if-expr))
      (let ((cond-val (eval-expr (cadr expr) env channels)))
-       (if (not (= cond-val 0))
+       (if (not (= (guard-val->number cond-val) 0))
            (eval-expr (caddr expr) env channels)
            (eval-expr (cadddr expr) env channels))))
 

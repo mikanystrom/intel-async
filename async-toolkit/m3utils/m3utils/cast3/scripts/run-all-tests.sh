@@ -51,7 +51,7 @@ fi
 
 # Elaborator
 echo -n "  Elaborator load... "
-elab_ok=$("$MSCHEME" -e "(load \"${ELAB_DIR}/types.scm\") (load \"${ELAB_DIR}/env.scm\") (load \"${ELAB_DIR}/generics.scm\") (load \"${ELAB_DIR}/elab-util.scm\") (load \"${ELAB_DIR}/elab-const.scm\") (load \"${ELAB_DIR}/elab-resolve.scm\") (load \"${ELAB_DIR}/elab-typecheck.scm\") (load \"${ELAB_DIR}/elaborate.scm\") (display \"OK\")" 2>&1 | tail -1)
+elab_ok=$("$MSCHEME" -e "(load \"${ELAB_DIR}/cast3-accessors.scm\") (load \"${ELAB_DIR}/types.scm\") (load \"${ELAB_DIR}/env.scm\") (load \"${ELAB_DIR}/generics.scm\") (load \"${ELAB_DIR}/elab-util.scm\") (load \"${ELAB_DIR}/interp.scm\") (load \"${ELAB_DIR}/elab-const.scm\") (load \"${ELAB_DIR}/elab-resolve.scm\") (load \"${ELAB_DIR}/elab-typecheck.scm\") (load \"${ELAB_DIR}/elaborate.scm\") (display \"OK\")" 2>&1 | tail -1)
 if echo "$elab_ok" | grep -q "OK"; then
     echo "OK"
 else
@@ -361,10 +361,12 @@ run_elab_unit() {
         skip=1
     else
         local out=$("$MSCHEME" -e "
+(load \"${ELAB_DIR}/cast3-accessors.scm\")
 (load \"${ELAB_DIR}/types.scm\")
 (load \"${ELAB_DIR}/env.scm\")
 (load \"${ELAB_DIR}/generics.scm\")
 (load \"${ELAB_DIR}/elab-util.scm\")
+(load \"${ELAB_DIR}/interp.scm\")
 (load \"${ELAB_DIR}/elab-const.scm\")
 (load \"${ELAB_DIR}/elab-resolve.scm\")
 (load \"${ELAB_DIR}/elab-typecheck.scm\")

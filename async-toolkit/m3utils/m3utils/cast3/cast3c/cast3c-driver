@@ -182,10 +182,12 @@ fi
 
 # Build the Scheme expression to evaluate
 SCHEME_EXPR=""
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/cast3-accessors.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/types.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/env.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/generics.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-util.scm\") "
+SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/interp.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-const.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-resolve.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/elab-typecheck.scm\") "
@@ -283,8 +285,8 @@ if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ] || [ "$DO_S
         SCHEME_BODY="${SCHEME_BODY}(synth-from-elaborated *flat* \"${SV_DIR}\") "
     fi
 
-    # Interpreter — load interp.scm AFTER elaboration completes
-    # (interp.scm redefines env-lookup which would break the elaborator)
+    # Interpreter — interp.scm is already loaded (needed by eval-const).
+    # Load interp-specific extensions if needed.
     if [ "$DO_INTERP" = 1 ]; then
         SCHEME_BODY="${SCHEME_BODY}(load \"${ELAB_DIR}/interp.scm\") "
         SCHEME_BODY="${SCHEME_BODY}(interp-design *flat* (quote ()) ${INTERP_STEPS}) "
