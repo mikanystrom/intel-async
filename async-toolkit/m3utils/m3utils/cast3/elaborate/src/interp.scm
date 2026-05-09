@@ -401,6 +401,44 @@
         (begin (vec-array-set! arr i (car rest))
                (loop (cdr rest) (+ i 1))))))
 
+;; ---- Sparse arrays: alist-backed fallback for dynamic arrays ----
+;; Representation: (sparse-array default-value entries-alist)
+;; Used when array size is unknown or exceeds *vec-array-max-size*.
+
+(define (make-sparse-array default)
+  (list 'sparse-array default '()))
+
+(define (sparse-array? v)
+  (and (pair? v)
+       (or (eq? (car v) 'sparse-array)
+           (eq? (car v) 'vec-array))))
+
+(define (sparse-array-ref arr idx)
+  (if (vec-array? arr)
+      (vec-array-ref arr idx)
+      ;; alist fallback
+      (let loop ((entries (caddr arr)))
+        (if (null? entries) (cadr arr)
+            (if (= (caar entries) idx) (cdar entries)
+                (loop (cdr entries)))))))
+
+(define (sparse-array-set! arr idx val)
+  (if (vec-array? arr)
+      (vec-array-set! arr idx val)
+      ;; alist fallback
+      (let loop ((entries (caddr arr)))
+        (if (null? entries)
+            (set-car! (cddr arr) (cons (cons idx val) (caddr arr)))
+            (if (= (caar entries) idx)
+                (set-cdr! (car entries) val)
+                (loop (cdr entries)))))))
+
+(define (sparse-array-load-list! arr lst)
+  (let loop ((i 0) (rest lst))
+    (if (null? rest) i
+        (begin (sparse-array-set! arr i (car rest))
+               (loop (+ i 1) (cdr rest))))))
+
 ;; ---- Hex file reader (for readHexInts built-in) ----
 
 (define (interp-read-line port)
@@ -1350,6 +1388,35 @@
                  (cadr val)
                  val)))))
 
+    ;; Parser tag alias: (ident "x") → same as (id x)
+    ((eq? (car expr) 'ident)
+     (eval-expr (list 'id (let ((n (cadr expr)))
+                            (if (string? n) (string->symbol n) n)))
+                env channels))
+
+    ;; Parser tag: (bool-lit true/false/#t/#f)
+    ((eq? (car expr) 'bool-lit)
+     (let ((v (cadr expr)))
+       (cond ((eq? v #t) #t) ((eq? v #f) #f)
+             ((eq? v 'true) #t) ((eq? v 'false) #f)
+             (else v))))
+
+    ;; Parser tag: (field-access base "field") → (member-access base field)
+    ((eq? (car expr) 'field-access)
+     (eval-expr (list 'member-access (cadr expr) (caddr expr))
+                env channels))
+
+    ;; Parser tag aliases for bitwise operators
+    ((eq? (car expr) 'bit-and)
+     (bitwise-and (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'bit-or)
+     (bitwise-ior (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+    ((eq? (car expr) 'bit-xor)
+     (bitwise-xor (eval-expr (cadr expr) env channels)
+                  (eval-expr (caddr expr) env channels)))
+
     ;; Arithmetic
     ((eq? (car expr) '+)
      (+ (eval-expr (cadr expr) env channels)
@@ -1942,6 +2009,7 @@
            (idx (eval-expr (caddr expr) env channels)))
        (cond
          ((vec-array? arr) (vec-array-ref arr idx))
+         ((sparse-array? arr) (sparse-array-ref arr idx))
          ((array-slice-view? arr) (array-slice-view-ref arr idx))
          ((and (pair? arr) (list? arr))
           (if (< idx (length arr))
@@ -2587,6 +2655,7 @@
                  (arr (env-lookup env arr-name)))
             (cond
               ((vec-array? arr) (vec-array-set! arr idx val))
+              ((sparse-array? arr) (sparse-array-set! arr idx val))
               ((array-slice-view? arr) (array-slice-view-set! arr idx val))
               ((and (pair? arr) (list? arr)) (list-set! arr idx val))
               (else (error (string-append "Assignment to non-array: " arr-name))))
@@ -3203,7 +3272,7 @@
             (elem-default (type-default elem-ty)))
        (if (and (> size 0) (<= size *vec-array-max-size*))
            (make-vec-array size elem-default)
-           0)))
+           (make-sparse-array elem-default))))
     (else 0)))
 
 ;; Build a loop continuation that properly wraps nested blocking ops.
@@ -3541,7 +3610,11 @@
 ;;   (else-guard ...) OR (else ...) OR (#t ...)
 (define (is-else-guard? g)
   (or (memq (car g) '(else-guard else))
-      (eq? (car g) #t)))
+      (eq? (car g) #t)
+      (and (pair? (car g))
+           (eq? (car (car g)) 'bool-lit)
+           (let ((v (cadr (car g))))
+             (or (eq? v #t) (eq? v 'true))))))
 
 (define (interp-sel-det guards env channels trace)
   ;; Expand replicated guard elements before processing
@@ -4493,6 +4566,23 @@
         ((and (pair? x) (eq? (car x) 'id) (symbol? (cadr x)))
          (symbol->string (cadr x)))
         (else #f)))
+
+;; Extract func-def nodes from a parsed S-expression tree and
+;; register them in the procedure table.  Walks the entire tree.
+(define (register-func-defs-from-parsed! sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'func-def)
+     (let* ((name (cadr sexp))
+            (formals-node (caddr sexp))
+            (params (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
+                        (cdr formals-node) '()))
+            (body (last-elem (cdr sexp))))
+       (proc-table-add! name params body)))
+    (else
+     (for-each (lambda (child)
+                 (if (pair? child) (register-func-defs-from-parsed! child)))
+               sexp))))
 
 (define (register-imported-procs! root-sexp)
   ;; Walk the cast3-file for modules/interfaces with imports, and interface-inst.

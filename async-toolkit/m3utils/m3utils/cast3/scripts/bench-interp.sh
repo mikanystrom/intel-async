@@ -87,7 +87,7 @@ done
 # Step 3: Run interpreter
 "$MSCHEME" -e "
 (load \"${ELAB_DIR}/interp.scm\")
-(load \"${ELAB_DIR}/interp-mips.scm\")
+(load \"${CAST3_ROOT}/designs/minimips/src/mips-interp.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")
 (set! *interp-source-dir* \"${MIPS_DIR}\")
 
@@ -130,7 +130,7 @@ ${AUX_LOAD}
   (set! *mips-constants* (append new-quals *mips-constants*)))
 ;; Run with RESET input
 (run-single-process *mips-elaborated* (quote ((\"RESET\" 1))) ${MAX_STEPS})
-" 2>&1 | grep -v "^WARNING:\|^CHP-3 interpreter\|^  (test-\|^=== \|^Process: \|^  \[.*\]\|^interp-mips\|^run-mips\|^  (run-\|^Reading \|^Registered \|^Total constants\|^Loaded e\|^Injected \|^---"
+" 2>&1 | grep -v "^WARNING:\|^CHP-3 interpreter\|^  (test-\|^=== \|^Process: \|^  \[.*\]\|^mips-interp\|^run-mips\|^  (run-\|^Reading \|^Registered \|^Total constants\|^Loaded e\|^Injected \|^---"
 
 # Cleanup
 rm -f "$PARSED" "$ELAB" $AUX_CLEANUP "$MIPS_DIR/program.hex"

@@ -106,7 +106,7 @@ echo ""
 
 "$MSCHEME" -e "
 (load \"${ELAB_DIR}/interp.scm\")
-(load \"${ELAB_DIR}/interp-mips.scm\")
+(load \"${CAST3_ROOT}/designs/minimips/src/mips-interp.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")
 ${AUX_LOAD}
 ;; Bind ArithOps generic parameter N = MipsTypes.wordsize = 32

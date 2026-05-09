@@ -1,7 +1,7 @@
 ;;; profile-mips.scm — Instrumented MIPS run for performance profiling
 ;;;
 ;;; Wraps eval-expr and interp-stmt with counters.
-;;; Run AFTER loading interp.scm and interp-mips.scm.
+;;; Run AFTER loading interp.scm and mips-interp.scm.
 
 ;; Counters
 (define *prof-eval-count* 0)
@@ -12,7 +12,7 @@
 (define *prof-sel-count* 0)
 (define *prof-mips-instr-count* 0)
 
-;; Save the interp-mips versions (already monkey-patched)
+;; Save the mips-interp versions (already monkey-patched)
 (define *profiled-eval-expr* eval-expr)
 (define *profiled-interp-stmt* interp-stmt)
 

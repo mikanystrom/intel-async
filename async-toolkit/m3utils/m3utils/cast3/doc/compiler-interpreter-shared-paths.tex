@@ -213,19 +213,36 @@ Two implementations, not three:
   Uses cspc's existing passes (fold-constants, inline, etc.).
 \end{description}
 
-The elaborator becomes a thin orchestrator:
+The elaborator calls the interpreter for ALL code execution.
+
+\textbf{Elaboration is the full CHP-3 language.}  A module's
+\keyword{begin}\ldots\keyword{end} block can contain ANY CHP-3
+statement: assignments, selections, loops, procedure calls,
+record operations, array operations, enum operations, type
+intrinsics --- everything.  The only construct unavailable at
+elaboration time is inter-process channel communication
+(send/recv/probe), because the processes being communicated
+with are being \emph{created} by the elaboration code.
+
+The elaborator is therefore NOT a ``thin orchestrator'' or a
+``restricted subset.''  It runs the same language as the
+interpreter.  The same expressions, the same statements, the
+same types, the same scoping rules.  If a CHP-3 construct works
+in the interpreter, it must work during elaboration.  If it
+doesn't, that is a bug.
+
+The elaborator's remaining responsibilities after unification:
 \begin{enumerate}[nosep]
 \item Name resolution and type checking (elab-resolve.scm) ---
-  stays, but uses shared accessors.
-\item Compile-time expression evaluation --- calls the
-  interpreter's \fn{eval-expr}, not \fn{eval-const}.
+  stays, uses shared accessors.
 \item Generic expansion --- stays.
-\item Structural code execution (\keyword{begin}\ldots\keyword{end}
-  blocks) --- calls the interpreter's \fn{interp-stmt}.
+\item Code execution --- calls the interpreter.  All expression
+  evaluation (\fn{eval-expr}), all statement execution
+  (\fn{interp-stmt}), all block evaluation.
 \end{enumerate}
 
 \fn{eval-const} is deleted.  \fn{elab-const.scm} is deleted.
-The elaborator calls the interpreter.
+The elaborator calls the interpreter for everything.
 
 % -----------------------------------------------------------------
 \section{Plan of Attack}

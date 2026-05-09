@@ -89,7 +89,7 @@ fi
 
 "$MSCHEME" -e "
 (load \"${ELAB_DIR}/interp.scm\")
-(load \"${ELAB_DIR}/interp-mips.scm\")
+(load \"${CAST3_ROOT}/designs/minimips/src/mips-interp.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")
 (load \"${ELAB_DIR}/run-harness.scm\")
 ;; Register procedures from CPU source

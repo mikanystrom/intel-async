@@ -56,7 +56,7 @@ echo "Step 2: Elaborating..."
 echo "Step 3: Running 7-process pipeline..."
 "$MSCHEME" -e "
 (load \"${ELAB_DIR}/interp.scm\")
-(load \"${ELAB_DIR}/interp-mips.scm\")
+(load \"${CAST3_ROOT}/designs/minimips/src/mips-interp.scm\")
 (load \"${ELAB_DIR}/run-mips.scm\")
 
 ;; Load each elaborated flat-design and extract the CHP body
