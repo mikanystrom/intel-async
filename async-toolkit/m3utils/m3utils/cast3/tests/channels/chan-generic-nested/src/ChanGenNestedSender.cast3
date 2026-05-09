@@ -1,0 +1,13 @@
+(* Send a bits[32] value through the nested-generic pipe. *)
+interface ChanGenNestedSender;
+  type T <: process (+X : port bits[32]);
+end ChanGenNestedSender.
+
+module ChanGenNestedSender;
+  reveal T = process
+    chp {
+      begin X ! 99999 end
+    }
+  end;
+begin
+end ChanGenNestedSender.

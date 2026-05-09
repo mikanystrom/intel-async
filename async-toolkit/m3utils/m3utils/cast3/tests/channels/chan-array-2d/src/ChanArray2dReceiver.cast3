@@ -1,0 +1,20 @@
+(* Receive a 2D array and print elements. *)
+interface ChanArray2dReceiver;
+  type T <: process (-X : port ChanArray2dTypes.matrix);
+end ChanArray2dReceiver.
+
+module ChanArray2dReceiver;
+  import ChanArray2dTypes;
+
+  reveal T = process
+    chp {
+      var m : ChanArray2dTypes.matrix;
+      begin
+        X ? m;
+        print(m[0][0]);
+        print(m[1][1])
+      end
+    }
+  end;
+begin
+end ChanArray2dReceiver.

@@ -1,0 +1,3 @@
+(* Instantiation of Pipe with the wrapped bits[32] type *)
+interface ChanGenNested = Pipe(WrapBits32);
+end ChanGenNested.

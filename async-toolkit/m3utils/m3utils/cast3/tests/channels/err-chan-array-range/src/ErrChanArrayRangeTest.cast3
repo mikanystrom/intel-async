@@ -1,0 +1,19 @@
+(* ERROR TEST: array [0..1] connected to array [0..3].
+   Must be rejected: different index ranges are not structurally identical. *)
+interface ErrChanArrayRangeTest;
+  type T <: process ();
+end ErrChanArrayRangeTest.
+
+module ErrChanArrayRangeTest;
+  import ErrChanArrayRangeSender;
+  import ErrChanArrayRangeReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(16));
+    var s := new(ErrChanArrayRangeSender.T(c));
+    var r := new(ErrChanArrayRangeReceiver.T(c));
+  }
+  end;
+begin
+end ErrChanArrayRangeTest.

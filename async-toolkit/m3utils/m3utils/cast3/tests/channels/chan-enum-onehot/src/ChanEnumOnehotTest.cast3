@@ -1,0 +1,17 @@
+interface ChanEnumOnehotTest;
+  type T <: process ();
+end ChanEnumOnehotTest.
+
+module ChanEnumOnehotTest;
+  import ChanEnumOnehotSender;
+  import ChanEnumOnehotReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(4));
+    var src := new(ChanEnumOnehotSender.T(c));
+    var snk := new(ChanEnumOnehotReceiver.T(c));
+  }
+  end;
+begin
+end ChanEnumOnehotTest.

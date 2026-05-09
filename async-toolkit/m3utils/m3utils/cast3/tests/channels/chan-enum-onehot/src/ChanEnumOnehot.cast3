@@ -1,0 +1,37 @@
+(* Send one-hot encoded enum values over a channel *)
+interface ChanEnumOnehotSender;
+  type T <: process (+Out : port ChanEnumOnehotTypes.dir);
+end ChanEnumOnehotSender.
+
+module ChanEnumOnehotSender;
+  import ChanEnumOnehotTypes;
+  reveal T = process
+    chp {
+      begin
+        Out ! rep(ChanEnumOnehotTypes.dir_enum.NORTH, ChanEnumOnehotTypes.dir);
+        Out ! rep(ChanEnumOnehotTypes.dir_enum.WEST, ChanEnumOnehotTypes.dir)
+      end
+    }
+  end;
+begin
+end ChanEnumOnehotSender.
+
+interface ChanEnumOnehotReceiver;
+  type T <: process (-In : port ChanEnumOnehotTypes.dir);
+end ChanEnumOnehotReceiver.
+
+module ChanEnumOnehotReceiver;
+  import ChanEnumOnehotTypes;
+  reveal T = process
+    chp {
+      var v : ChanEnumOnehotTypes.dir;
+      begin
+        In ? v;
+        print(v);
+        In ? v;
+        print(v)
+      end
+    }
+  end;
+begin
+end ChanEnumOnehotReceiver.

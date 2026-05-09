@@ -1,0 +1,4 @@
+(* Generic wrapper: provides type T = bits[W] *)
+interface Wrapper(W : nat);
+  type T = bits[W];
+end Wrapper.

@@ -1,0 +1,21 @@
+(* ERROR TEST: sender has array [0..1] of bits[8],
+   receiver has array [0..3] of bits[8].
+   Port types are not structurally identical. Must be rejected. *)
+interface ErrChanArrayRangeSender;
+  type A = array [0..1] of bits[8];
+  type T <: process (+X : port A);
+end ErrChanArrayRangeSender.
+
+module ErrChanArrayRangeSender;
+  reveal T = process
+    chp {
+      var arr : A;
+      begin
+        arr[0] := 1;
+        arr[1] := 2;
+        X ! arr
+      end
+    }
+  end;
+begin
+end ErrChanArrayRangeSender.

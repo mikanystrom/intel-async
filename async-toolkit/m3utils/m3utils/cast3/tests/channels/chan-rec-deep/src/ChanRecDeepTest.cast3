@@ -1,0 +1,17 @@
+interface ChanRecDeepTest;
+  type T <: process ();
+end ChanRecDeepTest.
+
+module ChanRecDeepTest;
+  import ChanRecDeepSender;
+  import ChanRecDeepReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(8));
+    var src := new(ChanRecDeepSender.T(c));
+    var snk := new(ChanRecDeepReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecDeepTest.

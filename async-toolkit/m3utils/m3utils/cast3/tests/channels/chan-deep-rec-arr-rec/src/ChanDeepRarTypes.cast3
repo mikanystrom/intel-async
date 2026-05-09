@@ -1,0 +1,9 @@
+(* Types for record-containing-array-of-record channel test *)
+interface ChanDeepRarTypes;
+  type inner = record v : bits[8] end;
+  type outer = record items : array [0..1] of inner; tag : bits[4] end;
+end ChanDeepRarTypes.
+
+module ChanDeepRarTypes;
+begin
+end ChanDeepRarTypes.

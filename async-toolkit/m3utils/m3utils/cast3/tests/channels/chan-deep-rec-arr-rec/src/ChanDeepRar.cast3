@@ -1,0 +1,39 @@
+(* Send a record containing an array of records over a channel *)
+interface ChanDeepRarSender;
+  type T <: process (+Out : port ChanDeepRarTypes.outer);
+end ChanDeepRarSender.
+
+module ChanDeepRarSender;
+  import ChanDeepRarTypes;
+  reveal T = process
+    chp {
+      var r : ChanDeepRarTypes.outer;
+      begin
+        r.items[0].v := 11;
+        r.items[1].v := 22;
+        r.tag := 3;
+        Out ! r
+      end
+    }
+  end;
+begin
+end ChanDeepRarSender.
+
+interface ChanDeepRarReceiver;
+  type T <: process (-In : port ChanDeepRarTypes.outer);
+end ChanDeepRarReceiver.
+
+module ChanDeepRarReceiver;
+  import ChanDeepRarTypes;
+  reveal T = process
+    chp {
+      var r : ChanDeepRarTypes.outer;
+      begin
+        In ? r;
+        print(r.items[0].v);
+        print(r.tag)
+      end
+    }
+  end;
+begin
+end ChanDeepRarReceiver.

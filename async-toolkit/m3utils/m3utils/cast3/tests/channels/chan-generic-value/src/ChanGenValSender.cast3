@@ -1,0 +1,13 @@
+(* Send a bits[16] value through the generic buffer. *)
+interface ChanGenValSender;
+  type T <: process (+X : port bits[16]);
+end ChanGenValSender.
+
+module ChanGenValSender;
+  reveal T = process
+    chp {
+      begin X ! 1000 end
+    }
+  end;
+begin
+end ChanGenValSender.

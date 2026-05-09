@@ -1,0 +1,4 @@
+(* Element type: bits[8] *)
+interface ElemBits8;
+  type T = bits[8];
+end ElemBits8.

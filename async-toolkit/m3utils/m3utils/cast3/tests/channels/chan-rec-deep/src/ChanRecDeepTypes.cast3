@@ -1,0 +1,10 @@
+(* Types for 3-level nested record channel test *)
+interface ChanRecDeepTypes;
+  type c = record z : bits[8] end;
+  type b = record y : c end;
+  type a = record x : b end;
+end ChanRecDeepTypes.
+
+module ChanRecDeepTypes;
+begin
+end ChanRecDeepTypes.

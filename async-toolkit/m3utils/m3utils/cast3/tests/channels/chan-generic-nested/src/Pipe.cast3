@@ -1,0 +1,17 @@
+(* Generic pipe parameterized by element interface *)
+interface Pipe(Elem : interface);
+  type T <: process (-In : port Elem.T; +Out : port Elem.T);
+end Pipe.
+
+module Pipe;
+  reveal T = process
+    chp {
+      var v : Elem.T;
+      begin
+        In ? v;
+        Out ! v
+      end
+    }
+  end;
+begin
+end Pipe.

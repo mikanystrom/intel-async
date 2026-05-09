@@ -1,0 +1,17 @@
+(* Generic buffer parameterized by bit width *)
+interface GenWidth(W : nat);
+  type T <: process (-In : port bits[W]; +Out : port bits[W]);
+end GenWidth.
+
+module GenWidth;
+  reveal T = process
+    chp {
+      var v : bits[W];
+      begin
+        In ? v;
+        Out ! v
+      end
+    }
+  end;
+begin
+end GenWidth.

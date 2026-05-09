@@ -1,0 +1,20 @@
+(* Send an array of unbounded nats on a channel. *)
+interface ChanArrayUnbSender;
+  type T <: process (+X : port ChanArrayUnbTypes.nums);
+end ChanArrayUnbSender.
+
+module ChanArrayUnbSender;
+  import ChanArrayUnbTypes;
+
+  reveal T = process
+    chp {
+      var arr : ChanArrayUnbTypes.nums;
+      begin
+        arr[0] := 100;
+        arr[1] := 200;
+        X ! arr
+      end
+    }
+  end;
+begin
+end ChanArrayUnbSender.

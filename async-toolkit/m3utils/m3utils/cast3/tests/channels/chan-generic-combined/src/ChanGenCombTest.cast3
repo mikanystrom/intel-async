@@ -1,0 +1,21 @@
+(* Test: generic with both type and value params. Expected output: 55 *)
+interface ChanGenCombTest;
+  type T <: process ();
+end ChanGenCombTest.
+
+module ChanGenCombTest;
+  import ChanGenCombSender;
+  import ChanGenCombReceiver;
+  import ChanGenComb;
+
+  reveal T = process () =
+  subcells {
+    var c1 := new(channel(8));
+    var c2 := new(channel(8));
+    var src := new(ChanGenCombSender.T(c1));
+    var buf := new(ChanGenComb.T(c1, c2));
+    var snk := new(ChanGenCombReceiver.T(c2));
+  }
+  end;
+begin
+end ChanGenCombTest.

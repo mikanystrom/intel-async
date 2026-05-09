@@ -1,0 +1,17 @@
+interface ChanEnumGrayTest;
+  type T <: process ();
+end ChanEnumGrayTest.
+
+module ChanEnumGrayTest;
+  import ChanEnumGraySender;
+  import ChanEnumGrayReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(2));
+    var src := new(ChanEnumGraySender.T(c));
+    var snk := new(ChanEnumGrayReceiver.T(c));
+  }
+  end;
+begin
+end ChanEnumGrayTest.

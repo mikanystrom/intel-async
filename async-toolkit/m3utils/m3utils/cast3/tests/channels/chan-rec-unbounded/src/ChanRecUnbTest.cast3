@@ -1,0 +1,17 @@
+interface ChanRecUnbTest;
+  type T <: process ();
+end ChanRecUnbTest.
+
+module ChanRecUnbTest;
+  import ChanRecUnbSender;
+  import ChanRecUnbReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(36));
+    var src := new(ChanRecUnbSender.T(c));
+    var snk := new(ChanRecUnbReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecUnbTest.

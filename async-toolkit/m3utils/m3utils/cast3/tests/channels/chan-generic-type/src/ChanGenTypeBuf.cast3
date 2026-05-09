@@ -1,0 +1,3 @@
+(* Instantiation of GenBuffer with bits[8] element *)
+interface ChanGenTypeBuf = GenBuffer(ElemBits8);
+end ChanGenTypeBuf.

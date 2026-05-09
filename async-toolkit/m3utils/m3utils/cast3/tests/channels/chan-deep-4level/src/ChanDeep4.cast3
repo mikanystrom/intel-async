@@ -1,0 +1,36 @@
+(* Send a 4-level nested record over a channel *)
+interface ChanDeep4Sender;
+  type T <: process (+Out : port ChanDeep4Types.a);
+end ChanDeep4Sender.
+
+module ChanDeep4Sender;
+  import ChanDeep4Types;
+  reveal T = process
+    chp {
+      var r : ChanDeep4Types.a;
+      begin
+        r.x.y.z.w := 77;
+        Out ! r
+      end
+    }
+  end;
+begin
+end ChanDeep4Sender.
+
+interface ChanDeep4Receiver;
+  type T <: process (-In : port ChanDeep4Types.a);
+end ChanDeep4Receiver.
+
+module ChanDeep4Receiver;
+  import ChanDeep4Types;
+  reveal T = process
+    chp {
+      var r : ChanDeep4Types.a;
+      begin
+        In ? r;
+        print(r.x.y.z.w)
+      end
+    }
+  end;
+begin
+end ChanDeep4Receiver.

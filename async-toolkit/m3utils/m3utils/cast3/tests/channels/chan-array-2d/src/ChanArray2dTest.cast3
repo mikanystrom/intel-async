@@ -1,0 +1,18 @@
+(* Test: 2D array channel. Expected output: 1 4 *)
+interface ChanArray2dTest;
+  type T <: process ();
+end ChanArray2dTest.
+
+module ChanArray2dTest;
+  import ChanArray2dSender;
+  import ChanArray2dReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(32));
+    var s := new(ChanArray2dSender.T(c));
+    var r := new(ChanArray2dReceiver.T(c));
+  }
+  end;
+begin
+end ChanArray2dTest.

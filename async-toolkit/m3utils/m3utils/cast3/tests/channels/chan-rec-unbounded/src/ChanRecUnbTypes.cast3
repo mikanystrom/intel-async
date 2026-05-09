@@ -1,0 +1,11 @@
+(* Types for record-with-unbounded-nat channel test *)
+interface ChanRecUnbTypes;
+  type tagged = record
+    tag : bits[4];
+    value : nat
+  end;
+end ChanRecUnbTypes.
+
+module ChanRecUnbTypes;
+begin
+end ChanRecUnbTypes.

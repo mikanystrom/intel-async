@@ -1,0 +1,14 @@
+interface ErrChanArrayElemReceiver;
+  type B = array [0..1] of bits[16];
+  type T <: process (-X : port B);
+end ErrChanArrayElemReceiver.
+
+module ErrChanArrayElemReceiver;
+  reveal T = process
+    chp {
+      var arr : B;
+      begin X ? arr; print(arr[0]) end
+    }
+  end;
+begin
+end ErrChanArrayElemReceiver.

@@ -1,0 +1,11 @@
+% m3makefile -- chan-represents
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanRepresentsTypes")
+cast3_process("ChanRepresentsSender")
+cast3_process("ChanRepresentsReceiver")
+cast3_topology("ChanRepresentsTest")
+cast3_simulation("test")

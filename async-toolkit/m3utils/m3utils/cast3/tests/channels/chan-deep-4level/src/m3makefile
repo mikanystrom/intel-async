@@ -1,0 +1,11 @@
+% m3makefile -- chan-deep-4level
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanDeep4Types")
+cast3_process("ChanDeep4Sender")
+cast3_process("ChanDeep4Receiver")
+cast3_topology("ChanDeep4Test")
+cast3_simulation("test")

@@ -1,0 +1,22 @@
+(* Send a 2D array on a channel. *)
+interface ChanArray2dSender;
+  type T <: process (+X : port ChanArray2dTypes.matrix);
+end ChanArray2dSender.
+
+module ChanArray2dSender;
+  import ChanArray2dTypes;
+
+  reveal T = process
+    chp {
+      var m : ChanArray2dTypes.matrix;
+      begin
+        m[0][0] := 1;
+        m[0][1] := 2;
+        m[1][0] := 3;
+        m[1][1] := 4;
+        X ! m
+      end
+    }
+  end;
+begin
+end ChanArray2dSender.

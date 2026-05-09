@@ -1,0 +1,40 @@
+(* Send an array of records over a channel *)
+interface ChanArrayRecSender;
+  type T <: process (+Out : port ChanArrayRecTypes.items);
+end ChanArrayRecSender.
+
+module ChanArrayRecSender;
+  import ChanArrayRecTypes;
+  reveal T = process
+    chp {
+      var arr : ChanArrayRecTypes.items;
+      begin
+        arr[0].a := 10;
+        arr[0].b := 20;
+        arr[1].a := 30;
+        arr[1].b := 40;
+        Out ! arr
+      end
+    }
+  end;
+begin
+end ChanArrayRecSender.
+
+interface ChanArrayRecReceiver;
+  type T <: process (-In : port ChanArrayRecTypes.items);
+end ChanArrayRecReceiver.
+
+module ChanArrayRecReceiver;
+  import ChanArrayRecTypes;
+  reveal T = process
+    chp {
+      var arr : ChanArrayRecTypes.items;
+      begin
+        In ? arr;
+        print(arr[0].a);
+        print(arr[1].b)
+      end
+    }
+  end;
+begin
+end ChanArrayRecReceiver.

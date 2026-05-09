@@ -1,0 +1,5 @@
+(* Shared type definition for array-of-enum channel test. *)
+interface ChanArrayEnumTypes;
+  type color = { RED, GREEN, BLUE };
+  type palette = array [0..2] of color;
+end ChanArrayEnumTypes.

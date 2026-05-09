@@ -1,0 +1,38 @@
+(* Send a record with an unbounded nat field over a channel *)
+interface ChanRecUnbSender;
+  type T <: process (+Out : port ChanRecUnbTypes.tagged);
+end ChanRecUnbSender.
+
+module ChanRecUnbSender;
+  import ChanRecUnbTypes;
+  reveal T = process
+    chp {
+      var r : ChanRecUnbTypes.tagged;
+      begin
+        r.tag := 7;
+        r.value := 999;
+        Out ! r
+      end
+    }
+  end;
+begin
+end ChanRecUnbSender.
+
+interface ChanRecUnbReceiver;
+  type T <: process (-In : port ChanRecUnbTypes.tagged);
+end ChanRecUnbReceiver.
+
+module ChanRecUnbReceiver;
+  import ChanRecUnbTypes;
+  reveal T = process
+    chp {
+      var r : ChanRecUnbTypes.tagged;
+      begin
+        In ? r;
+        print(r.tag);
+        print(r.value)
+      end
+    }
+  end;
+begin
+end ChanRecUnbReceiver.

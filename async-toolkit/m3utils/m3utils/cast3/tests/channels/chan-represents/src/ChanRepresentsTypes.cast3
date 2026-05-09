@@ -1,0 +1,9 @@
+(* Types for explicit represents encoding channel test *)
+interface ChanRepresentsTypes;
+  type op_enum = { ADD, SUB, MUL };
+  type op = represents op_enum as { op_enum.ADD = 0, op_enum.SUB = 5, op_enum.MUL = 10 };
+end ChanRepresentsTypes.
+
+module ChanRepresentsTypes;
+begin
+end ChanRepresentsTypes.

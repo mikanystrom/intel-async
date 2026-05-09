@@ -1,0 +1,13 @@
+(* Send a bits[8] value through the combined-generic buffer. *)
+interface ChanGenCombSender;
+  type T <: process (+X : port bits[8]);
+end ChanGenCombSender.
+
+module ChanGenCombSender;
+  reveal T = process
+    chp {
+      begin X ! 55 end
+    }
+  end;
+begin
+end ChanGenCombSender.

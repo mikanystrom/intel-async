@@ -1,0 +1,17 @@
+interface ChanArrayRecTest;
+  type T <: process ();
+end ChanArrayRecTest.
+
+module ChanArrayRecTest;
+  import ChanArrayRecSender;
+  import ChanArrayRecReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(32));
+    var src := new(ChanArrayRecSender.T(c));
+    var snk := new(ChanArrayRecReceiver.T(c));
+  }
+  end;
+begin
+end ChanArrayRecTest.

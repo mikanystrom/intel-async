@@ -1,0 +1,21 @@
+(* Test: nested generic instantiation. Expected output: 99999 *)
+interface ChanGenNestedTest;
+  type T <: process ();
+end ChanGenNestedTest.
+
+module ChanGenNestedTest;
+  import ChanGenNestedSender;
+  import ChanGenNestedReceiver;
+  import ChanGenNested;
+
+  reveal T = process () =
+  subcells {
+    var c1 := new(channel(32));
+    var c2 := new(channel(32));
+    var src := new(ChanGenNestedSender.T(c1));
+    var pipe := new(ChanGenNested.T(c1, c2));
+    var snk := new(ChanGenNestedReceiver.T(c2));
+  }
+  end;
+begin
+end ChanGenNestedTest.

@@ -1,0 +1,15 @@
+(* ERROR TEST: sender has enum A = { X, Y }, receiver has enum B = { X, Y }.
+   Same names but different types. Must be rejected. *)
+interface ErrChanEnumMismatchSender;
+  type A = { X, Y };
+  type T <: process (+Out : port A);
+end ErrChanEnumMismatchSender.
+
+module ErrChanEnumMismatchSender;
+  reveal T = process
+    chp {
+      begin Out ! A.X end
+    }
+  end;
+begin
+end ErrChanEnumMismatchSender.

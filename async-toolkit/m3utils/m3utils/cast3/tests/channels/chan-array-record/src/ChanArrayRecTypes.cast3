@@ -1,0 +1,9 @@
+(* Types for array-of-record channel test *)
+interface ChanArrayRecTypes;
+  type item = record a : bits[8]; b : bits[8] end;
+  type items = array [0..1] of item;
+end ChanArrayRecTypes.
+
+module ChanArrayRecTypes;
+begin
+end ChanArrayRecTypes.

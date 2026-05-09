@@ -1,0 +1,11 @@
+(* Types for 4-level nested record channel test *)
+interface ChanDeep4Types;
+  type d = record w : bits[8] end;
+  type c = record z : d end;
+  type b = record y : c end;
+  type a = record x : b end;
+end ChanDeep4Types.
+
+module ChanDeep4Types;
+begin
+end ChanDeep4Types.

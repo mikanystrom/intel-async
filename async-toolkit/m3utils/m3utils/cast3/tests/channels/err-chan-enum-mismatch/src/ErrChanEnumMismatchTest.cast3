@@ -1,0 +1,19 @@
+(* ERROR TEST: enum A connected to enum B.
+   Must be rejected: different enum types are not structurally identical. *)
+interface ErrChanEnumMismatchTest;
+  type T <: process ();
+end ErrChanEnumMismatchTest.
+
+module ErrChanEnumMismatchTest;
+  import ErrChanEnumMismatchSender;
+  import ErrChanEnumMismatchReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ErrChanEnumMismatchSender.T(c));
+    var r := new(ErrChanEnumMismatchReceiver.T(c));
+  }
+  end;
+begin
+end ErrChanEnumMismatchTest.

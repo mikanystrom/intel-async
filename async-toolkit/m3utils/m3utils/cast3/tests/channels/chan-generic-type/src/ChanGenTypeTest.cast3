@@ -1,0 +1,21 @@
+(* Test: generic buffer with type parameter. Expected output: 42 *)
+interface ChanGenTypeTest;
+  type T <: process ();
+end ChanGenTypeTest.
+
+module ChanGenTypeTest;
+  import ChanGenTypeSender;
+  import ChanGenTypeReceiver;
+  import ChanGenTypeBuf;
+
+  reveal T = process () =
+  subcells {
+    var c1 := new(channel(8));
+    var c2 := new(channel(8));
+    var src := new(ChanGenTypeSender.T(c1));
+    var buf := new(ChanGenTypeBuf.T(c1, c2));
+    var snk := new(ChanGenTypeReceiver.T(c2));
+  }
+  end;
+begin
+end ChanGenTypeTest.

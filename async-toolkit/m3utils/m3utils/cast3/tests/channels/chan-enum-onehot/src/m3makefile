@@ -1,0 +1,11 @@
+% m3makefile -- chan-enum-onehot
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanEnumOnehotTypes")
+cast3_process("ChanEnumOnehotSender")
+cast3_process("ChanEnumOnehotReceiver")
+cast3_topology("ChanEnumOnehotTest")
+cast3_simulation("test")

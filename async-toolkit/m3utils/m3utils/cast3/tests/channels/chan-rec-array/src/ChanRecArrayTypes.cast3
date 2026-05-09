@@ -1,0 +1,11 @@
+(* Types for record-with-array channel test *)
+interface ChanRecArrayTypes;
+  type packet = record
+    data : array [0..3] of bits[8];
+    len : bits[4]
+  end;
+end ChanRecArrayTypes.
+
+module ChanRecArrayTypes;
+begin
+end ChanRecArrayTypes.

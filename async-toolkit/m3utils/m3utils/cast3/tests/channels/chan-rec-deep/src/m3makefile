@@ -1,0 +1,11 @@
+% m3makefile -- chan-rec-deep
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanRecDeepTypes")
+cast3_process("ChanRecDeepSender")
+cast3_process("ChanRecDeepReceiver")
+cast3_topology("ChanRecDeepTest")
+cast3_simulation("test")

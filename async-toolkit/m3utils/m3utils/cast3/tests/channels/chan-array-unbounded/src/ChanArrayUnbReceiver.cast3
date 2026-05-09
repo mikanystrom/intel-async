@@ -1,0 +1,20 @@
+(* Receive an array of unbounded nats and print elements. *)
+interface ChanArrayUnbReceiver;
+  type T <: process (-X : port ChanArrayUnbTypes.nums);
+end ChanArrayUnbReceiver.
+
+module ChanArrayUnbReceiver;
+  import ChanArrayUnbTypes;
+
+  reveal T = process
+    chp {
+      var arr : ChanArrayUnbTypes.nums;
+      begin
+        X ? arr;
+        print(arr[0]);
+        print(arr[1])
+      end
+    }
+  end;
+begin
+end ChanArrayUnbReceiver.

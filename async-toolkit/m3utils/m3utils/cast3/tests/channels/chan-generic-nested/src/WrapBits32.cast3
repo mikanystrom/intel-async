@@ -1,0 +1,3 @@
+(* Instantiation of Wrapper with W=32 *)
+interface WrapBits32 = Wrapper(32);
+end WrapBits32.

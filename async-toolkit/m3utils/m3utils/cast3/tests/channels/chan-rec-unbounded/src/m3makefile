@@ -1,0 +1,11 @@
+% m3makefile -- chan-rec-unbounded
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanRecUnbTypes")
+cast3_process("ChanRecUnbSender")
+cast3_process("ChanRecUnbReceiver")
+cast3_topology("ChanRecUnbTest")
+cast3_simulation("test")

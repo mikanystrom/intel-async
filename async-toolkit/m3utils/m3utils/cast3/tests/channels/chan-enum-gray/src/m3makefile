@@ -1,0 +1,11 @@
+% m3makefile -- chan-enum-gray
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanEnumGrayTypes")
+cast3_process("ChanEnumGraySender")
+cast3_process("ChanEnumGrayReceiver")
+cast3_topology("ChanEnumGrayTest")
+cast3_simulation("test")

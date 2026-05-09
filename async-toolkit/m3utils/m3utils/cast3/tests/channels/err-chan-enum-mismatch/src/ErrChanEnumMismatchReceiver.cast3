@@ -1,0 +1,14 @@
+interface ErrChanEnumMismatchReceiver;
+  type B = { X, Y };
+  type T <: process (-In : port B);
+end ErrChanEnumMismatchReceiver.
+
+module ErrChanEnumMismatchReceiver;
+  reveal T = process
+    chp {
+      var v : B;
+      begin In ? v; print(ord(v)) end
+    }
+  end;
+begin
+end ErrChanEnumMismatchReceiver.

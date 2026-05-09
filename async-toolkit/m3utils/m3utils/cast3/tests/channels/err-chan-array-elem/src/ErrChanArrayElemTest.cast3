@@ -1,0 +1,19 @@
+(* ERROR TEST: array of bits[8] connected to array of bits[16].
+   Must be rejected: different element types are not structurally identical. *)
+interface ErrChanArrayElemTest;
+  type T <: process ();
+end ErrChanArrayElemTest.
+
+module ErrChanArrayElemTest;
+  import ErrChanArrayElemSender;
+  import ErrChanArrayElemReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(16));
+    var s := new(ErrChanArrayElemSender.T(c));
+    var r := new(ErrChanArrayElemReceiver.T(c));
+  }
+  end;
+begin
+end ErrChanArrayElemTest.

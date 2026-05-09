@@ -1,0 +1,3 @@
+(* Instantiation of GenWidth with W=16 *)
+interface ChanGenValBuf = GenWidth(16);
+end ChanGenValBuf.

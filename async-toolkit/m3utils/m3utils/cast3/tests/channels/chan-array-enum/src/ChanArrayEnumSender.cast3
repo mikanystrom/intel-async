@@ -1,0 +1,21 @@
+(* Send an array of enums on a channel. *)
+interface ChanArrayEnumSender;
+  type T <: process (+X : port ChanArrayEnumTypes.palette);
+end ChanArrayEnumSender.
+
+module ChanArrayEnumSender;
+  import ChanArrayEnumTypes;
+
+  reveal T = process
+    chp {
+      var arr : ChanArrayEnumTypes.palette;
+      begin
+        arr[0] := ChanArrayEnumTypes.RED;
+        arr[1] := ChanArrayEnumTypes.GREEN;
+        arr[2] := ChanArrayEnumTypes.BLUE;
+        X ! arr
+      end
+    }
+  end;
+begin
+end ChanArrayEnumSender.

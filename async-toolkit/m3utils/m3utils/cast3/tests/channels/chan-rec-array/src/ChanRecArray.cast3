@@ -1,0 +1,41 @@
+(* Send a record with an array field over a channel *)
+interface ChanRecArraySender;
+  type T <: process (+Out : port ChanRecArrayTypes.packet);
+end ChanRecArraySender.
+
+module ChanRecArraySender;
+  import ChanRecArrayTypes;
+  reveal T = process
+    chp {
+      var p : ChanRecArrayTypes.packet;
+      begin
+        p.data[0] := 1;
+        p.data[1] := 2;
+        p.data[2] := 3;
+        p.data[3] := 4;
+        p.len := 4;
+        Out ! p
+      end
+    }
+  end;
+begin
+end ChanRecArraySender.
+
+interface ChanRecArrayReceiver;
+  type T <: process (-In : port ChanRecArrayTypes.packet);
+end ChanRecArrayReceiver.
+
+module ChanRecArrayReceiver;
+  import ChanRecArrayTypes;
+  reveal T = process
+    chp {
+      var p : ChanRecArrayTypes.packet;
+      begin
+        In ? p;
+        print(p.data[0]);
+        print(p.len)
+      end
+    }
+  end;
+begin
+end ChanRecArrayReceiver.

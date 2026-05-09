@@ -1,0 +1,17 @@
+interface ChanDeep4Test;
+  type T <: process ();
+end ChanDeep4Test.
+
+module ChanDeep4Test;
+  import ChanDeep4Sender;
+  import ChanDeep4Receiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(8));
+    var src := new(ChanDeep4Sender.T(c));
+    var snk := new(ChanDeep4Receiver.T(c));
+  }
+  end;
+begin
+end ChanDeep4Test.

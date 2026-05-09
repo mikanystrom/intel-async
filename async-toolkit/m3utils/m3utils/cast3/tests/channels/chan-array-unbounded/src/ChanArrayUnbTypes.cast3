@@ -1,0 +1,4 @@
+(* Shared type definition for array-of-nat channel test. *)
+interface ChanArrayUnbTypes;
+  type nums = array [0..1] of nat;
+end ChanArrayUnbTypes.

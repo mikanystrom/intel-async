@@ -1,0 +1,9 @@
+(* Types for gray-encoded enum channel test *)
+interface ChanEnumGrayTypes;
+  type level_enum = { OFF, LOW, MED, HIGH };
+  type level = represents level_enum as gray;
+end ChanEnumGrayTypes.
+
+module ChanEnumGrayTypes;
+begin
+end ChanEnumGrayTypes.

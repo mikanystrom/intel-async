@@ -1,0 +1,11 @@
+% m3makefile -- chan-array-record
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanArrayRecTypes")
+cast3_process("ChanArrayRecSender")
+cast3_process("ChanArrayRecReceiver")
+cast3_topology("ChanArrayRecTest")
+cast3_simulation("test")

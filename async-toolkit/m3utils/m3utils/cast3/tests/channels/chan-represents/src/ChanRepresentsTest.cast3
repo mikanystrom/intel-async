@@ -1,0 +1,17 @@
+interface ChanRepresentsTest;
+  type T <: process ();
+end ChanRepresentsTest.
+
+module ChanRepresentsTest;
+  import ChanRepresentsSender;
+  import ChanRepresentsReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(4));
+    var src := new(ChanRepresentsSender.T(c));
+    var snk := new(ChanRepresentsReceiver.T(c));
+  }
+  end;
+begin
+end ChanRepresentsTest.

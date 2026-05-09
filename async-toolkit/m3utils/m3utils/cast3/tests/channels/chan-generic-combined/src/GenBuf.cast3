@@ -1,0 +1,17 @@
+(* Generic buffer with both type and value parameters *)
+interface GenBuf(Elem : interface; Depth : nat);
+  type T <: process (-In : port Elem.T; +Out : port Elem.T);
+end GenBuf.
+
+module GenBuf;
+  reveal T = process
+    chp {
+      var v : Elem.T;
+      begin
+        In ? v;
+        Out ! v
+      end
+    }
+  end;
+begin
+end GenBuf.

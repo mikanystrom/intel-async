@@ -1,0 +1,9 @@
+(* Types for one-hot encoded enum channel test *)
+interface ChanEnumOnehotTypes;
+  type dir_enum = { NORTH, SOUTH, EAST, WEST };
+  type dir = represents dir_enum as onehot;
+end ChanEnumOnehotTypes.
+
+module ChanEnumOnehotTypes;
+begin
+end ChanEnumOnehotTypes.

@@ -1,0 +1,3 @@
+(* Instantiation of GenBuf with ElemBits8 and Depth=4 *)
+interface ChanGenComb = GenBuf(ElemBits8, 4);
+end ChanGenComb.

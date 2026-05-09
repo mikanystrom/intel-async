@@ -1,0 +1,18 @@
+(* Test: array-of-nat channel. Expected output: 100 200 *)
+interface ChanArrayUnbTest;
+  type T <: process ();
+end ChanArrayUnbTest.
+
+module ChanArrayUnbTest;
+  import ChanArrayUnbSender;
+  import ChanArrayUnbReceiver;
+
+  reveal T = process () =
+  subcells {
+    var c := new(channel(64));
+    var s := new(ChanArrayUnbSender.T(c));
+    var r := new(ChanArrayUnbReceiver.T(c));
+  }
+  end;
+begin
+end ChanArrayUnbTest.

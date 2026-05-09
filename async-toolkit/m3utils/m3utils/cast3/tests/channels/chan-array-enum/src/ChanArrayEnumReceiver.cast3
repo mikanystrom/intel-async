@@ -1,0 +1,20 @@
+(* Receive an array of enums and print ordinals. *)
+interface ChanArrayEnumReceiver;
+  type T <: process (-X : port ChanArrayEnumTypes.palette);
+end ChanArrayEnumReceiver.
+
+module ChanArrayEnumReceiver;
+  import ChanArrayEnumTypes;
+
+  reveal T = process
+    chp {
+      var arr : ChanArrayEnumTypes.palette;
+      begin
+        X ? arr;
+        print(ord(arr[0]));
+        print(ord(arr[2]))
+      end
+    }
+  end;
+begin
+end ChanArrayEnumReceiver.
