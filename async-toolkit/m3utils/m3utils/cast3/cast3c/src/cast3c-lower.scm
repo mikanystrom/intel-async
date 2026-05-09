@@ -1,10 +1,51 @@
 
-;; cast3c-lower.scm — CHP-3 lowering pass
-;; Lowers CHP-3-specific constructs to cspc-compatible forms,
-;; then converts the result to cspc's internal format.
-;; See cast3/doc/adapter-elimination-plan-v2.tex, Phases 3-4.
-
-;; filter is in scheme-lib (loaded by cspc.scm).
+;; cast3c-lower.scm --- CHP-3 lowering pass
+;;
+;; Input:  CHP-3 AST from the elaborator (elab-resolve.scm output).
+;;         Tags: assign, post-inc, post-dec, send, recv, if, nondet-if,
+;;         do, nondet-do, loop, sequence, parallel, var1, block, chp,
+;;         call, call-qualified, apply, repl-sel, repl-det-sel,
+;;         repl-nondet-sel, sequential-loop, parallel-loop, eval,
+;;         skip, ghost-assign, pragma, func-def, type-def, const-def,
+;;         procedure-skeleton, task-def, func-forward,
+;;         discard-assign, recv-discard.
+;;         Expressions: member-access, enum-val, call, apply, pack,
+;;         unpack, reduce-add, reduce-and, bitsize, bytesize, first,
+;;         last, number, succ, pred, val, ord, b2i, i2b, rep, abstract,
+;;         decode, some, nondet, none, set-union, set-intersect,
+;;         set-diff, set-eq, set-ne, set-subset, set-literal,
+;;         set-member.
+;;
+;; Output: cspc-compatible S-expressions.
+;;         Tags: assign, increment, decrement, send, recv, if, do,
+;;         sequence, parallel, var1, eval, skip, proc-call, apply,
+;;         sequential-loop, parallel-loop, call-intrinsic,
+;;         loop-expression, runtime-repl-if, local-if.
+;;         Expressions: numeric literals, booleans, (id sym),
+;;         member-access (for record fields), call-intrinsic,
+;;         loop-expression, bitwise/arithmetic ops.
+;;
+;; What this pass does:
+;;   - CHP-3-specific lowering ONLY:
+;;     * Map post-inc/post-dec to cspc's increment/decrement
+;;     * Resolve enum member-access to integer constants
+;;     * Route calls through proc-tbl (proc-call vs apply)
+;;     * Convert reduce-add/reduce-and to loop-expression
+;;     * Compute type intrinsics (first, last, bitsize, number)
+;;     * Emit call-intrinsic for succ/pred/ord/val/b2i/i2b/pack/unpack
+;;     * Lower rep/abstract/decode via encoding tables
+;;     * Lower set operations to bitwise ops
+;;     * Expand replicated guards
+;;     * Alpha-rename shadowed variables (#65)
+;;     * Flatten block nodes to sequences
+;;
+;; What this pass does NOT do:
+;;   - No boolean-to-integer conversion (REJECTED_PATTERNS.md)
+;;   - No FCSP feature reimplementation --- cspc handles FCSP natively
+;;   - No task/function inlining (cspc's inline.scm does that)
+;;   - No guard tag emission (REJECTED_PATTERNS.md)
+;;
+;; Reference: cast3/doc/adapter-elimination-plan-v2.tex, Phases 3-4.
 
 ;; Resolve a type name from various formats.
 (define (lower-resolve-type-name ty-expr)
