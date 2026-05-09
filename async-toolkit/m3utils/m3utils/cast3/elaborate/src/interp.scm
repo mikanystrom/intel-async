@@ -2926,8 +2926,35 @@
     ;; body may be a sel (guarded loop) or any other statement
     ;; For (do ...), guards are direct children: (do (g1 s1) (g2 s2))
     ((memq (car stmt) '(loop do nondet-do))
-     (let ((body (cadr stmt)))
-       (interp-loop body env channels trace)))
+     ;; Two formats:
+     ;; 1. Elaborated: (do (if (#t (GUARD BODY...)))) — single guard wrapped in if
+     ;;    Unwrap the if and treat the inner guards as a det-sel.
+     ;; 2. Parser raw: (do (GUARD1 BODY...) (GUARD2 BODY...)) — bare-pair guards
+     ;;    Wrap as (det-sel guard...) for interp-loop.
+     ;; 3. Old format: (do (sel ...)) or (do (det-sel ...)) — already selection
+     (let ((children (cdr stmt)))
+       (cond
+         ;; Format 1: (do (if (#t guard-pairs...)))
+         ;; The elaborator wraps *[g -> S] as (do (if (#t (g S))))
+         ;; Unwrap: extract the guard pairs from inside the if.
+         ((and (pair? children)
+               (pair? (car children))
+               (eq? (car (car children)) 'if)
+               (pair? (cdr (car children)))
+               (pair? (cadr (car children)))
+               (eq? (car (cadr (car children))) #t))
+          ;; Inner structure: (if (#t inner-guards...))
+          ;; The guard pairs are (cdr (#t inner-guards...)) = inner-guards
+          (let ((inner (cdr (cadr (car children)))))
+            (interp-loop (cons 'det-sel inner) env channels trace)))
+         ;; Format 3: (do (sel ...)) or (do (det-sel ...)) etc.
+         ((and (pair? children)
+               (pair? (car children))
+               (memq (car (car children)) '(sel nondet-if if det-sel sequence seq)))
+          (interp-loop (car children) env channels trace))
+         ;; Format 2: bare-pair guards
+         (else
+          (interp-loop (cons 'det-sel children) env channels trace)))))
 
     ;; Procedure/task call as statement: (apply (id name) arg1 arg2 ...)
     ;; Execute the procedure body as statements (for side effects).
