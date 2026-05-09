@@ -590,12 +590,75 @@
   ;; Discard the scope that was pushed when marker was created.
   (cdr marker))
 
+;; --- Alist-based environment adapter (for env.scm environments) ---
+;;
+;; The elaborator uses alist environments (defined in env.scm).
+;; Representation: #(env parent bindings imports)
+;;   parent   : parent env or #f
+;;   bindings : ((name . value) ...) alist
+;;   imports  : ((local-name . interface-record) ...) alist
+;;
+;; These adapter functions implement the env interface for alist envs,
+;; enabling eval-expr to work with elaboration environments.
+;; Must be kept in sync with env.scm's representation.
+
+(define (elab-env? env)
+  (and (vector? env)
+       (>= (vector-length env) 4)
+       (eq? (vector-ref env 0) 'env)))
+
+(define (elab-env-parent env)   (vector-ref env 1))
+(define (elab-env-bindings env) (vector-ref env 2))
+
+(define (elab-env-lookup env name)
+  ;; Walk parent chain, error if not found.
+  (if (not env)
+      (error (string-append "Undefined variable: " name))
+      (let ((found (assoc name (elab-env-bindings env))))
+        (if found (cdr found)
+            (elab-env-lookup (elab-env-parent env) name)))))
+
+(define (elab-env-lookup-or-not-found env name)
+  ;; Walk parent chain, return *env-not-found* sentinel if not found.
+  (if (not env) *env-not-found*
+      (let ((found (assoc name (elab-env-bindings env))))
+        (if found (cdr found)
+            (elab-env-lookup-or-not-found (elab-env-parent env) name)))))
+
+(define (elab-env-set env name val)
+  ;; Add or replace binding in innermost scope, return env.
+  (let ((existing (assoc name (elab-env-bindings env))))
+    (if existing
+        (set-cdr! existing val)
+        (vector-set! env 2 (cons (cons name val)
+                                  (elab-env-bindings env)))))
+  env)
+
+(define (elab-env-update! env name val)
+  ;; Find binding in chain, mutate in place.
+  (if (not env)
+      (error (string-append "Undefined variable for update: " name))
+      (let ((found (assoc name (elab-env-bindings env))))
+        (if found (set-cdr! found val)
+            (elab-env-update! (elab-env-parent env) name val)))))
+
+(define (elab-env-push-scope env)
+  ;; Create child scope with empty bindings and imports.
+  (vector 'env env '() '()))
+
+(define (elab-env-scope-marker env)
+  ;; Push new scope, return as marker (same as push-scope).
+  (vector 'env env '() '()))
+
+(define (elab-env-pop-to-marker env marker)
+  ;; Restore parent scope — marker's parent is the pre-push env.
+  (elab-env-parent marker))
+
+
 ;; --- Generic environment interface dispatchers ---
 ;;
 ;; These procedures dispatch to the hash-table implementation (ht-env-*)
-;; based on env type.  Phase 2 will add a second branch for the
-;; elaborator's alist-based environments (env.scm), enabling the
-;; elaborator to call eval-expr directly.
+;; or the alist implementation (elab-env-*) based on env type.
 ;;
 ;; All call sites (eval-expr, interp-stmt, etc.) use these generic
 ;; names.  The concrete implementation is selected at runtime.
@@ -603,44 +666,51 @@
 (define (env-empty) (ht-env-empty))
 
 (define (env-lookup env name)
-  (if (ht-env? env)
-      (ht-env-lookup env name)
-      (error "env-lookup: unsupported env type — alist env not yet implemented")))
+  (cond
+    ((ht-env? env) (ht-env-lookup env name))
+    ((elab-env? env) (elab-env-lookup env name))
+    (else (error "env-lookup: unknown env type"))))
 
 (define (env-lookup-or-not-found env name)
-  (if (ht-env? env)
-      (ht-env-lookup-or-not-found env name)
-      (error "env-lookup-or-not-found: unsupported env type")))
+  (cond
+    ((ht-env? env) (ht-env-lookup-or-not-found env name))
+    ((elab-env? env) (elab-env-lookup-or-not-found env name))
+    (else (error "env-lookup-or-not-found: unknown env type"))))
 
 (define (env-set env name val)
-  (if (ht-env? env)
-      (ht-env-set env name val)
-      (error "env-set: unsupported env type — alist env not yet implemented")))
+  (cond
+    ((ht-env? env) (ht-env-set env name val))
+    ((elab-env? env) (elab-env-set env name val))
+    (else (error "env-set: unknown env type"))))
 
 (define (env-update! env name val)
-  (if (ht-env? env)
-      (ht-env-update! env name val)
-      (error "env-update!: unsupported env type — alist env not yet implemented")))
+  (cond
+    ((ht-env? env) (ht-env-update! env name val))
+    ((elab-env? env) (elab-env-update! env name val))
+    (else (error "env-update!: unknown env type"))))
 
 (define (env-get-box env name)
   (if (ht-env? env)
       (ht-env-get-box env name)
-      (error "env-get-box: not supported for alist environments")))
+      (error "env-get-box: only supported for hash-table environments")))
 
 (define (env-push-scope env)
-  (if (ht-env? env)
-      (ht-env-push-scope env)
-      (error "env-push-scope: unsupported env type")))
+  (cond
+    ((ht-env? env) (ht-env-push-scope env))
+    ((elab-env? env) (elab-env-push-scope env))
+    (else (error "env-push-scope: unknown env type"))))
 
 (define (env-scope-marker env)
-  (if (ht-env? env)
-      (ht-env-scope-marker env)
-      (error "env-scope-marker: unsupported env type")))
+  (cond
+    ((ht-env? env) (ht-env-scope-marker env))
+    ((elab-env? env) (elab-env-scope-marker env))
+    (else (error "env-scope-marker: unknown env type"))))
 
 (define (env-pop-to-marker env marker)
-  (if (ht-env? env)
-      (ht-env-pop-to-marker env marker)
-      (error "env-pop-to-marker: unsupported env type")))
+  (cond
+    ((ht-env? env) (ht-env-pop-to-marker env marker))
+    ((elab-env? env) (elab-env-pop-to-marker env marker))
+    (else (error "env-pop-to-marker: unknown env type"))))
 
 ;; ====================================================================
 ;; 3b. Procedure table (for forward declarations)
@@ -5491,6 +5561,52 @@
     (display (eval-expr '(array-last (id oa)) e '()))
     (newline)))
 
+;; ====================================================================
+;; Test: eval-expr with alist (elaboration) environments
+;; ====================================================================
+;;
+;; Verifies that the environment interface dispatchers correctly handle
+;; alist-based environments (the same representation as env.scm).
+
+(define (test-elab-env)
+  ;; Create an alist env matching env.scm's #(env parent bindings imports)
+  (let ((env (vector 'env #f '(("x" . 42) ("y" . 7)) '())))
+    (display "\n--- eval-expr with alist env ---") (newline)
+    (display "  x + y = ")
+    (display (eval-expr '(+ (id x) (id y)) env '()))
+    (newline)
+    (display "  x * y = ")
+    (display (eval-expr '(* (id x) (id y)) env '()))
+    (newline)
+    (display "  x - y = ")
+    (display (eval-expr '(- (id x) (id y)) env '()))
+    (newline)
+    (display "  x > y = ")
+    (display (eval-expr '(> (id x) (id y)) env '()))
+    (newline)
+    ;; Test env-set: bind a new variable via env-set, then look it up
+    (let ((env2 (env-set env "z" 100)))
+      (display "  z (after env-set) = ")
+      (display (eval-expr '(id z) env2 '()))
+      (newline)
+      (display "  x + z = ")
+      (display (eval-expr '(+ (id x) (id z)) env2 '()))
+      (newline))
+    ;; Test env-update!: mutate an existing binding
+    (env-update! env "x" 99)
+    (display "  x (after update! to 99) = ")
+    (display (eval-expr '(id x) env '()))
+    (newline)
+    ;; Test child scope (push/pop)
+    (let* ((child (env-push-scope env))
+           (child2 (env-set child "w" 5)))
+      (display "  w (child scope) = ")
+      (display (eval-expr '(id w) child2 '()))
+      (newline)
+      (display "  x (visible from child) = ")
+      (display (eval-expr '(id x) child2 '()))
+      (newline))))
+
 (display "CHP-3 interpreter loaded.") (newline)
 (display "  (test-buffer '(42 100 0))  — run buffer with inputs") (newline)
 (display "  (test-counter 5)           — run counter for 5 outputs") (newline)
@@ -5512,3 +5628,4 @@
 (display "  (test-record-channels)     — records through channels") (newline)
 (display "  (test-real-par)            — real parallel composition") (newline)
 (display "  (test-open-arrays)         — open array first/last at runtime") (newline)
+(display "  (test-elab-env)            — eval-expr with alist (elab) env") (newline)
