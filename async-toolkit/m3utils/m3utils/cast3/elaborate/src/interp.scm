@@ -2043,48 +2043,53 @@
                         (else #f)))
             (table (if type-name (repr-lookup type-name) #f)))
        (if (not table)
-           ;; No encoding table — rep is identity (type not registered)
+           ;; No encoding table — rep is identity (ordinal encoding)
            val
-           ;; The elaborator resolves enum names to their encoding values.
-           ;; So the value IS already the encoding. rep is identity when
-           ;; the input uses the same encoding as the target type.
-           ;; For cross-encoding (different represents types), do lookup:
-           ;; find the entry whose encoding matches, return its encoding.
-           ;; This is identity for same-type, re-encode for cross-type.
-           (let loop ((entries table))
-             (if (null? entries)
-                 ;; Value not in table — it may be a raw ordinal (0-based index)
-                 (if (< val (length table))
-                     (cdr (list-ref table val))
-                     (error (string-append "rep: value " (number->string val)
-                                           " not found in encoding table for '"
-                                           type-name "'")))
-                 (if (= (cdar entries) val)
-                     val  ;; value IS already the encoding — identity
-                     (loop (cdr entries))))))))
+           ;; rep(ordinal, T) → encoded value.
+           ;; Index into the table by ordinal position.
+           (if (and (number? val) (>= val 0) (< val (length table)))
+               (cdr (list-ref table val))
+               (error (string-append "rep: ordinal " (number->string val)
+                                     " out of range for type '"
+                                     type-name "'"))))))
 
     ;; ================================================================
     ;; abstract(e): representation encoding → abstract enum ordinal
     ;; (abstract value-expr) → integer (enum ordinal)
     ;; ================================================================
     ((eq? (car expr) 'abstract)
-     (let* ((val (eval-expr (cadr expr) env channels)))
-       ;; The elaborator uses encoding values as enum constants.
-       ;; abstract(encoding) → enum ordinal. Search all tables for match.
-       ;; Since the elaborator already uses encoding values, abstract
-       ;; returns the value itself (it IS the abstract representation).
-       ;; But we validate: the value must appear in some encoding table.
-       (let search ((regs *repr-registry*))
-         (if (null? regs)
-             ;; No tables or no match — return value as-is (best effort)
-             val
-             (let ((table (cdar regs)))
-               (let loop ((entries table))
-                 (if (null? entries)
-                     (search (cdr regs))
-                     (if (= (cdar entries) val)
-                         val  ;; found — value is a valid encoding
-                         (loop (cdr entries))))))))))
+     (let* ((val (eval-expr (cadr expr) env channels))
+            ;; abstract may have 1 or 2 args; 2-arg form has type name
+            (type-expr (if (> (length expr) 2) (caddr expr) #f))
+            (type-name (cond
+                        ((not type-expr) #f)
+                        ((and (pair? type-expr) (eq? (car type-expr) 'id))
+                         (symbol->string (cadr type-expr)))
+                        ((string? type-expr) type-expr)
+                        (else #f)))
+            (table (if type-name (repr-lookup type-name) #f)))
+       (if (not table)
+           ;; No table — search all registries for the encoded value
+           (let search ((regs *repr-registry*))
+             (if (null? regs)
+                 val  ;; no encoding found — identity
+                 (let ((tbl (cdar regs)))
+                   (let loop ((entries tbl) (i 0))
+                     (if (null? entries)
+                         (search (cdr regs))
+                         (if (= (cdr (car entries)) val)
+                             i  ;; return ordinal
+                             (loop (cdr entries) (+ i 1))))))))
+           ;; abstract(encoded-value, T) → ordinal position
+           (let loop ((entries table) (i 0))
+             (if (null? entries)
+                 (error (string-append "abstract: encoded value "
+                                       (number->string val)
+                                       " not found in type '"
+                                       type-name "'"))
+                 (if (= (cdr (car entries)) val)
+                     i  ;; return ordinal position
+                     (loop (cdr entries) (+ i 1))))))))
 
     ;; ================================================================
     ;; decode(e, T): raw bits → abstract enum (explicit type)
@@ -2100,19 +2105,19 @@
                         (else #f)))
             (table (if type-name (repr-lookup type-name) #f)))
        (if (not table)
-           ;; No table — return value as-is (best effort)
+           ;; No table — identity (ordinal encoding)
            val
-           ;; Validate that the bit pattern exists in the encoding table.
-           ;; Return the value itself (since elaborator uses encoding values).
+           ;; decode(raw-bits, T) → ordinal.
+           ;; Scan table for entry whose encoding matches val.
            ;; Per manual: invalid bit pattern is a checked runtime error.
-           (let loop ((entries table))
+           (let loop ((entries table) (i 0))
              (if (null? entries)
                  (error (string-append "decode: invalid bit pattern "
                                        (number->string val) " for type '"
                                        type-name "'"))
-                 (if (= (cdar entries) val)
-                     val  ;; valid encoding value
-                     (loop (cdr entries))))))))
+                 (if (= (cdr (car entries)) val)
+                     i  ;; return ordinal position
+                     (loop (cdr entries) (+ i 1))))))))
 
     ;; ================================================================
     ;; bitsize(T) and bytesize(T)

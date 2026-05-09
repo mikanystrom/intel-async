@@ -1,0 +1,32 @@
+(* Test rep/abstract/decode with non-ordinal encoding.
+   color = { red, green, blue }
+   color_enc = represents color as { red=4, green=2, blue=1 }
+
+   rep(1, color_enc)      -- ordinal 1 = green, encoding = 2
+   abstract(2)            -- encoding 2 = green, ordinal = 1
+   decode(4, color_enc)   -- encoding 4 = red, ordinal = 0
+   rep(0, color_enc)      -- ordinal 0 = red, encoding = 4
+
+   Expected output: 2 1 0 4
+*)
+interface ReprRep;
+  type color = { red, green, blue };
+  type color_enc = represents color as { red = 4, green = 2, blue = 1 };
+  type T <: process ();
+end ReprRep.
+
+module ReprRep;
+  reveal T = process
+    chp {
+      var v : color_enc;
+      begin
+        print(rep(1, color_enc));
+        v := 2;
+        print(abstract(v));
+        print(decode(4, color_enc));
+        print(rep(0, color_enc))
+      end
+    }
+  end;
+begin
+end ReprRep.
