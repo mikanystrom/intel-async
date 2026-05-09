@@ -562,7 +562,9 @@
                                           concrete-str "->" abstract-str)
                            item)))
 
-                      (else #f))))
+                      (else
+                       (error "elaborate: unknown declaration type"
+                              (if (pair? item) (car item) item)))))
               (cddr decl)))))))
      decls)
 
