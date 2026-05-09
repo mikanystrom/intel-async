@@ -1,8 +1,8 @@
 (cast3-file
   (interface "ReduceEmptyMul"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "ReduceEmptyMul" (exports "ReduceEmptyMul")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (send (ident "R") (reduce-mul "i" (range (int-lit 0) (sub (int-lit 0) (int-lit 1))) (ident "i")))))))))
+        (send (id R) (loop-expression i (range 0 (- 0 1)) * (id i))))))))

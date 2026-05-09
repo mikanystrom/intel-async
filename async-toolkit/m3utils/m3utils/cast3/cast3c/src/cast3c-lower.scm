@@ -10,7 +10,7 @@
 ;;         procedure-skeleton, task-def, func-forward,
 ;;         discard-assign, recv-discard.
 ;;         Expressions: member-access, enum-val, call, apply, pack,
-;;         unpack, reduce-add, reduce-and, bitsize, bytesize, first,
+;;         unpack, loop-expression, bitsize, bytesize, first,
 ;;         last, number, succ, pred, val, ord, b2i, i2b, rep, abstract,
 ;;         decode, some, nondet, none, set-union, set-intersect,
 ;;         set-diff, set-eq, set-ne, set-subset, set-literal,
@@ -30,7 +30,6 @@
 ;;     * Map post-inc/post-dec to cspc's increment/decrement
 ;;     * Resolve enum member-access to integer constants
 ;;     * Route calls through proc-tbl (proc-call vs apply)
-;;     * Convert reduce-add/reduce-and to loop-expression
 ;;     * Compute type intrinsics (first, last, bitsize, number)
 ;;     * Emit call-intrinsic for succ/pred/ord/val/b2i/i2b/pack/unpack
 ;;     * Lower rep/abstract/decode via encoding tables
@@ -325,14 +324,6 @@
      (list 'call-intrinsic 'pack (chp3-lower-expr (cadr expr))))
     ((eq? (car expr) 'unpack)
      (list 'call-intrinsic 'unpack (chp3-lower-expr (cadr expr))))
-
-    ;; --- Reduction expressions ---
-    ((eq? (car expr) 'reduce-add)
-     (list 'loop-expression (chp3-lower-expr (cadr expr))
-           (chp3-lower-expr (caddr expr)) '+ (chp3-lower-expr (cadddr expr))))
-    ((eq? (car expr) 'reduce-and)
-     (list 'loop-expression (chp3-lower-expr (cadr expr))
-           (chp3-lower-expr (caddr expr)) '& (chp3-lower-expr (cadddr expr))))
 
     ;; --- Type intrinsics ---
     ((eq? (car expr) 'bitsize)  (cast3c-type-bit-width (cadr expr)))

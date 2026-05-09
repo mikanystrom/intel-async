@@ -1,9 +1,9 @@
 (cast3-file
   (interface "ParLoopReduce"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-unbounded))
-        (port "S" + (nat-unbounded)))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f () ()))
+        (port S + (integer #f #f () ())))))
   (module "ParLoopReduce" (exports "ParLoopReduce")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (par (send (ident "R") (reduce-add "i" (range (int-lit 0) (sub (int-lit 10) (int-lit 1))) (ident "i"))) (send (ident "S") (reduce-mul "i" (range (int-lit 1) (int-lit 5)) (ident "i")))))))))
+        (parallel (send (id R) (loop-expression i (range 0 (- 10 1)) + (id i))) (send (id S) (loop-expression i (range 1 5) * (id i)))))))))

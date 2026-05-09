@@ -1013,17 +1013,17 @@ primary_expr: { val : TEXT; }
   abstract     { $$.val := "(abstract " & $1 & ")" }
   number       { $$.val := "(number " & $1 & ")" }
   unpack_typed { $$.val := "(unpack " & $1 & " " & $2 & ")" }
-  reduce_add { $$.val := "(reduce-add " & $1 & " " & $2 & " " & $3 & ")" }
-  reduce_mul { $$.val := "(reduce-mul " & $1 & " " & $2 & " " & $3 & ")" }
-  reduce_and { $$.val := "(reduce-and " & $1 & " " & $2 & " " & $3 & ")" }
-  reduce_or  { $$.val := "(reduce-or " & $1 & " " & $2 & " " & $3 & ")" }
+  reduce_add { $$.val := "(loop-expression " & $1 & " " & $2 & " + " & $3 & ")" }
+  reduce_mul { $$.val := "(loop-expression " & $1 & " " & $2 & " * " & $3 & ")" }
+  reduce_and { $$.val := "(loop-expression " & $1 & " " & $2 & " & " & $3 & ")" }
+  reduce_or  { $$.val := "(loop-expression " & $1 & " " & $2 & " | " & $3 & ")" }
   none       { $$.val := "(none)" }
   set_literal { $$.val := "(set-literal " & $1 & " " & $2 & ")" }
   array_constructor { $$.val := "(array-constructor (array-type " & $1 & " " & $2 & ") " & $3 & ")" }
   string_conv { $$.val := "(string-conv " & $1 & " " & $2 & ")" }
   record_constructor { $$.val := "(record-constructor " & $1 & "\n        " & $2 & ")" }
   record_constructor_pos { $$.val := "(record-constructor-positional " & $1 & " " & $2 & ")" }
-  reduce_xor { $$.val := "(reduce-xor " & $1 & " " & $2 & " " & $3 & ")" }
+  reduce_xor { $$.val := "(loop-expression " & $1 & " " & $2 & " ^ " & $3 & ")" }
 
 field_init_list: { val : TEXT; }
   single { $$.val := "(field-init " & $1 & " " & $2 & ")" }
