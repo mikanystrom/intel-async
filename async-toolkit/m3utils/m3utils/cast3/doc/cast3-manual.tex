@@ -1650,12 +1650,47 @@ Modules have no parameter list.  Parameters come from the
 like-named interface (every module has a like-named interface;
 see~\S\ref{sec:exports}).
 
-The \keyword{begin}...\keyword{end} section contains
-elaboration-time initialization code (following M3,
-SRC-RR-52~\cite{srcrr52}~\S5).  It is executed exactly once, before the
-first access to any name in the module's exported interfaces.
-It may call procedures, assign to module-level variables,
-and run assertions.  If empty, write \texttt{begin end}.
+The \keyword{begin}...\keyword{end} section contains module
+initialization code (following M3,
+SRC-RR-52~\cite{srcrr52}~\S5).  It may call procedures, assign
+to module-level variables, and run assertions.  If empty,
+write \texttt{begin end}.
+
+\paragraph{Initialization semantics.}
+\leavevmode
+
+Module bodies execute twice:
+
+\begin{enumerate}[nosep]
+\item \textbf{At elaboration time:} the module body runs to
+  establish the design topology.  Channel creation
+  (\texttt{new(channel(...))}), process instantiation
+  (\texttt{new(Proc.T(...))}), and parameter computation
+  happen here.  The result is the elaborated design: a
+  network of processes connected by channels with computed
+  parameters.
+
+\item \textbf{At simulation startup (re-initialization):}
+  after elaboration completes and the topology is fixed,
+  module bodies run again from scratch.  This establishes
+  the runtime state: variable initial values, lookup tables,
+  computed constants.  This state is what the processes see
+  when they begin executing.
+\end{enumerate}
+
+The two runs execute the same code.  The first run determines
+\emph{what} the design is (topology).  The second run determines
+the \emph{initial state} of the design (variable values).
+
+Re-initialization is semantically correct because module body
+code is deterministic: running it twice produces the same
+result.
+
+\textbf{Execution order.}  At both elaboration and
+re-initialization time, imported modules initialize first
+(dependency order), then the module's \keyword{begin}\ldots%
+\keyword{end} body executes.  This matches M3's module
+initialization order (SRC-RR-52~\cite{srcrr52}~\S2.6.10).
 
 \section{Reveal}
 \index[general]{reveal}
