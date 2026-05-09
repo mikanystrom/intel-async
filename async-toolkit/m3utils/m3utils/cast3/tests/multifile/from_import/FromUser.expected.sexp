@@ -1,10 +1,10 @@
 (cast3-file
   (interface "FromUser"
-    (from-import (ident "SrcTypes") "word")
-    (type-opaque "T" (process-type
-        (port "R" + (ident "word")))))
+    (from-import (id SrcTypes) word)
+    (type-opaque T (process-type
+        (port R + (id word)))))
   (module "FromUser" (exports "FromUser")
-    (from-import (ident "SrcTypes") "word")
-    (reveal (ident "T") (process
+    (from-import (id SrcTypes) word)
+    (reveal (id T) (process
       (chp
-        (send (ident "R") (int-lit 0)))))))
+        (send (id R) 0))))))

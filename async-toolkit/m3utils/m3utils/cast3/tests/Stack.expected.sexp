@@ -7,4 +7,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id top) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (recv (id Push) (id top)) (send (id Pop) (id top))))))))))
+          (#t (sequence (recv (id Push) (id top)) (send (id Pop) (id top)))))))))))

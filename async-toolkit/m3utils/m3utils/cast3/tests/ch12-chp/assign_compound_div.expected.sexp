@@ -1,9 +1,9 @@
 (cast3-file
   (interface "AssignCompoundDiv"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "AssignCompoundDiv" (exports "AssignCompoundDiv")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "x") (div (ident "x") (int-lit 2))) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (assign (id x) (/ (id x) 2)) (send (id R) (id x)))))))))

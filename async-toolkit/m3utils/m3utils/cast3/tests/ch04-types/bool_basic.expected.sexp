@@ -1,8 +1,8 @@
 (cast3-file
   (interface "BoolBasic"
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "BoolBasic" (exports "BoolBasic")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bool-type)) (var-decl "b" (bool-type)) (seq (assign (ident "a") (bool-lit #t)) (assign (ident "b") (bool-lit #f)) (send (ident "R") (bit-and (ident "a") (ident "b"))) (send (ident "R") (bit-or (ident "a") (ident "b"))) (send (ident "R") (bit-xor (ident "a") (ident "b"))) (send (ident "R") (bit-not (ident "a")))))))))))
+        (sequence (var1 (decl1 (id a) (boolean #f) none)) (var1 (decl1 (id b) (boolean #f) none)) (sequence (assign (id a) #t) (assign (id b) #f) (send (id R) (& (id a) (id b))) (send (id R) (| (id a) (id b))) (send (id R) (^ (id a) (id b))) (send (id R) (not (id a))))))))))

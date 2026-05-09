@@ -1,10 +1,10 @@
 (cast3-file
   (interface "SharedWriteOnly"
-    (type-opaque "T" (process-type
-        (strap-port "status" - (nat-type (int-lit 0) (int-lit 3)))
-        (port "L" - (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (strap-port status - (integer #f #f 2 (0 3)))
+        (port L - (integer #f #f 8 (0 255))))))
   (module "SharedWriteOnly" (exports "SharedWriteOnly")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (assign (ident "status") (int-lit 1)) (loop
-          (seq (recv (ident "L") (ident "x")) (assign (ident "status") (int-lit 2))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (assign (id status) 1) (do
+          (#t (sequence (recv (id L) (id x)) (assign (id status) 2)))))))))))

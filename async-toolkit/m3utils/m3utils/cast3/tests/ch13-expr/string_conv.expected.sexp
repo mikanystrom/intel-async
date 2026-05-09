@@ -1,8 +1,8 @@
 (cast3-file
   (interface "StringConvTest"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "StringConvTest" (exports "StringConvTest")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "s" (string-type)) (seq (assign (ident "s") (string-conv (int-lit 42) (int-lit 8))) (print (ident "s"))))))))))
+        (sequence (var1 (decl1 (id s) (string #f) none)) (sequence (assign (id s) (string-conv 42 8)) (eval (apply (id print) (id s))))))))))

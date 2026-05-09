@@ -1,4 +1,4 @@
 (cast3-file
   (interface "FromCollision"
-    (from-import (ident "Defs") "T")
-    (type-def "MyT" (ident "T"))))
+    (from-import (id Defs) T)
+    (type-def MyT (id T))))

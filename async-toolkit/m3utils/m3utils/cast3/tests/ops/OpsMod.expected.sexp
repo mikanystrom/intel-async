@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsMod"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 16))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 (0 65535))))))
   (module "OpsMod" (exports "OpsMod")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 16))) (var-decl "b" (nat-sugar-type (int-lit 16))) (var-decl "c" (nat-sugar-type (int-lit 16))) (seq (assign (ident "a") (int-lit 100)) (assign (ident "b") (int-lit 7)) (assign (ident "c") (mod (ident "a") (ident "b"))) (assign (ident "c") (mod (int-lit 0) (int-lit 5))) (assign (ident "c") (mod (int-lit 5) (int-lit 1))) (assign (ident "c") (mod (int-lit 17) (int-lit 5))) (send (ident "R") (ident "c"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id b) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id c) (integer #f #f 16 (0 65535)) none)) (sequence (assign (id a) 100) (assign (id b) 7) (assign (id c) (% (id a) (id b))) (assign (id c) (% 0 5)) (assign (id c) (% 5 1)) (assign (id c) (% 17 5)) (send (id R) (id c)))))))))

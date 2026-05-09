@@ -1,9 +1,9 @@
 (cast3-file
-  (generic-interface "SubcellElabLoop" (params (param-nat "N"))
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+  (generic-interface "SubcellElabLoop" (params (param-nat N))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "SubcellElabLoop" (exports "SubcellElabLoop")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (subcells
-        (chan-decl "c" (slack (int-lit 1))))))))
+        (chan-decl c (slack 1)))))))

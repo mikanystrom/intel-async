@@ -1,8 +1,8 @@
 (cast3-file
   (interface "BitsTruncation"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "BitsTruncation" (exports "BitsTruncation")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "b" (bits-type (int-lit 8))) (seq (assign (ident "b") (int-lit 300)) (send (ident "R") (ident "b"))))))))))
+        (sequence (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (sequence (assign (id b) 300) (send (id R) (id b)))))))))

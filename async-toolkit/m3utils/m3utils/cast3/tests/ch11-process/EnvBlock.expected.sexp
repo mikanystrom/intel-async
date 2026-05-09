@@ -1,11 +1,11 @@
 (cast3-file
   (interface "EnvBlock"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "EnvBlock" (exports "EnvBlock")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (mul (ident "x") (int-lit 2))))))))       (env (named-env "test_double"       (chp
-        (seq (send (ident "L") (int-lit 5)) (chp-block (seq (var-decl "y" (nat-sugar-type (int-lit 8))) (seq (recv (ident "R") (ident "y")) (assert (eq (ident "y") (int-lit 10))))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (* (id x) 2)))))))       (env (named-env test_double       (chp
+        (sequence (send (id L) 5) (sequence (var1 (decl1 (id y) (integer #f #f 8 (0 255)) none)) (sequence (recv (id R) (id y)) (eval (apply (id assert) (== (id y) 10)))))))))))))

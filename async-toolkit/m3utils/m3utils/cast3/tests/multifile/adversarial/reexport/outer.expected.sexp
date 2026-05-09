@@ -1,5 +1,5 @@
 (cast3-file
   (interface "Outer"
-    (import (ident "Middle"))
-    (type-def "MyWord" (field-access (ident "Middle") "word"))
-    (const-def "MySize" (field-access (ident "Middle") "SIZE"))))
+    (import (id Middle))
+    (type-def MyWord (member-access (id Middle) word))
+    (const-def MySize (member-access (id Middle) SIZE))))

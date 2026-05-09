@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpHashNeProbe"
-    (type-opaque "T" (process-type
-        (port "L" - (integer #f #f 8 (0 255)))
-        (port "R" + (boolean #f)))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (boolean #f)))))
   (module "OpHashNeProbe" (exports "OpHashNeProbe")
     (reveal (id T) (process
       (chp

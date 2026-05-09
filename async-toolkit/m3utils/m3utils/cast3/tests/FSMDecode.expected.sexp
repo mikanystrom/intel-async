@@ -10,8 +10,8 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id raw) (integer #f #f 2 ()) none)) (sequence (recv (id Raw) (id raw)) (nondet-if
-                (guard (<= (id raw) 2)
+          (#t (sequence (var1 (decl1 (id raw) (integer #f #f 2 ()) none)) (sequence (recv (id Raw) (id raw)) (nondet-if
+                ((<= (id raw) 2)
                   (sequence (send (id S) (decode (id raw) (id state))) (send (id Valid) #t)))
-                (guard (> (id raw) 2)
-                  (send (id Valid) #f)))))))))))
+                ((> (id raw) 2)
+                  (send (id Valid) #f))))))))))))

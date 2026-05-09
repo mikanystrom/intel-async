@@ -1,8 +1,8 @@
 (cast3-file
   (interface "Base"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (interface "Derived"
-    (import (ident "Base"))
-    (reveal-partial (ident "T") (field-access (ident "Base") "T"))))
+    (import (id Base))
+    (reveal-partial (id T) (member-access (id Base) T))))

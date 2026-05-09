@@ -1,9 +1,9 @@
 (cast3-file
   (interface "OrdExpr"
-    (type-def "color" (enum-type "red" "green" "blue"))
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-def color (enum-type red green blue))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "OrdExpr" (exports "OrdExpr")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "n" (bits-type (int-lit 8))) (seq (assign (ident "c") (field-access (ident "color") "green")) (assign (ident "n") (call "ord" (ident "c"))) (send (ident "R") (ident "n"))))))))))
+        (sequence (var1 (decl1 (id c) (id color) none)) (var1 (decl1 (id n) (integer #f #f 8 ()) none)) (sequence (assign (id c) (member-access (id color) green)) (assign (id n) (apply (id ord) (id c))) (send (id R) (id n)))))))))

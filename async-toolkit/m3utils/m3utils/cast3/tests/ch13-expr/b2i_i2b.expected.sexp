@@ -1,9 +1,9 @@
 (cast3-file
   (interface "B2iI2b"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "B2iI2b" (exports "B2iI2b")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "f" (bool-type)) (seq (recv (ident "L") (ident "x")) (assign (ident "f") (call "i2b" (ident "x"))) (send (ident "R") (add (call "b2i" (ident "f")) (call "b2i" (bool-lit #t))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (var1 (decl1 (id f) (boolean #f) none)) (sequence (recv (id L) (id x)) (assign (id f) (apply (id i2b) (id x))) (send (id R) (+ (apply (id b2i) (id f)) (apply (id b2i) #t))))))))))

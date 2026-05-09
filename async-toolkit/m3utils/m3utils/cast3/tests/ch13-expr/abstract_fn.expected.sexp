@@ -1,11 +1,11 @@
 (cast3-file
   (interface "AbstractFn"
-    (type-def "color" (enum-type "red" "green" "blue"))
-    (type-def "crep" (represents-type (ident "color") (encoding-named "ord")))
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-def color (enum-type red green blue))
+    (type-def crep (represents-type (id color) (encoding-named ord)))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "AbstractFn" (exports "AbstractFn")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "r" (ident "crep")) (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "c") (val (bit-and (ident "x") (int-lit 3)) (ident "color"))) (assign (ident "r") (rep (ident "c") (ident "crep"))) (assign (ident "c") (abstract (ident "r"))) (send (ident "R") (call "ord" (ident "c")))))))))))
+        (sequence (var1 (decl1 (id c) (id color) none)) (var1 (decl1 (id r) (id crep) none)) (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (assign (id c) (val (& (id x) 3) (id color))) (assign (id r) (rep (id c) (id crep))) (assign (id c) (abstract (id r))) (send (id R) (apply (id ord) (id c))))))))))

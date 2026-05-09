@@ -1,9 +1,9 @@
 (cast3-file
   (interface "RecvDiscard"
-    (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port In - (integer #f #f 8 (0 255)))
+        (port Out + (integer #f #f 8 (0 255))))))
   (module "RecvDiscard" (exports "RecvDiscard")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv-discard (ident "In")) (recv (ident "In") (ident "x")) (send (ident "Out") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv-discard (id In)) (recv (id In) (id x)) (send (id Out) (id x)))))))))

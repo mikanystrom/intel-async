@@ -11,4 +11,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id p) (id packet) none)) (do
-          (sequence (recv (id In) (id p)) (assign (member-access (id p) src) (member-access (id p) dst)) (assign (member-access (id p) dst) 0) (send (id Out) (id p))))))))))
+          (#t (sequence (recv (id In) (id p)) (assign (member-access (id p) src) (member-access (id p) dst)) (assign (member-access (id p) dst) 0) (send (id Out) (id p)))))))))))

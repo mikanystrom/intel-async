@@ -10,4 +10,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id c) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b)) (recv (id C) (id c))) (parallel (send (id X) (id a)) (send (id Y) (+ (id b) (id c))))))))))))
+          (#t (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b)) (recv (id C) (id c))) (parallel (send (id X) (id a)) (send (id Y) (+ (id b) (id c)))))))))))))

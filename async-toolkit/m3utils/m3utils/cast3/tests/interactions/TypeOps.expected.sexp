@@ -1,9 +1,9 @@
 (cast3-file
   (interface "TypeOps"
-    (type-def "color" (enum-type "red" "green" "blue"))
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-def color (enum-type red green blue))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "TypeOps" (exports "TypeOps")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (seq (send (ident "R") (call "ord" (first (ident "color")))) (send (ident "R") (call "ord" (last (ident "color")))) (send (ident "R") (call "ord" (call "succ" (first (ident "color"))))) (send (ident "R") (call "ord" (call "pred" (last (ident "color")))))))))))
+        (sequence (send (id R) (apply (id ord) (first (id color)))) (send (id R) (apply (id ord) (last (id color)))) (send (id R) (apply (id ord) (apply (id succ) (first (id color))))) (send (id R) (apply (id ord) (apply (id pred) (last (id color)))))))))))

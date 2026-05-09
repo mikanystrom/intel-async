@@ -1,8 +1,8 @@
 (cast3-file
   (interface "IncrDecr"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "IncrDecr" (exports "IncrDecr")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl-init "x" (nat-sugar-type (int-lit 8)) (int-lit 5)) (seq (post-inc (ident "x")) (send (ident "R") (ident "x")) (post-dec (ident "x")) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (assign (id x) 5) (sequence (post-inc (id x)) (send (id R) (id x)) (post-dec (id x)) (send (id R) (id x)))))))))

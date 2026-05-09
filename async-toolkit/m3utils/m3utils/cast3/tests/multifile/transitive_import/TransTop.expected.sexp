@@ -1,10 +1,10 @@
 (cast3-file
   (interface "TransTop"
-    (import (ident "Middle"))
-    (type-opaque "T" (process-type
-        (port "Out" + (field-access (ident "Middle") "pair")))))
+    (import (id Middle))
+    (type-opaque T (process-type
+        (port Out + (member-access (id Middle) pair)))))
   (module "TransTop" (exports "TransTop")
-    (import (ident "Middle"))
-    (reveal (ident "T") (process
+    (import (id Middle))
+    (reveal (id T) (process
       (chp
-        (skip))))))
+        skip)))))

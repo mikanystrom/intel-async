@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsBnot"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 16))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 ())))))
   (module "OpsBnot" (exports "OpsBnot")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 16))) (var-decl "c" (bits-type (int-lit 16))) (seq (assign (ident "a") (int-lit 255)) (assign (ident "c") (bit-not (ident "a"))) (assign (ident "c") (bit-not (int-lit 0))) (assign (ident "c") (bit-not (bit-not (ident "a")))) (send (ident "R") (ident "c"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 16 ()) none)) (var1 (decl1 (id c) (integer #f #f 16 ()) none)) (sequence (assign (id a) 255) (assign (id c) (not (id a))) (assign (id c) (not 0)) (assign (id c) (not (not (id a)))) (send (id R) (id c)))))))))

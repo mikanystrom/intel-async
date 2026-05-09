@@ -1,10 +1,10 @@
 (cast3-file
   (interface "CondExprNested"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "CondExprNested" (exports "CondExprNested")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (cond-expr (lt (ident "x") (int-lit 10)) (int-lit 0) (cond-expr (lt (ident "x") (int-lit 100)) (int-lit 1) (int-lit 2)))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (cond-expr (< (id x) 10) 0 (cond-expr (< (id x) 100) 1 2))))))))))))

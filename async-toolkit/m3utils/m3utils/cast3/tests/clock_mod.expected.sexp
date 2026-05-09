@@ -24,12 +24,12 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id s) (member-access (id Mod60) T) none)) (var1 (decl1 (id m) (member-access (id Mod60) T) none)) (var1 (decl1 (id h) (member-access (id Mod24) T) none)) (sequence (assign (id s) 0) (assign (id m) 0) (assign (id h) 0) (do
-          (sequence (parallel (send (id Seconds) (id s)) (send (id Minutes) (id m)) (send (id Hours) (id h))) (assign (id s) (call-qualified "Mod60" "add" (id s) 1)) (nondet-if
-                (guard (== (id s) 0)
-                  (sequence (assign (id m) (call-qualified "Mod60" "add" (id m) 1)) (nondet-if
-                (guard (== (id m) 0)
-                  (assign (id h) (call-qualified "Mod24" "add" (id h) 1)))
-                (guard (!= (id m) 0)
+          (#t (sequence (parallel (send (id Seconds) (id s)) (send (id Minutes) (id m)) (send (id Hours) (id h))) (assign (id s) (apply (member-access (id Mod60) add) (id s) 1)) (nondet-if
+                ((== (id s) 0)
+                  (sequence (assign (id m) (apply (member-access (id Mod60) add) (id m) 1)) (nondet-if
+                ((== (id m) 0)
+                  (assign (id h) (apply (member-access (id Mod24) add) (id h) 1)))
+                ((!= (id m) 0)
                   skip))))
-                (guard (!= (id s) 0)
-                  skip)))))))))))
+                ((!= (id s) 0)
+                  skip))))))))))))

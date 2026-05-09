@@ -8,10 +8,10 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (if
-                (guard (> (id a) (id b))
+          (#t (sequence (recv (id A) (id a)) (recv (id B) (id b)) (if
+                ((> (id a) (id b))
                   (send (id R) (id a)))
-                (guard (> (id b) (id a))
+                ((> (id b) (id a))
                   (send (id R) (id b)))
-                (guard (== (id a) (id b))
-                  (send (id R) (id a))))))))))))
+                ((== (id a) (id b))
+                  (send (id R) (id a)))))))))))))

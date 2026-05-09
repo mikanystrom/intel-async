@@ -9,9 +9,9 @@
       (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
       (integer #f #f () ())
       (nondet-if
-                (guard (>= (id a) (id b))
+                ((>= (id a) (id b))
                   (assign (id max) (id a)))
-                (guard (< (id a) (id b))
+                ((< (id a) (id b))
                   (assign (id max) (id b)))))
     (const-def LIMIT (apply (id max) 100 255))
     (type-opaque T (process-type
@@ -21,8 +21,8 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (recv (id L) (id x)) (nondet-if
-                (guard (> (id x) (id HALF))
+          (#t (sequence (recv (id L) (id x)) (nondet-if
+                ((> (id x) (id HALF))
                   (send (id R) (id MASK)))
-                (guard (<= (id x) (id HALF))
-                  (send (id R) (id x))))))))))))
+                ((<= (id x) (id HALF))
+                  (send (id R) (id x)))))))))))))

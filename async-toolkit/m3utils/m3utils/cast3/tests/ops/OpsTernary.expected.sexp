@@ -1,7 +1,7 @@
 (cast3-file
   (interface "OpsTernary"
-    (type-opaque "T" (process-type
-        (port "R" + (integer #f #f 16 (0 65535))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 (0 65535))))))
   (module "OpsTernary" (exports "OpsTernary")
     (reveal (id T) (process
       (chp

@@ -1,11 +1,11 @@
 (cast3-file
   (interface "PragmaSchedule"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "M" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port M - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "PragmaSchedule" (exports "PragmaSchedule")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
-          (seq (par (recv (ident "L") (ident "a")) (recv (ident "M") (ident "b"))) (pragma "schedule_together" ((ident "L") (ident "M"))) (send (ident "R") (add (ident "a") (ident "b"))))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (parallel (recv (id L) (id a)) (recv (id M) (id b))) (pragma schedule_together ((id L) (id M))) (send (id R) (+ (id a) (id b))))))))))))

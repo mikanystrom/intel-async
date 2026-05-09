@@ -16,9 +16,9 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id X) (id x)) (if
-                (guard (< (id x) 128)
+                ((< (id x) 128)
                   (send (id R) 0))
-                (guard (>= (id x) 128)
+                ((>= (id x) 128)
                   (send (id R) 1)))))))))
   (interface "ForwardTest"
     (func-forward helper
@@ -45,9 +45,9 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id X) (id x)) (nondet-if
-                (guard (> (id x) 200)
+                ((> (id x) 200)
                   (eval (apply (id abort))))
-                (guard (<= (id x) 200)
+                ((<= (id x) 200)
                   skip))))))))
   (interface "Bases"
     (const-def HEX_MASK 255)

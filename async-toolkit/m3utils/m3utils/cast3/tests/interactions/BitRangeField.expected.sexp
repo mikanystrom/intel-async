@@ -1,13 +1,13 @@
 (cast3-file
   (interface "BitRangeField"
-    (type-def "word" (record-type
-        (field "hi" (bits-type (int-lit 16)))
-        (field "lo" (bits-type (int-lit 16)))))
-    (type-opaque "T" (process-type
-        (port "L" - (ident "word"))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-def word (record-type
+        (field "hi" (integer #f #f 16 ()))
+        (field "lo" (integer #f #f 16 ()))))
+    (type-opaque T (process-type
+        (port L - (id word))
+        (port R + (integer #f #f 8 ())))))
   (module "BitRangeField" (exports "BitRangeField")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "w" (ident "word")) (loop
-          (seq (recv (ident "L") (ident "w")) (send (ident "R") (bit-range (field-access (ident "w") "lo") (int-lit 7) (int-lit 0))))))))))))
+        (sequence (var1 (decl1 (id w) (id word) none)) (do
+          (#t (sequence (recv (id L) (id w)) (send (id R) (bits (member-access (id w) lo) 7 0)))))))))))

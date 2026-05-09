@@ -11,4 +11,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (recv (id W) (id x)) (send (id R) (id x))))))))))
+          (#t (sequence (recv (id W) (id x)) (send (id R) (id x)))))))))))

@@ -1,13 +1,13 @@
 (cast3-file
   (interface "InferFromField"
-    (type-def "point" (record-type
-        (field "x" (nat-sugar-type (int-lit 8)))
-        (field "y" (nat-sugar-type (int-lit 8)))))
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-def point (record-type
+        (field "x" (integer #f #f 8 (0 255)))
+        (field "y" (integer #f #f 8 (0 255)))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "InferFromField" (exports "InferFromField")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))
+        (port R + (integer #f #f 8 (0 255))))
       (chp
-        (chp-block (seq (var-decl "r" (ident "point")) (var-decl "v" (nat-sugar-type (int-lit 8))) (seq (assign (field-access (ident "r") "x") (int-lit 10)) (assign (ident "v") (field-access (ident "r") "x")) (send (ident "R") (ident "v"))))))))))
+        (sequence (var1 (decl1 (id r) (id point) none)) (var1 (decl1 (id v) (integer #f #f 8 (0 255)) none)) (sequence (assign (member-access (id r) x) 10) (assign (id v) (member-access (id r) x)) (send (id R) (id v)))))))))

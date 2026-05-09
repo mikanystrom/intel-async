@@ -1,8 +1,8 @@
 (cast3-file
   (interface "AssignIntToString"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255))))))
   (module "AssignIntToString" (exports "AssignIntToString")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "s" (string-type)) (seq (recv (ident "L") (ident "x")) (assign (ident "s") (ident "x")) (print (ident "s"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id s) (string #f) none)) (sequence (recv (id L) (id x)) (assign (id s) (id x)) (eval (apply (id print) (id s))))))))))

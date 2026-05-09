@@ -1,5 +1,5 @@
 (cast3-file
   (interface "Shadow"
-    (import (ident "Base"))
-    (type-def "T" (bits-type (int-lit 16)))
-    (const-def "M" (field-access (ident "Base") "N"))))
+    (import (id Base))
+    (type-def T (integer #f #f 16 ()))
+    (const-def M (member-access (id Base) N))))

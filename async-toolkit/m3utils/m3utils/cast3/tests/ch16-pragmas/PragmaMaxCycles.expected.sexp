@@ -1,10 +1,10 @@
 (cast3-file
   (interface "PragmaMaxCycles"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "PragmaMaxCycles" (exports "PragmaMaxCycles")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (pragma "max_cycles" ((int-lit 3))) (send (ident "R") (add (ident "x") (int-lit 1))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (pragma max_cycles (3)) (send (id R) (+ (id x) 1)))))))))))

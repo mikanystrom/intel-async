@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ReprConversion"
-    (type-def "color" (enum-type "red" "green" "blue"))
-    (type-def "color_enc" (represents-type (ident "color") (encoding-named "ord")))
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-def color (enum-type red green blue))
+    (type-def color_enc (represents-type (id color) (encoding-named ord)))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "ReprConversion" (exports "ReprConversion")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (ident "color")) (var-decl "e" (ident "color_enc")) (var-decl "raw" (bits-type (int-lit 8))) (seq (assign (ident "c") (field-access (ident "color") "green")) (assign (ident "e") (rep (ident "c") (ident "color_enc"))) (assign (ident "c") (abstract (ident "e"))) (assign (ident "c") (decode (ident "raw") (ident "color"))) (send (ident "R") (call "ord" (ident "c")))))))))))
+        (sequence (var1 (decl1 (id c) (id color) none)) (var1 (decl1 (id e) (id color_enc) none)) (var1 (decl1 (id raw) (integer #f #f 8 ()) none)) (sequence (assign (id c) (member-access (id color) green)) (assign (id e) (rep (id c) (id color_enc))) (assign (id c) (abstract (id e))) (assign (id c) (decode (id raw) (id color))) (send (id R) (apply (id ord) (id c))))))))))

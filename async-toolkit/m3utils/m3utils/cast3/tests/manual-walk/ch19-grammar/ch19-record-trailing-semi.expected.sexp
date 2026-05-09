@@ -1,5 +1,5 @@
 (cast3-file
   (interface "TrailingSemi"
-    (type-def "T" (record-type
-        (field "a" (nat-sugar-type (int-lit 8)))
-        (field "b" (nat-sugar-type (int-lit 8)))))))
+    (type-def T (record-type
+        (field "a" (integer #f #f 8 (0 255)))
+        (field "b" (integer #f #f 8 (0 255)))))))

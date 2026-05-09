@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsNot"
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "OpsNot" (exports "OpsNot")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bool-type)) (var-decl "r" (bool-type)) (seq (assign (ident "a") (bool-lit #t)) (assign (ident "r") (bit-not (ident "a"))) (assign (ident "r") (bit-not (bit-not (ident "a")))) (assign (ident "r") (bit-not (bool-lit #t))) (assign (ident "r") (bit-not (bool-lit #f))) (send (ident "R") (ident "r"))))))))))
+        (sequence (var1 (decl1 (id a) (boolean #f) none)) (var1 (decl1 (id r) (boolean #f) none)) (sequence (assign (id a) #t) (assign (id r) (not (id a))) (assign (id r) (not (not (id a)))) (assign (id r) (not #t)) (assign (id r) (not #f)) (send (id R) (id r)))))))))

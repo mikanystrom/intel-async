@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ArrayAccess"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-type (int-lit 0) (int-lit 7)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 3 (0 7)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ArrayAccess" (exports "ArrayAccess")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "table" (array-type (subrange-type (int-lit 0) (int-lit 7)) (nat-sugar-type (int-lit 8)))) (var-decl "idx" (nat-type (int-lit 0) (int-lit 7))) (seq (elab-loop "i" (range (int-lit 0) (sub (int-lit 8) (int-lit 1))) (assign (array-access (ident "table") (ident "i")) (mul (ident "i") (int-lit 10)))) (loop
-          (seq (recv (ident "L") (ident "idx")) (send (ident "R") (array-access (ident "table") (ident "idx")))))))))))))
+        (sequence (var1 (decl1 (id table) (array-type (subrange-type 0 7) (integer #f #f 8 (0 255))) none)) (var1 (decl1 (id idx) (integer #f #f 3 (0 7)) none)) (sequence (sequential-loop i (range 0 (- 8 1)) (assign (array-access (id table) (id i)) (* (id i) 10))) (do
+          (#t (sequence (recv (id L) (id idx)) (send (id R) (array-access (id table) (id idx)))))))))))))

@@ -1,13 +1,13 @@
 (cast3-file
   (interface "ProcElabTime"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ProcElabTime" (exports "ProcElabTime")
-    (func-def "square"
-      (formals (formal "x" - (nat-unbounded)))
-      (nat-unbounded)
-      (assign (ident "square") (mul (ident "x") (ident "x"))))
-    (const-def "LIMIT" (call "square" (int-lit 10)))
-    (reveal (ident "T") (process
+    (func-def square
+      (formals (formal "x" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (assign (id square) (* (id x) (id x))))
+    (const-def LIMIT (apply (id square) 10))
+    (reveal (id T) (process
       (chp
-        (send (ident "R") (ident "LIMIT")))))))
+        (send (id R) (id LIMIT)))))))

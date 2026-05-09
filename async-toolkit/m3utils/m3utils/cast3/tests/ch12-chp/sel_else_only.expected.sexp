@@ -1,8 +1,8 @@
 (cast3-file
   (interface "SelElseOnly"
-    (type-opaque "T" (process-type
-        (port "L" - (integer #f #f 8 ()))
-        (port "R" + (integer #f #f 8 ())))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "SelElseOnly" (exports "SelElseOnly")
     (reveal (id T) (process
       (chp

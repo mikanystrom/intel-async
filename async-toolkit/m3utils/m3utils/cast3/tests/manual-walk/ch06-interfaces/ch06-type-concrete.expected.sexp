@@ -1,4 +1,4 @@
 (cast3-file
   (interface "TypeConcrete"
-    (type-def "word" (bits-type (int-lit 32)))
-    (type-def "half" (bits-type (int-lit 16)))))
+    (type-def word (integer #f #f 32 ()))
+    (type-def half (integer #f #f 16 ()))))

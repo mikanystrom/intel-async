@@ -1,8 +1,8 @@
 (cast3-file
   (interface "BoolDistinct"
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "BoolDistinct" (exports "BoolDistinct")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "flag" (bool-type)) (var-decl "n" (nat-sugar-type (int-lit 8))) (seq (assign (ident "flag") (bool-lit #t)) (assign (ident "n") (call "b2i" (ident "flag"))) (assign (ident "flag") (call "i2b" (ident "n"))) (send (ident "R") (ident "flag"))))))))))
+        (sequence (var1 (decl1 (id flag) (boolean #f) none)) (var1 (decl1 (id n) (integer #f #f 8 (0 255)) none)) (sequence (assign (id flag) #t) (assign (id n) (apply (id b2i) (id flag))) (assign (id flag) (apply (id i2b) (id n))) (send (id R) (id flag)))))))))

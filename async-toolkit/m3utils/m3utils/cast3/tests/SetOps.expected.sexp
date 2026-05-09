@@ -9,6 +9,6 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id pending) (id irq_set) none)) (var1 (decl1 (id mask) (id irq_set) none)) (var1 (decl1 (id active) (id irq_set) none)) (do
-          (nondet-if
-                (guard #t
-                  (sequence (recv (id Pending) (id pending)) (assign (id active) (* (id pending) (id mask))) (send (id Active) (id active))))))))))))
+          (#t (nondet-if
+                (#t
+                  (sequence (recv (id Pending) (id pending)) (assign (id active) (* (id pending) (id mask))) (send (id Active) (id active)))))))))))))

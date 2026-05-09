@@ -1,3 +1,3 @@
 (cast3-file
   (interface "Defs"
-    (type-def "T" (bits-type (int-lit 16)))))
+    (type-def T (integer #f #f 16 ()))))

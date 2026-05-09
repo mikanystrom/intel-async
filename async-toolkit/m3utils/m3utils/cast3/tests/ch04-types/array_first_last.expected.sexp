@@ -1,8 +1,8 @@
 (cast3-file
   (interface "ArrayFirstLast"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ArrayFirstLast" (exports "ArrayFirstLast")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (array-type (subrange-type (int-lit 0) (int-lit 7)) (nat-sugar-type (int-lit 8)))) (seq (send (ident "R") (first (ident "a"))) (send (ident "R") (last (ident "a")))))))))))
+        (sequence (var1 (decl1 (id a) (array-type (subrange-type 0 7) (integer #f #f 8 (0 255))) none)) (sequence (send (id R) (first (id a))) (send (id R) (last (id a))))))))))

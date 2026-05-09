@@ -9,4 +9,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 8 ()) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (var1 (decl1 (id sum) (integer #f #f 8 ()) none)) (var1 (decl1 (id diff) (integer #f #f 8 ()) none)) (do
-          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (parallel (assign (id sum) (+ (id a) (id b))) (assign (id diff) (- (id a) (id b)))) (send (id SumOut) (id sum)) (send (id DiffOut) (id diff))))))))))
+          (#t (sequence (recv (id A) (id a)) (recv (id B) (id b)) (parallel (assign (id sum) (+ (id a) (id b))) (assign (id diff) (- (id a) (id b)))) (send (id SumOut) (id sum)) (send (id DiffOut) (id diff)))))))))))

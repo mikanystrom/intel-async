@@ -1,4 +1,4 @@
 (cast3-file
   (interface "TypeA"
-    (import (ident "TypeB"))
-    (type-def "TA" (field-access (ident "TypeB") "TB"))))
+    (import (id TypeB))
+    (type-def TA (member-access (id TypeB) TB))))

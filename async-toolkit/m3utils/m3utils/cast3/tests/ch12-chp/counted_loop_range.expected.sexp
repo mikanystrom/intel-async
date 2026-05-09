@@ -1,9 +1,9 @@
 (cast3-file
   (interface "CountedLoopRange"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "CountedLoopRange" (exports "CountedLoopRange")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "sum" (bits-type (int-lit 8))) (seq (assign (ident "sum") (int-lit 0)) (elab-loop "i" (range (int-lit 2) (int-lit 5)) (assign (ident "sum") (add (ident "sum") (int-lit 1)))) (send (ident "R") (ident "sum"))))))))))
+        (sequence (var1 (decl1 (id sum) (integer #f #f 8 ()) none)) (sequence (assign (id sum) 0) (sequential-loop i (range 2 5) (assign (id sum) (+ (id sum) 1))) (send (id R) (id sum)))))))))

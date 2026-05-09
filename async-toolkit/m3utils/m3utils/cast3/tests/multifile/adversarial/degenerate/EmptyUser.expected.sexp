@@ -1,4 +1,4 @@
 (cast3-file
   (interface "EmptyUser"
-    (import (ident "Empty"))
-    (const-def "X" (int-lit 1))))
+    (import (id Empty))
+    (const-def X 1)))

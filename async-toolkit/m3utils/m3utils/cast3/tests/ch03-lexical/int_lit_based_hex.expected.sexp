@@ -1,4 +1,4 @@
 (cast3-file
   (interface "IntLitBasedHex"
-    (const-def "h" (int-lit 255))
-    (const-def "h2" (int-lit 3735928559))))
+    (const-def h 255)
+    (const-def h2 3735928559)))

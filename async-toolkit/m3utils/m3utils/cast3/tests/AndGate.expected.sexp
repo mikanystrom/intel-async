@@ -8,7 +8,8 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id a) (boolean #f) none)) (var1 (decl1 (id b) (boolean #f) none)) (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b))) (send (id Y) (& (id a) (id b))))))))))
+          (#t (sequence (var1 (decl1 (id a) (boolean #f) none)) (var1 (decl1 (id b) (boolean #f) none)) (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b))) (send (id Y) (& (id a) (id b)))))))))))
   (module "AndGatePRS" (exports (id AndGate))
     (reveal (id T) (process
-      (prs A & B -> Y+\n~A | ~B -> Y-)))))
+      (prs A & B -> Y+
+~A | ~B -> Y-)))))

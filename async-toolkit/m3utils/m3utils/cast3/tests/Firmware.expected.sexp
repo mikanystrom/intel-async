@@ -10,6 +10,6 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id pc) (integer #f #f () (0 (- (member-access (id FW) SIZE) 1))) none)) (sequence (assign (id pc) 0) (do
-          (sequence (send (id Addr) (id pc)) (sequence (var1 (decl1 (id i) (member-access (id FW) instr) none)) (sequence (recv (id Instr) (id i)) (eval (apply (id print) (id i))) (assign (id pc) (% (+ (id pc) 1) (member-access (id FW) SIZE)))))))))))))
+          (#t (sequence (send (id Addr) (id pc)) (sequence (var1 (decl1 (id i) (member-access (id FW) instr) none)) (sequence (recv (id Instr) (id i)) (eval (apply (id print) (id i))) (assign (id pc) (% (+ (id pc) 1) (member-access (id FW) SIZE))))))))))))))
   (interface-inst "FirmwareCPU" (instantiated-type (id CPU) (actuals (id Firmware)))
 ))

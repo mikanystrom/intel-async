@@ -22,4 +22,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (member-access (id HalfFP) fp_struct) none)) (var1 (decl1 (id y) (member-access (id SingleFP) fp_struct) none)) (do
-          (sequence (recv (id L) (id x)) (assign (member-access (id y) mantissa) (<< (member-access (id x) mantissa) (- (member-access (id SingleFP) MBITS) (member-access (id HalfFP) MBITS)))) (assign (member-access (id y) exponent) (+ (member-access (id x) exponent) (- (member-access (id SingleFP) BIAS) (member-access (id HalfFP) BIAS)))) (send (id R) (id y))))))))))
+          (#t (sequence (recv (id L) (id x)) (assign (member-access (id y) mantissa) (<< (member-access (id x) mantissa) (- (member-access (id SingleFP) MBITS) (member-access (id HalfFP) MBITS)))) (assign (member-access (id y) exponent) (+ (member-access (id x) exponent) (- (member-access (id SingleFP) BIAS) (member-access (id HalfFP) BIAS)))) (send (id R) (id y)))))))))))

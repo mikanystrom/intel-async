@@ -1,8 +1,8 @@
 (cast3-file
   (interface "NatUnbounded"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "NatUnbounded" (exports "NatUnbounded")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-unbounded)) (seq (assign (ident "x") (int-lit 999999)) (send (ident "R") (mod (ident "x") (int-lit 256)))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f () ()) none)) (sequence (assign (id x) 999999) (send (id R) (% (id x) 256)))))))))

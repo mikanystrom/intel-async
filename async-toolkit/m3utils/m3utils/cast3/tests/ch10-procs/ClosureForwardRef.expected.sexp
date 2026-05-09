@@ -1,15 +1,15 @@
 (cast3-file
   (interface "ClosureForwardRef"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ClosureForwardRef" (exports "ClosureForwardRef")
-    (const-def "MASK" (int-lit 255))
-    (func-def "get_mask"
+    (const-def MASK 255)
+    (func-def get_mask
       (formals )
-      (nat-unbounded)
-      (assign (ident "get_mask") (ident "MASK")))
-    (reveal (ident "T") (process
+      (integer #f #f () ())
+      (assign (id get_mask) (id MASK)))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "v" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "v")) (send (ident "R") (bit-and (ident "v") (call "get_mask"))))))))))))
+        (sequence (var1 (decl1 (id v) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id v)) (send (id R) (& (id v) (apply (id get_mask)))))))))))))

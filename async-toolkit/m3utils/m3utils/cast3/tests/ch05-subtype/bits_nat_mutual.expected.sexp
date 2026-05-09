@@ -1,8 +1,8 @@
 (cast3-file
   (interface "BitsNatMutual"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "BitsNatMutual" (exports "BitsNatMutual")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "b" (bits-type (int-lit 8))) (var-decl "n" (nat-sugar-type (int-lit 8))) (seq (assign (ident "b") (int-lit 42)) (assign (ident "n") (ident "b")) (assign (ident "b") (ident "n")) (send (ident "R") (ident "n"))))))))))
+        (sequence (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (var1 (decl1 (id n) (integer #f #f 8 (0 255)) none)) (sequence (assign (id b) 42) (assign (id n) (id b)) (assign (id b) (id n)) (send (id R) (id n)))))))))

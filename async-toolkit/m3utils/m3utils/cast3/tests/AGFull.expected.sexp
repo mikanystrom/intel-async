@@ -14,4 +14,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id s) (integer #f #f 9 (0 511)) none)) (sequence (ghost-var-decl "total" (integer #f #f () ())) (ghost-assign (id total) 0) (do
-          (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id s) (+ (id a) (id b))) (ghost-assign (id total) (+ (id total) (id s))) (eval (apply (id assert) (<= (id s) 255))) (send (id S) (id s)))))))))))
+          (#t (sequence (recv (id A) (id a)) (recv (id B) (id b)) (assign (id s) (+ (id a) (id b))) (ghost-assign (id total) (+ (id total) (id s))) (eval (apply (id assert) (<= (id s) 255))) (send (id S) (id s))))))))))))

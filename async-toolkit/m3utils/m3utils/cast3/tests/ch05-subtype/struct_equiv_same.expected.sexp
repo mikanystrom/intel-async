@@ -1,14 +1,14 @@
 (cast3-file
   (interface "StructEquivSame"
-    (type-def "point_a" (record-type
-        (field "x" (nat-sugar-type (int-lit 16)))
-        (field "y" (nat-sugar-type (int-lit 16)))))
-    (type-def "point_b" (record-type
-        (field "x" (nat-sugar-type (int-lit 16)))
-        (field "y" (nat-sugar-type (int-lit 16)))))
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 16))))))
+    (type-def point_a (record-type
+        (field "x" (integer #f #f 16 (0 65535)))
+        (field "y" (integer #f #f 16 (0 65535)))))
+    (type-def point_b (record-type
+        (field "x" (integer #f #f 16 (0 65535)))
+        (field "y" (integer #f #f 16 (0 65535)))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 (0 65535))))))
   (module "StructEquivSame" (exports "StructEquivSame")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (ident "point_a")) (var-decl "b" (ident "point_b")) (seq (assign (field-access (ident "a") "x") (int-lit 10)) (assign (field-access (ident "a") "y") (int-lit 20)) (assign (ident "b") (ident "a")) (send (ident "R") (add (field-access (ident "b") "x") (field-access (ident "b") "y")))))))))))
+        (sequence (var1 (decl1 (id a) (id point_a) none)) (var1 (decl1 (id b) (id point_b) none)) (sequence (assign (member-access (id a) x) 10) (assign (member-access (id a) y) 20) (assign (id b) (id a)) (send (id R) (+ (member-access (id b) x) (member-access (id b) y))))))))))

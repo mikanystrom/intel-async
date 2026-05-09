@@ -1,16 +1,16 @@
 (cast3-file
   (interface "ClosureForward"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ClosureForward" (exports "ClosureForward")
-    (const-def "BIAS" (int-lit 10))
-    (const-def "OFFSET" (int-lit 5))
-    (func-def "get_adjust"
+    (const-def BIAS 10)
+    (const-def OFFSET 5)
+    (func-def get_adjust
       (formals )
-      (nat-unbounded)
-      (assign (ident "get_adjust") (add (ident "BIAS") (ident "OFFSET"))))
-    (reveal (ident "T") (process
+      (integer #f #f () ())
+      (assign (id get_adjust) (+ (id BIAS) (id OFFSET))))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (call "get_adjust"))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (+ (id x) (apply (id get_adjust)))))))))))))

@@ -16,4 +16,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id p) (id pixel) none)) (var1 (decl1 (id raw) (integer #f #f 32 ()) none)) (do
-          (sequence (recv (id L) (id p)) (assign (id raw) 0) (send (id R) (id raw))))))))))
+          (#t (sequence (recv (id L) (id p)) (assign (id raw) 0) (send (id R) (id raw)))))))))))

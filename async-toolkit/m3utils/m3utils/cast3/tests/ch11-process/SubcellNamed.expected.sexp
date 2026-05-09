@@ -1,12 +1,12 @@
 (cast3-file
   (interface "SubcellNamed"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "SubcellNamed" (exports "SubcellNamed")
-    (import (ident "ProcessChpOnly"))
-    (reveal (ident "T") (process
+    (import (id ProcessChpOnly))
+    (reveal (id T) (process
       (subcells
-        (chan-decl "c" (slack (int-lit 1)))
-        (instance "s0" (instantiated-type (field-access (ident "ProcessChpOnly") "T") (actuals (port-map "L" (ident "L")) (port-map "R" (ident "c")))))
-        (instance "s1" (instantiated-type (field-access (ident "ProcessChpOnly") "T") (actuals (port-map "L" (ident "c")) (port-map "R" (ident "R"))))))))))
+        (chan-decl c (slack 1))
+        (instance s0 (instantiated-type (member-access (id ProcessChpOnly) T) (actuals (port-map L (id L)) (port-map R (id c)))))
+        (instance s1 (instantiated-type (member-access (id ProcessChpOnly) T) (actuals (port-map L (id c)) (port-map R (id R))))))))))

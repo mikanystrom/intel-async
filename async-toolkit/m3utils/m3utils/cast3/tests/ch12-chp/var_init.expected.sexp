@@ -1,9 +1,9 @@
 (cast3-file
   (interface "VarInit"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "VarInit" (exports "VarInit")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl-init "count" (nat-type (int-lit 0) (int-lit 99)) (int-lit 0)) (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id count) (integer #f #f 7 (0 99)) none)) (assign (id count) 0) (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))

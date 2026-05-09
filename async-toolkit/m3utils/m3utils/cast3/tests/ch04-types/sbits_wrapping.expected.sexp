@@ -1,8 +1,8 @@
 (cast3-file
   (interface "SbitsWrapping"
-    (type-opaque "T" (process-type
-        (port "R" + (sbits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #t 8 ())))))
   (module "SbitsWrapping" (exports "SbitsWrapping")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "s" (sbits-type (int-lit 8))) (seq (assign (ident "s") (int-lit 200)) (send (ident "R") (ident "s"))))))))))
+        (sequence (var1 (decl1 (id s) (integer #f #t 8 ()) none)) (sequence (assign (id s) 200) (send (id R) (id s)))))))))

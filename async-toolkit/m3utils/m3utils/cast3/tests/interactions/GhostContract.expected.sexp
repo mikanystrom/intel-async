@@ -1,15 +1,15 @@
 (cast3-file
   (interface "GhostContract"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8)))))
-    (ghost-var "sent" (nat-unbounded))
-    (ghost-var "recv_count" (nat-unbounded))
-    (assume "valid_input" (ge (ident "sent") (int-lit 0)))
-    (guarantee "output_count" (ge (ident "recv_count") (int-lit 0)))
-    (invariant "flow" (ge (ident "sent") (ident "recv_count"))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255)))))
+    (ghost-var sent (integer #f #f () ()))
+    (ghost-var recv_count (integer #f #f () ()))
+    (assume valid_input (>= (id sent) 0))
+    (guarantee output_count (>= (id recv_count) 0))
+    (invariant flow (>= (id sent) (id recv_count))))
   (module "GhostContract" (exports "GhostContract")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-assign (ident "sent") (int-lit 0)) (ghost-assign (ident "recv_count") (int-lit 0)) (loop
-          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "recv_count") (add (ident "recv_count") (int-lit 1))) (send (ident "R") (ident "x")) (ghost-assign (ident "sent") (add (ident "sent") (int-lit 1)))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (ghost-assign (id sent) 0) (ghost-assign (id recv_count) 0) (do
+          (#t (sequence (recv (id L) (id x)) (ghost-assign (id recv_count) (+ (id recv_count) 1)) (send (id R) (id x)) (ghost-assign (id sent) (+ (id sent) 1))))))))))))

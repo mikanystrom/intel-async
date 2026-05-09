@@ -1,8 +1,8 @@
 (cast3-file
   (interface "ArithDivFloored"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 16))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 ())))))
   (module "ArithDivFloored" (exports "ArithDivFloored")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (bits-type (int-lit 16))) (seq (assign (ident "r") (floored-div (int-lit 7) (int-lit 2))) (send (ident "R") (ident "r"))))))))))
+        (sequence (var1 (decl1 (id r) (integer #f #f 16 ()) none)) (sequence (assign (id r) (floored-div 7 2)) (send (id R) (id r)))))))))

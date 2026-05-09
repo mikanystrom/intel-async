@@ -1,0 +1,20 @@
+(* Selection with no true guard should abort *)
+interface NondetAllFalse;
+  type T <: process (+R : port nat[8]);
+end NondetAllFalse.
+
+module NondetAllFalse;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := 5;
+        [ x = 0 -> R!1
+        : x = 1 -> R!2
+        ];
+        R!99
+      end
+    }
+  end;
+begin
+end NondetAllFalse.

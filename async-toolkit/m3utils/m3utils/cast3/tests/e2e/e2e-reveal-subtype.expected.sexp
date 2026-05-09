@@ -1,16 +1,16 @@
 (cast3-file
   (interface "Parent"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (interface "Child"
-    (import (ident "Parent"))
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8)))))
-    (reveal-partial (ident "T") (field-access (ident "Parent") "T")))
+    (import (id Parent))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255)))))
+    (reveal-partial (id T) (member-access (id Parent) T)))
   (module "Child" (exports "Child")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "y" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "y") (add (ident "x") (int-lit 1))) (assert (eq (ident "y") (add (ident "x") (int-lit 1))) (string-lit "increment correct")) (send (ident "R") (ident "y")))))))))))
+        (do
+          (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id y) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (assign (id y) (+ (id x) 1)) (eval (apply (id assert) (== (id y) (+ (id x) 1)) "increment correct")) (send (id R) (id y)))))))))))

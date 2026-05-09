@@ -15,4 +15,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (member-access (id TokenTypes) token_a) none)) (do
-          (sequence (recv (id A) (id a)) (send (id B) (id a))))))))))
+          (#t (sequence (recv (id A) (id a)) (send (id B) (id a)))))))))))

@@ -1,8 +1,8 @@
 (cast3-file
   (interface "NatDefaultInit"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "NatDefaultInit" (exports "NatDefaultInit")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (send (ident "R") (ident "x")))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (send (id R) (id x))))))))

@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ParSeqBinding"
-    (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 8)))
-        (port "B" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port A - (integer #f #f 8 ()))
+        (port B - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "ParSeqBinding" (exports "ParSeqBinding")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (var-decl "r" (bits-type (int-lit 8))) (seq (assign (ident "r") (int-lit 0)) (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (send (ident "R") (ident "a"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 ()) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (var1 (decl1 (id r) (integer #f #f 8 ()) none)) (sequence (assign (id r) 0) (parallel (recv (id A) (id a)) (recv (id B) (id b))) (send (id R) (id a)))))))))

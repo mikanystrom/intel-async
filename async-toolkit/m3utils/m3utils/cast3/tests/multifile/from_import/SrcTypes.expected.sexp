@@ -1,3 +1,3 @@
 (cast3-file
   (interface "SrcTypes"
-    (type-def "word" (bits-type (int-lit 32)))))
+    (type-def word (integer #f #f 32 ()))))

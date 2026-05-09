@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ProcessRevealSubtype"
-    (type-opaque "Base" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque Base (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ProcessRevealSubtype" (exports "ProcessRevealSubtype")
-    (reveal (ident "Base") (process
+    (reveal (id Base) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (int-lit 1))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (+ (id x) 1)))))))))))

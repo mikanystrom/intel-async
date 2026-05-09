@@ -1,12 +1,12 @@
 (cast3-file
   (interface "SetOperations"
-    (type-def "irq" (enum-type "timer" "uart" "dma" "spi"))
-    (type-def "irq_set" (set-type (ident "irq")))
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-def irq (enum-type timer uart dma spi))
+    (type-def irq_set (set-type (id irq)))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "SetOperations" (exports "SetOperations")
-    (const-def "group_a" (set-literal (ident "irq") "irq.timer" "irq.uart"))
-    (const-def "group_b" (set-literal (ident "irq") "irq.uart" "irq.dma"))
-    (reveal (ident "T") (process
+    (const-def group_a (set-literal (id irq) irq.timer irq.uart))
+    (const-def group_b (set-literal (id irq) irq.uart irq.dma))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "u" (ident "irq_set")) (var-decl "i" (ident "irq_set")) (var-decl "d" (ident "irq_set")) (seq (assign (ident "u") (add (ident "group_a") (ident "group_b"))) (assign (ident "i") (mul (ident "group_a") (ident "group_b"))) (assign (ident "d") (sub (ident "group_a") (ident "group_b"))) (send (ident "R") (eq (ident "u") (add (ident "group_a") (ident "group_b"))))))))))))
+        (sequence (var1 (decl1 (id u) (id irq_set) none)) (var1 (decl1 (id i) (id irq_set) none)) (var1 (decl1 (id d) (id irq_set) none)) (sequence (assign (id u) (+ (id group_a) (id group_b))) (assign (id i) (* (id group_a) (id group_b))) (assign (id d) (- (id group_a) (id group_b))) (send (id R) (== (id u) (+ (id group_a) (id group_b)))))))))))

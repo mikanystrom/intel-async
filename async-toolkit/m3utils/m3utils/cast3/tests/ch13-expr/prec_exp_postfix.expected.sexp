@@ -1,8 +1,8 @@
 (cast3-file
   (interface "PrecExpPostfix"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 16))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 ())))))
   (module "PrecExpPostfix" (exports "PrecExpPostfix")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (array-type (subrange-type (int-lit 0) (int-lit 3)) (bits-type (int-lit 16)))) (seq (assign (array-access (ident "a") (int-lit 0)) (int-lit 2)) (assign (array-access (ident "a") (int-lit 1)) (int-lit 3)) (assign (array-access (ident "a") (int-lit 2)) (int-lit 4)) (assign (array-access (ident "a") (int-lit 3)) (int-lit 5)) (send (ident "R") (exp (array-access (ident "a") (int-lit 0)) (int-lit 3)))))))))))
+        (sequence (var1 (decl1 (id a) (array-type (subrange-type 0 3) (integer #f #f 16 ())) none)) (sequence (assign (array-access (id a) 0) 2) (assign (array-access (id a) 1) 3) (assign (array-access (id a) 2) 4) (assign (array-access (id a) 3) 5) (send (id R) (** (array-access (id a) 0) 3)))))))))

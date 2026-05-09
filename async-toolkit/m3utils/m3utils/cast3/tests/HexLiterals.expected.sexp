@@ -10,4 +10,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 32 ()) none)) (do
-          (sequence (recv (id L) (id x)) (assign (id x) (& (id x) 255)) (assign (id x) (| (id x) 160)) (send (id R) (id x))))))))))
+          (#t (sequence (recv (id L) (id x)) (assign (id x) (& (id x) 255)) (assign (id x) (| (id x) 160)) (send (id R) (id x)))))))))))

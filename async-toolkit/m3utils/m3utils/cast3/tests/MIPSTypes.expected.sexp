@@ -22,7 +22,7 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id pc) (member-access (id MIPSTypes) word) none)) (assign (id pc) 0) (do
-          (sequence (send (id PC) (id pc)) (sequence (var1 (decl1 (id i) (member-access (id MIPSTypes) instr) none)) (sequence (recv (id IMem) (id i)) (send (id Instr) (id i)) (assign (id pc) (+ (id pc) (id W))))))))))))
+          (#t (sequence (send (id PC) (id pc)) (sequence (var1 (decl1 (id i) (member-access (id MIPSTypes) instr) none)) (sequence (recv (id IMem) (id i)) (send (id Instr) (id i)) (assign (id pc) (+ (id pc) (id W)))))))))))))
   (generic-interface "Decode" (params (param-nat W))
     (import (id MIPSTypes))
     (type-opaque T (process-type
@@ -35,7 +35,7 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id i) (member-access (id MIPSTypes) instr) none)) (sequence (recv (id Instr) (id i)) (send (id Opcode) (member-access (id i) opcode)) (send (id RsAddr) (member-access (id i) rs)) (send (id RtAddr) (member-access (id i) rt)))))))))
+          (#t (sequence (var1 (decl1 (id i) (member-access (id MIPSTypes) instr) none)) (sequence (recv (id Instr) (id i)) (send (id Opcode) (member-access (id i) opcode)) (send (id RsAddr) (member-access (id i) rs)) (send (id RtAddr) (member-access (id i) rt))))))))))
   (interface "FetchDecode"
     (import (id MIPSTypes))
     (type-opaque T (process-type

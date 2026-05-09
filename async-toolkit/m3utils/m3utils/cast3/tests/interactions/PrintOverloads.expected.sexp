@@ -1,9 +1,9 @@
 (cast3-file
   (interface "PrintOverloads"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255))))))
   (module "PrintOverloads" (exports "PrintOverloads")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (print (string-lit "value: ")) (print (ident "x")) (print (gt (ident "x") (int-lit 0))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (eval (apply (id print) "value: ")) (eval (apply (id print) (id x))) (eval (apply (id print) (> (id x) 0))))))))))))

@@ -1,13 +1,13 @@
 (cast3-file
-  (generic-interface "GenMod" (params (param-nat "W"))
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (ident "W")))
-        (port "R" + (bits-type (ident "W"))))))
+  (generic-interface "GenMod" (params (param-nat W))
+    (type-opaque T (process-type
+        (port L - (integer #f #f (id W) ()))
+        (port R + (integer #f #f (id W) ())))))
   (module "GenMod" (exports "GenMod")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
-        (port "L" - (bits-type (ident "W")))
-        (port "R" + (bits-type (ident "W"))))
+        (port L - (integer #f #f (id W) ()))
+        (port R + (integer #f #f (id W) ())))
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (bits-type (ident "W"))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))))))
+        (do
+          (#t (sequence (var1 (decl1 (id x) (integer #f #f (id W) ()) none)) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))))

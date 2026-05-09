@@ -1,5 +1,5 @@
 (cast3-file
   (interface "StringConcat"
-    (const-def "s1" (add (add (string-lit "hello") (string-lit " ")) (string-lit "world")))
-    (const-def "s2" (add (int-lit 42) (string-lit " is the answer")))
-    (const-def "s3" (add (string-lit "value: ") (int-lit 99)))))
+    (const-def s1 (+ (+ "hello" " ") "world"))
+    (const-def s2 (+ 42 " is the answer"))
+    (const-def s3 (+ "value: " 99))))

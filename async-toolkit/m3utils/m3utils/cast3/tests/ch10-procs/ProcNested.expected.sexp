@@ -1,16 +1,16 @@
 (cast3-file
   (interface "ProcNested"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ProcNested" (exports "ProcNested")
-    (func-def "inner"
-      (formals (formal "y" - (nat-unbounded)))
-      (nat-unbounded)
-      (assign (ident "inner") (mul (ident "y") (int-lit 2))))
-    (func-def "outer"
-      (formals (formal "x" - (nat-unbounded)))
-      (nat-unbounded)
-      (assign (ident "outer") (add (call "inner" (ident "x")) (int-lit 1))))
-    (reveal (ident "T") (process
+    (func-def inner
+      (formals (formal "y" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (assign (id inner) (* (id y) 2)))
+    (func-def outer
+      (formals (formal "x" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (assign (id outer) (+ (apply (id inner) (id x)) 1)))
+    (reveal (id T) (process
       (chp
-        (send (ident "R") (call "outer" (int-lit 5))))))))
+        (send (id R) (apply (id outer) 5)))))))

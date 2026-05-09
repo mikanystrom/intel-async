@@ -1,8 +1,8 @@
 (cast3-file
   (interface "QualifiedTypeLib"
-    (type-def "word" (bits-type (int-lit 32))))
+    (type-def word (integer #f #f 32 ())))
   (interface "QualifiedTypeUser"
-    (import (ident "QualifiedTypeLib"))
-    (type-opaque "T" (process-type
-        (port "L" - (field-access (ident "QualifiedTypeLib") "word"))
-        (port "R" + (field-access (ident "QualifiedTypeLib") "word"))))))
+    (import (id QualifiedTypeLib))
+    (type-opaque T (process-type
+        (port L - (member-access (id QualifiedTypeLib) word))
+        (port R + (member-access (id QualifiedTypeLib) word))))))

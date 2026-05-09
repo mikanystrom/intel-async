@@ -1,4 +1,4 @@
 (cast3-file
   (interface "NatSugar"
-    (type-def "byte" (nat-sugar-type (int-lit 8)))
-    (type-def "word" (nat-sugar-type (int-lit 32)))))
+    (type-def byte (integer #f #f 8 (0 255)))
+    (type-def word (integer #f #f 32 (0 4294967295)))))

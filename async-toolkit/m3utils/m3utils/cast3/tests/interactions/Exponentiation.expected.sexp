@@ -1,8 +1,8 @@
 (cast3-file
   (interface "Exponentiation"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-unbounded)))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f () ())))))
   (module "Exponentiation" (exports "Exponentiation")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (seq (send (ident "R") (exp (int-lit 2) (exp (int-lit 3) (int-lit 2)))) (send (ident "R") (exp (int-lit 2) (int-lit 10)))))))))
+        (sequence (send (id R) (** 2 (** 3 2))) (send (id R) (** 2 10))))))))

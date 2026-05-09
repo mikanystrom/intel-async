@@ -1,12 +1,12 @@
 (cast3-file
-  (generic-interface "Buffer" (params (param-nat "W"))
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (ident "W")))
-        (port "R" + (bits-type (ident "W"))))))
-  (interface-inst "Buffer8" (instantiated-type (ident "Buffer") (actuals (int-lit 8)))
+  (generic-interface "Buffer" (params (param-nat W))
+    (type-opaque T (process-type
+        (port L - (integer #f #f (id W) ()))
+        (port R + (integer #f #f (id W) ())))))
+  (interface-inst "Buffer8" (instantiated-type (id Buffer) (actuals 8))
 )
   (module "Buffer" (exports "Buffer")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (bits-type (ident "W"))) (seq (recv (ident "L") (ident "x")) (assert (ge (ident "x") (int-lit 0)) (string-lit "received value non-negative")) (send (ident "R") (ident "x")))))))))))
+        (do
+          (#t (sequence (var1 (decl1 (id x) (integer #f #f (id W) ()) none)) (sequence (recv (id L) (id x)) (eval (apply (id assert) (>= (id x) 0) "received value non-negative")) (send (id R) (id x)))))))))))

@@ -11,7 +11,7 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (member-access (id Elem) T) none)) (do
-          (sequence (recv (id Enq) (id x)) (send (id Deq) (id x)))))))))
+          (#t (sequence (recv (id Enq) (id x)) (send (id Deq) (id x))))))))))
   (interface-inst "WordFIFO" (instantiated-type (id FIFO) (actuals (id WordData)))
 )
   (interface-inst "ByteFIFO" (instantiated-type (id FIFO) (actuals (id ByteData)))

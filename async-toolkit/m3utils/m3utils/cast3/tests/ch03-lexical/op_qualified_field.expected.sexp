@@ -1,11 +1,11 @@
 (cast3-file
   (interface "OpQualifiedField"
-    (type-def "pair" (record-type
-        (field "x" (nat-sugar-type (int-lit 8)))
-        (field "y" (nat-sugar-type (int-lit 8)))))
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-def pair (record-type
+        (field "x" (integer #f #f 8 (0 255)))
+        (field "y" (integer #f #f 8 (0 255)))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "OpQualifiedField" (exports "OpQualifiedField")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (field-access (ident "OpQualifiedTypes") "pair")) (seq (assign (field-access (ident "p") "x") (int-lit 10)) (assign (field-access (ident "p") "y") (int-lit 20)) (send (ident "R") (add (field-access (ident "p") "x") (field-access (ident "p") "y")))))))))))
+        (sequence (var1 (decl1 (id p) (member-access (id OpQualifiedTypes) pair) none)) (sequence (assign (member-access (id p) x) 10) (assign (member-access (id p) y) 20) (send (id R) (+ (member-access (id p) x) (member-access (id p) y))))))))))

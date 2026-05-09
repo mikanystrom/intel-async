@@ -1,9 +1,9 @@
 (cast3-file
   (interface "LoopNondetGuard"
-    (type-opaque "T" (process-type
-        (port "A" - (integer #f #f 8 ()))
-        (port "B" - (integer #f #f 8 ()))
-        (port "R" + (integer #f #f 8 ())))))
+    (type-opaque T (process-type
+        (port A - (integer #f #f 8 ()))
+        (port B - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "LoopNondetGuard" (exports "LoopNondetGuard")
     (reveal (id T) (process
       (chp

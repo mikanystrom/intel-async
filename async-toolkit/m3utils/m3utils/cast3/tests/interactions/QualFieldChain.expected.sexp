@@ -1,13 +1,13 @@
 (cast3-file
   (interface "QualFieldChain"
-    (type-def "header" (record-type
-        (field "opcode" (bits-type (int-lit 6)))
-        (field "funct" (bits-type (int-lit 6)))))
-    (type-opaque "T" (process-type
-        (port "L" - (ident "header"))
-        (port "R" + (bits-type (int-lit 6))))))
+    (type-def header (record-type
+        (field "opcode" (integer #f #f 6 ()))
+        (field "funct" (integer #f #f 6 ()))))
+    (type-opaque T (process-type
+        (port L - (id header))
+        (port R + (integer #f #f 6 ())))))
   (module "QualFieldChain" (exports "QualFieldChain")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "h" (ident "header")) (loop
-          (seq (recv (ident "L") (ident "h")) (send (ident "R") (field-access (ident "h") "opcode")))))))))))
+        (sequence (var1 (decl1 (id h) (id header) none)) (do
+          (#t (sequence (recv (id L) (id h)) (send (id R) (member-access (id h) opcode)))))))))))

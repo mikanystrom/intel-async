@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsNe"
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "OpsNe" (exports "OpsNe")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 16))) (var-decl "b" (nat-sugar-type (int-lit 16))) (var-decl "diff" (nat-sugar-type (int-lit 16))) (var-decl "r" (bool-type)) (seq (assign (ident "a") (int-lit 5)) (assign (ident "b") (int-lit 7)) (assign (ident "r") (ne (ident "a") (ident "b"))) (assign (ident "r") (ne (ident "a") (int-lit 5))) (assign (ident "r") (ne (int-lit 0) (int-lit 1))) (send (ident "R") (ident "r"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id b) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id diff) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id r) (boolean #f) none)) (sequence (assign (id a) 5) (assign (id b) 7) (assign (id r) (!= (id a) (id b))) (assign (id r) (!= (id a) 5)) (assign (id r) (!= 0 1)) (send (id R) (id r)))))))))

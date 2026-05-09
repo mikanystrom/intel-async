@@ -8,4 +8,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (var1 (decl1 (id y) (integer #f #f 8 ()) none)) (var1 (decl1 (id tmp) (integer #f #f 8 ()) none)) (do
-          (sequence (pragma schedule_together ((id L) (id M))) (parallel (recv (id L) (id x)) (recv (id M) (id y))) (pragma max_cycles (2)) (assign (id tmp) (id x)) (assign (id tmp) (+ (id tmp) (id y))) (send (id R) (id tmp))))))))))
+          (#t (sequence (pragma schedule_together ((id L) (id M))) (parallel (recv (id L) (id x)) (recv (id M) (id y))) (pragma max_cycles (2)) (assign (id tmp) (id x)) (assign (id tmp) (+ (id tmp) (id y))) (send (id R) (id tmp)))))))))))

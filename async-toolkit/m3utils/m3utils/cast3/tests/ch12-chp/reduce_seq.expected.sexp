@@ -1,9 +1,9 @@
 (cast3-file
   (interface "ReduceSeq"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "ReduceSeq" (exports "ReduceSeq")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (assign (ident "x") (int-lit 0)) (elab-loop "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1))) (assign (ident "x") (add (ident "x") (int-lit 1)))) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (assign (id x) 0) (sequential-loop i (range 0 (- 4 1)) (assign (id x) (+ (id x) 1))) (send (id R) (id x)))))))))

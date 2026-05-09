@@ -1,8 +1,8 @@
 (cast3-file
   (interface "AssignCrossInt"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "AssignCrossInt" (exports "AssignCrossInt")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (nat-sugar-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (var-decl "s" (sbits-type (int-lit 8))) (seq (assign (ident "n") (int-lit 42)) (assign (ident "b") (ident "n")) (assign (ident "s") (ident "b")) (send (ident "R") (ident "s"))))))))))
+        (sequence (var1 (decl1 (id n) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (var1 (decl1 (id s) (integer #f #t 8 ()) none)) (sequence (assign (id n) 42) (assign (id b) (id n)) (assign (id s) (id b)) (send (id R) (id s)))))))))

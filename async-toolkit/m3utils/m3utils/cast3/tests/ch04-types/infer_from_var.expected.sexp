@@ -1,10 +1,10 @@
 (cast3-file
   (interface "InferFromVar"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "InferFromVar" (exports "InferFromVar")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))
+        (port R + (integer #f #f 8 (0 255))))
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (seq (assign (ident "a") (int-lit 42)) (assign (ident "b") (ident "a")) (send (ident "R") (ident "b"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (sequence (assign (id a) 42) (assign (id b) (id a)) (send (id R) (id b)))))))))

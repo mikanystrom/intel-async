@@ -1,10 +1,10 @@
 (cast3-file
   (interface "QualUser"
-    (import (ident "Defs"))
-    (type-opaque "T" (process-type
-        (port "R" + (field-access (ident "Defs") "word")))))
+    (import (id Defs))
+    (type-opaque T (process-type
+        (port R + (member-access (id Defs) word)))))
   (module "QualUser" (exports "QualUser")
-    (import (ident "Defs"))
-    (reveal (ident "T") (process
+    (import (id Defs))
+    (reveal (id T) (process
       (chp
-        (send (ident "R") (field-access (ident "Defs") "ZERO")))))))
+        (send (id R) (member-access (id Defs) ZERO)))))))

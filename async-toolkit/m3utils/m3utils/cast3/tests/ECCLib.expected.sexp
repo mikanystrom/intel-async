@@ -4,17 +4,17 @@
       (formals (formal "n" - (integer #f #f () ())))
       (integer #f #f () ())
       (sequence (var1 (decl1 (id r) (integer #f #f () ()) none)) (sequence (assign (id r) 1) (nondet-if
-                (guard (> (id n) 2)
+                ((> (id n) 2)
                   (assign (id r) 2))) (nondet-if
-                (guard (> (id n) 4)
+                ((> (id n) 4)
                   (assign (id r) 3))) (nondet-if
-                (guard (> (id n) 11)
+                ((> (id n) 11)
                   (assign (id r) 4))) (nondet-if
-                (guard (> (id n) 26)
+                ((> (id n) 26)
                   (assign (id r) 5))) (nondet-if
-                (guard (> (id n) 57)
+                ((> (id n) 57)
                   (assign (id r) 6))) (nondet-if
-                (guard (> (id n) 120)
+                ((> (id n) 120)
                   (assign (id r) 7))) (assign (id hamming_r) (id r)))))
     (const-def DATA_BITS 64)
     (const-def CHECK_BITS (apply (id hamming_r) (id DATA_BITS)))
@@ -30,4 +30,4 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id din) (integer #f #f (id D) ()) none)) (var1 (decl1 (id cw) (id codeword) none)) (sequence (recv (id DataIn) (id din)) (assign (member-access (id cw) data) (id din)) (assign (member-access (id cw) check) (^ (bits (id din) (- (id C) 1) 0) (bits (id din) (- (id D) 1) (- (id D) (id C))))) (send (id CodeOut) (id cw))))))))))
+          (#t (sequence (var1 (decl1 (id din) (integer #f #f (id D) ()) none)) (var1 (decl1 (id cw) (id codeword) none)) (sequence (recv (id DataIn) (id din)) (assign (member-access (id cw) data) (id din)) (assign (member-access (id cw) check) (^ (bits (id din) (- (id C) 1) 0) (bits (id din) (- (id D) 1) (- (id D) (id C))))) (send (id CodeOut) (id cw)))))))))))

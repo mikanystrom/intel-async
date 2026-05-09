@@ -14,4 +14,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id r) (id rect) none)) (var1 (decl1 (id a) (integer #f #f 32 (0 4294967295)) none)) (do
-          (sequence (recv (id R) (id r)) (assign (id a) (* (member-access (id r) width) (member-access (id r) height))) (send (id Area) (id a))))))))))
+          (#t (sequence (recv (id R) (id r)) (assign (id a) (* (member-access (id r) width) (member-access (id r) height))) (send (id Area) (id a)))))))))))

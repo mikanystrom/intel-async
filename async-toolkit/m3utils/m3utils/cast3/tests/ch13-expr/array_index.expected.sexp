@@ -1,9 +1,9 @@
 (cast3-file
   (interface "ArrayIndex"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "ArrayIndex" (exports "ArrayIndex")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "mem" (array-type (subrange-type (int-lit 0) (int-lit 7)) (bits-type (int-lit 8)))) (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (array-access (ident "mem") (int-lit 0)) (ident "x")) (send (ident "R") (array-access (ident "mem") (int-lit 0)))))))))))
+        (sequence (var1 (decl1 (id mem) (array-type (subrange-type 0 7) (integer #f #f 8 ())) none)) (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (assign (array-access (id mem) 0) (id x)) (send (id R) (array-access (id mem) 0)))))))))

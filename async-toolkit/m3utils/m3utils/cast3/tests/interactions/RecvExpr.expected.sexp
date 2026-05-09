@@ -1,10 +1,10 @@
 (cast3-file
   (interface "RecvExpr"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "RecvExpr" (exports "RecvExpr")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (loop
-          (send (ident "R") (recv-expression (ident "L"))))))))))
+        (do
+          (#t (send (id R) (recv-expression (id L))))))))))

@@ -1,8 +1,8 @@
 (cast3-file
   (interface "RecordIntf"
-    (type-def "pair" (record-type
-        (field "fst" (nat-sugar-type (int-lit 8)))
-        (field "snd" (nat-sugar-type (int-lit 8)))))
-    (type-opaque "T" (process-type
-        (port "L" - (ident "pair"))
-        (port "R" + (ident "pair"))))))
+    (type-def pair (record-type
+        (field "fst" (integer #f #f 8 (0 255)))
+        (field "snd" (integer #f #f 8 (0 255)))))
+    (type-opaque T (process-type
+        (port L - (id pair))
+        (port R + (id pair))))))

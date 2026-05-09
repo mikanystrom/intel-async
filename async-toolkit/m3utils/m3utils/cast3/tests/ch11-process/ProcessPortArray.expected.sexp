@@ -1,9 +1,9 @@
 (cast3-file
   (interface "ProcessPortArray"
-    (type-opaque "T" (process-type
-        (port "L" - (array-type (subrange-type (int-lit 0) (int-lit 3)) (port-type (nat-sugar-type (int-lit 8)))))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (array-type (subrange-type 0 3) (port-type (integer #f #f 8 (0 255)))))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ProcessPortArray" (exports "ProcessPortArray")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl-init "sum" (nat-sugar-type (int-lit 8)) (int-lit 0)) (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (elab-loop "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1))) (seq (recv (array-access (ident "L") (ident "i")) (ident "x")) (assign (ident "sum") (add (ident "sum") (ident "x"))))) (send (ident "R") (ident "sum"))))))))))
+        (sequence (var1 (decl1 (id sum) (integer #f #f 8 (0 255)) none)) (assign (id sum) 0) (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (sequential-loop i (range 0 (- 4 1)) (sequence (recv (array-access (id L) (id i)) (id x)) (assign (id sum) (+ (id sum) (id x))))) (send (id R) (id sum)))))))))

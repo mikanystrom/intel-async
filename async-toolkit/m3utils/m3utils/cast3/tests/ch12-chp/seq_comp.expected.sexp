@@ -1,9 +1,9 @@
 (cast3-file
   (interface "SeqComp"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "SeqComp" (exports "SeqComp")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (var-decl "y" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (assign (ident "y") (ident "x")) (post-inc (ident "y")) (send (ident "R") (ident "y"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (var1 (decl1 (id y) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (assign (id y) (id x)) (post-inc (id y)) (send (id R) (id y)))))))))

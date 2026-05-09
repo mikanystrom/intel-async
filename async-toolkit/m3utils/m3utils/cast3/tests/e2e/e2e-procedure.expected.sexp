@@ -1,21 +1,21 @@
 (cast3-file
   (interface "ProcTest"
-    (type-def "result" (record-type
-        (field "lo" (nat-sugar-type (int-lit 8)))
-        (field "hi" (nat-sugar-type (int-lit 8)))))
-    (func-forward "split"
-      (formals (formal "x" - (nat-sugar-type (int-lit 16))))
-      (ident "result"))
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 16)))
-        (port "Lo" + (nat-sugar-type (int-lit 8)))
-        (port "Hi" + (nat-sugar-type (int-lit 8))))))
+    (type-def result (record-type
+        (field "lo" (integer #f #f 8 (0 255)))
+        (field "hi" (integer #f #f 8 (0 255)))))
+    (func-forward split
+      (formals (formal "x" - (integer #f #f 16 (0 65535))))
+      (id result))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 16 (0 65535)))
+        (port Lo + (integer #f #f 8 (0 255)))
+        (port Hi + (integer #f #f 8 (0 255))))))
   (module "ProcTest" (exports "ProcTest")
-    (func-def "split"
-      (formals (formal "x" - (nat-sugar-type (int-lit 16))))
-      (ident "result")
-      (seq (assign (field-access (ident "split") "lo") (bit-and (ident "x") (int-lit 255))) (assign (field-access (ident "split") "hi") (bit-and (rshift (ident "x") (int-lit 8)) (int-lit 255)))))
-    (reveal (ident "T") (process
+    (func-def split
+      (formals (formal "x" - (integer #f #f 16 (0 65535))))
+      (id result)
+      (sequence (assign (member-access (id split) lo) (& (id x) 255)) (assign (member-access (id split) hi) (& (>> (id x) 8) 255))))
+    (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 16))) (var-decl "r" (ident "result")) (seq (recv (ident "L") (ident "x")) (assign (ident "r") (call "split" (ident "x"))) (assert (eq (field-access (ident "r") "lo") (bit-and (ident "x") (int-lit 255))) (string-lit "lo byte correct")) (assert (eq (field-access (ident "r") "hi") (bit-and (rshift (ident "x") (int-lit 8)) (int-lit 255))) (string-lit "hi byte correct")) (send (ident "Lo") (field-access (ident "r") "lo")) (send (ident "Hi") (field-access (ident "r") "hi")))))))))))
+        (do
+          (#t (sequence (var1 (decl1 (id x) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id r) (id result) none)) (sequence (recv (id L) (id x)) (assign (id r) (apply (id split) (id x))) (eval (apply (id assert) (== (member-access (id r) lo) (& (id x) 255)) "lo byte correct")) (eval (apply (id assert) (== (member-access (id r) hi) (& (>> (id x) 8) 255)) "hi byte correct")) (send (id Lo) (member-access (id r) lo)) (send (id Hi) (member-access (id r) hi)))))))))))

@@ -1,10 +1,10 @@
 (cast3-file
   (interface "EmptyChp"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "EmptyChp" (exports "EmptyChp")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))
+        (port R + (integer #f #f 8 (0 255))))
       (chp
-        (chp-block (skip)))))))
+        skip)))))

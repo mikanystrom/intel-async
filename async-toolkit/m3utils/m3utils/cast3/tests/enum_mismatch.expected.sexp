@@ -9,4 +9,4 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id c) (id color) none)) (sequence (recv (id C) (id c)) (send (id F) (id c))))))))))
+          (#t (sequence (var1 (decl1 (id c) (id color) none)) (sequence (recv (id C) (id c)) (send (id F) (id c)))))))))))

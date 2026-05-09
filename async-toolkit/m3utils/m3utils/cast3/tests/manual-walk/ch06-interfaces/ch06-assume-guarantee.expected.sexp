@@ -1,8 +1,8 @@
 (cast3-file
   (interface "Contracts"
-    (ghost-var "n" (nat-unbounded))
-    (assume "bounded" (lt (ident "n") (int-lit 256)))
-    (guarantee "positive" (ge (ident "n") (int-lit 0)))
-    (invariant "stable" (eq (ident "n") (ident "n")))
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))))))
+    (ghost-var n (integer #f #f () ()))
+    (assume bounded (< (id n) 256))
+    (guarantee positive (>= (id n) 0))
+    (invariant stable (== (id n) (id n)))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))))))

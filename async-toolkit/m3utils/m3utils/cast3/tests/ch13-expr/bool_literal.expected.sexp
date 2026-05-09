@@ -1,8 +1,8 @@
 (cast3-file
   (interface "BoolLiteral"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "BoolLiteral" (exports "BoolLiteral")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (send (ident "R") (add (call "b2i" (bool-lit #t)) (call "b2i" (bool-lit #f))))))))))
+        (send (id R) (+ (apply (id b2i) #t) (apply (id b2i) #f))))))))

@@ -4,17 +4,17 @@
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f)
       (nondet-if
-                (guard (== (id n) 0)
+                ((== (id n) 0)
                   (assign (id is_even) #t))
-                (guard (> (id n) 0)
+                ((> (id n) 0)
                   (assign (id is_even) (apply (id is_odd) (- (id n) 1))))))
     (func-def is_odd
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f)
       (nondet-if
-                (guard (== (id n) 0)
+                ((== (id n) 0)
                   (assign (id is_odd) #f))
-                (guard (> (id n) 0)
+                ((> (id n) 0)
                   (assign (id is_odd) (apply (id is_even) (- (id n) 1))))))
     (const-def FOUR_EVEN (apply (id is_even) 4))
     (const-def THREE_ODD (apply (id is_odd) 3))
@@ -25,4 +25,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id n) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (recv (id N) (id n)) (send (id R) (apply (id is_even) (id n)))))))))))
+          (#t (sequence (recv (id N) (id n)) (send (id R) (apply (id is_even) (id n))))))))))))

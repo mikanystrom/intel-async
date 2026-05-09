@@ -1,4 +1,4 @@
 (cast3-file
   (interface "IntRange"
-    (type-def "temp" (int-type (neg (int-lit 40)) (int-lit 85)))
-    (type-def "offset" (int-type (neg (int-lit 128)) (int-lit 127)))))
+    (type-def temp (integer #f #t () ((- 40) 85)))
+    (type-def offset (integer #f #t () ((- 128) 127)))))

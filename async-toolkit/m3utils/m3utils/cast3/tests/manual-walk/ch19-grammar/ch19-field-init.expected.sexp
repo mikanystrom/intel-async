@@ -1,5 +1,5 @@
 (cast3-file
   (interface "FieldInit"
-    (type-def "T" (record-type
-        (field "x" (nat-sugar-type (int-lit 8)) (int-lit 0))
-        (field "y" (nat-sugar-type (int-lit 8)) (int-lit 255))))))
+    (type-def T (record-type
+        (field "x" (integer #f #f 8 (0 255)) 0)
+        (field "y" (integer #f #f 8 (0 255)) 255)))))

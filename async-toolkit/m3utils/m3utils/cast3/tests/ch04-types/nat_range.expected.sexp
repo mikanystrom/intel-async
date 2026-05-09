@@ -1,5 +1,5 @@
 (cast3-file
   (interface "NatRange"
-    (type-def "small" (nat-type (int-lit 0) (int-lit 99)))
-    (type-def "percent" (nat-type (int-lit 0) (int-lit 100)))
-    (type-def "nibble" (nat-type (int-lit 0) (int-lit 15)))))
+    (type-def small (integer #f #f 7 (0 99)))
+    (type-def percent (integer #f #f 7 (0 100)))
+    (type-def nibble (integer #f #f 4 (0 15)))))

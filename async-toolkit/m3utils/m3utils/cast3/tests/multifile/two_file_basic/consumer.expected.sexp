@@ -1,10 +1,10 @@
 (cast3-file
   (interface "Consumer"
-    (import (ident "Provider"))
-    (type-opaque "T" (process-type)))
+    (import (id Provider))
+    (type-opaque T (process-type)))
   (module "Consumer" (exports "Consumer")
-    (import (ident "Provider"))
-    (reveal (ident "T") (process
+    (import (id Provider))
+    (reveal (id T) (process
       (subcells
-        (chan-decl "ch" (slack (int-lit 1)))
-        (instance "p" (instantiated-type (field-access (ident "Provider") "T") (actuals (ident "ch")))))))))
+        (chan-decl ch (slack 1))
+        (instance p (instantiated-type (member-access (id Provider) T) (actuals (id ch)))))))))

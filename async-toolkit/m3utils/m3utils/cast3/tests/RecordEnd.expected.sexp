@@ -18,4 +18,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id p) (id pixel) none)) (do
-          (sequence (recv (id In) (id p)) (send (id Out) (id p))))))))))
+          (#t (sequence (recv (id In) (id p)) (send (id Out) (id p)))))))))))

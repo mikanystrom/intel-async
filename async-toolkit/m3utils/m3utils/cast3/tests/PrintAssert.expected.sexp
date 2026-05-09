@@ -7,4 +7,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (recv (id L) (id x)) (eval (apply (id print) (id x))) (eval (apply (id assert) (id x))) (send (id R) (id x))))))))))
+          (#t (sequence (recv (id L) (id x)) (eval (apply (id print) (id x))) (eval (apply (id assert) (id x))) (send (id R) (id x)))))))))))

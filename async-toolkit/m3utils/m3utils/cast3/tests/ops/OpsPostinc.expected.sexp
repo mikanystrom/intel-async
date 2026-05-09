@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsPostinc"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 16))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 (0 65535))))))
   (module "OpsPostinc" (exports "OpsPostinc")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 16))) (seq (assign (ident "x") (int-lit 5)) (post-inc (ident "x")) (post-inc (ident "x")) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 16 (0 65535)) none)) (sequence (assign (id x) 5) (post-inc (id x)) (post-inc (id x)) (send (id R) (id x)))))))))

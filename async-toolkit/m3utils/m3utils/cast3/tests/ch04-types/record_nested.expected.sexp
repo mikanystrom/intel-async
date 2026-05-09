@@ -1,8 +1,8 @@
 (cast3-file
   (interface "RecordNested"
-    (type-def "point" (record-type
-        (field "x" (nat-sugar-type (int-lit 16)))
-        (field "y" (nat-sugar-type (int-lit 16)))))
-    (type-def "rect" (record-type
-        (field "origin" (ident "point"))
-        (field "size" (ident "point"))))))
+    (type-def point (record-type
+        (field "x" (integer #f #f 16 (0 65535)))
+        (field "y" (integer #f #f 16 (0 65535)))))
+    (type-def rect (record-type
+        (field "origin" (id point))
+        (field "size" (id point))))))

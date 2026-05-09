@@ -7,7 +7,7 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f (id W) ()) none)) (do
-          (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))
+          (#t (sequence (recv (id L) (id x)) (send (id R) (id x))))))))))
   (interface "Chain"
     (const-def N 4)
     (const-def W 8)

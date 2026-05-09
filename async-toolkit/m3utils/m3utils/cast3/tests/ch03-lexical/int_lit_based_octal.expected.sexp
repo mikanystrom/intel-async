@@ -1,3 +1,3 @@
 (cast3-file
   (interface "IntLitBasedOctal"
-    (const-def "o" (int-lit 127))))
+    (const-def o 127)))

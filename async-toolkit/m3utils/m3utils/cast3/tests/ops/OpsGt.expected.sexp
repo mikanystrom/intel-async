@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsGt"
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "OpsGt" (exports "OpsGt")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (bool-type)) (seq (assign (ident "a") (int-lit 10)) (assign (ident "b") (int-lit 5)) (assign (ident "r") (gt (ident "a") (ident "b"))) (assign (ident "r") (gt (ident "b") (ident "a"))) (assign (ident "r") (gt (ident "a") (ident "a"))) (send (ident "R") (ident "r"))))))))))
+        (sequence (var1 (decl1 (id r) (boolean #f) none)) (sequence (assign (id a) 10) (assign (id b) 5) (assign (id r) (> (id a) (id b))) (assign (id r) (> (id b) (id a))) (assign (id r) (> (id a) (id a))) (send (id R) (id r)))))))))

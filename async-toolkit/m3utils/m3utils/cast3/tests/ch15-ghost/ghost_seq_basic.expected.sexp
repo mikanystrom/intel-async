@@ -1,7 +1,7 @@
 (cast3-file
   (interface "GhostSeqTest"
-    (type-opaque "T" (process-type)))
+    (type-opaque T (process-type)))
   (module "GhostSeqTest" (exports "GhostSeqTest")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (seq (ghost-var-decl "trace" (seq-type (nat-unbounded))) (chp-block (skip))))))))
+        (sequence (ghost-var-decl "trace" (seq-type (integer #f #f () ()))) skip))))))

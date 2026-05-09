@@ -7,4 +7,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id sum) (integer #f #f 32 (0 4294967295)) none)) (sequence (assign (id sum) 0) (ghost-var-decl "total" (integer #f #f () ())) (ghost-assign (id total) 0) (do
-          (sequence (var1 (decl1 (id x) (integer #f #f 16 (0 65535)) none)) (sequence (recv (id L) (id x)) (ghost-assign (id total) (+ (id total) (id x))) (assign (id sum) (+ (id sum) (id x))) (eval (apply (id assert) (== (id sum) (id total)))) (send (id R) (id sum))))))))))))
+          (#t (sequence (var1 (decl1 (id x) (integer #f #f 16 (0 65535)) none)) (sequence (recv (id L) (id x)) (ghost-assign (id total) (+ (id total) (id x))) (assign (id sum) (+ (id sum) (id x))) (eval (apply (id assert) (== (id sum) (id total)))) (send (id R) (id sum)))))))))))))

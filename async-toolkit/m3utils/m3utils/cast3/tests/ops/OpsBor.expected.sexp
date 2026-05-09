@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsBor"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 16))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 ())))))
   (module "OpsBor" (exports "OpsBor")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 16))) (var-decl "b" (bits-type (int-lit 16))) (var-decl "c" (bits-type (int-lit 16))) (seq (assign (ident "a") (int-lit 240)) (assign (ident "b") (int-lit 15)) (assign (ident "c") (bit-or (ident "a") (ident "b"))) (assign (ident "c") (bit-or (ident "a") (int-lit 0))) (assign (ident "c") (bit-or (ident "a") (int-lit 65535))) (assign (ident "c") (bit-or (int-lit 170) (int-lit 85))) (send (ident "R") (ident "c"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 16 ()) none)) (var1 (decl1 (id b) (integer #f #f 16 ()) none)) (var1 (decl1 (id c) (integer #f #f 16 ()) none)) (sequence (assign (id a) 240) (assign (id b) 15) (assign (id c) (| (id a) (id b))) (assign (id c) (| (id a) 0)) (assign (id c) (| (id a) 65535)) (assign (id c) (| 170 85)) (send (id R) (id c)))))))))

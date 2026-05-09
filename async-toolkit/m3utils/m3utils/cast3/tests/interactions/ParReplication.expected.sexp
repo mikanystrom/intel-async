@@ -1,8 +1,8 @@
 (cast3-file
   (interface "ParReplication"
-    (type-opaque "T" (process-type
-        (port "R" + (array-type (subrange-type (int-lit 0) (int-lit 3)) (port-type (nat-sugar-type (int-lit 8))))))))
+    (type-opaque T (process-type
+        (port R + (array-type (subrange-type 0 3) (port-type (integer #f #f 8 (0 255))))))))
   (module "ParReplication" (exports "ParReplication")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (elab-par-loop "i" (range (int-lit 0) (sub (int-lit 4) (int-lit 1))) (send (array-access (ident "R") (ident "i")) (ident "i"))))))))
+        (parallel-loop i (range 0 (- 4 1)) (send (array-access (id R) (id i)) (id i))))))))

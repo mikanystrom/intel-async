@@ -1,8 +1,8 @@
 (cast3-file
   (interface "Provider"
-    (type-opaque "T" (process-type
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port Out + (integer #f #f 8 (0 255))))))
   (module "Provider" (exports "Provider")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (send (ident "Out") (int-lit 42)))))))
+        (send (id Out) 42))))))

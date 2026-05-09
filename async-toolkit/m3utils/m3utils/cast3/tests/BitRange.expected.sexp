@@ -8,4 +8,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 32 ()) none)) (do
-          (sequence (recv (id A) (id x)) (send (id Lo) (bits (id x) 7 0)) (send (id Hi) (bits (id x) 31 24))))))))))
+          (#t (sequence (recv (id A) (id x)) (send (id Lo) (bits (id x) 7 0)) (send (id Hi) (bits (id x) 31 24)))))))))))

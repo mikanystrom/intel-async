@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ShortCircuit"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (boolean #f)))))
   (module "ShortCircuit" (exports "ShortCircuit")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (&& (gt (ident "x") (int-lit 0)) (lt (ident "x") (int-lit 100)))) (send (ident "R") (|| (eq (ident "x") (int-lit 0)) (eq (ident "x") (int-lit 255)))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (&& (> (id x) 0) (< (id x) 100))) (send (id R) (|| (== (id x) 0) (== (id x) 255))))))))))))

@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsAnd"
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "OpsAnd" (exports "OpsAnd")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bool-type)) (var-decl "b" (bool-type)) (var-decl "r" (bool-type)) (seq (assign (ident "a") (bool-lit #t)) (assign (ident "b") (bool-lit #f)) (assign (ident "r") (&& (ident "a") (ident "b"))) (assign (ident "r") (&& (ident "a") (ident "a"))) (assign (ident "r") (&& (ident "b") (ident "b"))) (assign (ident "r") (&& (bool-lit #t) (bool-lit #t))) (send (ident "R") (ident "r"))))))))))
+        (sequence (var1 (decl1 (id a) (boolean #f) none)) (var1 (decl1 (id b) (boolean #f) none)) (var1 (decl1 (id r) (boolean #f) none)) (sequence (assign (id a) #t) (assign (id b) #f) (assign (id r) (&& (id a) (id b))) (assign (id r) (&& (id a) (id a))) (assign (id r) (&& (id b) (id b))) (assign (id r) (&& #t #t)) (send (id R) (id r)))))))))

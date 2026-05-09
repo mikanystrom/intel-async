@@ -1,11 +1,11 @@
 (cast3-file
   (interface "GhostVar"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8)))))
-    (ghost-var "total" (nat-unbounded)))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255)))))
+    (ghost-var total (integer #f #f () ())))
   (module "GhostVar" (exports "GhostVar")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-assign (ident "total") (int-lit 0)) (loop
-          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "total") (add (ident "total") (ident "x"))) (send (ident "R") (ident "x"))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (ghost-assign (id total) 0) (do
+          (#t (sequence (recv (id L) (id x)) (ghost-assign (id total) (+ (id total) (id x))) (send (id R) (id x))))))))))))

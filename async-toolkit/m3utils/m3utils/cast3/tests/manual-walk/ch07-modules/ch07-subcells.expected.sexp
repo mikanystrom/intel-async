@@ -1,12 +1,12 @@
 (cast3-file
   (interface "Sub"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "Sub" (exports "Sub")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))
       (subcells
-        (chan-decl "mid" (slack (int-lit 1))))))))
+        (chan-decl mid (slack 1)))))))

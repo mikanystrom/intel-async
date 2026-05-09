@@ -1,9 +1,9 @@
 (cast3-file
   (interface "DefaultInitAll"
-    (type-def "color" (enum-type "red" "green" "blue"))
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-def color (enum-type red green blue))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "DefaultInitAll" (exports "DefaultInitAll")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "n" (nat-sugar-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (var-decl "s" (sbits-type (int-lit 8))) (var-decl "flag" (bool-type)) (var-decl "c" (ident "color")) (seq (send (ident "R") (ident "n")) (send (ident "R") (ident "b")) (send (ident "R") (ident "s")) (send (ident "R") (call "b2i" (ident "flag"))) (send (ident "R") (call "ord" (ident "c")))))))))))
+        (sequence (var1 (decl1 (id n) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (var1 (decl1 (id s) (integer #f #t 8 ()) none)) (var1 (decl1 (id flag) (boolean #f) none)) (var1 (decl1 (id c) (id color) none)) (sequence (send (id R) (id n)) (send (id R) (id b)) (send (id R) (id s)) (send (id R) (apply (id b2i) (id flag))) (send (id R) (apply (id ord) (id c))))))))))

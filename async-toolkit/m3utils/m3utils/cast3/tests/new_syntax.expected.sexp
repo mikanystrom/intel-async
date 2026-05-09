@@ -36,9 +36,9 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (nondet-if
-                (guard (> (id x) 200)
+                ((> (id x) 200)
                   (eval (apply (id abort))))
-                (guard (<= (id x) 200)
+                ((<= (id x) 200)
                   skip))))))))
   (interface "AssertParen"
     (type-opaque T (process-type

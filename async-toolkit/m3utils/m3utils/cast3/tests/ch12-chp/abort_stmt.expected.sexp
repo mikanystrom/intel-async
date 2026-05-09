@@ -1,8 +1,8 @@
 (cast3-file
   (interface "AbortStmt"
-    (type-opaque "T" (process-type
-        (port "L" - (integer #f #f 8 ()))
-        (port "R" + (integer #f #f 8 ())))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "AbortStmt" (exports "AbortStmt")
     (reveal (id T) (process
       (chp

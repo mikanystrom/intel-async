@@ -13,4 +13,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (member-access (id Addr) T) none)) (do
-          (sequence (recv (id A) (id a)) (send (id R) (id a))))))))))
+          (#t (sequence (recv (id A) (id a)) (send (id R) (id a)))))))))))

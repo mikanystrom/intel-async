@@ -1,27 +1,27 @@
 (cast3-file
   (interface "PortCompatSource"
-    (type-opaque "T" (process-type
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port Out + (integer #f #f 8 (0 255))))))
   (interface "PortCompatSink"
-    (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port In - (integer #f #f 8 (0 255))))))
   (interface "PortCompatTop"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "PortCompatSource" (exports "PortCompatSource")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (send (ident "Out") (int-lit 42))))))
+        (send (id Out) 42)))))
   (module "PortCompatSink" (exports "PortCompatSink")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (skip))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id In) (id x)) skip))))))
   (module "PortCompatTop" (exports "PortCompatTop")
-    (import (ident "PortCompatSource"))
-    (import (ident "PortCompatSink"))
-    (reveal (ident "T") (process
+    (import (id PortCompatSource))
+    (import (id PortCompatSink))
+    (reveal (id T) (process
       (subcells
-        (chan-decl "c" (slack (int-lit 1)))
-        (instance "src" (instantiated-type (field-access (ident "PortCompatSource") "T") (actuals (ident "c"))))
-        (instance "snk" (instantiated-type (field-access (ident "PortCompatSink") "T") (actuals (ident "c")))))))))
+        (chan-decl c (slack 1))
+        (instance src (instantiated-type (member-access (id PortCompatSource) T) (actuals (id c))))
+        (instance snk (instantiated-type (member-access (id PortCompatSink) T) (actuals (id c)))))))))

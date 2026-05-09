@@ -1,12 +1,12 @@
 (cast3-file
   (interface "IfA"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (interface "IfB"
-    (const-def "VAL" (int-lit 42)))
+    (const-def VAL 42))
   (module "Multi" (exports "Multi")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))
+        (port R + (integer #f #f 8 (0 255))))
       (chp
-        (send (ident "R") (int-lit 0)))))))
+        (send (id R) 0))))))

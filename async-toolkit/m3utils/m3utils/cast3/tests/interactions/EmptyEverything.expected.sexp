@@ -1,11 +1,11 @@
 (cast3-file
   (interface "EmptyEverything"
-    (type-def "empty_rec" (record-type))
-    (type-def "empty_enum" (enum-type))
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-def empty_rec (record-type))
+    (type-def empty_enum (enum-type))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "EmptyEverything" (exports "EmptyEverything")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (skip))))))
+        skip)))))

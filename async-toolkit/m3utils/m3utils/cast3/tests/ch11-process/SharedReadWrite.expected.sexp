@@ -1,10 +1,10 @@
 (cast3-file
   (interface "SharedReadWrite"
-    (type-opaque "T" (process-type
-        (strap-port "counter" - (nat-unbounded))
-        (port "L" - (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (strap-port counter - (integer #f #f () ()))
+        (port L - (integer #f #f 8 (0 255))))))
   (module "SharedReadWrite" (exports "SharedReadWrite")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (assign (ident "counter") (add (ident "counter") (int-lit 1))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (assign (id counter) (+ (id counter) 1)))))))))))

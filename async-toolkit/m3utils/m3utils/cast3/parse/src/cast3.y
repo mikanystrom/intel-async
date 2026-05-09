@@ -386,6 +386,7 @@ guard_element:
 
 guard:
   x                        expr T_ARROW chp_stmt_seq
+  wait                     expr
   else_guard               T_ELSE T_ARROW chp_stmt_seq
 
 expr:

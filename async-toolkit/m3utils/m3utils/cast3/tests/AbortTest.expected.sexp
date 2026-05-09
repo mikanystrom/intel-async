@@ -7,12 +7,12 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id cmd) (integer #f #f 2 (0 3)) none)) (do
-          (sequence (recv (id Cmd) (id cmd)) (nondet-if
-                (guard (== (id cmd) 0)
+          (#t (sequence (recv (id Cmd) (id cmd)) (nondet-if
+                ((== (id cmd) 0)
                   (send (id R) 0))
-                (guard (== (id cmd) 1)
+                ((== (id cmd) 1)
                   (send (id R) 1))
-                (guard (== (id cmd) 2)
+                ((== (id cmd) 2)
                   (send (id R) 2))
-                (guard (== (id cmd) 3)
-                  (eval (apply (id abort)))))))))))))
+                ((== (id cmd) 3)
+                  (eval (apply (id abort))))))))))))))

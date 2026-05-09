@@ -2,6 +2,6 @@
   (interface "StringVar"
 )
   (module "StringVar" (exports "StringVar")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "msg" (string-type)) (seq (assign (ident "msg") (string-lit "hello")) (assign (ident "msg") (add (ident "msg") (string-lit " world")))))))))))
+        (sequence (var1 (decl1 (id msg) (string #f) none)) (sequence (assign (id msg) "hello") (assign (id msg) (+ (id msg) " world")))))))))

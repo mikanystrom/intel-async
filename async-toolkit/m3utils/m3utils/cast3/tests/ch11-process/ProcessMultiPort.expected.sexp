@@ -1,12 +1,12 @@
 (cast3-file
   (interface "ProcessMultiPort"
-    (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "X" + (nat-sugar-type (int-lit 8)))
-        (port "Y" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port A - (integer #f #f 8 (0 255)))
+        (port B - (integer #f #f 8 (0 255)))
+        (port X + (integer #f #f 8 (0 255)))
+        (port Y + (integer #f #f 8 (0 255))))))
   (module "ProcessMultiPort" (exports "ProcessMultiPort")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (loop
-          (seq (par (recv (ident "A") (ident "a")) (recv (ident "B") (ident "b"))) (par (send (ident "X") (add (ident "a") (ident "b"))) (send (ident "Y") (mul (ident "a") (ident "b")))))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (parallel (recv (id A) (id a)) (recv (id B) (id b))) (parallel (send (id X) (+ (id a) (id b))) (send (id Y) (* (id a) (id b)))))))))))))

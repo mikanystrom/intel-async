@@ -1,11 +1,11 @@
 (cast3-file
   (interface "ParenStmt"
-    (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 8)))
-        (port "B" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8)))
-        (port "S" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port A - (integer #f #f 8 ()))
+        (port B - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ()))
+        (port S + (integer #f #f 8 ())))))
   (module "ParenStmt" (exports "ParenStmt")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (par (seq (recv (ident "A") (ident "a")) (send (ident "R") (ident "a"))) (seq (recv (ident "B") (ident "b")) (send (ident "S") (ident "b")))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 ()) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (parallel (sequence (recv (id A) (id a)) (send (id R) (id a))) (sequence (recv (id B) (id b)) (send (id S) (id b))))))))))

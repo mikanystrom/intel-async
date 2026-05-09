@@ -1,8 +1,8 @@
 (cast3-file
   (interface "PrsBlock"
-    (type-opaque "T" (process-type)))
+    (type-opaque T (process-type)))
   (module "PrsBlock" (exports "PrsBlock")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (process-type
         )
-      (prs "")))))
+      (prs )))))

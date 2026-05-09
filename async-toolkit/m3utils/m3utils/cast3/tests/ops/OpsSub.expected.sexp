@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsSub"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 16))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 16 (0 65535))))))
   (module "OpsSub" (exports "OpsSub")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 16))) (var-decl "b" (nat-sugar-type (int-lit 16))) (var-decl "c" (nat-sugar-type (int-lit 16))) (seq (assign (ident "a") (int-lit 100)) (assign (ident "b") (int-lit 30)) (assign (ident "c") (sub (ident "a") (ident "b"))) (assign (ident "c") (sub (ident "c") (int-lit 0))) (assign (ident "c") (sub (int-lit 200) (ident "c"))) (send (ident "R") (ident "c"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id b) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id c) (integer #f #f 16 (0 65535)) none)) (sequence (assign (id a) 100) (assign (id b) 30) (assign (id c) (- (id a) (id b))) (assign (id c) (- (id c) 0)) (assign (id c) (- 200 (id c))) (send (id R) (id c)))))))))

@@ -13,4 +13,4 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id a) (id narrow) none)) (var1 (decl1 (id b) (id byte) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (send (id NarrowSize) (id NARROW_BITS)) (send (id ByteSize) (id BYTE_BITS))))))))))
+          (#t (sequence (var1 (decl1 (id a) (id narrow) none)) (var1 (decl1 (id b) (id byte) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (send (id NarrowSize) (id NARROW_BITS)) (send (id ByteSize) (id BYTE_BITS)))))))))))

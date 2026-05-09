@@ -7,7 +7,7 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id d0) (integer #f #f (id W) ()) none)) (var1 (decl1 (id d1) (integer #f #f (id W) ()) none)) (sequence (recv (id Par) (id d0)) (recv (id Par) (id d1)) (send (id Ser) (id d0)) (send (id Ser) (id d1)))))))))
+          (#t (sequence (var1 (decl1 (id d0) (integer #f #f (id W) ()) none)) (var1 (decl1 (id d1) (integer #f #f (id W) ()) none)) (sequence (recv (id Par) (id d0)) (recv (id Par) (id d1)) (send (id Ser) (id d0)) (send (id Ser) (id d1))))))))))
   (generic-interface "Deserializer" (params (param-nat W))
     (type-opaque T (process-type
         (port Ser - (integer #f #f (id W) ()))
@@ -16,7 +16,7 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id d0) (integer #f #f (id W) ()) none)) (var1 (decl1 (id d1) (integer #f #f (id W) ()) none)) (sequence (recv (id Ser) (id d0)) (recv (id Ser) (id d1)) (send (id Par) (id d0)) (send (id Par) (id d1)))))))))
+          (#t (sequence (var1 (decl1 (id d0) (integer #f #f (id W) ()) none)) (var1 (decl1 (id d1) (integer #f #f (id W) ()) none)) (sequence (recv (id Ser) (id d0)) (recv (id Ser) (id d1)) (send (id Par) (id d0)) (send (id Par) (id d1))))))))))
   (interface "SerDesLink"
     (type-opaque T (process-type
         (port TxIn - (integer #f #f 8 ()))

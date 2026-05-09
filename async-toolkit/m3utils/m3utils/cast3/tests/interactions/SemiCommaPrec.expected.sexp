@@ -1,11 +1,11 @@
 (cast3-file
   (interface "SemiCommaPrec"
-    (type-opaque "T" (process-type
-        (port "A" - (nat-sugar-type (int-lit 8)))
-        (port "B" - (nat-sugar-type (int-lit 8)))
-        (port "X" + (nat-sugar-type (int-lit 8)))
-        (port "Y" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port A - (integer #f #f 8 (0 255)))
+        (port B - (integer #f #f 8 (0 255)))
+        (port X + (integer #f #f 8 (0 255)))
+        (port Y + (integer #f #f 8 (0 255))))))
   (module "SemiCommaPrec" (exports "SemiCommaPrec")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-sugar-type (int-lit 8))) (var-decl "b" (nat-sugar-type (int-lit 8))) (seq (recv (ident "A") (ident "a")) (par (send (ident "X") (ident "a")) (send (ident "Y") (ident "a"))) (recv (ident "B") (ident "b"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (sequence (recv (id A) (id a)) (parallel (send (id X) (id a)) (send (id Y) (id a))) (recv (id B) (id b)))))))))

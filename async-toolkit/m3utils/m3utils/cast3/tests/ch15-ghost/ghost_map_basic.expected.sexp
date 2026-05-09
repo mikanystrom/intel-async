@@ -1,11 +1,11 @@
 (cast3-file
   (interface "GhostMapBasic"
-    (type-opaque "T" (process-type
-        (port "Addr" - (nat-type (int-lit 0) (int-lit 15)))
-        (port "Data" - (nat-sugar-type (int-lit 8)))))
-    (ghost-var "mem" (map-type (nat-type (int-lit 0) (int-lit 15)) (nat-sugar-type (int-lit 8)))))
+    (type-opaque T (process-type
+        (port Addr - (integer #f #f 4 (0 15)))
+        (port Data - (integer #f #f 8 (0 255)))))
+    (ghost-var mem (map-type (integer #f #f 4 (0 15)) (integer #f #f 8 (0 255)))))
   (module "GhostMapBasic" (exports "GhostMapBasic")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (nat-type (int-lit 0) (int-lit 15))) (var-decl "d" (nat-sugar-type (int-lit 8))) (loop
-          (seq (par (recv (ident "Addr") (ident "a")) (recv (ident "Data") (ident "d"))) (ghost-assign (ident "mem") (call "map_put" (ident "mem") (ident "a") (ident "d"))))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 4 (0 15)) none)) (var1 (decl1 (id d) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (parallel (recv (id Addr) (id a)) (recv (id Data) (id d))) (ghost-assign (id mem) (apply (id map_put) (id mem) (id a) (id d))))))))))))

@@ -1,16 +1,16 @@
 (cast3-file
   (interface "Config"
-    (type-opaque "T" (process-type
-        (strap-port "cfg" - (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (strap-port cfg - (integer #f #f 8 (0 255))))))
   (interface "Worker"
-    (type-opaque "T" (process-type
-        (strap-port "cfg" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (strap-port cfg - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "Config" (exports "Config")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (assign (ident "cfg") (int-lit 42))))))
+        (assign (id cfg) 42)))))
   (module "Worker" (exports "Worker")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (assign (ident "x") (ident "cfg")) (assert (eq (ident "x") (int-lit 42)) (string-lit "shared var should be 42")) (print (ident "x")) (send (ident "R") (ident "x"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (assign (id x) (id cfg)) (eval (apply (id assert) (== (id x) 42) "shared var should be 42")) (eval (apply (id print) (id x))) (send (id R) (id x)))))))))

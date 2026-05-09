@@ -1,8 +1,8 @@
 (cast3-file
   (interface "WaitShorthand"
-    (type-opaque "T" (process-type
-        (port "L" - (integer #f #f 8 ()))
-        (port "R" + (integer #f #f 8 ())))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "WaitShorthand" (exports "WaitShorthand")
     (reveal (id T) (process
       (chp

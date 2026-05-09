@@ -9,4 +9,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (var1 (decl1 (id cfg) (integer #f #f 4 (0 15)) none)) (sequence (recv (id Config) (id cfg)) (do
-          (sequence (recv (id DataIn) (id x)) (send (id DataOut) (id x)) (send (id Status) #t))))))))))
+          (#t (sequence (recv (id DataIn) (id x)) (send (id DataOut) (id x)) (send (id Status) #t)))))))))))

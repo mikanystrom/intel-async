@@ -1,12 +1,12 @@
 (cast3-file
   (interface "ProcessAllBlocks"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ProcessAllBlocks" (exports "ProcessAllBlocks")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))       (subcells
-)       (prs "")       (env (named-env "test1"       (chp
-        (seq (send (ident "L") (int-lit 42)) (recv-discard (ident "R"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (id x)))))))       (subcells
+)       (prs )       (env (named-env test1       (chp
+        (sequence (send (id L) 42) (recv-discard (id R))))))))))

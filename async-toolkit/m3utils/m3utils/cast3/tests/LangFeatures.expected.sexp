@@ -10,4 +10,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
-          (sequence (assign (id x) (peek (id L))) (send (id R) (recv-expression (id L))) (send (id R) (cond-expr (> (id x) 10) (id x) 0)) (send (id R) (apply (id b2i) (> (id x) 5)))))))))))
+          (#t (sequence (assign (id x) (peek (id L))) (send (id R) (recv-expression (id L))) (send (id R) (cond-expr (> (id x) 10) (id x) 0)) (send (id R) (apply (id b2i) (> (id x) 5))))))))))))

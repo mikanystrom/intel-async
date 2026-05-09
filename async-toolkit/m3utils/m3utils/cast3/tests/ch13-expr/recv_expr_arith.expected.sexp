@@ -1,11 +1,11 @@
 (cast3-file
   (interface "RecvExprArith"
-    (type-opaque "T" (process-type
-        (port "A" - (bits-type (int-lit 8)))
-        (port "B" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port A - (integer #f #f 8 ()))
+        (port B - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "RecvExprArith" (exports "RecvExprArith")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (loop
-          (send (ident "R") (add (recv-expression (ident "A")) (recv-expression (ident "B")))))))))))
+        (do
+          (#t (send (id R) (+ (recv-expression (id A)) (recv-expression (id B)))))))))))

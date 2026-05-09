@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OpsLt"
-    (type-opaque "T" (process-type
-        (port "R" + (bool-type)))))
+    (type-opaque T (process-type
+        (port R + (boolean #f)))))
   (module "OpsLt" (exports "OpsLt")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (bool-type)) (seq (assign (ident "a") (int-lit 5)) (assign (ident "b") (int-lit 10)) (assign (ident "r") (lt (ident "a") (ident "b"))) (assign (ident "r") (lt (ident "b") (ident "a"))) (assign (ident "r") (lt (ident "a") (ident "a"))) (assign (ident "r") (lt (int-lit 0) (int-lit 1))) (send (ident "R") (ident "r"))))))))))
+        (sequence (var1 (decl1 (id r) (boolean #f) none)) (sequence (assign (id a) 5) (assign (id b) 10) (assign (id r) (< (id a) (id b))) (assign (id r) (< (id b) (id a))) (assign (id r) (< (id a) (id a))) (assign (id r) (< 0 1)) (send (id R) (id r)))))))))

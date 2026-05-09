@@ -1,10 +1,10 @@
 (cast3-file
   (interface "IntSubrangeLegal"
-    (type-def "small" (int-type (neg (int-lit 10)) (int-lit 10)))
-    (type-def "large" (int-type (neg (int-lit 128)) (int-lit 127)))
-    (type-opaque "T" (process-type
-        (port "R" + (ident "large")))))
+    (type-def small (integer #f #t () ((- 10) 10)))
+    (type-def large (integer #f #t () ((- 128) 127)))
+    (type-opaque T (process-type
+        (port R + (id large)))))
   (module "IntSubrangeLegal" (exports "IntSubrangeLegal")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "s" (ident "small")) (var-decl "l" (ident "large")) (seq (assign (ident "s") (neg (int-lit 5))) (assign (ident "l") (ident "s")) (send (ident "R") (ident "l"))))))))))
+        (sequence (var1 (decl1 (id s) (id small) none)) (var1 (decl1 (id l) (id large) none)) (sequence (assign (id s) (- 5)) (assign (id l) (id s)) (send (id R) (id l)))))))))

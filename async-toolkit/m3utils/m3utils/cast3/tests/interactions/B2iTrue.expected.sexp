@@ -1,8 +1,8 @@
 (cast3-file
   (interface "B2iTrue"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "B2iTrue" (exports "B2iTrue")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (seq (send (ident "R") (call "b2i" (bool-lit #t))) (send (ident "R") (call "b2i" (bool-lit #f)))))))))
+        (sequence (send (id R) (apply (id b2i) #t)) (send (id R) (apply (id b2i) #f))))))))

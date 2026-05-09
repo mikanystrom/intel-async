@@ -1,6 +1,6 @@
 (cast3-file
   (interface "A"
-    (type-def "T" (bits-type (int-lit 8))))
+    (type-def T (integer #f #f 8 ())))
   (interface "B"
-    (import (ident "A"))
-    (type-def "S" (field-access (ident "A") "T"))))
+    (import (id A))
+    (type-def S (member-access (id A) T))))

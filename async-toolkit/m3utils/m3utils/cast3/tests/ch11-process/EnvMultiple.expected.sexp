@@ -1,12 +1,12 @@
 (cast3-file
   (interface "EnvMultiple"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "EnvMultiple" (exports "EnvMultiple")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x")))))))       (env (named-env "test_zero"       (chp
-        (seq (send (ident "L") (int-lit 0)) (recv-discard (ident "R"))))) (named-env "test_max"       (chp
-        (seq (send (ident "L") (int-lit 255)) (recv-discard (ident "R"))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (id x)))))))       (env (named-env test_zero       (chp
+        (sequence (send (id L) 0) (recv-discard (id R))))) (named-env test_max       (chp
+        (sequence (send (id L) 255) (recv-discard (id R))))))))))

@@ -12,9 +12,9 @@
       (formals (formal "a" - (open-array-type (integer #f #f 32 (0 4294967295)))))
       (integer #f #f 32 (0 4294967295))
       (sequence (var1 (decl1 (id m) (integer #f #f 32 (0 4294967295)) none)) (var1 (decl1 (id i) (integer #f #f 8 (0 255)) none)) (sequence (assign (id m) 0) (assign (id i) 0) (sequential-loop k (range 0 (- 5 1)) (sequence (if
-                (guard (> (array-access (id a) (id i)) (id m))
+                ((> (array-access (id a) (id i)) (id m))
                   (assign (id m) (array-access (id a) (id i))))
-                (guard (<= (array-access (id a) (id i)) (id m))
+                ((<= (array-access (id a) (id i)) (id m))
                   skip)) (assign (id i) (+ (id i) 1)))) (assign (id max_open) (id m)))))
     (type-opaque T (process-type
         (port Total1D + (integer #f #f 64 ()))

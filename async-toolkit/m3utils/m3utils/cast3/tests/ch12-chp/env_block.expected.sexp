@@ -1,11 +1,11 @@
 (cast3-file
   (interface "EnvBlock"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "EnvBlock" (exports "EnvBlock")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (post-inc (ident "x")) (send (ident "R") (ident "x")))))))       (env (named-env "driver"       (chp
-        (chp-block (seq (send (ident "R") (int-lit 42)) (recv-discard (ident "L")) (print (string-lit "done")))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (do
+          (#t (sequence (recv (id L) (id x)) (post-inc (id x)) (send (id R) (id x)))))))       (env (named-env driver       (chp
+        (sequence (send (id R) 42) (recv-discard (id L)) (eval (apply (id print) "done"))))))))))

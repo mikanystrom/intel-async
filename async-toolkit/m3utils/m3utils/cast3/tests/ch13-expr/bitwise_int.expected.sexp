@@ -1,8 +1,8 @@
 (cast3-file
   (interface "BitwiseInt"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "BitwiseInt" (exports "BitwiseInt")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "r" (bits-type (int-lit 8))) (seq (assign (ident "r") (bit-and (hex-lit 170) (hex-lit 15))) (assign (ident "r") (bit-or (ident "r") (hex-lit 80))) (assign (ident "r") (bit-xor (ident "r") (hex-lit 255))) (assign (ident "r") (bit-not (ident "r"))) (send (ident "R") (ident "r"))))))))))
+        (sequence (var1 (decl1 (id r) (integer #f #f 8 ()) none)) (sequence (assign (id r) (& 170 15)) (assign (id r) (| (id r) 80)) (assign (id r) (^ (id r) 255)) (assign (id r) (not (id r))) (send (id R) (id r)))))))))

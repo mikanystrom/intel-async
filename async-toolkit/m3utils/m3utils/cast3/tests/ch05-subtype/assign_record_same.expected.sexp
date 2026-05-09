@@ -1,11 +1,11 @@
 (cast3-file
   (interface "AssignRecordSame"
-    (type-def "pair" (record-type
-        (field "a" (nat-sugar-type (int-lit 8)))
-        (field "b" (nat-sugar-type (int-lit 8)))))
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-def pair (record-type
+        (field "a" (integer #f #f 8 (0 255)))
+        (field "b" (integer #f #f 8 (0 255)))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "AssignRecordSame" (exports "AssignRecordSame")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "p" (ident "pair")) (var-decl "q" (ident "pair")) (seq (assign (field-access (ident "p") "a") (int-lit 1)) (assign (field-access (ident "p") "b") (int-lit 2)) (assign (ident "q") (ident "p")) (send (ident "R") (add (field-access (ident "q") "a") (field-access (ident "q") "b")))))))))))
+        (sequence (var1 (decl1 (id p) (id pair) none)) (var1 (decl1 (id q) (id pair) none)) (sequence (assign (member-access (id p) a) 1) (assign (member-access (id p) b) 2) (assign (id q) (id p)) (send (id R) (+ (member-access (id q) a) (member-access (id q) b))))))))))

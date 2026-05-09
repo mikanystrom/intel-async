@@ -1,10 +1,10 @@
 (cast3-file
   (interface "ClosureWrite"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ClosureWrite" (exports "ClosureWrite")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "count" (nat-sugar-type (int-lit 8))) (var-decl "v" (nat-sugar-type (int-lit 8))) (seq (assign (ident "count") (int-lit 0)) (loop
-          (seq (recv (ident "L") (ident "v")) (assign (ident "count") (add (ident "count") (int-lit 1))) (send (ident "R") (ident "count"))))))))))))
+        (sequence (var1 (decl1 (id count) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id v) (integer #f #f 8 (0 255)) none)) (sequence (assign (id count) 0) (do
+          (#t (sequence (recv (id L) (id v)) (assign (id count) (+ (id count) 1)) (send (id R) (id count))))))))))))

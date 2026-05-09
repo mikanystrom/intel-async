@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OctLiteral"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "OctLiteral" (exports "OctLiteral")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (send (ident "R") (int-lit 63))))))))
+        (send (id R) 63))))))

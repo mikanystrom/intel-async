@@ -1,10 +1,10 @@
 (cast3-file
   (interface "PeekExpr"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "PeekExpr" (exports "PeekExpr")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "peeked" (nat-sugar-type (int-lit 8))) (var-decl "actual" (nat-sugar-type (int-lit 8))) (loop
-          (seq (assign (ident "peeked") (peek (ident "L"))) (recv (ident "L") (ident "actual")) (send (ident "R") (ident "actual")))))))))))
+        (sequence (var1 (decl1 (id peeked) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id actual) (integer #f #f 8 (0 255)) none)) (do
+          (#t (sequence (assign (id peeked) (peek (id L))) (recv (id L) (id actual)) (send (id R) (id actual)))))))))))

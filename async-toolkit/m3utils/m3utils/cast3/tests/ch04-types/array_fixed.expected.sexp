@@ -1,8 +1,8 @@
 (cast3-file
   (interface "ArrayFixed"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 32))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 32 ())))))
   (module "ArrayFixed" (exports "ArrayFixed")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "mem" (array-type (subrange-type (int-lit 0) (int-lit 1023)) (bits-type (int-lit 32)))) (seq (assign (array-access (ident "mem") (int-lit 0)) (hex-lit 3735928559)) (send (ident "R") (array-access (ident "mem") (int-lit 0)))))))))))
+        (sequence (var1 (decl1 (id mem) (array-type (subrange-type 0 1023) (integer #f #f 32 ())) none)) (sequence (assign (array-access (id mem) 0) 3735928559) (send (id R) (array-access (id mem) 0)))))))))

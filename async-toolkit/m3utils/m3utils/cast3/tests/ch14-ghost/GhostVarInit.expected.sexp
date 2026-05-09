@@ -1,9 +1,9 @@
 (cast3-file
   (interface "GhostVarInit"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8)))))
-    (ghost-var "count" (nat-unbounded)))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255)))))
+    (ghost-var count (integer #f #f () ())))
   (module "GhostVarInit" (exports "GhostVarInit")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (seq (ghost-assign (ident "count") (int-lit 0)) (ghost-assign (ident "count") (add (ident "count") (int-lit 1))) (send (ident "R") (int-lit 1))))))))
+        (sequence (ghost-assign (id count) 0) (ghost-assign (id count) (+ (id count) 1)) (send (id R) 1)))))))

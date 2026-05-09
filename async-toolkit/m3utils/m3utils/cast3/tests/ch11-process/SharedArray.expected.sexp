@@ -1,11 +1,11 @@
 (cast3-file
   (interface "SharedArray"
-    (type-opaque "T" (process-type
-        (port "lookup" - (array-type (subrange-type (int-lit 0) (int-lit 15)) (shared-type (bits-type (int-lit 8)))))
-        (port "L" - (nat-type (int-lit 0) (int-lit 15)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port lookup - (array-type (subrange-type 0 15) (shared-type (integer #f #f 8 ()))))
+        (port L - (integer #f #f 4 (0 15)))
+        (port R + (integer #f #f 8 ())))))
   (module "SharedArray" (exports "SharedArray")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "idx" (nat-type (int-lit 0) (int-lit 15))) (loop
-          (seq (recv (ident "L") (ident "idx")) (send (ident "R") (array-access (ident "lookup") (ident "idx"))))))))))))
+        (sequence (var1 (decl1 (id idx) (integer #f #f 4 (0 15)) none)) (do
+          (#t (sequence (recv (id L) (id idx)) (send (id R) (array-access (id lookup) (id idx))))))))))))

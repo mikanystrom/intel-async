@@ -1,3 +1,3 @@
 (cast3-file
   (interface "Base"
-    (type-def "value" (nat-sugar-type (int-lit 8)))))
+    (type-def value (integer #f #f 8 (0 255)))))

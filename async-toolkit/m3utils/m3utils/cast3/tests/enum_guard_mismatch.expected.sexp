@@ -8,6 +8,6 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id s) (id state) none)) (var1 (decl1 (id m) (id mode) none)) (sequence (assign (id m) (member-access (id mode) idle)) (do
-          (sequence (recv (id S) (id s)) (nondet-if
-                (guard (== (id s) (id m))
-                  skip)))))))))))
+          (#t (sequence (recv (id S) (id s)) (nondet-if
+                ((== (id s) (id m))
+                  skip))))))))))))

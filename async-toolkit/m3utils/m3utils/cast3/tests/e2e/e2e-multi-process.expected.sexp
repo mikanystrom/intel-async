@@ -1,36 +1,36 @@
 (cast3-file
   (interface "Source"
-    (type-opaque "T" (process-type
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port Out + (integer #f #f 8 (0 255))))))
   (interface "Stage"
-    (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "Out" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port In - (integer #f #f 8 (0 255)))
+        (port Out + (integer #f #f 8 (0 255))))))
   (interface "Sink"
-    (type-opaque "T" (process-type
-        (port "In" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port In - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (interface "Pipeline"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "Source" (exports "Source")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "i" (nat-sugar-type (int-lit 8))) (seq (assign (ident "i") (int-lit 10)) (send (ident "Out") (ident "i")) (assign (ident "i") (int-lit 20)) (send (ident "Out") (ident "i")) (assign (ident "i") (int-lit 30)) (send (ident "Out") (ident "i")))))))))
+        (sequence (var1 (decl1 (id i) (integer #f #f 8 (0 255)) none)) (sequence (assign (id i) 10) (send (id Out) (id i)) (assign (id i) 20) (send (id Out) (id i)) (assign (id i) 30) (send (id Out) (id i))))))))
   (module "Stage" (exports "Stage")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (loop
-          (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (var-decl "y" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (assign (ident "y") (add (ident "x") (int-lit 1))) (assert (eq (ident "y") (add (ident "x") (int-lit 1))) (string-lit "stage increment")) (send (ident "Out") (ident "y"))))))))))
+        (do
+          (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id y) (integer #f #f 8 (0 255)) none)) (sequence (recv (id In) (id x)) (assign (id y) (+ (id x) 1)) (eval (apply (id assert) (== (id y) (+ (id x) 1)) "stage increment")) (send (id Out) (id y))))))))))
   (module "Sink" (exports "Sink")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "v1" (nat-sugar-type (int-lit 8))) (var-decl "v2" (nat-sugar-type (int-lit 8))) (var-decl "v3" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "v1")) (assert (eq (ident "v1") (int-lit 11)) (string-lit "first value 10+1=11")) (print (ident "v1")) (recv (ident "In") (ident "v2")) (assert (eq (ident "v2") (int-lit 21)) (string-lit "second value 20+1=21")) (print (ident "v2")) (recv (ident "In") (ident "v3")) (assert (eq (ident "v3") (int-lit 31)) (string-lit "third value 30+1=31")) (print (ident "v3")) (send (ident "R") (ident "v3")))))))))
+        (sequence (var1 (decl1 (id v1) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id v2) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id v3) (integer #f #f 8 (0 255)) none)) (sequence (recv (id In) (id v1)) (eval (apply (id assert) (== (id v1) 11) "first value 10+1=11")) (eval (apply (id print) (id v1))) (recv (id In) (id v2)) (eval (apply (id assert) (== (id v2) 21) "second value 20+1=21")) (eval (apply (id print) (id v2))) (recv (id In) (id v3)) (eval (apply (id assert) (== (id v3) 31) "third value 30+1=31")) (eval (apply (id print) (id v3))) (send (id R) (id v3))))))))
   (module "Pipeline" (exports "Pipeline")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (subcells
-        (chan-decl "c1" (slack (int-lit 1)))
-        (chan-decl "c2" (slack (int-lit 1)))
-        (instance "src" (instantiated-type (field-access (ident "Source") "T") (actuals (ident "c1"))))
-        (instance "mid" (instantiated-type (field-access (ident "Stage") "T") (actuals (ident "c1") (ident "c2"))))
-        (instance "sink" (instantiated-type (field-access (ident "Sink") "T") (actuals (ident "c2") (ident "R")))))))))
+        (chan-decl c1 (slack 1))
+        (chan-decl c2 (slack 1))
+        (instance src (instantiated-type (member-access (id Source) T) (actuals (id c1))))
+        (instance mid (instantiated-type (member-access (id Stage) T) (actuals (id c1) (id c2))))
+        (instance sink (instantiated-type (member-access (id Sink) T) (actuals (id c2) (id R)))))))))

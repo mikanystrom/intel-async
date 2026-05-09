@@ -8,4 +8,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id raw) (integer #f #f 2 ()) none)) (var1 (decl1 (id o) (id op) none)) (do
-          (sequence (recv (id Raw) (id raw)) (assign (id o) (decode (id raw) (id op))) (send (id Op) (id o))))))))))
+          (#t (sequence (recv (id Raw) (id raw)) (assign (id o) (decode (id raw) (id op))) (send (id Op) (id o)))))))))))

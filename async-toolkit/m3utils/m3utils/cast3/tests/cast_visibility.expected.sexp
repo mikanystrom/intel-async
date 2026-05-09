@@ -7,4 +7,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id n) (integer #f #f 16 (0 65535)) none)) (sequence (assign (id n) 0) (do
-          (sequence (recv (id Inc) (id n)) (assign (id n) (+ (id n) 1)) (send (id Val) (id n)))))))))))
+          (#t (sequence (recv (id Inc) (id n)) (assign (id n) (+ (id n) 1)) (send (id Val) (id n))))))))))))

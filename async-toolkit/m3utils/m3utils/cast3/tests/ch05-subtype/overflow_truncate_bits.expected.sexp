@@ -1,8 +1,8 @@
 (cast3-file
   (interface "OverflowTruncateBits"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "OverflowTruncateBits" (exports "OverflowTruncateBits")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "b" (bits-type (int-lit 8))) (seq (assign (ident "b") (add (int-lit 200) (int-lit 100))) (send (ident "R") (ident "b"))))))))))
+        (sequence (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (sequence (assign (id b) (+ 200 100)) (send (id R) (id b)))))))))

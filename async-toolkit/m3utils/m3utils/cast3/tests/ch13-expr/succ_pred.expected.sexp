@@ -1,9 +1,9 @@
 (cast3-file
   (interface "SuccPred"
-    (type-def "color" (enum-type "red" "green" "blue"))
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-def color (enum-type red green blue))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "SuccPred" (exports "SuccPred")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "c" (ident "color")) (seq (assign (ident "c") (first (ident "color"))) (assign (ident "c") (call "succ" (ident "c"))) (assign (ident "c") (call "succ" (ident "c"))) (assign (ident "c") (call "pred" (ident "c"))) (send (ident "R") (call "ord" (ident "c")))))))))))
+        (sequence (var1 (decl1 (id c) (id color) none)) (sequence (assign (id c) (first (id color))) (assign (id c) (apply (id succ) (id c))) (assign (id c) (apply (id succ) (id c))) (assign (id c) (apply (id pred) (id c))) (send (id R) (apply (id ord) (id c))))))))))

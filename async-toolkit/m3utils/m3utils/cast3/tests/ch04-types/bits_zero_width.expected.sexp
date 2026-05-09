@@ -1,3 +1,3 @@
 (cast3-file
   (interface "BitsZeroWidth"
-    (type-def "empty_bits" (bits-type (int-lit 0)))))
+    (type-def empty_bits (integer #f #f 0 ()))))

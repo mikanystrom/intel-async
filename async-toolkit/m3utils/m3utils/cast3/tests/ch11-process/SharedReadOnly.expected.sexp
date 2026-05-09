@@ -1,11 +1,11 @@
 (cast3-file
   (interface "SharedReadOnly"
-    (type-opaque "T" (process-type
-        (strap-port "cfg" - (nat-type (int-lit 0) (int-lit 31)))
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (strap-port cfg - (integer #f #f 5 (0 31)))
+        (port L - (integer #f #f 8 ()))
+        (port R + (integer #f #f 8 ())))))
   (module "SharedReadOnly" (exports "SharedReadOnly")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "x")) (send (ident "R") (add (ident "x") (ident "cfg"))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (do
+          (#t (sequence (recv (id L) (id x)) (send (id R) (+ (id x) (id cfg))))))))))))

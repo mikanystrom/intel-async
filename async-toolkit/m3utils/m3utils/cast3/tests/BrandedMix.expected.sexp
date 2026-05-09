@@ -9,4 +9,4 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id r) (id raw_addr) none)) (sequence (recv (id R) (id r)) (send (id V) (id r))))))))))
+          (#t (sequence (var1 (decl1 (id r) (id raw_addr) none)) (sequence (recv (id R) (id r)) (send (id V) (id r)))))))))))

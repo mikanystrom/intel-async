@@ -8,8 +8,8 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id cmd) (integer #f #f 2 (0 3)) none)) (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id acc) (integer #f #f 8 (0 255)) none)) (sequence (assign (id acc) 0) (do
-          (sequence (recv (id Cmd) (id cmd)) (nondet-if
-                (guard (== (id cmd) 0)
+          (#t (sequence (recv (id Cmd) (id cmd)) (nondet-if
+                ((== (id cmd) 0)
                   (sequence (recv (id Data) (id x)) (assign (id acc) (+ (id acc) (id x)))))
                 (else
-                  skip)))))))))))
+                  skip))))))))))))

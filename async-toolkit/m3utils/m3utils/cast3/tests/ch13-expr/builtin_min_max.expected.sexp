@@ -1,8 +1,8 @@
 (cast3-file
   (interface "BuiltinMinMax"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "BuiltinMinMax" (exports "BuiltinMinMax")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (bits-type (int-lit 8))) (var-decl "b" (bits-type (int-lit 8))) (var-decl "c" (bits-type (int-lit 8))) (seq (assign (ident "a") (int-lit 10)) (assign (ident "b") (int-lit 20)) (assign (ident "c") (call "min" (ident "a") (ident "b"))) (send (ident "R") (ident "c"))))))))))
+        (sequence (var1 (decl1 (id a) (integer #f #f 8 ()) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (var1 (decl1 (id c) (integer #f #f 8 ()) none)) (sequence (assign (id a) 10) (assign (id b) 20) (assign (id c) (apply (id min) (id a) (id b))) (send (id R) (id c)))))))))

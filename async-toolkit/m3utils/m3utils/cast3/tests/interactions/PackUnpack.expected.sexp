@@ -1,14 +1,14 @@
 (cast3-file
   (interface "PackUnpack"
-    (type-def "header" (record-type
-        (field "opcode" (bits-type (int-lit 6)))
-        (field "rs" (bits-type (int-lit 5)))
-        (field "rt" (bits-type (int-lit 5)))))
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 16)))
-        (port "R" + (bits-type (int-lit 16))))))
+    (type-def header (record-type
+        (field "opcode" (integer #f #f 6 ()))
+        (field "rs" (integer #f #f 5 ()))
+        (field "rt" (integer #f #f 5 ()))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 16 ()))
+        (port R + (integer #f #f 16 ())))))
   (module "PackUnpack" (exports "PackUnpack")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "raw" (bits-type (int-lit 16))) (var-decl "h" (ident "header")) (loop
-          (seq (recv (ident "L") (ident "raw")) (assign (ident "h") (unpack (ident "raw") (ident "header"))) (send (ident "R") (call "pack" (ident "h"))))))))))))
+        (sequence (var1 (decl1 (id raw) (integer #f #f 16 ()) none)) (var1 (decl1 (id h) (id header) none)) (do
+          (#t (sequence (recv (id L) (id raw)) (assign (id h) (unpack (id raw) (id header))) (send (id R) (apply (id pack) (id h))))))))))))

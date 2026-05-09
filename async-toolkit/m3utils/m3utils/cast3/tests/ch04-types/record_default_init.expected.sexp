@@ -1,6 +1,6 @@
 (cast3-file
   (interface "RecordDefaultInit"
-    (type-def "instr" (record-type
-        (field "opcode" (bits-type (int-lit 6)) (int-lit 0))
-        (field "funct" (bits-type (int-lit 6)) (int-lit 0))
-        (field "rs" (bits-type (int-lit 5)) (int-lit 0))))))
+    (type-def instr (record-type
+        (field "opcode" (integer #f #f 6 ()) 0)
+        (field "funct" (integer #f #f 6 ()) 0)
+        (field "rs" (integer #f #f 5 ()) 0)))))

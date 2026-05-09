@@ -1,4 +1,4 @@
 (cast3-file
   (interface "SingleIntf"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8)))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255)))))))

@@ -1,8 +1,8 @@
 (cast3-file
   (interface "HexLiteral"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 ())))))
   (module "HexLiteral" (exports "HexLiteral")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (send (ident "R") (hex-lit 255))))))))
+        (send (id R) 255))))))

@@ -1,12 +1,12 @@
 (cast3-file
   (interface "ProcModBody"
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ProcModBody" (exports "ProcModBody")
-    (func-def "double"
-      (formals (formal "x" - (nat-unbounded)))
-      (nat-unbounded)
-      (assign (ident "double") (add (ident "x") (ident "x"))))
-    (reveal (ident "T") (process
+    (func-def double
+      (formals (formal "x" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (assign (id double) (+ (id x) (id x))))
+    (reveal (id T) (process
       (chp
-        (send (ident "R") (call "double" (int-lit 21))))))))
+        (send (id R) (apply (id double) 21)))))))

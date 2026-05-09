@@ -8,11 +8,11 @@
     (reveal (id T) (process
       (chp
         (do
-          (nondet-if
-                (guard (probe (id A))
+          (#t (nondet-if
+                ((probe (id A))
                   (sequence (var1 (decl1 (id a) (integer #f #f (id W) ()) none)) (sequence (recv (id A) (id a)) (send (id R) (id a)))))
-                (guard (probe (id B))
-                  (sequence (var1 (decl1 (id b) (integer #f #f (id W) ()) none)) (sequence (recv (id B) (id b)) (send (id R) (id b)))))))))))
+                ((probe (id B))
+                  (sequence (var1 (decl1 (id b) (integer #f #f (id W) ()) none)) (sequence (recv (id B) (id b)) (send (id R) (id b))))))))))))
   (interface "Merge4x8"
     (type-opaque T (process-type
         (port A - (integer #f #f 8 ()))

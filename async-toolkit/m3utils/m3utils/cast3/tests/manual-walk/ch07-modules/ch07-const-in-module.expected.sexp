@@ -1,12 +1,12 @@
 (cast3-file
   (interface "ConstMod"
-    (const-def "WIDTH" (int-lit 8))
-    (type-opaque "T" (process-type
-        (port "R" + (nat-sugar-type (ident "WIDTH"))))))
+    (const-def WIDTH 8)
+    (type-opaque T (process-type
+        (port R + (integer #f #f (id WIDTH) ())))))
   (module "ConstMod" (exports "ConstMod")
-    (const-def "HALF" (div (ident "WIDTH") (int-lit 2)))
-    (reveal (ident "T") (process
+    (const-def HALF (/ (id WIDTH) 2))
+    (reveal (id T) (process
       (process-type
-        (port "R" + (nat-sugar-type (ident "WIDTH"))))
+        (port R + (integer #f #f (id WIDTH) ())))
       (chp
-        (send (ident "R") (ident "HALF")))))))
+        (send (id R) (id HALF)))))))

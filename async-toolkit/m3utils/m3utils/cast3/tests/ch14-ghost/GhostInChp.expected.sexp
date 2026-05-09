@@ -1,10 +1,10 @@
 (cast3-file
   (interface "GhostInChp"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "GhostInChp" (exports "GhostInChp")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (ghost-var-decl "local_count" (nat-unbounded)) (ghost-assign (ident "local_count") (int-lit 0)) (loop
-          (seq (recv (ident "L") (ident "x")) (ghost-assign (ident "local_count") (add (ident "local_count") (int-lit 1))) (send (ident "R") (ident "x"))))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (ghost-var-decl "local_count" (integer #f #f () ())) (ghost-assign (id local_count) 0) (do
+          (#t (sequence (recv (id L) (id x)) (ghost-assign (id local_count) (+ (id local_count) 1)) (send (id R) (id x))))))))))))

@@ -1,4 +1,4 @@
 (cast3-file
   (interface "Base"
-    (type-def "T" (bits-type (int-lit 8)))
-    (const-def "N" (int-lit 42))))
+    (type-def T (integer #f #f 8 ()))
+    (const-def N 42)))

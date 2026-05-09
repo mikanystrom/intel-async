@@ -1,8 +1,8 @@
 (cast3-file
   (interface "ArraySlice"
-    (type-opaque "T" (process-type
-        (port "R" + (bits-type (int-lit 32))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 32 ())))))
   (module "ArraySlice" (exports "ArraySlice")
-    (reveal (ident "T") (process
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "a" (array-type (subrange-type (int-lit 0) (int-lit 7)) (bits-type (int-lit 32)))) (var-decl "b" (array-type (subrange-type (int-lit 0) (int-lit 3)) (bits-type (int-lit 32)))) (assign (ident "b") (array-slice (ident "a") (int-lit 2) (int-lit 5))))))))))
+        (sequence (var1 (decl1 (id a) (array-type (subrange-type 0 7) (integer #f #f 32 ())) none)) (var1 (decl1 (id b) (array-type (subrange-type 0 3) (integer #f #f 32 ())) none)) (assign (id b) (array-slice (id a) 2 5))))))))

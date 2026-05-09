@@ -1,15 +1,15 @@
 (cast3-file
   (interface "MutRecTest"
-    (func-forward "is_even"
+    (func-forward is_even
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f))
-    (func-forward "is_odd"
+    (func-forward is_odd
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f))
-    (type-opaque "T" (process-type
-        (port "R" + (integer #f #f 8 (0 255))))))
+    (type-opaque T (process-type
+        (port R + (integer #f #f 8 (0 255))))))
   (module "MutRecTest" (exports "MutRecTest")
-    (func-def "is_even"
+    (func-def is_even
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f)
       (nondet-if
@@ -17,7 +17,7 @@
                   (assign (id is_even) #t))
                 ((> (id n) 0)
                   (assign (id is_even) (apply (id is_odd) (- (id n) 1))))))
-    (func-def "is_odd"
+    (func-def is_odd
       (formals (formal "n" - (integer #f #f () ())))
       (boolean #f)
       (nondet-if

@@ -7,7 +7,7 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (send (id R) (+ (id x) (id x))))))))))
+          (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (send (id R) (+ (id x) (id x)))))))))))
   (generic-interface "AddK" (params (param-nat W) (param-nat K))
     (type-opaque T (process-type
         (port L - (integer #f #f (id W) ()))

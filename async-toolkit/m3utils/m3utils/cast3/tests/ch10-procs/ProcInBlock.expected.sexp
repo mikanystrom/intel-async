@@ -1,13 +1,13 @@
 (cast3-file
   (interface "ProcInBlock"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
+    (type-opaque T (process-type
+        (port L - (integer #f #f 8 (0 255)))
+        (port R + (integer #f #f 8 (0 255))))))
   (module "ProcInBlock" (exports "ProcInBlock")
-    (func-def "scale"
-      (formals (formal "v" - (nat-unbounded)))
-      (nat-unbounded)
-      (assign (ident "scale") (mul (ident "v") (int-lit 3))))
-    (reveal (ident "T") (process
+    (func-def scale
+      (formals (formal "v" - (integer #f #f () ())))
+      (integer #f #f () ())
+      (assign (id scale) (* (id v) 3)))
+    (reveal (id T) (process
       (chp
-        (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (call "scale" (ident "x")))))))))))
+        (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (send (id R) (apply (id scale) (id x))))))))))

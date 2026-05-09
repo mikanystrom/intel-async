@@ -7,4 +7,4 @@
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id t) (boolean #f) none)) (do
-          (sequence (recv (id Trigger) (id t)) (send (id Ack) #t)))))))))
+          (#t (sequence (recv (id Trigger) (id t)) (send (id Ack) #t))))))))))

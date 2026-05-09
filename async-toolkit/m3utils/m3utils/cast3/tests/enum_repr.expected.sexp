@@ -11,4 +11,4 @@
     (reveal (id T) (process
       (chp
         (do
-          (sequence (var1 (decl1 (id c) (id color) none)) (var1 (decl1 (id r) (id color_onehot) none)) (var1 (decl1 (id c2) (id color) none)) (sequence (recv (id L) (id c)) (assign (id r) (rep (id c) (id color_onehot))) (assign (id c2) (abstract (id r))) (send (id R) (rep (id c2) (id color_onehot)))))))))))
+          (#t (sequence (var1 (decl1 (id c) (id color) none)) (var1 (decl1 (id r) (id color_onehot) none)) (var1 (decl1 (id c2) (id color) none)) (sequence (recv (id L) (id c)) (assign (id r) (rep (id c) (id color_onehot))) (assign (id c2) (abstract (id r))) (send (id R) (rep (id c2) (id color_onehot))))))))))))
