@@ -3079,7 +3079,7 @@
                  (else
                   (let* ((gexpr (guard-expr g))
                          (guard-val (eval-expr gexpr env channels)))
-                    (if (not (= guard-val 0))
+                    (if (not (= (guard-val->number guard-val) 0))
                         (let* ((marker (env-scope-marker env))
                                (result (interp-seq (guard-body g) marker channels trace)))
                           (if (eq? (car result) 'done)
@@ -3747,7 +3747,7 @@
           (let* ((g (car gs))
                  (gexpr (guard-expr g))
                  (guard-val (eval-expr gexpr env channels)))
-            (if (not (= guard-val 0))
+            (if (not (= (guard-val->number guard-val) 0))
                 ;; Guard true — execute body in a new scope
                 (let* ((marker (env-scope-marker env))
                        (result (interp-seq (guard-body g) marker channels trace)))
@@ -3766,6 +3766,15 @@
 ;; (car g) is the guard expression, (cdr g) is the body.
 (define (guard-expr g) (car g))
 (define (guard-body g) (cdr g))
+
+;; Coerce a guard value to a number for comparison.
+;; The parser may emit Scheme booleans #t/#f as guard expressions.
+(define (guard-val->number v)
+  (cond ((eq? v #t) 1)
+        ((eq? v #f) 0)
+        ((number? v) v)
+        (else (error (string-append "expected a number or boolean in guard, got: "
+                                    (value->string v))))))
 
 ;; Check if a guard is an else-guard:
 ;;   (else-guard ...) OR (else ...) OR (#t ...)
@@ -3830,7 +3839,7 @@
           (let* ((g (car gs))
                  (gexpr (guard-expr g))
                  (guard-val (eval-expr gexpr env channels))
-                 (new-true (if (not (= guard-val 0))
+                 (new-true (if (not (= (guard-val->number guard-val) 0))
                                (cons (list idx g) true-list)
                                true-list)))
             (eval-all (cdr gs) (+ idx 1) new-true)))))))
