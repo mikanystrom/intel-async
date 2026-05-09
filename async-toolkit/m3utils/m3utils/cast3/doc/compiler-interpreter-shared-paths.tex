@@ -105,31 +105,46 @@ tables).
 
 \subsection{Elaborator path}
 
-The elaborator resolves names, expands generics, flattens
-multi-file designs, and evaluates compile-time expressions:
+The elaborator runs the full CHP-3 language at design-build
+time.  Module \keyword{begin}\ldots\keyword{end} blocks contain
+arbitrary CHP-3 code: variable declarations, assignments,
+selections, loops, procedure calls, record and array operations,
+enum intrinsics --- everything except inter-process channel
+communication.  This code creates channels, instantiates
+processes, computes parameters, and populates data structures.
+It is not a ``restricted subset'' --- it is the same language.
+
+Currently, the elaborator reimplements this execution instead
+of calling the interpreter:
 
 \begin{enumerate}[nosep]
 \item \fn{elab-resolve.scm} (1448 lines): name resolution,
   type checking, generic expansion.  Contains
   \fn{resolve-expr} (556 lines) and \fn{resolve-type}
   (276 lines).
-\item \fn{elab-const.scm} (697 lines): compile-time expression
-  evaluation via \fn{eval-const}.
-\item \fn{elaborate.scm} (1313 lines): 5-pass orchestrator.
+\item \fn{elab-const.scm} (697 lines): expression evaluation
+  via \fn{eval-const} --- a reimplementation of
+  \fn{eval-expr} with a different environment model.
+\item \fn{elaborate.scm} (1313 lines): 5-pass orchestrator
+  with ad-hoc structural code execution.
 \end{enumerate}
 
 The elaborator defines its own node accessors (in
 \file{elab-resolve.scm} and \file{elab-util.scm}) and its own
-environment model (alist with imports).
+environment model (alist with imports).  This is the core of
+the problem: the elaborator is a third implementation of CHP-3
+semantics, diverging from the interpreter in subtle ways.
 
 % -----------------------------------------------------------------
 \section{Duplicated Functionality}
 % -----------------------------------------------------------------
 
-\subsection{Expression evaluation}
+\subsection{Language implementation duplication}
 
-The following table shows where expression evaluation is
-reimplemented across the three paths.  Data from the
+The following table shows where CHP-3 language features are
+reimplemented across the three paths.  This is a sample, not
+an exhaustive list --- every language feature the elaborator
+handles is potentially duplicated.  Data from the
 elaborator/interpreter study (\file{doc/elaborator-interpreter-study.md}).
 
 \begin{center}
@@ -307,27 +322,31 @@ evaluation.
 for all existing designs.  Run verify-minimips and the type
 test suite.
 
-\subsection{Phase 3: Shared statement evaluator}
+\subsection{Phase 3: Full language execution via interpreter}
 
-Make the elaborator call \fn{interp-stmt} for
-\keyword{begin}\ldots\keyword{end} block execution in module
-bodies.  Currently the elaborator interprets structural code
-(channel creation, process instantiation) using ad-hoc logic
+Make the elaborator call the interpreter for ALL code execution
+in module \keyword{begin}\ldots\keyword{end} blocks.  Currently
+the elaborator reimplements CHP-3 execution using ad-hoc logic
 in \fn{elaborate.scm}.
 
-This is the hardest phase because module bodies can:
+Module bodies run the \textbf{full CHP-3 language}: variable
+declarations, assignments, selections, loops, procedure calls,
+record and array operations, enum intrinsics, type intrinsics,
+nested blocks with scoping --- everything.  The only unavailable
+construct is inter-process channel communication (send/recv/probe).
+
+The interpreter already handles all of this (or will, once the
+6~known bugs are fixed).  The elaborator reimplements it all.
+Unification means the elaborator calls the interpreter with an
+elaboration-time environment that provides:
 \begin{itemize}[nosep]
-\item Call procedures
-\item Assign to variables
-\item Use computed values to initialize interface exports
-\item Create channels (\fn{new(channel(1))})
-\item Instantiate processes (\fn{new(Proc.T(...))})
+\item \fn{new(channel(N))} $\to$ elaborator's channel factory
+\item \fn{new(Proc.T(...))} $\to$ elaborator's process registry
+\item All variable, type, and procedure bindings from the
+  current scope
 \end{itemize}
 
-The interpreter already handles all of these.  The elaborator
-reimplements them.  Unification means the elaborator calls
-\fn{interp-stmt} with an elaboration-time environment that
-maps \fn{new} to the elaborator's channel/process factory.
+Attempting send/recv/probe at elaboration time is a fatal error.
 
 \textbf{Deliverable:} structural code in module bodies is
 executed by the interpreter.  The elaborator provides the
