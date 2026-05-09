@@ -90,15 +90,42 @@
 (define (cddddr x) (cdr (cdddr x)))
 
 ;; ====================================================================
-;; 3. Environment (variable bindings)
+;; 3. Environment interface and hash-table implementation
 ;; ====================================================================
+;;
+;; The environment interface is a set of procedures used by eval-expr
+;; and interp-stmt.  The interface is implementation-independent;
+;; the hash-table implementation (ht-env-*) is the default.
+;;
+;; Interface procedures (defined below as dispatchers):
+;;   (env-empty)                -> env     ;; create fresh environment
+;;   (env-lookup env name)      -> value   ;; error if not found
+;;   (env-lookup-or-not-found env name) -> value or *env-not-found*
+;;   (env-set env name val)     -> env     ;; bind in top scope
+;;   (env-update! env name val) -> void    ;; mutate existing binding
+;;   (env-get-box env name)     -> box     ;; mutable box for ref-cells
+;;   (env-push-scope env)       -> env     ;; push new scope
+;;   (env-scope-marker env)     -> env     ;; push scope, return marker
+;;   (env-pop-to-marker env marker) -> env ;; pop to saved marker
+;;
+;; Phase 2 will add an alist-based implementation (from env.scm)
+;; so that the elaborator can call eval-expr with its own
+;; environment model.  The dispatch uses ht-env? to distinguish.
 
 ;;
 ;; Load mscheme hash table for O(1) variable lookup cache.
 ;;
 (load "/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm")
 
-(define (env-empty) (list (make-string-hash-table 64)))
+;; --- Hash-table environment type predicate ---
+;; Hash-table env: a list of hash-table procedures (scope stack).
+;; Distinguished from alist envs (vectors tagged 'env) by being a pair.
+(define (ht-env? env)
+  (and (pair? env) (not (vector? env))))
+
+;; --- Hash-table implementation ---
+
+(define (ht-env-empty) (list (make-string-hash-table 64)))
 
 ;; ====================================================================
 ;; 3a. Representation type registry (for rep/abstract/decode)
@@ -311,8 +338,8 @@
     ((and (pair? val) (list? val)) (length val))
     (else (error "number(): argument is not an array"))))
 
-(define (env-lookup env name)
-  ;; Walk scope stack, return dereferenced value.
+(define (ht-env-lookup env name)
+  ;; Walk hash-table scope stack, return dereferenced value.
   (let scope-loop ((scopes env))
     (if (null? scopes)
         (error (string-append "Undefined variable: " name))
@@ -325,8 +352,8 @@
 
 (define *env-not-found* (list 'env-not-found))
 
-(define (env-lookup-or-not-found env name)
-  ;; Like env-lookup but returns *env-not-found* sentinel if not found.
+(define (ht-env-lookup-or-not-found env name)
+  ;; Like ht-env-lookup but returns *env-not-found* sentinel if not found.
   (let scope-loop ((scopes env))
     (if (null? scopes) *env-not-found*
         (let ((found ((car scopes) 'retrieve name)))
@@ -335,7 +362,7 @@
               (let ((v (vector-ref found 0)))
                 (if (ref-cell? v) (ref-cell-read v) v)))))))
 
-(define (env-set env name val)
+(define (ht-env-set env name val)
   ;; Insert or replace binding in top scope hash table.
   ;; Must use update-entry! (not add-entry!) to avoid unbounded growth
   ;; in loops: each assignment would add a duplicate entry, and lookups
@@ -343,8 +370,8 @@
   ((car env) 'update-entry! name (vector val))
   env)
 
-(define (env-update! env name val)
-  ;; Find binding in scope stack, mutate in place.
+(define (ht-env-update! env name val)
+  ;; Find binding in hash-table scope stack, mutate in place.
   ;; If the binding is a ref-cell, write through to the caller's box.
   (let scope-loop ((scopes env))
     (if (null? scopes)
@@ -359,7 +386,8 @@
                     (vector-set! found 0 val))))))))
 
 ;; Get the mutable box for a binding (used for creating ref-cells).
-(define (env-get-box env name)
+;; Hash-table env only — alist envs do not support ref-cells.
+(define (ht-env-get-box env name)
   (let scope-loop ((scopes env))
     (if (null? scopes)
         (error (string-append "env-get-box: not found: " name))
@@ -541,25 +569,78 @@
     ((pred (car lst)) (car lst))
     (else (find pred (cdr lst)))))
 
-;; Scope management: push a new hash table, pop back to a saved depth.
-;; env-scope-marker returns the scope stack itself (its identity).
-;; env-pop-to-marker restores the stack by returning the saved reference.
-;; Between marker and pop, env-set adds bindings to scopes pushed after the marker.
+;; Scope management (hash-table implementation):
+;; Push a new hash table, pop back to a saved depth.
+;; ht-env-scope-marker returns the scope stack itself (its identity).
+;; ht-env-pop-to-marker restores the stack by returning the saved reference.
+;; Between marker and pop, ht-env-set adds bindings to scopes pushed after the marker.
 ;; Popping discards those scopes entirely.
 
-(define (env-push-scope env)
+(define (ht-env-push-scope env)
   ;; Push a new empty hash table scope onto the stack.
   (cons (make-string-hash-table 16) env))
 
-(define (env-scope-marker env)
+(define (ht-env-scope-marker env)
   ;; Push a new scope and return it. The returned value IS both the
   ;; new scoped env AND the marker. Use it as env for the scoped block.
-  ;; env-pop-to-marker discards the pushed scope by returning (cdr marker).
+  ;; ht-env-pop-to-marker discards the pushed scope by returning (cdr marker).
   (cons (make-string-hash-table 16) env))
 
-(define (env-pop-to-marker env marker)
+(define (ht-env-pop-to-marker env marker)
   ;; Discard the scope that was pushed when marker was created.
   (cdr marker))
+
+;; --- Generic environment interface dispatchers ---
+;;
+;; These procedures dispatch to the hash-table implementation (ht-env-*)
+;; based on env type.  Phase 2 will add a second branch for the
+;; elaborator's alist-based environments (env.scm), enabling the
+;; elaborator to call eval-expr directly.
+;;
+;; All call sites (eval-expr, interp-stmt, etc.) use these generic
+;; names.  The concrete implementation is selected at runtime.
+
+(define (env-empty) (ht-env-empty))
+
+(define (env-lookup env name)
+  (if (ht-env? env)
+      (ht-env-lookup env name)
+      (error "env-lookup: unsupported env type — alist env not yet implemented")))
+
+(define (env-lookup-or-not-found env name)
+  (if (ht-env? env)
+      (ht-env-lookup-or-not-found env name)
+      (error "env-lookup-or-not-found: unsupported env type")))
+
+(define (env-set env name val)
+  (if (ht-env? env)
+      (ht-env-set env name val)
+      (error "env-set: unsupported env type — alist env not yet implemented")))
+
+(define (env-update! env name val)
+  (if (ht-env? env)
+      (ht-env-update! env name val)
+      (error "env-update!: unsupported env type — alist env not yet implemented")))
+
+(define (env-get-box env name)
+  (if (ht-env? env)
+      (ht-env-get-box env name)
+      (error "env-get-box: not supported for alist environments")))
+
+(define (env-push-scope env)
+  (if (ht-env? env)
+      (ht-env-push-scope env)
+      (error "env-push-scope: unsupported env type")))
+
+(define (env-scope-marker env)
+  (if (ht-env? env)
+      (ht-env-scope-marker env)
+      (error "env-scope-marker: unsupported env type")))
+
+(define (env-pop-to-marker env marker)
+  (if (ht-env? env)
+      (ht-env-pop-to-marker env marker)
+      (error "env-pop-to-marker: unsupported env type")))
 
 ;; ====================================================================
 ;; 3b. Procedure table (for forward declarations)
