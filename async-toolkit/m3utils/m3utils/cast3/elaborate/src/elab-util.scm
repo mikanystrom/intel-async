@@ -42,7 +42,9 @@
 ;;
 ;; Load hash table library for O(1) cache lookups
 ;;
-(load "/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm")
+;; hashtable.scm is provided by mscheme's standard library.
+;; require-modules is safe to call multiple times (idempotent).
+(require-modules "hashtable")
 
 (define *elab-parsed-files* (make-string-hash-table 64))
 (define *elab-loading-files* '())      ;; cycle detection: list of names

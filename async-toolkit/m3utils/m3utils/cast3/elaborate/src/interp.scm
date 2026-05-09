@@ -115,7 +115,7 @@
 ;;
 ;; Load mscheme hash table for O(1) variable lookup cache.
 ;;
-(load "/Users/mika/cm3/cm3/m3-scheme/scheme-lib/src/hashtable.scm")
+(require-modules "hashtable")
 
 ;; --- Hash-table environment type predicate ---
 ;; Hash-table env: a list of hash-table procedures (scope stack).
