@@ -1,0 +1,1182 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt,twoside]{article}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    commentstyle=\itshape,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{The CHP-3 Type System}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\kw}[1]{\texttt{\textbf{#1}}}
+\usepackage{textcomp}
+\newcommand{\tld}{\textasciitilde}
+
+\title{\textbf{The CHP-3 Type System}\\[6pt]
+       \large Comprehensive Technical Reference}
+\author{Mika Nystr\"om}
+\date{May 9, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Introduction}
+\label{sec:intro}
+%% ============================================================
+
+This document provides a comprehensive, authoritative reference
+for the CHP-3 type system.  CHP-3's types govern storage
+semantics, channel communication, and synthesizability.  The
+type system extends FCSP~\cite{fcsp} with checked subranges,
+enumerations, representation types, sets, records, arrays, and
+a strict separation of booleans from integers.
+
+The authoritative source for CHP-3 syntax and semantics is the
+language reference manual~\cite{chp3}.  This document
+consolidates the type-related rules from the LRM
+(\S\ref{sec:scalar}--\S\ref{sec:intrinsics}), the structural
+identity rules (\S\ref{sec:structural}), the assignability
+rules (\S\ref{sec:assignability}), and the comparison with
+FCSP (\S\ref{sec:fcsp-comparison}).
+
+\subsection{Design principles}
+
+Two principles govern the type system:
+
+\begin{enumerate}[nosep]
+\item \textbf{Unbounded expression arithmetic.}  All integer
+  subexpressions evaluate in unbounded (arbitrary-precision)
+  arithmetic.  No intermediate result overflows or truncates.
+  The target type of an assignment determines what happens:
+  range checking for \kw{nat}/\kw{int}, truncation for
+  \kw{bits}/\kw{sbits}.
+
+\item \textbf{Structural equivalence.}  Two types are the same
+  type if and only if their fully expanded definitions are
+  structurally identical.  There is no \kw{branded} keyword;
+  type names are aliases, not identities.
+\end{enumerate}
+
+%% ============================================================
+\section{Scalar Types}
+\label{sec:scalar}
+%% ============================================================
+
+CHP-3 has four families of integer storage types, a boolean
+type, a string type, and a nil type.  The integer families
+differ in two dimensions: signedness (unsigned vs.\ signed)
+and overflow behavior (checked vs.\ truncating).
+
+\subsection{Boolean: \kw{bool}}
+\label{sec:bool}
+
+The type \kw{bool} has exactly two values: \kw{true} and
+\kw{false}.  The operators \fn{\&}~(and), \fn{|}~(or),
+\fn{\textasciicircum}~(xor), and \fn{\tld}~(not) are defined on
+booleans.  The short-circuit operators \fn{\&\&} and
+\fn{||} are also available.
+
+\textbf{Bool is not an integer.}  \kw{bool} is distinct
+from \kw{bits[1]} and from \kw{nat[0..1]}.  There is no
+implicit conversion between booleans and integers.  The
+explicit conversion functions \fn{b2i()} and \fn{i2b()} are
+required:
+
+\begin{lstlisting}
+var b : bool := true;
+var n : nat[8];
+n := b2i(b);        (* n = 1 *)
+b := i2b(n & 1);    (* b = true if bit 0 is set *)
+\end{lstlisting}
+
+\fn{b2i(false) = 0} and \fn{b2i(true) = 1}.  This differs
+from FCSP, where \fn{true = -1} (all bits set) and implicit
+conversion is permitted (see~\S\ref{sec:fcsp-comparison}).
+
+The bitwise operators \fn{\&}, \fn{|}, \fn{\textasciicircum}, \fn{\tld}
+are \emph{polymorphic}: they operate on booleans when both
+operands are boolean, and on integers when both operands are
+integer.  Mixed boolean/integer operands are a static error.
+
+Default initializer: \kw{false}.
+
+\subsection{Truncating unsigned: \kw{bits[N]}}
+\label{sec:bits}
+
+\begin{lstlisting}
+bits[N]         (* N-bit unsigned, wraps on overflow *)
+\end{lstlisting}
+
+$N$ is a non-negative elaboration-time constant ($N \ge 0$).
+The value set is $[0, 2^N - 1]$.  \fn{bits[0]} has exactly
+one value (0).  Unqualified \kw{bits} (without brackets) is
+an error; the width parameter is always required.
+
+Assignment to a \kw{bits[N]} variable reduces the value
+modulo~$2^N$ (bitwise truncation).  No runtime error is
+raised.
+
+The truncation follows FCSP's rule~\cite{fcsp}: the RHS is
+interpreted as a two's-complement number; assignment performs
+a bitwise copy into the target locations, discarding any bits
+that do not fit.
+
+Default initializer: 0.
+
+\subsection{Truncating signed: \kw{sbits[N]}}
+\label{sec:sbits}
+
+\begin{lstlisting}
+sbits[N]        (* N-bit signed two's complement, wraps *)
+\end{lstlisting}
+
+$N \ge 1$.  The value set is $[-2^{N-1}, 2^{N-1} - 1]$.
+Wraps on overflow via two's-complement arithmetic.  Signed
+variant of \kw{bits}.
+
+Default initializer: 0.
+
+\subsection{Checked natural: \kw{nat[lo..hi]} and \kw{nat[N]}}
+\label{sec:nat}
+
+\begin{lstlisting}
+nat[lo..hi]     (* explicit range, lo >= 0 *)
+nat[N]          (* sugar for nat[0..2**N - 1] *)
+\end{lstlisting}
+
+Assignment to a \kw{nat} variable checks the value against
+the declared range.  An out-of-range assignment is a
+\textbf{checked runtime error} --- the program aborts.
+
+The bit width is $\lceil \log_2(\fn{hi} + 1) \rceil$ for
+\fn{nat[lo..hi]}, or $N$ for \fn{nat[N]}.
+
+\kw{bits[N]} and \kw{nat[N]} have the same value set and are
+mutual subtypes.  The difference is a \emph{storage
+annotation}: \kw{nat} checks the range; \kw{bits} truncates.
+In expressions, both use unbounded arithmetic.
+
+Default initializer: 0 if the range includes~0; otherwise
+\fn{lo} (\fn{first(T)}).
+
+\subsection{Checked integer: \kw{int[lo..hi]} and \kw{int[N]}}
+\label{sec:int}
+
+\begin{lstlisting}
+int[lo..hi]     (* explicit signed range *)
+int[N]          (* sugar for int[-2**(N-1) .. 2**(N-1)-1] *)
+\end{lstlisting}
+
+Signed variant of \kw{nat}.  Same checked overflow behavior:
+out-of-range assignment aborts.
+
+The bit width is $\lceil \log_2(\max(|\fn{lo}|,
+|\fn{hi}|) + 1) \rceil + 1$ (enough bits for the two's-complement
+representation of both bounds).
+
+Default initializer: 0 if the range includes~0; otherwise
+\fn{lo}.
+
+\subsection{Unbounded \kw{nat} and \kw{int}}
+\label{sec:unbounded}
+
+\begin{lstlisting}
+var x : nat;    (* unbounded unsigned: [0, +inf) *)
+var y : int;    (* unbounded signed: (-inf, +inf) *)
+\end{lstlisting}
+
+Unbounded \kw{nat} (no brackets) and unbounded \kw{int} are
+arbitrary-precision types available everywhere: local variables,
+procedure parameters, ghost variables, constants.  They are
+\textbf{simulation-only} --- the synthesizer rejects them
+because physical wires require a fixed width.
+
+Unbounded \kw{nat} enforces non-negativity: assigning a
+negative value is a checked runtime error.  Unbounded \kw{int}
+places no constraint.
+
+In the compiler pipeline, unbounded types are represented with
+a width sentinel of $-1$ (or \fn{\#f}/\fn{()}).  Any attempt
+to synthesize a process with an unbounded port type is a
+compile-time error.
+
+Default initializer: 0.
+
+\subsection{Nil: \kw{nil}}
+\label{sec:nil}
+
+\begin{lstlisting}
+-Interrupt : port nil       (* synchronization-only *)
+\end{lstlisting}
+
+The type \kw{nil} carries no data.  It is used for
+synchronization-only channels where the handshake itself is the
+signal, not any data value.  A receive on a \kw{nil} channel
+consumes the token but yields no value: \fn{Interrupt?}
+completes the handshake.
+
+\kw{nil} has zero bit width.  It is a fixed-width type and
+is synthesizable.
+
+\subsection{String: \kw{string}}
+\label{sec:string}
+
+The type \kw{string} contains all sequences of characters
+(each character is one of 256 values).  The shortest string
+is the empty string \fn{""}.  There is no ``null string.''
+
+Operations: \fn{+}~(concatenation, including int+string),
+\fn{string(x, base)} (integer to string conversion).  An
+integer is assignable to a string variable (decimal
+representation).
+
+\kw{string} is \textbf{not} a fixed-width type.  It cannot
+appear in port declarations or synthesizable process types.
+It is available in simulation, test environments (\kw{env}
+blocks), and elaboration-time procedures.
+
+Default initializer: \fn{""}.
+
+%% ============================================================
+\section{Enumeration Types}
+\label{sec:enum}
+%% ============================================================
+
+\begin{lstlisting}
+type state = { idle, fetch, execute, writeback };
+\end{lstlisting}
+
+An enumeration is an ordered set of named values with
+contiguous ordinals starting at~0.  Empty enumerations
+(\fn{\{\}}) are legal.
+
+Enumeration values are \textbf{not integers}.  There is no
+implicit coercion between an enum and an integer type.  The
+relationship between enums and integers is analogous to that
+between booleans and integers: explicit conversion functions
+(\fn{ord}, \fn{val}) are required, just as \fn{b2i}/\fn{i2b}
+are required for booleans.
+
+\subsection{Accessing enumeration values}
+
+Values are accessed by qualifying with a type expression:
+\fn{state.idle}, \fn{MipsTypes.opcode\_enum.OP\_SPECIAL}.
+Value names are scoped to the type; they are not injected
+into the enclosing scope (following
+M3~\cite{srcrr52}~\S2).
+
+\subsection{Ordinal encoding}
+
+By default, each value is assigned the ordinal encoding:
+the $i$th value (0-indexed) has encoding~$i$.  This is the
+\emph{abstract ordinal}, which is independent of any physical
+encoding provided by a \kw{represents} type
+(see~\S\ref{sec:represents}).
+
+\subsection{Built-in operations}
+
+\begin{center}
+\begin{longtable}{lp{9cm}}
+\toprule
+Operation & Semantics \\
+\midrule
+\fn{first(T)} & First value of $T$ (ordinal 0). \\
+\fn{last(T)} & Last value of $T$ (ordinal $|T| - 1$). \\
+\fn{number(T)} & Number of values in $T$. \\
+\fn{succ(e)} & Successor.  \textbf{Abort} if $e = \fn{last(T)}$. \\
+\fn{pred(e)} & Predecessor.  \textbf{Abort} if $e = \fn{first(T)}$. \\
+\fn{ord(e)} & Ordinal position (0-based integer). \\
+\fn{val(n, T)} & Integer $n$ to enumeration value of type $T$.
+  \textbf{Abort} if $n \notin [0, |T| - 1]$. \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{Equality comparison}
+
+Two enumeration values may be compared for equality (\fn{=})
+and inequality (\fn{\#}) only if they belong to the same
+enumeration type.  Comparing values of different enum types is
+a static error.  Relational comparisons (\fn{<}, \fn{>},
+\fn{<=}, \fn{>=}) compare ordinal positions within the same
+type.
+
+\subsection{Bit width}
+
+The bit width of an enumeration with $N$ values is
+$\lceil \log_2 N \rceil$, or 0 if $N \le 1$.
+
+Default initializer: \fn{first(T)} (the value with ordinal~0).
+
+%% ============================================================
+\section{Representation Types (\kw{represents})}
+\label{sec:represents}
+%% ============================================================
+
+\begin{lstlisting}
+type s_oh   = represents state as onehot;
+type s_ord  = represents state as ord;
+type s_gray = represents state as gray;
+type s_cust = represents state as {
+  idle = 0, fetch = 1, execute = 3, writeback = 7
+};
+\end{lstlisting}
+
+A \kw{represents} type maps an abstract enumeration to a
+concrete bit encoding.  It is a \textbf{separate type} ---
+values of the abstract enum and the representation type are
+not interchangeable without explicit conversion.
+
+\subsection{Syntax}
+
+\begin{lstlisting}
+type R = represents E as encoding;
+\end{lstlisting}
+
+where \fn{E} is an enumeration type and \fn{encoding} is one
+of:
+
+\begin{center}
+\begin{tabular}{lp{8cm}}
+\toprule
+Encoding & Bit pattern \\
+\midrule
+\fn{ord} & Sequential: $0, 1, 2, \ldots, N-1$.
+  Width = $\lceil \log_2 N \rceil$. \\
+\fn{onehot} & One-hot: $1, 2, 4, 8, \ldots, 2^{N-1}$.
+  Width = $N$. \\
+\fn{gray} & Gray code: $0, 1, 3, 2, 6, 7, 5, 4, \ldots$.
+  Width = $\lceil \log_2 N \rceil$. \\
+\fn{\{name = val, \ldots\}} & Custom: explicit integer for each
+  value.  Width = $\lceil \log_2(\max(\fn{val}) + 1) \rceil$. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+A missing mapping (not all enum values assigned) or a
+non-injective mapping (two values sharing the same encoding)
+is a static error.
+
+\subsection{Width}
+
+The bit width of a \kw{represents} type is determined by the
+encoding, \textbf{not} by the ordinal count.  For example,
+\fn{represents state as onehot} with 4 values has width~4,
+while \fn{represents state as ord} has width~2.
+
+\subsection{Conversion operations}
+
+\begin{center}
+\begin{longtable}{lp{9cm}}
+\toprule
+Operation & Semantics \\
+\midrule
+\fn{rep(e, R)} & Abstract to representation.
+  Maps abstract enum value $e$ to its bit pattern in
+  representation type $R$.  Total (always succeeds). \\
+\fn{abstract(r)} & Representation to abstract.
+  Maps a representation value $r$ back to the abstract enum.
+  Partial: \textbf{abort} if the bit pattern has no preimage
+  in the encoding. \\
+\fn{decode(bits, R)} & Raw bits to abstract.
+  Maps an integer bit pattern to the abstract enum value via
+  representation type $R$.  Partial: \textbf{abort} if
+  invalid. \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{Relationship between ordinal and encoding}
+
+Ordinals and representation encodings are independent.
+\fn{ord(idle)} is always~0 regardless of the encoding.
+\fn{first}, \fn{last}, \fn{succ}, \fn{pred} operate on
+ordinals, not on encoding values.
+
+For ordinal encoding, ordinal = encoding, so \fn{rep} and
+\fn{abstract} are identity.  For all other encodings, they
+perform a lookup.
+
+%% ============================================================
+\section{Set Types}
+\label{sec:set}
+%% ============================================================
+
+\begin{lstlisting}
+type irq_set = set of irq;
+\end{lstlisting}
+
+A \kw{set of E} is a subset of an ordinal type $E$
+(enumeration or integer subrange).  The base type must have
+elaboration-time-known bounds.  Sets are static subsets, not
+runtime-computed collections.
+
+\subsection{Representation}
+
+A set is represented as a bit vector with one bit per value in
+the base type.  Element~$e$ corresponds to bit~$\fn{ord}(e)$.
+The bit width of \fn{set of E} is \fn{number(E)}.
+
+\textbf{Set bit positions use ordinals}, not encoding values.
+For an enum with ordinal encoding, ordinal = encoding and
+there is no distinction.  For non-ordinal encodings (onehot,
+gray, custom), the set bit position is the abstract ordinal
+($0, 1, 2, \ldots$), not the concrete encoding value.
+
+\subsection{Operations}
+
+\begin{center}
+\begin{longtable}{llp{6cm}}
+\toprule
+Syntax & Operation & Implementation \\
+\midrule
+\fn{e in S} & Membership test & Bit test: \fn{(S >> ord(e)) \& 1} \\
+\fn{S + T} & Union & Bitwise OR \\
+\fn{S - T} & Difference & Bitwise AND NOT \\
+\fn{S * T} & Intersection & Bitwise AND \\
+\fn{S = T} & Equality & Integer equality \\
+\fn{S \# T} & Inequality & Integer inequality \\
+\fn{S <= T} & Subset & \fn{S \& \tld{}T = 0} \\
+\fn{S >= T} & Superset & \fn{T \& \tld{}S = 0} \\
+\fn{\{\}} & Empty set & 0 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+All operations compile to constant-time bitwise operations on
+integers of width \fn{number(E)}.
+
+\subsection{Set constants}
+
+\begin{lstlisting}
+const branch_ops = set of opfield { OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ };
+\end{lstlisting}
+
+A set constant is evaluated at elaboration time.  Each member
+is resolved to its ordinal, and the corresponding bit is set
+in the bitmask: $\sum 2^{\fn{ord}(m_i)}$.
+
+Default initializer: \fn{\{\}} (empty set, i.e., 0).
+
+%% ============================================================
+\section{Record Types}
+\label{sec:record}
+%% ============================================================
+
+\begin{lstlisting}
+type header = record
+  src  : nat[8];
+  dst  : nat[8];
+  data : bits[32];
+end;
+\end{lstlisting}
+
+Records are sequences of named, typed fields.  Empty records
+are legal (\fn{record end}).  Empty records have zero width
+and carry no data.
+
+\subsection{Field declaration and access}
+
+Fields may have default initializers using \fn{:=}:
+
+\begin{lstlisting}
+type header = record
+  opcode : bits[6] := 0;
+  funct  : bits[6] := 0;
+end;
+\end{lstlisting}
+
+If no initializer is given, the field gets the type's default
+value.  Fields are accessed with dot notation:
+\fn{h.src := 42}.  A field access \fn{e.f} is a writable
+designator if \fn{e} is a writable designator.
+
+\subsection{Packed layout}
+
+Records have a packed bit layout.  Fields are laid out in
+declaration order, MSB-first by default: the first declared
+field occupies the most significant bits.  This follows
+FCSP's convention~\cite{fcsp} for structure packing.
+
+The \fn{pack()} and \fn{unpack()} operations convert between
+a record value and its packed integer representation:
+
+\begin{lstlisting}
+var h : header;
+var bits_val : bits[48];
+bits_val := pack(h);           (* record -> integer *)
+h := unpack(bits_val, header); (* integer -> record *)
+\end{lstlisting}
+
+Pack and unpack are \textbf{explicit} --- there is no implicit
+packing at assignment boundaries.  In FCSP, the cspc compiler
+auto-packs structs at channel boundaries
+(see~\S\ref{sec:fcsp-comparison}); CHP-3 does not.
+
+\subsection{Structural equivalence for records}
+
+Two record types are structurally identical if and only if
+they have the same field names, the same field types
+(recursively), in the same order.
+
+\begin{lstlisting}
+type A = record x : bits[8]; y : bits[8] end;
+type B = record x : bits[8]; y : bits[8] end;
+(* A and B are the SAME type *)
+
+type C = record y : bits[8]; x : bits[8] end;
+(* C is a DIFFERENT type --- field order differs *)
+\end{lstlisting}
+
+\subsection{Record width}
+
+The width of a record is the sum of the widths of its fields.
+All fields must be fixed-width for the record to be
+fixed-width.  A record containing an unbounded \kw{nat} or
+\kw{int} field is not fixed-width and cannot be synthesized.
+
+Default initializer: each field initialized per its own
+default.
+
+%% ============================================================
+\section{Array Types}
+\label{sec:array}
+%% ============================================================
+
+\begin{lstlisting}
+var mem : array [0..1023] of bits[32];
+\end{lstlisting}
+
+\subsection{Fixed-range arrays}
+
+Bounds are elaboration-time constants.  Access: \fn{mem[i]}.
+Out-of-bounds access is a checked runtime error.  Empty
+arrays (zero-length ranges) are legal.
+
+The \emph{rank} of an array is its number of dimensions.  The
+\emph{shape} is the sequence of lengths in each dimension.
+
+\subsection{Element access}
+
+\fn{a[i]} accesses element $i$.  For multidimensional arrays,
+\fn{a[i, j]} is shorthand for \fn{a[i][j]}.  Partial
+indexing returns a sub-array: if \fn{a} is 2D, then \fn{a[i]}
+is a 1D array (a writable designator into contiguous storage).
+
+\subsection{Width}
+
+The width of \fn{array [lo..hi] of T} is
+$(\fn{hi} - \fn{lo} + 1) \times \fn{bitsize}(T)$.
+
+\subsection{Index type}
+
+The index type can be an integer subrange or an enumeration:
+
+\begin{lstlisting}
+var tbl : array state of bits[8];
+tbl[state.idle] := 0xFF;
+\end{lstlisting}
+
+The enum provides the index range; no brackets are needed.
+
+\subsection{Open arrays}
+
+Open arrays (\fn{array of T}) have runtime-determined bounds.
+\fn{first(a)}, \fn{last(a)}, and \fn{number(a)} query the
+bounds.  Open arrays are permitted as formal parameter types.
+An open array formal is always indexed from~0 to
+\fn{number(a) - 1}, regardless of the index type of the actual
+(following M3~\cite{srcrr52}~\S2).
+
+\subsection{Range slicing}
+
+\fn{a[lo..hi]} produces a designator into a contiguous slice
+of array \fn{a}.  The result type is \fn{array of ElemType(a)}.
+Writable if \fn{a} is writable.  Semantics follow M3's
+\fn{SUBARRAY(a, lo, hi - lo + 1)} exactly~\cite{srcrr52}.
+FCSP does not have range slicing.
+
+Default initializer: each element initialized per its element
+type's default.
+
+%% ============================================================
+\section{Channel Types}
+\label{sec:channel}
+%% ============================================================
+
+\subsection{\kw{port T} as a type constructor}
+
+The keyword \kw{port} is a \emph{type constructor}:
+\fn{port T} is the type of a port carrying values of type~$T$.
+Port directions (\fn{-}~input, \fn{+}~output) attach to the
+binding name, not to the type:
+
+\begin{lstlisting}
+type T <: process (
+  -L : port nat[8];     (* input port carrying nat[8] *)
+  +R : port nat[8]      (* output port carrying nat[8] *)
+);
+\end{lstlisting}
+
+Arrays of ports use the standard \fn{array of} syntax:
+\fn{-L : array [0..M-1] of port nat[8]}.
+
+\subsection{Channels are untyped handles}
+
+A channel is an untyped connection handle.  It connects
+exactly one sender (output port) to one receiver (input port).
+The type belongs to the ports, not the channel:
+
+\begin{lstlisting}
+var c := new(channel(1));    (* single-buffer channel *)
+\end{lstlisting}
+
+The argument to \kw{channel} is the slack $\Sigma$.  The
+channel's value type is determined by the ports connected to
+it.
+
+\subsection{Port type identity}
+
+Connected ports must have \textbf{structurally identical}
+types.  If process $A$ has output port \fn{+X : port T} and
+process $B$ has input port \fn{-Y : port U}, and $X$ and $Y$
+are connected by a channel, then $T$ and $U$ must be
+structurally identical.  A type mismatch is a static error
+detected at elaboration time.
+
+This is stricter than FCSP, where the channel width $W$ is
+the common ground and integer assignment rules handle width
+mismatches.
+
+\subsection{Send and receive follow assignment rules}
+
+The send statement \fn{P!e} requires that \fn{e} be
+assignable to a variable of the port type of~\fn{P}.  The
+receive statement \fn{P?v} requires that the port type
+of~\fn{P} be assignable to~\fn{v}.
+
+The effect of \fn{X!e} on the sender side and \fn{Y?v} on
+the receiver side is equivalent to the assignment \fn{v := e}
+where \fn{v} has the port type.  The normal assignment rules
+(\S\ref{sec:assignability}) apply.
+
+\subsection{No implicit coercion at channel boundary}
+
+Unlike FCSP, CHP-3 does \textbf{not} implicitly pack or
+unpack values at channel boundaries.  If a programmer wants
+to send a packed integer representation of a record, they
+write \fn{pack} explicitly.  CHP-3 channels carry typed
+values, not raw integers.
+
+%% ============================================================
+\section{Structural Type Equivalence}
+\label{sec:structural}
+%% ============================================================
+
+CHP-3 uses \emph{structural equivalence} (following
+M3~\cite{srcrr52}~\S2.3): two types are structurally identical
+if and only if their fully expanded definitions are the same.
+Type aliases are expanded, generic parameters are substituted,
+and the resulting type expressions are compared.
+
+There is no \kw{branded} keyword; structural equivalence is
+the only rule.
+
+\subsection{Rules for each type category}
+
+\begin{center}
+\begin{longtable}{lp{8.5cm}}
+\toprule
+Type category & Identity rule \\
+\midrule
+Integer types & Same signedness and width.
+  \fn{bits[8]} = \fn{bits[8]}.
+  \fn{bits[8]} $\neq$ \fn{sbits[8]}.
+  \fn{nat[0..255]} = \fn{bits[8]} (both unsigned, 8-bit). \\
+Bool & \fn{bool} = \fn{bool}. \\
+Enum types & Same member names in the same order. \\
+Record types & Same field names, same field types
+  (recursively), in the same order. \\
+Array types & Same index range and structurally identical
+  element type. \\
+Set types & Same base enum type. \\
+Represents types & Same base enum type and same encoding. \\
+Named types & Expand the alias and compare the underlying
+  type. \\
+Generic instances & Expand the generic with its actual
+  parameters and compare the resulting type. \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+Type names are irrelevant.  \fn{type A = bits[8]} and
+\fn{type B = bits[8]} are the same type.
+
+Generics are not types --- they produce types.  Types
+produced by different derived interfaces are compared
+structurally like any other types.
+
+\subsection{Where structural identity matters}
+
+\begin{itemize}[nosep]
+\item \textbf{VAR parameters.}  The actual's type must be
+  structurally identical to the formal's type for \fn{+}
+  and \fn{+-} parameters.
+\item \textbf{Channel ports.}  Connected ports must have
+  structurally identical types.
+\item \textbf{Record assignment.}  Records are assignable
+  only to variables of the same (structurally identical)
+  type.
+\end{itemize}
+
+%% ============================================================
+\section{Assignability Rules}
+\label{sec:assignability}
+%% ============================================================
+
+A value is assignable to a variable of the same type.  When
+types differ, the following rules apply:
+
+\subsection{Same type}
+
+Always assignable.
+
+\subsection{Integer types}
+
+All integer types (\kw{nat}, \kw{int}, \kw{bits}, \kw{sbits},
+bounded and unbounded) are mutually assignable.  The RHS is
+interpreted as a two's-complement number; assignment performs
+a bitwise copy into the target locations, discarding bits that
+do not fit (following FCSP~\cite{fcsp}).
+
+The \textbf{target type} determines overflow behavior:
+\begin{itemize}[nosep]
+\item \kw{nat[lo..hi]} / \kw{int[lo..hi]}: checked.  Runtime
+  error if the value is outside $[\fn{lo}, \fn{hi}]$.
+\item \kw{bits[N]} / \kw{sbits[N]}: truncation.  Value is
+  reduced mod~$2^N$.  No error.
+\item Unbounded \kw{nat}: non-negative check.  Runtime error
+  if the value is negative.
+\item Unbounded \kw{int}: no check.
+\end{itemize}
+
+\subsection{Bool}
+
+\kw{bool} is \textbf{not} implicitly assignable to or from
+integer.  Use \fn{b2i()}/\fn{i2b()} explicitly.
+
+\subsection{Integer to string}
+
+An integer value is assignable to a string variable.  The
+assigned value is the decimal string representation.
+
+\subsection{Records}
+
+Same type only.  Field names and types must match exactly
+(structural identity).
+
+\subsection{Arrays}
+
+Same shape and assignable element types.  Overlapping subarray
+assignment behaves as if a temporary copy is made.
+
+\subsection{Enumerations}
+
+Same enum type only.  No cross-enum assignment.
+
+\subsection{Sets}
+
+Same base type only.
+
+%% ============================================================
+\section{Bounded vs.\ Unbounded Types}
+\label{sec:bounded}
+%% ============================================================
+
+\subsection{Bounded types: known bit width}
+
+A type is \emph{bounded} (or \emph{fixed-width}) if its
+bit width is statically known:
+
+\begin{itemize}[nosep]
+\item \kw{bits[N]}, \kw{sbits[N]}: width $N$.
+\item \kw{nat[lo..hi]}, \kw{int[lo..hi]}: width derived from
+  range.
+\item \kw{nat[N]}, \kw{int[N]}: width $N$.
+\item \kw{bool}: width 1.
+\item \kw{nil}: width 0.
+\item Enumerations: width $\lceil \log_2 N \rceil$.
+\item \kw{represents}: width determined by encoding.
+\item \kw{set of E}: width = \fn{number(E)}.
+\item Records: sum of field widths (all fields must be
+  bounded).
+\item Arrays: $\text{count} \times \fn{bitsize}(\text{element})$
+  (element must be bounded).
+\end{itemize}
+
+Bounded types are synthesizable: they map to physical wires
+with fixed widths.
+
+\subsection{Unbounded types: arbitrary precision}
+
+\begin{itemize}[nosep]
+\item Unbounded \kw{nat}: non-negative arbitrary precision.
+\item Unbounded \kw{int}: signed arbitrary precision.
+\item \kw{string}: variable-length character sequence.
+\item Records and arrays containing unbounded fields.
+\end{itemize}
+
+Unbounded types are \textbf{simulation-only}.  The
+synthesizer rejects processes with unbounded port types or
+variables.
+
+\subsection{Width sentinel}
+
+In the compiler's internal type representation, unbounded
+types are marked with a width of $-1$ (or \fn{\#f} in
+Scheme).  This causes a compile-time error if any code path
+attempts to compute a bit mask or array size from an
+unbounded width.
+
+%% ============================================================
+\section{Type Intrinsics}
+\label{sec:intrinsics}
+%% ============================================================
+
+\begin{center}
+\begin{longtable}{lp{9cm}}
+\toprule
+Intrinsic & Description \\
+\midrule
+\fn{bitsize(T)} & Bit width of type $T$.  Requires $T$ to be
+  fixed-width. \\
+\fn{bytesize(T)} & $\lceil \fn{bitsize}(T) / 8 \rceil$. \\
+\fn{first(T)} & First value of ordinal type $T$.  For
+  \fn{nat[lo..hi]}, returns \fn{lo}.  For enumerations,
+  returns the first value (ordinal~0). \\
+\fn{last(T)} & Last value.  For \fn{nat[lo..hi]}, returns
+  \fn{hi}.  For enumerations, returns the last value. \\
+\fn{number(T)} & Number of values.  For \fn{nat[lo..hi]},
+  returns \fn{hi - lo + 1}.  For enumerations, returns the
+  value count.  For arrays, returns the number of elements. \\
+\fn{succ(x)} & Successor of ordinal value $x$.
+  \textbf{Abort} if $x = \fn{last(T)}$. \\
+\fn{pred(x)} & Predecessor of ordinal value $x$.
+  \textbf{Abort} if $x = \fn{first(T)}$. \\
+\fn{ord(x)} & Ordinal position (0-based integer) of
+  enumeration value $x$. \\
+\fn{val(n, T)} & Integer $n$ to enumeration value of
+  type $T$.  \textbf{Abort} if $n \notin [0, \fn{number}(T)-1]$. \\
+\fn{b2i(x)} & Bool to integer: \fn{false} $\to$ 0,
+  \fn{true} $\to$ 1. \\
+\fn{i2b(x)} & Integer to bool: 0 $\to$ \fn{false},
+  non-zero $\to$ \fn{true}. \\
+\fn{rep(e, R)} & Abstract enum to representation encoding
+  (see~\S\ref{sec:represents}). \\
+\fn{abstract(r)} & Representation to abstract enum
+  (see~\S\ref{sec:represents}). \\
+\fn{decode(bits, R)} & Raw bits to abstract enum via
+  representation type $R$ (see~\S\ref{sec:represents}). \\
+\fn{pack(r)} & Record to packed integer
+  (see~\S\ref{sec:record}). \\
+\fn{unpack(v, T)} & Integer to record of type $T$
+  (see~\S\ref{sec:record}). \\
+\fn{log2(n)} & $\lfloor \log_2 n \rfloor$.  Error if
+  $n \le 0$. \\
+\fn{abs(n)} & Absolute value. \\
+\fn{min(a, b)} & Minimum. \\
+\fn{max(a, b)} & Maximum. \\
+\fn{string(x, base)} & Integer to string in given base
+  (2--36). \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+%% ============================================================
+\section{Comparison with FCSP}
+\label{sec:fcsp-comparison}
+%% ============================================================
+
+This section summarizes the relationship between CHP-3's type
+system and FCSP's~\cite{fcsp}.
+
+\subsection{What CHP-3 inherits from FCSP}
+
+\begin{itemize}[nosep]
+\item \textbf{Expression syntax.}  Arithmetic operators,
+  comparison operators, conditional expression
+  \fn{(? c -> t : e)}, bitwise operators (\fn{\&}, \fn{|},
+  \fn{\textasciicircum}, \fn{\tld}).
+\item \textbf{Integer semantics.}  Unbounded expression
+  arithmetic with truncation at assignment.  The two's-complement
+  bitwise assignment rule is lifted verbatim from
+  FCSP~\cite{fcsp}~\S2.
+\item \textbf{Operator overloading.}  The \fn{\tld} operator
+  is polymorphic (bitwise NOT on integers, logical NOT on
+  booleans).  The \fn{+} operator is polymorphic (integer
+  addition and string concatenation).
+\item \textbf{Structure types.}  Records (FCSP calls them
+  ``structures'') with named typed fields, packed layout, and
+  \fn{pack}/\fn{unpack} operations.
+\item \textbf{Array types.}  Fixed-range arrays with integer
+  indexing.
+\item \textbf{String type.}  Same operations and semantics.
+\item \textbf{Default initializers.}  Zero for integers,
+  \fn{false} for bool, \fn{""} for string.
+\end{itemize}
+
+\subsection{What CHP-3 adds}
+
+\begin{itemize}[nosep]
+\item \textbf{Bool as a distinct type.}  CHP-3 prohibits
+  implicit bool/integer coercion.  FCSP allows it (with
+  \fn{true = -1}).
+\item \textbf{Enumeration types.}  Named values with ordinal
+  operations (\fn{first}, \fn{last}, \fn{succ}, \fn{pred},
+  \fn{ord}, \fn{val}, \fn{number}).
+\item \textbf{Representation types (\kw{represents}).}
+  Custom bit encodings for enumerations (ordinal, one-hot,
+  Gray, explicit) with conversion operations (\fn{rep},
+  \fn{abstract}, \fn{decode}).
+\item \textbf{Set types.}  Bitmask subsets of ordinal types
+  with constant-time set operations.
+\item \textbf{Checked subranges.}  \kw{nat[lo..hi]} and
+  \kw{int[lo..hi]} with runtime range checking, as distinct
+  from \kw{bits[N]} / \kw{sbits[N]} which truncate.
+\item \textbf{Unbounded types.}  \kw{nat} and \kw{int}
+  without brackets for arbitrary-precision simulation.
+\item \textbf{Nil type.}  Zero-width synchronization-only
+  channel type.
+\item \textbf{Structural type equivalence.}  Explicitly
+  defined identity rules for all type categories.
+\item \textbf{Generic types.}  Parameterized interfaces and
+  modules with type and value parameters, producing concrete
+  types via derivation.
+\item \textbf{Open arrays.}  Runtime-bounded arrays for
+  procedure parameters (following M3~\cite{srcrr52}).
+\item \textbf{Range slicing.}  \fn{a[lo..hi]} for array
+  sub-designators (from FCAST).
+\item \textbf{Empty records and enumerations.}  FCSP
+  prohibits empty structures; CHP-3 allows them.
+\item \textbf{Enum-indexed arrays.}  Arrays indexed by
+  enumeration types.
+\end{itemize}
+
+\subsection{What differs}
+
+\begin{center}
+\begin{longtable}{lll}
+\toprule
+Aspect & FCSP & CHP-3 \\
+\midrule
+Integer types & \fn{int(W)}, \fn{sint(W)}, \fn{int} &
+  \fn{bits[W]}, \fn{sbits[W]}, \fn{nat[lo..hi]},
+  \fn{int[lo..hi]}, \fn{nat}, \fn{int} \\
+Bool/int & Implicit (\fn{true = -1}) &
+  Explicit (\fn{b2i(true) = 1}) \\
+Channels & Carry \fn{int(W)}, auto-pack &
+  Carry typed values, no auto-pack \\
+Port type rule & Width match &
+  Structural identity \\
+Structure syntax & \fn{structure T = (...);} &
+  \fn{type T = record ... end;} \\
+Field access & \fn{::} & \fn{.} \\
+Enumerations & Not supported & Full support \\
+Sets & Not supported & Full support \\
+Represents & Not supported & Full support \\
+Checked ranges & Not supported & \fn{nat[lo..hi]},
+  \fn{int[lo..hi]} \\
+Division & \fn{/}, \fn{\%} (truncated) &
+  \fn{/}, \fn{\%} (truncated) + \fn{div}, \fn{mod}
+  (floored) \\
+Parameter passing & Value-result &
+  Reference (\fn{VAR}) for \fn{+}/\fn{+-} \\
+Open arrays & Rank-only formals &
+  Full open arrays with bounds \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{Type mapping}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+FCSP type & CHP-3 equivalent \\
+\midrule
+\fn{int(W)} & \fn{bits[W]} \\
+\fn{sint(W)} & \fn{sbits[W]} \\
+\fn{int} (unbounded) & \fn{int} (unbounded) \\
+\fn{bool} & \fn{bool} (but no implicit coercion) \\
+\fn{string} & \fn{string} \\
+\fn{structure T = (...)} & \fn{type T = record ... end} \\
+\fn{T a[lo..hi]} & \fn{var a : array [lo..hi] of T} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% ============================================================
+\section{Summary Tables}
+\label{sec:summary}
+%% ============================================================
+
+\subsection{Type width summary}
+
+\begin{center}
+\begin{longtable}{ll}
+\toprule
+Type & Bit width \\
+\midrule
+\fn{bool} & 1 \\
+\fn{bits[N]} & $N$ \\
+\fn{sbits[N]} & $N$ \\
+\fn{nat[N]} & $N$ \\
+\fn{nat[lo..hi]} & $\lceil \log_2(\fn{hi} + 1) \rceil$ \\
+\fn{int[N]} & $N$ \\
+\fn{int[lo..hi]} & derived from range \\
+\fn{nat} (unbounded) & undefined ($-1$ sentinel) \\
+\fn{int} (unbounded) & undefined ($-1$ sentinel) \\
+\fn{nil} & 0 \\
+\fn{string} & variable \\
+\fn{enum \{$v_0, \ldots, v_{N-1}$\}} & $\lceil \log_2 N \rceil$ \\
+\fn{represents E as ord} & $\lceil \log_2 N \rceil$ \\
+\fn{represents E as onehot} & $N$ \\
+\fn{represents E as gray} & $\lceil \log_2 N \rceil$ \\
+\fn{set of E} & $N$ (= \fn{number(E)}) \\
+\fn{record \{$f_1 : T_1; \ldots$\}} &
+  $\sum \fn{bitsize}(T_i)$ \\
+\fn{array [lo..hi] of T} &
+  $(\fn{hi} - \fn{lo} + 1) \times \fn{bitsize}(T)$ \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\subsection{Default initializer summary}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Type & Default \\
+\midrule
+\fn{nat[lo..hi]} & 0 if $\fn{lo} \le 0$; else \fn{lo} \\
+\fn{int[lo..hi]} & 0 if $\fn{lo} \le 0$; else \fn{lo} \\
+\fn{bits[N]}, \fn{sbits[N]} & 0 \\
+\fn{nat}, \fn{int} (unbounded) & 0 \\
+\fn{bool} & \fn{false} \\
+\fn{string} & \fn{""} \\
+\fn{nil} & (no value) \\
+Enumeration & \fn{first(T)} (ordinal 0) \\
+Record & Per-field defaults \\
+Array & Per-element defaults \\
+Set & \fn{\{\}} (empty set, 0) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Assignability matrix}
+
+\begin{center}
+\begin{tabular}{lcccccc}
+\toprule
+Source $\to$ Target & int & bool & string & record & array & enum \\
+\midrule
+Integer & \checkmark & --- & \checkmark & --- & --- & --- \\
+Bool & --- & \checkmark & --- & --- & --- & --- \\
+String & --- & --- & \checkmark & --- & --- & --- \\
+Record & --- & --- & --- & same type & --- & --- \\
+Array & --- & --- & --- & --- & same shape & --- \\
+Enum & --- & --- & --- & --- & --- & same type \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+(``---'' = not assignable; ``\checkmark'' = assignable with
+appropriate semantics; ``same type'' = structurally identical
+types only; ``same shape'' = same shape with assignable
+elements.)
+
+\newpage
+\bibliographystyle{plain}
+\begin{thebibliography}{9}
+
+\bibitem{chp3}
+M.~Nystr\"om,
+``The CAST-3 and CHP-3 Languages: Language Reference Manual,''
+draft, April 27, 2026.
+
+\bibitem{fcsp}
+M.~Nystr\"om, ed.,
+``The Fulcrum CSP Language,''
+Intel Corporation, 2025.
+
+\bibitem{srcrr52}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson,
+``Modula-3 Language Definition,''
+SRC Research Report~52, Digital Equipment Corporation, 1989.
+
+\bibitem{martin86}
+A.~J.~Martin,
+``Compiling communicating processes into delay-insensitive
+VLSI circuits,''
+\emph{Distributed Computing}, vol.~1, no.~4, pp.~226--234,
+1986.
+
+\bibitem{dijkstra75}
+E.~W.~Dijkstra,
+``Guarded commands, nondeterminacy and formal derivation of
+programs,''
+\emph{Communications of the ACM}, vol.~18, no.~8,
+pp.~453--457, 1975.
+
+\bibitem{cardelli89}
+L.~Cardelli, J.~Donahue, L.~Glassman, M.~Jordan, B.~Kalsow,
+and G.~Nelson,
+``Modula-3 report (revised),''
+SRC Research Report~52 (revised), Digital Equipment
+Corporation, November 1989.
+
+\end{thebibliography}
+
+\end{document}
