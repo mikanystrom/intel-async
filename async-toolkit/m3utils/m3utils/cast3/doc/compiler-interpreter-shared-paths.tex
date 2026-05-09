@@ -1,0 +1,429 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=single,
+    xleftmargin=2em,
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{Compiler, Interpreter, and Elaborator:\\
+       Shared Paths and Unification Plan}
+\author{Mika Nystr\"om}
+\date{May 9, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+% -----------------------------------------------------------------
+\section{Current Architecture}
+% -----------------------------------------------------------------
+
+The CHP-3 toolchain has three execution paths for CHP-3 code,
+each independently implemented:
+
+\begin{enumerate}
+\item \textbf{Compiler} (\file{cast3c}): parser $\to$ elaborator
+  $\to$ \fn{cast3c-lower} $\to$ cspc 9-pass pipeline $\to$
+  \fn{codegen-m3} $\to$ Modula-3 $\to$ native binary.
+\item \textbf{Interpreter} (\file{cast3interp}): parser $\to$
+  elaborator $\to$ \fn{eval-expr}/\fn{interp-stmt} (direct
+  evaluation in mscheme).
+\item \textbf{Elaborator} (\file{elaborate.scm}): parser $\to$
+  5-pass elaboration using \fn{eval-const} for compile-time
+  expression evaluation and \fn{elab-resolve} for name resolution.
+\end{enumerate}
+
+All three run in mscheme.  They share the parser but diverge
+immediately after: each has its own expression evaluator, its
+own type handler, its own node accessors, and its own environment
+model.
+
+% -----------------------------------------------------------------
+\section{What Each Path Does}
+% -----------------------------------------------------------------
+
+\subsection{Compiler path}
+
+The compiler never evaluates CHP-3 expressions at runtime.
+It transforms them:
+
+\begin{enumerate}[nosep]
+\item \fn{cast3c-lower.scm} (863 lines): lowers CHP-3-specific
+  constructs (enums, sets, rep/abstract/decode, alpha-rename)
+  to cspc-compatible S-expressions.
+\item cspc (\file{csp/src/*.scm}, $\sim$40 files): 9-pass
+  pipeline (inline, fold-constants, handle-assign, convert,
+  vars, simplify, etc.) that optimizes and transforms the
+  S-expression.
+\item \fn{codegen-m3.scm} (4500 lines): emits Modula-3 source
+  from the optimized S-expression.
+\end{enumerate}
+
+The compiler uses cspc's node accessors (\fn{get-stmt-type},
+\fn{get-assign-lhs}, etc.\ in \file{cspc.scm}) and cspc's
+type system (\fn{derive-type} in \file{type.scm}).
+
+\subsection{Interpreter path}
+
+The interpreter directly evaluates CHP-3 code:
+
+\begin{enumerate}[nosep]
+\item \fn{eval-expr} (interp.scm line 1329): evaluates
+  expressions, returning Scheme values (numbers, booleans,
+  lists for arrays/records).
+\item \fn{interp-stmt} (interp.scm line 2450): executes
+  statements (assign, send, recv, selection, loop, parallel).
+\item \fn{interp-sel-det}, \fn{interp-sel-nd}, \fn{interp-loop}:
+  control flow handlers.
+\end{enumerate}
+
+The interpreter defines its own node accessors (326 \fn{define}s
+total in interp.scm) and its own environment model (mutable hash
+tables).
+
+\subsection{Elaborator path}
+
+The elaborator resolves names, expands generics, flattens
+multi-file designs, and evaluates compile-time expressions:
+
+\begin{enumerate}[nosep]
+\item \fn{elab-resolve.scm} (1448 lines): name resolution,
+  type checking, generic expansion.  Contains
+  \fn{resolve-expr} (556 lines) and \fn{resolve-type}
+  (276 lines).
+\item \fn{elab-const.scm} (697 lines): compile-time expression
+  evaluation via \fn{eval-const}.
+\item \fn{elaborate.scm} (1313 lines): 5-pass orchestrator.
+\end{enumerate}
+
+The elaborator defines its own node accessors (in
+\file{elab-resolve.scm} and \file{elab-util.scm}) and its own
+environment model (alist with imports).
+
+% -----------------------------------------------------------------
+\section{Duplicated Functionality}
+% -----------------------------------------------------------------
+
+\subsection{Expression evaluation}
+
+The following table shows where expression evaluation is
+reimplemented across the three paths.  Data from the
+elaborator/interpreter study (\file{doc/elaborator-interpreter-study.md}).
+
+\begin{center}
+\begin{longtable}{lp{3.5cm}p{3.5cm}p{3.5cm}}
+\toprule
+\textbf{Feature} & \textbf{Compiler} & \textbf{Interpreter} & \textbf{Elaborator} \\
+\midrule
+Integer arithmetic & cspc fold-constants & interp.scm 1329--1405 & elab-const.scm 343--402 \\
+Comparison ops & cspc fold-constants & interp.scm 1406--1460 & elab-const.scm 404--432 \\
+Boolean logic & cspc fold-constants & interp.scm 1462--1497 & elab-const.scm 434--460 \\
+Bitwise ops & cspc fold-constants & interp.scm 1330--1360 & elab-const.scm 462--490 \\
+b2i/i2b & codegen-m3.scm 3330 & interp.scm 1640--1650 & elab-const.scm 560--575 \\
+succ/pred & codegen-m3.scm 3315 & interp.scm 1540--1560 & elab-const.scm 532--540 \\
+ord/val & codegen-m3.scm 3313 & interp.scm 1592--1612 & elab-const.scm 545--558 \\
+first/last & lower.scm 158--222 & interp.scm 1520--1550 & elab-const.scm 510--530 \\
+Enum lookup & lower.scm 228--247 & interp.scm 1520--1540 & elab-const.scm 280--340 \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+Nine expression evaluation features implemented three times each.
+
+\subsection{Node accessors}
+
+Three independent sets of S-expression accessors exist:
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+\textbf{Accessor} & \textbf{cspc} & \textbf{interp.scm} & \textbf{elab-resolve.scm} \\
+\midrule
+\fn{get-id-name} & cspc.scm & line 874 & line 43 \\
+\fn{get-binop-lhs} & cspc.scm & line 889 & line 181 (elab-const) \\
+\fn{get-binop-rhs} & cspc.scm & line 891 & line 183 (elab-const) \\
+\fn{get-unop-arg} & cspc.scm & line 893 & line 185 (elab-const) \\
+\fn{get-member-access-base} & cspc.scm & line 916 & line 165 (elab-const) \\
+\fn{get-member-access-field} & cspc.scm & line 918 & line 167 (elab-const) \\
+\fn{sexp-tag} & cspc.scm & --- & line 14 \\
+\fn{get-stmt-type} & cspc.scm & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+cspc's accessors are the authoritative set.  The interpreter
+and elaborator copies must be deleted and replaced with calls
+to cspc's versions.
+
+\subsection{Environment models}
+
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Path} & \textbf{Model} & \textbf{File} \\
+\midrule
+Elaborator & alist + imports & elab-resolve.scm \\
+Interpreter & mutable hash table & interp.scm line 101 \\
+Compiler & cspc symbol table & cspc.scm \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Three environment models.  The interpreter's hash table is
+the most efficient for runtime evaluation.  The elaborator's
+alist model supports persistent scoping (no mutation) but is
+$O(n)$ per lookup.
+
+% -----------------------------------------------------------------
+\section{Target Architecture}
+% -----------------------------------------------------------------
+
+Two implementations, not three:
+
+\begin{description}
+\item[Interpreter] (\fn{eval-expr}, \fn{interp-stmt}): the
+  single correct implementation of CHP-3 runtime semantics.
+  Used by both the interactive interpreter and the elaborator
+  for \keyword{begin}\ldots\keyword{end} block evaluation.
+
+\item[Compiler] (cspc + codegen): transforms CHP-3 to M3.
+  Does not evaluate expressions --- transforms them.
+  Uses cspc's existing passes (fold-constants, inline, etc.).
+\end{description}
+
+The elaborator becomes a thin orchestrator:
+\begin{enumerate}[nosep]
+\item Name resolution and type checking (elab-resolve.scm) ---
+  stays, but uses shared accessors.
+\item Compile-time expression evaluation --- calls the
+  interpreter's \fn{eval-expr}, not \fn{eval-const}.
+\item Generic expansion --- stays.
+\item Structural code execution (\keyword{begin}\ldots\keyword{end}
+  blocks) --- calls the interpreter's \fn{interp-stmt}.
+\end{enumerate}
+
+\fn{eval-const} is deleted.  \fn{elab-const.scm} is deleted.
+The elaborator calls the interpreter.
+
+% -----------------------------------------------------------------
+\section{Plan of Attack}
+% -----------------------------------------------------------------
+
+\subsection{Phase 1: Shared accessors}
+
+Create \file{cast3-accessors.scm} with the canonical set of
+node accessors.  Source: cspc's accessors in \file{cspc.scm},
+extended for CHP-3-specific nodes (enum-val, represents,
+set-literal, etc.).
+
+\begin{lstlisting}
+;; cast3-accessors.scm --- canonical node accessors
+;; Loaded by: cspc.scm, interp.scm, elaborate.scm, cast3c-lower.scm
+
+(define (get-stmt-type stmt) (car stmt))
+(define (get-assign-lhs a) (cadr a))
+(define (get-assign-rhs a) (caddr a))
+(define (get-id-name x) (cadr x))
+(define (get-binop-lhs x) (cadr x))
+(define (get-binop-rhs x) (caddr x))
+(define (get-unop-arg x) (cadr x))
+;; ... all accessors from cspc.scm + CHP-3 extensions
+\end{lstlisting}
+
+Delete all duplicate accessor definitions from interp.scm,
+elab-const.scm, elab-resolve.scm, elab-util.scm.
+
+\textbf{Verification:} all existing tests pass unchanged.
+This is a pure refactor --- no behavioral change.
+
+\subsection{Phase 2: Shared expression evaluator}
+
+Make \fn{eval-expr} in interp.scm the single expression
+evaluator.  The elaborator calls it instead of \fn{eval-const}.
+
+Obstacles (from the study):
+\begin{itemize}[nosep]
+\item \textbf{Environment mismatch.}  \fn{eval-expr} uses
+  hash-table environments.  \fn{eval-const} uses alist
+  environments.  Fix: \fn{eval-expr} takes an environment
+  interface (lookup/update procedures), not a concrete type.
+  Both alist and hash-table environments implement the
+  interface.
+\item \textbf{Channel operations.}  \fn{eval-expr} handles
+  send/recv/probe which are illegal at elaboration time.
+  Fix: the elaborator passes a channel-free environment.
+  Attempting a channel operation at elaboration time is a
+  fatal error.
+\item \textbf{Name collision.}  interp.scm redefines
+  \fn{env-lookup} (line 314), shadowing the elaborator's
+  version.  Fix: Phase~1 accessors module eliminates the
+  collision.  Or rename to \fn{interp-env-lookup}.
+\end{itemize}
+
+\textbf{Deliverable:} delete \file{elab-const.scm} (697 lines).
+The elaborator calls \fn{eval-expr} for all expression
+evaluation.
+
+\textbf{Verification:} elaborator produces identical output
+for all existing designs.  Run verify-minimips and the type
+test suite.
+
+\subsection{Phase 3: Shared statement evaluator}
+
+Make the elaborator call \fn{interp-stmt} for
+\keyword{begin}\ldots\keyword{end} block execution in module
+bodies.  Currently the elaborator interprets structural code
+(channel creation, process instantiation) using ad-hoc logic
+in \fn{elaborate.scm}.
+
+This is the hardest phase because module bodies can:
+\begin{itemize}[nosep]
+\item Call procedures
+\item Assign to variables
+\item Use computed values to initialize interface exports
+\item Create channels (\fn{new(channel(1))})
+\item Instantiate processes (\fn{new(Proc.T(...))})
+\end{itemize}
+
+The interpreter already handles all of these.  The elaborator
+reimplements them.  Unification means the elaborator calls
+\fn{interp-stmt} with an elaboration-time environment that
+maps \fn{new} to the elaborator's channel/process factory.
+
+\textbf{Deliverable:} structural code in module bodies is
+executed by the interpreter.  The elaborator provides the
+environment; the interpreter runs the code.
+
+\textbf{Verification:} multi-file designs (MiniMIPS) elaborate
+correctly.  New test: a module body with a loop that creates
+channels.
+
+\subsection{Phase 4: Delete interp-mips.scm}
+
+General features (arrays, func-defs) already moved to
+interp.scm in Phase~1--3.  MIPS-specific code (hex reader,
+syscalls) moved to \file{designs/minimips/src/}.
+File deleted.  Issue \#95.
+
+% -----------------------------------------------------------------
+\section{Linkage Diagram}
+% -----------------------------------------------------------------
+
+After unification:
+
+\begin{verbatim}
+  cast3-accessors.scm   (shared by all)
+         |
+    +----+----+----+
+    |         |    |
+ cspc.scm  interp.scm  elaborate.scm
+ (compiler)  (evaluator)  (orchestrator)
+    |         |    |
+    |    eval-expr |
+    |    interp-stmt
+    |         |    |
+    |         +----+--- elaborate.scm calls interp for:
+    |                     - eval-const -> eval-expr
+    |                     - begin..end -> interp-stmt
+    |
+ codegen-m3.scm
+ (M3 emission)
+\end{verbatim}
+
+% -----------------------------------------------------------------
+\section{Parser and Early-Stage Format Aberrations}
+% -----------------------------------------------------------------
+
+A recurring source of complexity is the parser and early
+elaboration stages emitting AST nodes in formats that differ
+from what cspc expects.  Each such aberration forces a
+downstream conversion --- in the lowering pass, the driver,
+or the elaborator itself --- that should not exist.
+
+Known aberrations (fixed and unfixed):
+
+\begin{center}
+\begin{longtable}{llll}
+\toprule
+\textbf{Aberration} & \textbf{Source} & \textbf{Converter} & \textbf{Status} \\
+\midrule
+\fn{(guard COND BODY)} & parser & lower, elab, interp & Fixed (\#76) \\
+\fn{(call-qualified I N args)} & parser EmitCall & lower & Fixed (\#83) \\
+\fn{(reduce-add i range body)} & parser & lower & Fixed (manager) \\
+\fn{(loop body)} instead of \fn{(do (\#t body))} & parser & lower, interp & Open (\#99) \\
+Strings for identifiers & parser Q() & lower, elab, driver & Fixed (\#73) \\
+\fn{(nondet-if)} $\to$ \fn{(if)} & lower & --- & Open (\#96) \\
+\fn{succ/pred/ord} inlined & cast3-to-csp.scm & --- & Open (\#98) \\
+Old type format in driver & elab, parser & driver & Open (\#97) \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\textbf{Principle:} the parser and elaborator must emit cspc-format
+S-expressions for all constructs shared with FCSP.  If a construct
+is the same in CHP-3 and FCSP, its S-expression representation
+must be the same.  Any deviation is a bug in the producer, not a
+feature to be handled by a converter.
+
+The lowering pass should handle ONLY CHP-3-specific constructs
+(enums, sets, represents, pack/unpack, alpha-rename).  Every
+handler in the lowering pass for a shared construct is evidence
+of an upstream aberration.
+
+As aberrations are fixed in the parser and elaborator, the
+lowering pass shrinks.  The measure of progress is the number
+of handlers deleted from the lowering pass.
+
+% -----------------------------------------------------------------
+\section{Risks}
+% -----------------------------------------------------------------
+
+\begin{description}
+\item[Phase 1 (accessors):] Low risk.  Pure renaming.  No
+  behavioral change.
+\item[Phase 2 (eval-expr):] Medium risk.  Environment interface
+  abstraction must handle both alist and hash-table models.
+  Edge cases in const evaluation may differ.
+\item[Phase 3 (interp-stmt):] High risk.  Module body execution
+  interacts with the elaborator's state (interface exports,
+  type tables, process registry).  The interpreter must not
+  corrupt this state.
+\item[Phase 4 (interp-mips):] Low risk.  File movement only.
+\end{description}
+
+% -----------------------------------------------------------------
+\section{References}
+% -----------------------------------------------------------------
+
+\begin{itemize}[nosep]
+\item \file{doc/elaborator-interpreter-study.md} --- Phase 1 study
+\item \file{doc/fcsp-duplication-audit.md} --- duplication findings
+\item \file{doc/code-review-20260509.md} --- code review findings
+\item Issue \#93: elaborator/interpreter convergence
+\item Issue \#94: factor giant elaborator functions
+\item Issue \#95: delete interp-mips.scm
+\end{itemize}
+
+\end{document}
