@@ -150,26 +150,43 @@ Some also carry an integer counter:
 chp_body: { val : TEXT; cnt : INTEGER; }
 \end{lstlisting}
 
-\subsection{Target: SchemeObject.T}
+\subsection{Target: tightest Scheme type per production}
 
-Change the semantic value to:
+Each production declares the \textbf{tightest possible type}
+for its semantic value.  kyacc generates a separate record
+type for each production, so there is no \fn{\%union} --- each
+production has its own typed fields.  Use this to get
+compile-time type checking:
 
 \begin{lstlisting}
-rule_name: { val : SchemeObject.T; }
+(* Most productions return lists *)
+top_level:   { val : SchemePair.T; }
+guard:       { val : SchemePair.T; }
+chp_stmt:    { val : SchemePair.T; }
+
+(* Expressions can be symbol, number, bool, or list *)
+expr:        { val : SchemeObject.T; }
+
+(* Identifiers are always symbols *)
+ident:       { val : SchemeSymbol.T; }
+
+(* Counters remain INTEGER *)
+chp_body:    { val : SchemePair.T; cnt : INTEGER; }
 \end{lstlisting}
 
-Where \fn{SchemeObject.T = REFANY}.  No runtime type checking
-is needed because the parser actions produce correctly-typed
-objects at each production.  The \fn{cnt} fields remain
-\fn{INTEGER} where needed.
+The M3 compiler enforces that each action produces the
+declared type.  No \fn{REFANY}, no runtime narrowing, no
+casts.  If an action tries to return a \fn{SchemeSymbol.T}
+where \fn{SchemePair.T} is declared, the compiler rejects it.
 
 \subsection{kyacc compatibility}
 
 The \fn{kyacc} parser generator used by this project
 (from \fn{parserlib}) generates M3 code with a record
 type for semantic values.  The record fields are declared
-by the \fn{\{ \}} block in each production.  Changing
-\fn{val : TEXT} to \fn{val : SchemeObject.T} is a
+by the \fn{\{ \}} block in each production.  Each production
+has its own record type, so different productions can have
+different field types.  No changes to kyacc are needed.
 mechanical change to the grammar file.  Since
 \fn{SchemeObject.T = REFANY}, this requires no special
 kyacc support --- \fn{REFANY} is a standard M3 type.
