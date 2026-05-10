@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "ContractExpr"
+  (interface ContractExpr
     (ghost-var input_count (integer #f #f 32 (0 4294967295)))
     (ghost-var output_count (integer #f #f 32 (0 4294967295)))
     (assume legacy_doc "input_count never decreases")
@@ -9,7 +9,7 @@
     (type-opaque T (process-type
         (port In - (integer #f #f 8 (0 255)))
         (port Out + (integer #f #f 8 (0 255))))))
-  (module "ContractExpr" (exports "ContractExpr")
+  (module ContractExpr (exports ContractExpr)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do

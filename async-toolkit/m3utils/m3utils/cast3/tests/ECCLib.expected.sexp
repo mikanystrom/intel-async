@@ -1,7 +1,7 @@
 (cast3-file
-  (interface "ECCLib"
+  (interface ECCLib
     (func-def hamming_r
-      (formals (formal "n" - (integer #f #f () ())))
+      (formals (formal n - (integer #f #f () ())))
       (integer #f #f () ())
       (sequence (var1 (decl1 (id r) (integer #f #f () ()) none)) (sequence (assign (id r) 1) (nondet-if
                 ((> (id n) 2)
@@ -19,14 +19,14 @@
     (const-def DATA_BITS 64)
     (const-def CHECK_BITS (apply (id hamming_r) (id DATA_BITS)))
     (const-def TOTAL_BITS (+ (id DATA_BITS) (id CHECK_BITS))))
-  (generic-interface "ECCEncoder" (params (param-nat D) (param-nat C))
+  (generic-interface ECCEncoder (params (param-nat D) (param-nat C))
     (type-def codeword (record-type
-        (field "data" (integer #f #f (id D) ()))
-        (field "check" (integer #f #f (id C) ()))))
+        (field data (integer #f #f (id D) ()))
+        (field check (integer #f #f (id C) ()))))
     (type-opaque T (process-type
         (port DataIn - (integer #f #f (id D) ()))
         (port CodeOut + (id codeword)))))
-  (module "ECCEncoder" (exports "ECCEncoder")
+  (module ECCEncoder (exports ECCEncoder)
     (reveal (id T) (process
       (chp
         (do

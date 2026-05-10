@@ -1,18 +1,18 @@
 (cast3-file
-  (interface "WordData"
+  (interface WordData
     (type-def T (integer #f #f 32 ())))
-  (interface "ByteData"
+  (interface ByteData
     (type-def T (integer #f #f 8 (0 255))))
-  (generic-interface "FIFO" (params (param-interface Elem))
+  (generic-interface FIFO (params (param-interface Elem))
     (type-opaque T (process-type
         (port Enq - (member-access (id Elem) T))
         (port Deq + (member-access (id Elem) T)))))
-  (module "FIFO" (exports "FIFO")
+  (module FIFO (exports FIFO)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (member-access (id Elem) T) none)) (do
           (#t (sequence (recv (id Enq) (id x)) (send (id Deq) (id x))))))))))
-  (interface-inst "WordFIFO" (instantiated-type (id FIFO) (actuals (id WordData)))
+  (interface-inst WordFIFO (instantiated-type (id FIFO) (actuals (id WordData)))
 )
-  (interface-inst "ByteFIFO" (instantiated-type (id FIFO) (actuals (id ByteData)))
+  (interface-inst ByteFIFO (instantiated-type (id FIFO) (actuals (id ByteData)))
 ))

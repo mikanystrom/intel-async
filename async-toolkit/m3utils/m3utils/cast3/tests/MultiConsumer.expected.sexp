@@ -1,8 +1,8 @@
 (cast3-file
-  (interface "MultiConsumer"
+  (interface MultiConsumer
     (import (id MultiProvider))
     (type-opaque T (process-type)))
-  (module "MultiConsumer" (exports "MultiConsumer")
+  (module MultiConsumer (exports MultiConsumer)
     (import (id MultiProvider))
     (reveal (id T) (process
       (subcells

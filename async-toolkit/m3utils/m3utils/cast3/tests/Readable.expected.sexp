@@ -1,12 +1,12 @@
 (cast3-file
-  (interface "Readable"
+  (interface Readable
     (type-opaque T (process-type
         (port R + (integer #f #f 8 (0 255))))))
-  (interface "ReadWrite"
+  (interface ReadWrite
     (type-opaque T (process-type
         (port R + (integer #f #f 8 (0 255)))
         (port W - (integer #f #f 8 (0 255))))))
-  (module "ReadWrite" (exports "ReadWrite")
+  (module ReadWrite (exports ReadWrite)
     (import (id Readable))
     (reveal (id T) (process
       (chp

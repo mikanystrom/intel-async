@@ -1,14 +1,14 @@
 (cast3-file
-  (interface "PacketRouter"
+  (interface PacketRouter
     (type-def header (record-type
-        (field "src" (integer #f #f 8 (0 255)))
-        (field "dst" (integer #f #f 8 (0 255)))
-        (field "data" (integer #f #f 32 ()))))
+        (field src (integer #f #f 8 (0 255)))
+        (field dst (integer #f #f 8 (0 255)))
+        (field data (integer #f #f 32 ()))))
     (type-opaque T (process-type
         (port L - (id header))
         (port R + (id header))
         (port Drop + (boolean #f)))))
-  (module "PacketRouter" (exports "PacketRouter")
+  (module PacketRouter (exports PacketRouter)
     (reveal (id T) (process
       (chp
         (do

@@ -1,13 +1,13 @@
 (cast3-file
-  (interface "DataTypes"
+  (interface DataTypes
     (type-def word (integer #f #f 32 ()))
     (const-def WIDTH 32))
-  (interface "FromImport"
+  (interface FromImport
     (from-import (id DataTypes) word)
     (type-opaque T (process-type
         (port L - (id word))
         (port R + (id word)))))
-  (module "FromImport" (exports "FromImport")
+  (module FromImport (exports FromImport)
     (from-import (id DataTypes) word)
     (reveal (id T) (process
       (chp

@@ -1,13 +1,13 @@
 (cast3-file
-  (interface "BlockNest"
+  (interface BlockNest
     (type-opaque T (process-type
         (port L - (integer #f #f 8 ()))
         (port R + (integer #f #f 8 ())))))
-  (module "BlockNest" (exports "BlockNest")
+  (module BlockNest (exports BlockNest)
     (reveal (id T) (process
       (chp
-        (chp-proc-def inc (formals (formal "v" - (integer #f #f 8 ()))) (integer #f #f 8 ()) (assign (id inc) (+ (id v) 1)))
-        (chp-proc-def dbl (formals (formal "v" - (integer #f #f 8 ()))) (integer #f #f 8 ()) (assign (id dbl) (+ (id v) (id v))))
+        (chp-proc-def inc (formals (formal v - (integer #f #f 8 ()))) (integer #f #f 8 ()) (assign (id inc) (+ (id v) 1)))
+        (chp-proc-def dbl (formals (formal v - (integer #f #f 8 ()))) (integer #f #f 8 ()) (assign (id dbl) (+ (id v) (id v))))
         (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (do
           (#t (sequence (recv (id L) (id x)) (nondet-if
                 ((< (id x) 128)

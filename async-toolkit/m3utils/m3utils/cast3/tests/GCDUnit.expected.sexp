@@ -1,12 +1,12 @@
 (cast3-file
-  (generic-interface "GCDUnit" (params (param-nat W))
+  (generic-interface GCDUnit (params (param-nat W))
     (type-def pair (record-type
-        (field "a" (integer #f #f (id W) ()))
-        (field "b" (integer #f #f (id W) ()))))
+        (field a (integer #f #f (id W) ()))
+        (field b (integer #f #f (id W) ()))))
     (type-opaque T (process-type
         (port In - (id pair))
         (port Result + (integer #f #f (id W) ())))))
-  (module "GCDUnit" (exports "GCDUnit")
+  (module GCDUnit (exports GCDUnit)
     (reveal (id T) (process
       (chp
         (do
@@ -18,15 +18,15 @@
                   (assign (id a) (- (id a) (id b))))
                 ((> (id b) (id a))
                   (assign (id b) (- (id b) (id a))))))))) (send (id Result) (id a))))))))))
-  (generic-interface "DualGCD" (params (param-nat W))
+  (generic-interface DualGCD (params (param-nat W))
     (type-def pair (record-type
-        (field "a" (integer #f #f (id W) ()))
-        (field "b" (integer #f #f (id W) ()))))
+        (field a (integer #f #f (id W) ()))
+        (field b (integer #f #f (id W) ()))))
     (type-opaque T (process-type
         (port In0 - (id pair))
         (port In1 - (id pair))
         (port Result + (integer #f #f (id W) ())))))
-  (module "DualGCD" (exports "DualGCD")
+  (module DualGCD (exports DualGCD)
     (import (id GCDUnit))
     (reveal (id T) (process
       (subcells

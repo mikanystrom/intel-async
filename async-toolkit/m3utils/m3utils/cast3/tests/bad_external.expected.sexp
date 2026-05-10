@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "BadExternal"
+  (interface BadExternal
     (func-external hash_init
       (formals )
       (integer #f #f 256 ()))

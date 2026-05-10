@@ -1,9 +1,9 @@
 (cast3-file
-  (generic-interface "Buf" (params (param-nat W))
+  (generic-interface Buf (params (param-nat W))
     (type-opaque T (process-type
         (port L - (integer #f #f (id W) ()))
         (port R + (integer #f #f (id W) ())))))
-  (module "Buf" (exports "Buf")
+  (module Buf (exports Buf)
     (reveal (id T) (process
       (chp
         (do

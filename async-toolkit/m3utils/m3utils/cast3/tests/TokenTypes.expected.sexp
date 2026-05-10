@@ -1,15 +1,15 @@
 (cast3-file
-  (interface "TokenTypes"
+  (interface TokenTypes
     (type-def token_a (integer #f #f 16 (0 65535))))
-  (interface "WidgetTypes"
+  (interface WidgetTypes
     (type-def token_b (integer #f #f 16 (0 65535))))
-  (interface "CrossBrand"
+  (interface CrossBrand
     (import (id TokenTypes))
     (import (id WidgetTypes))
     (type-opaque T (process-type
         (port A - (member-access (id TokenTypes) token_a))
         (port B + (member-access (id WidgetTypes) token_b)))))
-  (module "CrossBrand" (exports "CrossBrand")
+  (module CrossBrand (exports CrossBrand)
     (import (id TokenTypes))
     (import (id WidgetTypes))
     (reveal (id T) (process

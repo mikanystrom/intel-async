@@ -1,13 +1,13 @@
 (cast3-file
-  (interface "Adder"
+  (interface Adder
     (type-opaque T (process-type
         (port A - (integer #f #f 32 (0 4294967295)))
         (port B - (integer #f #f 32 (0 4294967295)))
         (port S + (integer #f #f 32 (0 4294967295))))))
-  (interface "AdderSpec"
+  (interface AdderSpec
     (ghost-var total (integer #f #f () ()))
     (invariant total_correct "total tracks the running sum of A inputs"))
-  (module "Adder" (exports (id Adder) (id AdderSpec))
+  (module Adder (exports (id Adder) (id AdderSpec))
     (reveal (id T) (process
       (chp
         (do

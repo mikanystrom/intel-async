@@ -1,12 +1,12 @@
 (cast3-file
-  (interface "ConstElab"
+  (interface ConstElab
     (const-def N 8)
     (const-def MASK (- (** 2 (id N)) 1))
     (const-def HALF (/ (id MASK) 2))
     (const-def MAX (- (** 2 32) 1))
     (const-def BIG (** 2 128))
     (func-def max
-      (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
+      (formals (formal a - (integer #f #f () ())) (formal b - (integer #f #f () ())))
       (integer #f #f () ())
       (nondet-if
                 ((>= (id a) (id b))
@@ -17,7 +17,7 @@
     (type-opaque T (process-type
         (port L - (integer #f #f (id N) ()))
         (port R + (integer #f #f (id N) ())))))
-  (module "ConstElab" (exports "ConstElab")
+  (module ConstElab (exports ConstElab)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do

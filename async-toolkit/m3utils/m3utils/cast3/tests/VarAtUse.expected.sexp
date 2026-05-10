@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "VarAtUse"
+  (interface VarAtUse
     (type-opaque T (process-type
         (port L - (integer #f #f 16 (0 65535)))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "VarAtUse" (exports "VarAtUse")
+  (module VarAtUse (exports VarAtUse)
     (reveal (id T) (process
       (chp
         (do

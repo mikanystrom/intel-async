@@ -1,15 +1,15 @@
 (cast3-file
-  (interface "Compute"
+  (interface Compute
     (type-opaque T (process-type
         (port A - (integer #f #f 8 (0 255)))
         (port B - (integer #f #f 8 (0 255)))
         (port S + (integer #f #f 8 (0 255))))))
-  (interface "Debug"
+  (interface Debug
     (type-opaque T (process-type
         (port A - (integer #f #f 8 (0 255)))
         (port B - (integer #f #f 8 (0 255)))
         (port S + (integer #f #f 8 (0 255))))))
-  (module "ComputeImpl" (exports (id Compute) (id Debug))
+  (module ComputeImpl (exports (id Compute) (id Debug))
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id b) (integer #f #f 8 (0 255)) none)) (do

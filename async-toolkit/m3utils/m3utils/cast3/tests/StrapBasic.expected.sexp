@@ -1,10 +1,10 @@
 (cast3-file
-  (interface "StrapBasic"
+  (interface StrapBasic
     (type-opaque T (process-type
         (strap-port Pos - (integer #f #f 5 (0 31)))
         (port In - (integer #f #f 8 ()))
         (port Out + (integer #f #f 8 ())))))
-  (module "StrapBasic" (exports "StrapBasic")
+  (module StrapBasic (exports StrapBasic)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (do

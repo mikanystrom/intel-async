@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "PercentSlash"
+  (interface PercentSlash
     (const-def HALF 50)
     (const-def REM 2)
     (const-def BIG 6148914691236517205)
@@ -7,7 +7,7 @@
         (port A - (integer #f #f 16 (0 65535)))
         (port Q + (integer #f #f 16 (0 65535)))
         (port R + (integer #f #f 16 (0 65535))))))
-  (module "PercentSlash" (exports "PercentSlash")
+  (module PercentSlash (exports PercentSlash)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id q) (integer #f #f 16 (0 65535)) none)) (var1 (decl1 (id r) (integer #f #f 16 (0 65535)) none)) (do

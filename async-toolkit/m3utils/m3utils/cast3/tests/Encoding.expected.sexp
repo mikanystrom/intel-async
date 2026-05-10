@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Encoding"
+  (interface Encoding
     (type-def color (enum-type red green blue))
     (type-def state (enum-type idle running done))
     (type-def oh_color (represents-type (id color) (encoding-named onehot)))

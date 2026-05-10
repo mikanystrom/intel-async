@@ -1,13 +1,13 @@
 (cast3-file
-  (interface "ChannelRecord"
+  (interface ChannelRecord
     (type-def packet (record-type
-        (field "src" (integer #f #f 8 (0 255)))
-        (field "dst" (integer #f #f 8 (0 255)))
-        (field "data" (integer #f #f 32 ()))))
+        (field src (integer #f #f 8 (0 255)))
+        (field dst (integer #f #f 8 (0 255)))
+        (field data (integer #f #f 32 ()))))
     (type-opaque T (process-type
         (port In - (id packet))
         (port Out + (id packet)))))
-  (module "ChannelRecord" (exports "ChannelRecord")
+  (module ChannelRecord (exports ChannelRecord)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id p) (id packet) none)) (do

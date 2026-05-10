@@ -1,10 +1,10 @@
 (cast3-file
-  (interface "SubrangeOps"
+  (interface SubrangeOps
     (type-def idx (integer #f #f 4 (1 10)))
     (type-opaque T (process-type
         (port L - (id idx))
         (port R + (integer #f #f 32 (0 4294967295))))))
-  (module "SubrangeOps" (exports "SubrangeOps")
+  (module SubrangeOps (exports SubrangeOps)
     (reveal (id T) (process
       (chp
         (do

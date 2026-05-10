@@ -1,8 +1,8 @@
 (cast3-file
-  (interface "ErrInitOrder"
+  (interface ErrInitOrder
     (type-opaque T (process-type
         (port R + (integer #f #f 8 (0 255))))))
-  (module "ErrInitOrder" (exports "ErrInitOrder")
+  (module ErrInitOrder (exports ErrInitOrder)
     (reveal (id T) (process
       (process-type
         (port R + (integer #f #f 8 (0 255))))

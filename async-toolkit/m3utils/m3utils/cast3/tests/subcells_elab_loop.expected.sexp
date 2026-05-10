@@ -1,22 +1,22 @@
 (cast3-file
-  (generic-interface "Cell" (params (param-nat W))
+  (generic-interface Cell (params (param-nat W))
     (type-opaque T (process-type
         (port L - (integer #f #f (id W) ()))
         (port R + (integer #f #f (id W) ())))))
-  (module "Cell" (exports "Cell")
+  (module Cell (exports Cell)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f (id W) ()) none)) (do
           (#t (sequence (recv (id L) (id x)) (send (id R) (id x))))))))))
-  (interface "Chain"
+  (interface Chain
     (const-def N 4)
     (const-def W 8)
     (type-opaque T (process-type
         (port L - (integer #f #f (id W) ()))
         (port R + (integer #f #f (id W) ())))))
-  (interface-inst "Cell8" (instantiated-type (id Cell) (actuals 8))
+  (interface-inst Cell8 (instantiated-type (id Cell) (actuals 8))
 )
-  (module "Chain" (exports "Chain")
+  (module Chain (exports Chain)
     (import (id Cell8))
     (reveal (id T) (process
       (subcells

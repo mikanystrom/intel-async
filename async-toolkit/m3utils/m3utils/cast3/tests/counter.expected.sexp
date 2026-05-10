@@ -1,8 +1,8 @@
 (cast3-file
-  (interface "Counter"
+  (interface Counter
     (type-opaque T (process-type
         (port Count + (integer #f #f 7 (0 99))))))
-  (module "Counter" (exports "Counter")
+  (module Counter (exports Counter)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id n) (integer #f #f 7 (0 99)) none)) (sequence (assign (id n) 0) (do

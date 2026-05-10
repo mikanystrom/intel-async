@@ -1,8 +1,8 @@
 (cast3-file
-  (interface "Readable"
+  (interface Readable
     (type-opaque T (process-type
         (port R + (integer #f #f 8 (0 255))))))
-  (interface "BiDir"
+  (interface BiDir
     (import (id Readable))
     (type-opaque T (process-type
         (port ReadPort + (integer #f #f 8 (0 255)))

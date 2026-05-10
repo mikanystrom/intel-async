@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "SubtypeFail"
+  (interface SubtypeFail
     (type-opaque T (process-type
         (port L - (integer #f #f 10 (0 999)))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "SubtypeFail" (exports "SubtypeFail")
+  (module SubtypeFail (exports SubtypeFail)
     (reveal (id T) (process
       (chp
         (do

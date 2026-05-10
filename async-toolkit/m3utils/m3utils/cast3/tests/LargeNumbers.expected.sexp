@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "LargeNumbers"
+  (interface LargeNumbers
     (const-def A 9223372036854775807)
     (const-def B 9223372036854775808)
     (const-def C 18446744073709551615)

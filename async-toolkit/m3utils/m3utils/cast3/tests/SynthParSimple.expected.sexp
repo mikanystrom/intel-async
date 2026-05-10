@@ -1,11 +1,11 @@
 (cast3-file
-  (interface "SynthParSimple"
+  (interface SynthParSimple
     (type-opaque T (process-type
         (port A - (integer #f #f 8 ()))
         (port B - (integer #f #f 8 ()))
         (port SumOut + (integer #f #f 8 ()))
         (port DiffOut + (integer #f #f 8 ())))))
-  (module "SynthParSimple" (exports "SynthParSimple")
+  (module SynthParSimple (exports SynthParSimple)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 8 ()) none)) (var1 (decl1 (id b) (integer #f #f 8 ()) none)) (var1 (decl1 (id sum) (integer #f #f 8 ()) none)) (var1 (decl1 (id diff) (integer #f #f 8 ()) none)) (do

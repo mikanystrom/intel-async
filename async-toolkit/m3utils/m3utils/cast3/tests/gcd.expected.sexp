@@ -1,14 +1,14 @@
 (cast3-file
-  (interface "GCD"
+  (interface GCD
     (type-opaque T (process-type
         (port A - (integer #f #f 32 (0 4294967295)))
         (port B - (integer #f #f 32 (0 4294967295)))
         (port Result + (integer #f #f 32 (0 4294967295))))))
-  (module "GCD" (exports "GCD")
+  (module GCD (exports GCD)
     (reveal (id T) (process
       (chp
         (do
-          (#t (sequence (var1 (decl1 (id a) (integer #f #f 32 (0 4294967295)) none)) (var1 (decl1 (id b) (integer #f #f 32 (0 4294967295)) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (ghost-var-decl "iters" (integer #f #f () ())) (sequence (ghost-assign (id iters) 0) (do
+          (#t (sequence (var1 (decl1 (id a) (integer #f #f 32 (0 4294967295)) none)) (var1 (decl1 (id b) (integer #f #f 32 (0 4294967295)) none)) (sequence (recv (id A) (id a)) (recv (id B) (id b)) (ghost-var-decl iters (integer #f #f () ())) (sequence (ghost-assign (id iters) 0) (do
           (#t (nondet-if
                 ((!= (id a) (id b))
                   (sequence (nondet-if

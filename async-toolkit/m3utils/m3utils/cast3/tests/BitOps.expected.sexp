@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "BitOps"
+  (interface BitOps
     (type-opaque T (process-type
         (port L - (integer #f #f 32 ()))
         (port R + (integer #f #f 32 ())))))
-  (module "BitOps" (exports "BitOps")
+  (module BitOps (exports BitOps)
     (reveal (id T) (process
       (chp
         (do

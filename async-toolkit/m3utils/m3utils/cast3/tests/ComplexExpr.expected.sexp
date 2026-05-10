@@ -1,10 +1,10 @@
 (cast3-file
-  (interface "ComplexExpr"
+  (interface ComplexExpr
     (type-opaque T (process-type
         (port A - (integer #f #f 32 ()))
         (port B - (integer #f #f 32 ()))
         (port R + (integer #f #f 32 ())))))
-  (module "ComplexExpr" (exports "ComplexExpr")
+  (module ComplexExpr (exports ComplexExpr)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id a) (integer #f #f 32 ()) none)) (var1 (decl1 (id b) (integer #f #f 32 ()) none)) (var1 (decl1 (id r) (integer #f #f 32 ()) none)) (do

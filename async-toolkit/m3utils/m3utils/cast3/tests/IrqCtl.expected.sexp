@@ -1,11 +1,11 @@
 (cast3-file
-  (interface "IrqCtl"
+  (interface IrqCtl
     (type-def irq (enum-type timer uart spi gpio))
     (type-opaque T (process-type
         (port Pending - (set-type (id irq)))
         (port Mask - (set-type (id irq)))
         (port Active + (set-type (id irq))))))
-  (module "IrqCtl" (exports "IrqCtl")
+  (module IrqCtl (exports IrqCtl)
     (reveal (id T) (process
       (chp
         (do

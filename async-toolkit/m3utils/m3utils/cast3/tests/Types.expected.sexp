@@ -1,8 +1,8 @@
 (cast3-file
-  (interface "Types"
+  (interface Types
     (type-def word (integer #f #f 32 ()))
     (const-def W 32))
-  (interface "User"
+  (interface User
     (from-import (id Types) word)
     (type-opaque T (process-type
         (port In - (id word))

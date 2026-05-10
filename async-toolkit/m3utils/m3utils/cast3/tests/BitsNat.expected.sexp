@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "BitsNat"
+  (interface BitsNat
     (type-opaque T (process-type
         (port L - (integer #f #f 8 ()))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "BitsNat" (exports "BitsNat")
+  (module BitsNat (exports BitsNat)
     (reveal (id T) (process
       (chp
         (do

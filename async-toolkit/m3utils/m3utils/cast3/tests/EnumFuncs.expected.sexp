@@ -1,10 +1,10 @@
 (cast3-file
-  (interface "EnumFuncs"
+  (interface EnumFuncs
     (type-def day (enum-type mon tue wed thu fri sat sun))
     (type-opaque T (process-type
         (port D - (id day))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "EnumFuncs" (exports "EnumFuncs")
+  (module EnumFuncs (exports EnumFuncs)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id d) (id day) none)) (var1 (decl1 (id r) (integer #f #f 8 (0 255)) none)) (do

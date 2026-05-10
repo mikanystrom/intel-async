@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "BuiltinTest"
+  (interface BuiltinTest
     (const-def LOG2_8 (apply (id log2) 8))
     (const-def LOG2_1024 (apply (id log2) 1024))
     (const-def LOG2_1 (apply (id log2) 1))
@@ -7,7 +7,7 @@
     (const-def MIN_VAL (apply (id min) 42 99))
     (const-def ABS_VAL (apply (id abs) (- 7)))
     (func-external pow
-      (formals (formal "base" - (integer #f #f () ())) (formal "exp" - (integer #f #f () ())))
+      (formals (formal base - (integer #f #f () ())) (formal exp - (integer #f #f () ())))
       (integer #f #f () ()))
     (const-def TWO_TO_8 (apply (id pow) 2 8))
     (const-def B2I_TRUE (apply (id b2i) #t))

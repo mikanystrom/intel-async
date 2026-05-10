@@ -1,11 +1,11 @@
 (cast3-file
-  (interface "VoidProcCall"
+  (interface VoidProcCall
     (type-opaque T (process-type
         (port L - (integer #f #f 8 ()))
         (port R + (integer #f #f 8 ())))))
-  (module "VoidProcCall" (exports "VoidProcCall")
+  (module VoidProcCall (exports VoidProcCall)
     (func-def add_to
-      (formals (formal "v" - (integer #f #f 8 ())) (formal "dst" - (integer #f #f 8 ())))
+      (formals (formal v - (integer #f #f 8 ())) (formal dst - (integer #f #f 8 ())))
       (integer #f #f 8 ())
       (assign (id add_to) (+ (id v) (id dst))))
     (reveal (id T) (process

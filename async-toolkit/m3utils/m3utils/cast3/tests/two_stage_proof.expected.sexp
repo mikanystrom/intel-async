@@ -1,20 +1,20 @@
 (cast3-file
-  (interface "Doubler"
+  (interface Doubler
     (type-opaque T (process-type
         (port L - (integer #f #f 8 (0 255)))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "DoublerSpec" (exports (id Doubler))
+  (module DoublerSpec (exports (id Doubler))
     (reveal (id T) (process
       (chp
         (do
           (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id L) (id x)) (send (id R) (+ (id x) (id x)))))))))))
-  (generic-interface "AddK" (params (param-nat W) (param-nat K))
+  (generic-interface AddK (params (param-nat W) (param-nat K))
     (type-opaque T (process-type
         (port L - (integer #f #f (id W) ()))
         (port R + (integer #f #f (id W) ())))))
-  (interface-inst "AddK80" (instantiated-type (id AddK) (actuals 8 0))
+  (interface-inst AddK80 (instantiated-type (id AddK) (actuals 8 0))
 )
-  (module "DoublerImpl" (exports (id Doubler))
+  (module DoublerImpl (exports (id Doubler))
     (import (id AddK80))
     (reveal (id T) (process
       (subcells

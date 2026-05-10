@@ -55,17 +55,17 @@ PROCEDURE QNameRaw(val : TEXT; cnt : INTEGER) : TEXT =
   VAR j : INTEGER; name, rest, actuals, member : TEXT;
   BEGIN
     CASE cnt OF
-    | 1 => RETURN Q(val)
+    | 1 => RETURN val
     | 2 =>
         j := Text.FindChar(val, '\001');
         name := Text.Sub(val, 0, j);
         rest := Text.Sub(val, j + 1);
-        RETURN "(qualified " & Q(name) & " " & Q(rest) & ")"
+        RETURN "(qualified " & name & " " & rest & ")"
     | 3 =>
         j := Text.FindChar(val, '\001');
         name := Text.Sub(val, 0, j);
         actuals := Text.Sub(val, j + 1);
-        RETURN "(instantiated " & Q(name) & " (actuals " & actuals & "))"
+        RETURN "(instantiated " & name & " (actuals " & actuals & "))"
     | 4 =>
         j := Text.FindChar(val, '\001');
         name := Text.Sub(val, 0, j);
@@ -73,7 +73,7 @@ PROCEDURE QNameRaw(val : TEXT; cnt : INTEGER) : TEXT =
         j := Text.FindChar(rest, '\001');
         actuals := Text.Sub(rest, 0, j);
         member := Text.Sub(rest, j + 1);
-        RETURN "(inst-qualified " & Q(name) & " (actuals " & actuals & ") " & Q(member) & ")"
+        RETURN "(inst-qualified " & name & " (actuals " & actuals & ") " & member & ")"
     ELSE RETURN val END
   END QNameRaw;
 
@@ -87,17 +87,17 @@ PROCEDURE QNameToType(val : TEXT; cnt : INTEGER) : TEXT =
   VAR j : INTEGER; name, rest, actuals, member : TEXT;
   BEGIN
     CASE cnt OF
-    | 1 => RETURN "(named-type " & Q(val) & ")"
+    | 1 => RETURN "(named-type " & val & ")"
     | 2 =>
         j := Text.FindChar(val, '\001');
         name := Text.Sub(val, 0, j);
         rest := Text.Sub(val, j + 1);
-        RETURN "(qualified-type " & Q(name) & " " & Q(rest) & ")"
+        RETURN "(qualified-type " & name & " " & rest & ")"
     | 3 =>
         j := Text.FindChar(val, '\001');
         name := Text.Sub(val, 0, j);
         actuals := Text.Sub(val, j + 1);
-        RETURN "(instantiated-type " & Q(name) & " (actuals " & actuals & "))"
+        RETURN "(instantiated-type " & name & " (actuals " & actuals & "))"
     | 4 =>
         j := Text.FindChar(val, '\001');
         name := Text.Sub(val, 0, j);
@@ -105,7 +105,7 @@ PROCEDURE QNameToType(val : TEXT; cnt : INTEGER) : TEXT =
         j := Text.FindChar(rest, '\001');
         actuals := Text.Sub(rest, 0, j);
         member := Text.Sub(rest, j + 1);
-        RETURN "(inst-type " & Q(name) & " (actuals " & actuals & ") " & Q(member) & ")"
+        RETURN "(inst-type " & name & " (actuals " & actuals & ") " & member & ")"
     ELSE RETURN val END
   END QNameToType;
 
@@ -394,7 +394,7 @@ PROCEDURE LvalToType(s : TEXT) : TEXT =
        AND Text.Equal(Text.Sub(s, 0, plen), IdPrefix)
        AND Text.GetChar(s, len - 1) = ')' THEN
       VAR name := Text.Sub(s, plen, len - plen - 1);
-      BEGIN RETURN "(named-type " & Q(name) & ")" END
+      BEGIN RETURN "(named-type " & name & ")" END
     END;
     plen := Text.Length(MAPrefix);
     IF len >= plen AND Text.Equal(Text.Sub(s, 0, plen), MAPrefix) THEN
@@ -405,7 +405,7 @@ PROCEDURE LvalToType(s : TEXT) : TEXT =
           VAR a := Text.Sub(s, plen, i - plen);
               b := Text.Sub(s, i + 2, len - i - 3);
           BEGIN
-            RETURN "(qualified-type " & Q(a) & " " & Q(b) & ")"
+            RETURN "(qualified-type " & a & " " & b & ")"
           END
         END
       END
@@ -449,9 +449,9 @@ top_level: { val : TEXT; }
   interface     {
     IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match interface " & Q($1)) END;
     IF Text.Empty($2) THEN
-      $$.val := "  (interface " & Q($1) & "\n" & $3 & ")"
+      $$.val := "  (interface " & $1 & "\n" & $3 & ")"
     ELSE
-      $$.val := "  (generic-interface " & Q($1) & " (params " & $2 & ")\n" & $3 & ")"
+      $$.val := "  (generic-interface " & $1 & " (params " & $2 & ")\n" & $3 & ")"
     END
   }
   module        {
@@ -459,15 +459,15 @@ top_level: { val : TEXT; }
     VAR exports := $2;
     VAR body := $4;
     BEGIN
-      IF Text.Empty(exports) THEN exports := Q($1) END;
+      IF Text.Empty(exports) THEN exports := $1 END;
       IF Text.Empty(body) THEN
-        $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & ")"
+        $$.val := "  (module " & $1 & " (exports " & exports & ")\n" & $3 & ")"
       ELSE
-        $$.val := "  (module " & Q($1) & " (exports " & exports & ")\n" & $3 & "\n    (module-body " & body & "))"
+        $$.val := "  (module " & $1 & " (exports " & exports & ")\n" & $3 & "\n    (module-body " & body & "))"
       END
     END
   }
-  derived_intf  { IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match interface " & Q($1)) END; $$.val := "  (interface-inst " & Q($1) & " " & $2 & "\n" & $3 & ")" }
+  derived_intf  { IF NOT Text.Equal($1, $4) THEN self.getLex().error("end name " & Q($4) & " does not match interface " & Q($1)) END; $$.val := "  (interface-inst " & $1 & " " & $2 & "\n" & $3 & ")" }
 
 opt_params: { val : TEXT; }
   empty  { $$.val := "" }
@@ -502,7 +502,7 @@ decl: { val : TEXT; }
   reveal_proc_ports { $$.val := "    (reveal " & $1 & " (process\n      (process-type\n        " & $2 & ")\n" & $3 & "))" }
   reveal_type    { $$.val := "    (reveal " & $1 & " " & $2 & ")" }
   reveal_partial { $$.val := "    (reveal-partial " & $1 & " " & $2 & ")" }
-  reveal_ext_proc { $$.val := "    (reveal-ext-proc " & $1 & " (binding " & Q($2) & " " & Q($3) & "))" }
+  reveal_ext_proc { $$.val := "    (reveal-ext-proc " & $1 & " (binding " & $2 & " " & $3 & "))" }
   assume_expr     { $$.val := "    (assume " & $1 & " " & $2 & ")" }
   guarantee_expr  { $$.val := "    (guarantee " & $1 & " " & $2 & ")" }
   invariant_expr  { $$.val := "    (invariant " & $1 & " " & $2 & ")" }
@@ -512,7 +512,7 @@ decl: { val : TEXT; }
   proc_def          { $$.val := "    (func-def " & $1 & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
   task_sig          { $$.val := "    (task-forward " & $1 & "\n      (formals " & $2 & ")\n      " & $3 & ")" }
   task_def          { $$.val := "    (task-def " & $1 & "\n      (formals " & $2 & ")\n      " & $3 & "\n      " & $4 & ")" }
-  ext_proc_bind     { $$.val := "    (func-external " & $1 & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (binding " & Q($4) & " " & Q($5) & "))" }
+  ext_proc_bind     { $$.val := "    (func-external " & $1 & "\n      (formals " & $2 & ")\n      " & $3 & "\n      (binding " & $4 & " " & $5 & "))" }
 
 opt_return_type: { val : TEXT; }
   empty { $$.val := "(void-type)" }
@@ -746,8 +746,8 @@ port_decl: { val : TEXT; }
   }
 
 ident_list: { val : TEXT; }
-  single { $$.val := Q($1) }
-  cons   { $$.val := $1 & "\001" & Q($2) }
+  single { $$.val := $1 }
+  cons   { $$.val := $1 & "\001" & $2 }
 
 port_direction: { val : TEXT; }
   port_input   { $$.val := "-" }

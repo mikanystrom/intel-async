@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "SaturatingAdder"
+  (interface SaturatingAdder
     (type-opaque T (process-type
         (port A - (integer #f #f 8 (0 255)))
         (port B - (integer #f #f 8 (0 255)))
@@ -8,7 +8,7 @@
     (assume B_valid "values on B are in [0..55]")
     (guarantee no_overflow "values on S are in [0..255]")
     (guarantee correct "S = min(A + B, 255)"))
-  (module "SaturatingAdder" (exports "SaturatingAdder")
+  (module SaturatingAdder (exports SaturatingAdder)
     (reveal (id T) (process
       (chp
         (do

@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "BigNumTypes"
+  (interface BigNumTypes
     (const-def SMALL 0)
     (const-def ONE 1)
     (const-def BYTE 255)
@@ -22,7 +22,7 @@
     (type-opaque T (process-type
         (port A - (integer #f #f () (0 (- (** 2 128) 1))))
         (port B + (integer #f #f 256 ())))))
-  (module "BigNumTypes" (exports "BigNumTypes")
+  (module BigNumTypes (exports BigNumTypes)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f () (0 (- (** 2 128) 1))) none)) (var1 (decl1 (id y) (integer #f #f 256 ()) none)) (do

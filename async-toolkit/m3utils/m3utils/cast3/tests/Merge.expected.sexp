@@ -1,10 +1,10 @@
 (cast3-file
-  (generic-interface "Merge" (params (param-nat W))
+  (generic-interface Merge (params (param-nat W))
     (type-opaque T (process-type
         (port A - (integer #f #f (id W) ()))
         (port B - (integer #f #f (id W) ()))
         (port R + (integer #f #f (id W) ())))))
-  (module "Merge" (exports "Merge")
+  (module Merge (exports Merge)
     (reveal (id T) (process
       (chp
         (do
@@ -13,14 +13,14 @@
                   (sequence (var1 (decl1 (id a) (integer #f #f (id W) ()) none)) (sequence (recv (id A) (id a)) (send (id R) (id a)))))
                 ((probe (id B))
                   (sequence (var1 (decl1 (id b) (integer #f #f (id W) ()) none)) (sequence (recv (id B) (id b)) (send (id R) (id b))))))))))))
-  (interface "Merge4x8"
+  (interface Merge4x8
     (type-opaque T (process-type
         (port A - (integer #f #f 8 ()))
         (port B - (integer #f #f 8 ()))
         (port C - (integer #f #f 8 ()))
         (port D - (integer #f #f 8 ()))
         (port R + (integer #f #f 8 ())))))
-  (module "Merge4x8" (exports "Merge4x8")
+  (module Merge4x8 (exports Merge4x8)
     (import (id Merge))
     (reveal (id T) (process
       (subcells

@@ -1,10 +1,10 @@
 (cast3-file
-  (interface "TaskWait"
+  (interface TaskWait
     (type-opaque T (process-type
         (port A - (integer #f #f 8 ()))
         (port B - (integer #f #f 8 ()))
         (port Out + (integer #f #f 8 ())))))
-  (module "TaskWait" (exports "TaskWait")
+  (module TaskWait (exports TaskWait)
     (reveal (id T) (process
       (chp
         (do

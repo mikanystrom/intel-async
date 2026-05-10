@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "BidirPort"
+  (interface BidirPort
     (type-opaque T (process-type
         (port IO +- (integer #f #f 8 (0 255)))
         (port Ctl - (boolean #f)))))
-  (module "BidirPort" (exports "BidirPort")
+  (module BidirPort (exports BidirPort)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id read) (boolean #f) none)) (do

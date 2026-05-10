@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "SignedBitsize"
+  (interface SignedBitsize
     (type-def narrow (integer #f #t () ((- 3) 3)))
     (type-def byte (integer #f #t () ((- 128) 127)))
     (const-def NARROW_BITS (bitsize (id narrow)))
@@ -9,7 +9,7 @@
         (port B - (id byte))
         (port NarrowSize + (integer #f #f 8 (0 255)))
         (port ByteSize + (integer #f #f 8 (0 255))))))
-  (module "SignedBitsize" (exports "SignedBitsize")
+  (module SignedBitsize (exports SignedBitsize)
     (reveal (id T) (process
       (chp
         (do

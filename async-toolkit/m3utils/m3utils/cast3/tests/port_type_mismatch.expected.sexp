@@ -1,11 +1,11 @@
 (cast3-file
-  (generic-interface "Source" (params (param-nat W))
+  (generic-interface Source (params (param-nat W))
     (type-opaque T (process-type
         (port R + (integer #f #f (id W) ())))))
-  (generic-interface "Sink" (params (param-nat W))
+  (generic-interface Sink (params (param-nat W))
     (type-opaque T (process-type
         (port L - (integer #f #f (id W) ())))))
-  (module "BadWire" (exports "BadWire")
+  (module BadWire (exports BadWire)
     (import (id Source))
     (import (id Sink))
     (reveal (id T) (process

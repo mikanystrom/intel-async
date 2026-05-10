@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "Encoding"
+  (interface Encoding
     (type-def color (enum-type red green blue))
     (type-def color_onehot (represents-type (id color) (encoding-named onehot)))
     (type-def color_ord (represents-type (id color) (encoding-named ord)))
@@ -7,7 +7,7 @@
     (type-opaque T (process-type
         (port L - (id color))
         (port R + (id color_onehot)))))
-  (module "Encoding" (exports "Encoding")
+  (module Encoding (exports Encoding)
     (reveal (id T) (process
       (chp
         (do

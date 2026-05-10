@@ -1,12 +1,12 @@
 (cast3-file
-  (interface "LangFeatures"
+  (interface LangFeatures
     (const-def FDIV (floored-div 7 2))
     (const-def FMOD (floored-mod 7 2))
     (type-opaque T (process-type
         (port L - (integer #f #f 8 (0 255)))
         (port R + (integer #f #f 8 (0 255)))
         (port Interrupt - (nil-type)))))
-  (module "LangFeatures" (exports "LangFeatures")
+  (module LangFeatures (exports LangFeatures)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do

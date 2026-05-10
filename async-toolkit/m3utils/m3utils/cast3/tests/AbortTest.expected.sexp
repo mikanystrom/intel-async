@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "AbortTest"
+  (interface AbortTest
     (type-opaque T (process-type
         (port Cmd - (integer #f #f 2 (0 3)))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "AbortTest" (exports "AbortTest")
+  (module AbortTest (exports AbortTest)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id cmd) (integer #f #f 2 (0 3)) none)) (do

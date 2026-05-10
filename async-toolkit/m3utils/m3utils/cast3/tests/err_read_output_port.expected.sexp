@@ -1,8 +1,8 @@
 (cast3-file
-  (interface "ErrReadOutput"
+  (interface ErrReadOutput
     (type-opaque T (process-type
         (port R + (integer #f #f 8 (0 255))))))
-  (module "ErrReadOutput" (exports "ErrReadOutput")
+  (module ErrReadOutput (exports ErrReadOutput)
     (reveal (id T) (process
       (process-type
         (port R + (integer #f #f 8 (0 255))))

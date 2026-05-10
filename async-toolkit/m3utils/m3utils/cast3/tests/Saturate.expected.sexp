@@ -1,9 +1,9 @@
 (cast3-file
-  (generic-interface "Saturate" (params (param-nat W))
+  (generic-interface Saturate (params (param-nat W))
     (type-opaque T (process-type
         (port L - (integer #f #f () (0 (- (** 2 (id W)) 1))))
         (port R + (integer #f #f () (0 (- (** 2 (id W)) 1)))))))
-  (module "Saturate" (exports "Saturate")
+  (module Saturate (exports Saturate)
     (const-def MAX (- (** 2 (id W)) 1))
     (reveal (id T) (process
       (chp
@@ -13,7 +13,7 @@
                   (send (id R) (id MAX)))
                 ((< (id x) (id MAX))
                   (send (id R) (+ (id x) 1))))))))))))
-  (interface-inst "Sat8" (instantiated-type (id Saturate) (actuals 8))
+  (interface-inst Sat8 (instantiated-type (id Saturate) (actuals 8))
 )
-  (interface-inst "Sat16" (instantiated-type (id Saturate) (actuals 16))
+  (interface-inst Sat16 (instantiated-type (id Saturate) (actuals 16))
 ))

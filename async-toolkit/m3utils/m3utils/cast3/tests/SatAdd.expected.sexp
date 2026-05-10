@@ -1,12 +1,12 @@
 (cast3-file
-  (interface "SatAdd"
+  (interface SatAdd
     (type-opaque T (process-type
         (port A - (integer #f #f 8 (0 255)))
         (port B - (integer #f #f 8 (0 255)))
         (port S + (integer #f #f 8 (0 255)))))
     (assume inputs_bounded "A + B never exceeds 510")
     (guarantee output_valid "S = min(A + B, 255)"))
-  (module "SatAdd" (exports "SatAdd")
+  (module SatAdd (exports SatAdd)
     (reveal (id T) (process
       (chp
         (do

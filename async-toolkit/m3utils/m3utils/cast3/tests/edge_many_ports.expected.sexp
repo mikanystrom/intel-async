@@ -1,5 +1,5 @@
 (cast3-file
-  (interface "ManyPorts"
+  (interface ManyPorts
     (type-opaque T (process-type
         (port P00 - (integer #f #f 8 (0 255)))
         (port P01 - (integer #f #f 8 (0 255)))

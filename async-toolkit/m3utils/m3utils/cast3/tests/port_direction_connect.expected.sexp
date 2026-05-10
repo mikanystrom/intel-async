@@ -1,11 +1,11 @@
 (cast3-file
-  (generic-interface "Src" (params (param-nat W))
+  (generic-interface Src (params (param-nat W))
     (type-opaque T (process-type
         (port R + (integer #f #f (id W) ())))))
-  (interface "DirConflict"
+  (interface DirConflict
     (import (id Src))
     (type-opaque T (process-type)))
-  (module "DirConflict" (exports "DirConflict")
+  (module DirConflict (exports DirConflict)
     (import (id Src))
     (reveal (id T) (process
       (subcells

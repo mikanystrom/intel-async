@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "BlockReject"
+  (interface BlockReject
     (type-opaque T (process-type
         (port In - (integer #f #f 8 ()))
         (port Out + (integer #f #f 8 ())))))
-  (module "BlockReject" (exports "BlockReject")
+  (module BlockReject (exports BlockReject)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (do

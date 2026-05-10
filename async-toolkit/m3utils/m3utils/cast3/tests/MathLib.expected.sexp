@@ -1,7 +1,7 @@
 (cast3-file
-  (interface "MathLib"
+  (interface MathLib
     (func-def min
-      (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
+      (formals (formal a - (integer #f #f () ())) (formal b - (integer #f #f () ())))
       (integer #f #f () ())
       (nondet-if
                 ((<= (id a) (id b))
@@ -9,7 +9,7 @@
                 ((> (id a) (id b))
                   (assign (id min) (id b)))))
     (func-def max
-      (formals (formal "a" - (integer #f #f () ())) (formal "b" - (integer #f #f () ())))
+      (formals (formal a - (integer #f #f () ())) (formal b - (integer #f #f () ())))
       (integer #f #f () ())
       (nondet-if
                 ((>= (id a) (id b))

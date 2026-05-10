@@ -1,11 +1,11 @@
 (cast3-file
-  (generic-interface "Cell" (params (param-nat W))
+  (generic-interface Cell (params (param-nat W))
     (type-opaque T (process-type
         (port L - (integer #f #f (id W) ()))
         (port R + (integer #f #f (id W) ())))))
-  (generic-interface "Ring" (params (param-nat N))
+  (generic-interface Ring (params (param-nat N))
     (type-opaque T (process-type)))
-  (module "Ring" (exports "Ring")
+  (module Ring (exports Ring)
     (import (id Cell))
     (reveal (id T) (process
       (subcells

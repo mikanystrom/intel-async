@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "MergeProducer"
+  (interface MergeProducer
     (import (id MergeTypes))
     (type-opaque T (process-type
         (port Out + (member-access (id MergeTypes) data_t)))))
-  (module "MergeProducer" (exports "MergeProducer")
+  (module MergeProducer (exports MergeProducer)
     (import (id MergeTypes))
     (reveal (id T) (process
       (chp

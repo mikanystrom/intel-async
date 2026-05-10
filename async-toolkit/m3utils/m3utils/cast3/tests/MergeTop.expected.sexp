@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "MergeTop"
+  (interface MergeTop
     (import (id MergeTypes))
     (import (id MergeProducer))
     (type-opaque T (process-type)))
-  (module "MergeTop" (exports "MergeTop")
+  (module MergeTop (exports MergeTop)
     (import (id MergeTypes))
     (import (id MergeProducer))
     (reveal (id T) (process

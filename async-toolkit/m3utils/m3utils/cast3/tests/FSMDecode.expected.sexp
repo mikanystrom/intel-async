@@ -1,12 +1,12 @@
 (cast3-file
-  (interface "FSMDecode"
+  (interface FSMDecode
     (type-def state (enum-type idle run halt))
     (type-def state_bits (represents-type (id state) (encoding-named ord)))
     (type-opaque T (process-type
         (port Raw - (integer #f #f 2 ()))
         (port S + (id state))
         (port Valid + (boolean #f)))))
-  (module "FSMDecode" (exports "FSMDecode")
+  (module FSMDecode (exports FSMDecode)
     (reveal (id T) (process
       (chp
         (do

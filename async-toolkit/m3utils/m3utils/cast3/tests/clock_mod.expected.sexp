@@ -1,24 +1,24 @@
 (cast3-file
-  (generic-interface "Ring" (params (param-nat M))
+  (generic-interface Ring (params (param-nat M))
     (type-def T (integer #f #f () (0 (- (id M) 1))))
     (func-def add
-      (formals (formal "a" - (id T)) (formal "b" - (id T)))
+      (formals (formal a - (id T)) (formal b - (id T)))
       (id T)
       (assign (id add) (% (+ (id a) (id b)) (id M))))
     (func-def sub
-      (formals (formal "a" - (id T)) (formal "b" - (id T)))
+      (formals (formal a - (id T)) (formal b - (id T)))
       (id T)
       (assign (id sub) (% (+ (- (id a) (id b)) (id M)) (id M)))))
-  (interface-inst "Mod60" (instantiated-type (id Ring) (actuals 60))
+  (interface-inst Mod60 (instantiated-type (id Ring) (actuals 60))
 )
-  (interface-inst "Mod24" (instantiated-type (id Ring) (actuals 24))
+  (interface-inst Mod24 (instantiated-type (id Ring) (actuals 24))
 )
-  (interface "Clock"
+  (interface Clock
     (type-opaque T (process-type
         (port Seconds + (integer #f #f 6 (0 59)))
         (port Minutes + (integer #f #f 6 (0 59)))
         (port Hours + (integer #f #f 5 (0 23))))))
-  (module "Clock" (exports "Clock")
+  (module Clock (exports Clock)
     (import (id Mod60))
     (import (id Mod24))
     (reveal (id T) (process

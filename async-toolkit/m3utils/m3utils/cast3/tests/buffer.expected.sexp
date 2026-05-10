@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "Buffer"
+  (interface Buffer
     (type-opaque T (process-type
         (port L - (integer #f #f 8 (0 255)))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "Buffer" (exports "Buffer")
+  (module Buffer (exports Buffer)
     (reveal (id T) (process
       (chp
         (do

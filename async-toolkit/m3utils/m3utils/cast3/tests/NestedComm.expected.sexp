@@ -1,9 +1,9 @@
 (cast3-file
-  (interface "NestedComm"
+  (interface NestedComm
     (type-opaque T (process-type
         (port L - (integer #f #f 8 (0 255)))
         (port R + (integer #f #f 8 (0 255))))))
-  (module "NestedComm" (exports "NestedComm")
+  (module NestedComm (exports NestedComm)
     (reveal (id T) (process
       (chp
         (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (do

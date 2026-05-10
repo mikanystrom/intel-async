@@ -1,11 +1,11 @@
 (cast3-file
-  (interface "BrandedMix"
+  (interface BrandedMix
     (type-def raw_addr (integer #f #f 32 (0 4294967295)))
     (type-def virt_addr (integer #f #f 32 (0 4294967295)))
     (type-opaque T (process-type
         (port R - (id raw_addr))
         (port V + (id virt_addr)))))
-  (module "BrandedMix" (exports "BrandedMix")
+  (module BrandedMix (exports BrandedMix)
     (reveal (id T) (process
       (chp
         (do
