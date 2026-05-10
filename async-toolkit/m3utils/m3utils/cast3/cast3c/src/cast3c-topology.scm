@@ -982,12 +982,20 @@
                                              (else (ploop (cdr ps)))))))
                                    (if port-entry
                                        (let* ((pty (get-port-type port-entry))
-                                              (w (if (and (chp3-mode?)
-                                                          (pair? pty)
-                                                          (eq? (car pty) 'boolean))
-                                                     'bool
-                                                     (cast3c-type-bit-width pty))))
+                                              (w (cond
+                                                  ((and (chp3-mode?)
+                                                        (pair? pty)
+                                                        (eq? (car pty) 'boolean))
+                                                   'bool)
+                                                  ((and (chp3-mode?)
+                                                        (pair? pty)
+                                                        (eq? (car pty) 'record-type))
+                                                   (list 'record
+                                                         (cast3c-record-type-name pty)
+                                                         (cast3c-type-bit-width pty)))
+                                                  (else (cast3c-type-bit-width pty)))))
                                          (if (or (eq? w 'bool)
+                                                 (and (pair? w) (eq? (car w) 'record))
                                                  (and (number? w) (> w 0)))
                                              (if (not (assoc chan-name
                                                              chan-width-map))

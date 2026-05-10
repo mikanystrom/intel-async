@@ -3905,6 +3905,12 @@
               "build_generic_impl(\"" chan-mod "\", \"Channel\", [\""
               type-mod "\", \"CspDebug\"])" dnl)))
 
+          ;; CHP-3: BoolChan generic instantiation
+          ((eq? intf-kind 'BoolChan)
+           (mkfile-write
+            "build_generic_intf(\"BoolChan\", \"Channel\", [\"BoolType\"], VISIBLE)" dnl
+            "build_generic_impl(\"BoolChan\", \"Channel\", [\"BoolType\", \"CspDebug\"])" dnl))
+
           (else 'skip)
           )
     )
@@ -4240,7 +4246,10 @@
          ;; Recurse on each field type to get its Type module name
          (field-info
           (map (lambda (f)
-                 (let* ((fname (cadr f))
+                 (let* ((fname-raw (cadr f))
+                        (fname (m3-ident (if (string? fname-raw)
+                                            (string->symbol fname-raw)
+                                            fname-raw)))
                         (ftype-raw (caddr f))
                         (ftype (if (pair? ftype-raw)
                                    (convert-type-to-csp ftype-raw)
@@ -4260,6 +4269,18 @@
             (set! *generated-type-modules*
                   (cons (cons type-key mod-name)
                         *generated-type-modules*))
+            ;; Also cache under (structure #f name) key — this is
+            ;; the format that m3-type, m3-compile-assign, and the
+            ;; struct-skip logic use to look up generated modules.
+            (if (not (eq? rec-name 'anon))
+                (set! *generated-type-modules*
+                      (cons (cons (string-append "(structure #f "
+                                    (if (symbol? rec-name)
+                                        (symbol->string rec-name)
+                                        (if (string? rec-name) rec-name "?"))
+                                    ")")
+                                  mod-name)
+                            *generated-type-modules*)))
 
             ;; Collect unique imports
             (let ((imports (let loop ((fi field-info) (acc '()))
@@ -4335,7 +4356,10 @@
          ;; Recurse on each field's cspc-type
          (field-info
           (map (lambda (f)
-                 (let* ((fname (car f))
+                 (let* ((fname-raw (car f))
+                        (fname (m3-ident (if (string? fname-raw)
+                                            (string->symbol fname-raw)
+                                            fname-raw)))
                         (fwidth (caddr f))
                         (cspc-type (cadddr f))
                         (fmod (m3-gen-type-module cspc-type dir)))
@@ -4350,6 +4374,11 @@
           (begin
             (set! *generated-type-modules*
                   (cons (cons type-key mod-name) *generated-type-modules*))
+            ;; Also cache under (structure #f name) key for m3-type lookup
+            (set! *generated-type-modules*
+                  (cons (cons (string-append "(structure #f " name-str ")")
+                              mod-name)
+                        *generated-type-modules*))
 
             (let ((imports (let loop ((fi field-info) (acc '()))
                              (if (null? fi) (reverse acc)
