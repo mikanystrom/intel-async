@@ -1,1 +1,1 @@
-FAIL enum-pred-underflow should-abort
+PASS enum-pred-underflow

@@ -1,1 +1,1 @@
-PASS enum-repr-custom
+FAIL enum-repr-custom wrong-output

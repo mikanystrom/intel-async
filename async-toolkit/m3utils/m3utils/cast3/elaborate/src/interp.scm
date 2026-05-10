@@ -2209,18 +2209,20 @@
          (if (null? es) mask
              (let ((v (eval-expr (car es) env channels)))
                (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
-    ;; set-literal: (set-literal (id field) "VAL1" "VAL2" ...)
-    ;; Members may be strings (constant names) or expressions.
-    ;; Evaluates each member and builds a bitmask (same as set-lit).
+    ;; set-literal: (set-literal (id type) member1 member2 ...)
+    ;; Members are symbols (e.g., color.red) or expressions.
+    ;; Evaluates each member and builds a bitmask.
     ((eq? (car expr) 'set-literal)
      (let ((elems (cddr expr)))
        (let loop ((es elems) (mask 0))
          (if (null? es) mask
              (let* ((e (car es))
-                    ;; String members are constant names — wrap as id for lookup
-                    (v (if (string? e)
-                           (eval-expr (list 'id (string->symbol e)) env channels)
-                           (eval-expr e env channels))))
+                    ;; Symbol members are constant names — wrap as id for lookup
+                    (v (cond ((symbol? e)
+                              (eval-expr (list 'id e) env channels))
+                             ((string? e)
+                              (eval-expr (list 'id (string->symbol e)) env channels))
+                             (else (eval-expr e env channels)))))
                (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
     ((eq? (car expr) 'set-empty) 0)
     ((eq? (car expr) 'set-union)
@@ -4680,14 +4682,16 @@
     ((eq? (car expr) 'id)
      (let ((v (interp-constant-lookup (symbol->string (cadr expr)))))
        (if (eq? v *env-not-found*) #f v)))
-    ;; set-literal: (set-literal type-expr "member1" "member2" ...)
+    ;; set-literal: (set-literal type-expr member1 member2 ...)
     ;; Evaluate to a bitmask: (1 << val1) | (1 << val2) | ...
+    ;; Members are symbols (e.g., color.red) or expressions.
     ((eq? (car expr) 'set-literal)
      (let sloop ((names (cddr expr)) (mask 0))
        (if (null? names) mask
-           (let* ((raw (if (string? (car names))
-                           (interp-constant-lookup (car names))
-                           (eval-const-expr (car names))))
+           (let* ((e (car names))
+                  (raw (cond ((string? e) (interp-constant-lookup e))
+                             ((symbol? e) (interp-constant-lookup (symbol->string e)))
+                             (else (eval-const-expr e))))
                   (val (if (eq? raw *env-not-found*) #f raw)))
              (if val (sloop (cdr names)
                             (bitwise-ior mask (arithmetic-shift 1 val)))
@@ -4748,13 +4752,13 @@
                   (>= (length node) 3)
                   (pair? (caddr node))
                   (eq? (car (caddr node)) 'enum-type))
-             (let ((type-name (cadr node)))
+             (let ((type-name (sexp-name (cadr node))))
                (let eloop ((names (cdr (caddr node))) (idx 0))
                  (if (not (null? names))
-                     (begin
-                       (if (string? (car names))
+                     (let ((mname (sexp-name (car names))))
+                       (if (> (string-length mname) 0)
                            (interp-constant-set!
-                            (string-append type-name "." (car names)) idx))
+                            (string-append type-name "." mname) idx))
                        (eloop (cdr names) (+ idx 1)))))))
             (else #f))
           ;; Recurse into children
@@ -4789,13 +4793,14 @@
                         ;; enum-type: register qualified names (T.value)
                         (if (and (pair? texpr)
                                  (eq? (car texpr) 'enum-type))
-                            (let eloop ((names (cdr texpr)) (idx 0))
-                              (if (not (null? names))
-                                  (begin
-                                    (if (string? (car names))
-                                        (interp-constant-set!
-                                         (string-append name "." (car names)) idx))
-                                    (eloop (cdr names) (+ idx 1))))))
+                            (let ((tname (sexp-name name)))
+                              (let eloop ((names (cdr texpr)) (idx 0))
+                                (if (not (null? names))
+                                    (let ((mname (sexp-name (car names))))
+                                      (if (> (string-length mname) 0)
+                                          (interp-constant-set!
+                                           (string-append tname "." mname) idx))
+                                      (eloop (cdr names) (+ idx 1)))))))
                         ;; represents-type with encoding-explicit
                         (if (and (pair? texpr)
                                  (eq? (car texpr) 'represents-type)
@@ -4805,10 +4810,10 @@
                             (for-each
                              (lambda (entry)
                                (if (and (pair? entry)
-                                        (string? (car entry))
+                                        (or (string? (car entry)) (symbol? (car entry)))
                                         (> (length entry) 1)
                                         (number? (cadr entry)))
-                                   (interp-constant-set! (car entry) (cadr entry))))
+                                   (interp-constant-set! (sexp-name (car entry)) (cadr entry))))
                              (cdr (caddr texpr))))
                         ;; Type alias: register in *type-alias-env*
                         (if (not (and (pair? texpr)

@@ -744,7 +744,7 @@
                       ((null? pairs)
                        (let find ((vs vals) (idx 0))
                          (cond ((null? vs) `(enum-val ,enum-ty 0))
-                               ((string=? (sexp-name (car vs)) field) `(enum-val ,enum-ty ,idx))
+                               ((string=? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
                                (else (find (cdr vs) (+ idx 1))))))
                       ((string=? (let ((k (sexp-name (car (car pairs)))))
                                    (let ((dot (let scan ((i (- (string-length k) 1)))
@@ -752,17 +752,17 @@
                                                      ((char=? (string-ref k i) #\.) i)
                                                      (else (scan (- i 1)))))))
                                      (if dot (substring k (+ dot 1) (string-length k)) k)))
-                                 field)
+                                 (sexp-name field))
                        `(enum-val ,enum-ty ,(cadr (car pairs))))
                       (else (find-enc (cdr pairs)))))
                    (let find ((vs vals) (idx 0))
                      (cond
                       ((null? vs)
                        (elab-error (string-append
-                        "Semantic error: '" field "' is not a value of enum type '"
+                        "Semantic error: '" (sexp-name field) "' is not a value of enum type '"
                         base-name "'."))
                        `(enum-val ,enum-ty 0))
-                      ((string=? (sexp-name (car vs)) field) `(enum-val ,enum-ty ,idx))
+                      ((string=? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
                       (else (find (cdr vs) (+ idx 1))))))))
             ;; Chained access: base is not a simple ident (e.g.,
             ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
@@ -774,7 +774,7 @@
                      (cond
                       ((null? vs)
                        `(member-access ,base-val ,field))
-                      ((string=? (sexp-name (car vs)) field) `(enum-val ,base-val ,idx))
+                      ((string=? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,base-val ,idx))
                       (else (find (cdr vs) (+ idx 1)))))
                    `(member-access ,base-val ,field))))
             ;; Not an interface or enum — runtime record field access

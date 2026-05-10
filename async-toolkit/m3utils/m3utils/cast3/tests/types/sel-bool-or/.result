@@ -1,1 +1,1 @@
-PASS sel-bool-or
+FAIL sel-bool-or build-error

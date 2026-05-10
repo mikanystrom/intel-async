@@ -1,1 +1,1 @@
-PASS enum-repr-ord
+FAIL enum-repr-ord build-error

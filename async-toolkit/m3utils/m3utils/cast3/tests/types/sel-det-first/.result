@@ -1,1 +1,1 @@
-PASS sel-det-first
+FAIL sel-det-first build-error

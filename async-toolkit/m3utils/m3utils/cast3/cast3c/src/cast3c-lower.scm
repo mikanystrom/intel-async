@@ -640,8 +640,24 @@
     ((not (pair? stmt)) stmt)
     ((null? stmt) 'skip)
 
-    ;; --- Ghost nodes → skip ---
-    ((memq (car stmt) '(ghost-assign ghost-var-decl ghost-var-decl-init)) 'skip)
+    ;; --- Ghost nodes → lower as regular statements for simulation ---
+    ;; Ghost variables exist only for verification but must be
+    ;; materialized at runtime for simulation (e.g., set membership tests).
+    ((eq? (car stmt) 'ghost-var-decl)
+     (let ((name (let ((n (cadr stmt)))
+                   (if (string? n) (string->symbol n) n))))
+       (chp3-lower-stmt
+        (list 'var1 (list 'decl1 (list 'id name) (caddr stmt) 'none)))))
+    ((eq? (car stmt) 'ghost-var-decl-init)
+     (let ((name (let ((n (cadr stmt)))
+                   (if (string? n) (string->symbol n) n)))
+           (ty (caddr stmt)) (init (cadddr stmt)))
+       (chp3-lower-stmt
+        (list 'sequence
+              (list 'var1 (list 'decl1 (list 'id name) ty 'none))
+              (list 'assign (list 'id name) init)))))
+    ((eq? (car stmt) 'ghost-assign)
+     (chp3-lower-stmt (cons 'assign (cdr stmt))))
     ((eq? (car stmt) 'pragma) 'skip)
 
     ;; --- Post-increment/decrement: pass through to cspc ---

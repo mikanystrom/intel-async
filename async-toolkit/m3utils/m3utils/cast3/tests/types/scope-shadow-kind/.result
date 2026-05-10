@@ -1,1 +1,1 @@
-PASS scope-shadow-kind
+FAIL scope-shadow-kind wrong-output

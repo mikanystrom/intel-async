@@ -1,1 +1,1 @@
-COMPILE-ERR set-proc-param
+FAIL set-proc-param build-error

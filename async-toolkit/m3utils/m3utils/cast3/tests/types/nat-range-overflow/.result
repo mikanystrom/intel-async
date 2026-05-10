@@ -1,1 +1,1 @@
-FAIL nat-range-overflow build-error
+FAIL nat-range-overflow should-abort

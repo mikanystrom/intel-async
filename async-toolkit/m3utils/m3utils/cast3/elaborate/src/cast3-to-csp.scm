@@ -653,7 +653,8 @@
           ;; Set type: bits[N] where N = enum member count
           ((set-type)
            (let* ((base-ty (cadr ty))
-                  (type-name (csp-resolve-type-name base-ty))
+                  (raw-name (csp-resolve-type-name base-ty))
+                  (type-name (if (string? raw-name) (string->symbol raw-name) raw-name))
                   (count (if (and type-name
                                   (assoc type-name *cast3c-enum-types*))
                              (length (cdr (assoc type-name *cast3c-enum-types*)))

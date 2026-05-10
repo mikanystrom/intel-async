@@ -1,1 +1,1 @@
-FAIL repl-nondet-in-while build-error
+PASS repl-nondet-in-while

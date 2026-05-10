@@ -687,7 +687,7 @@
                       "Semantic error: record type has no field '"
                       fname "' in module " mod-name "."))
                     (if (and (pair? (car fs)) (eq? (car (car fs)) 'field)
-                             (string=? (cadr (car fs)) fname))
+                             (string=? (sexp-name (cadr (car fs))) fname))
                         #f
                         (floop (cdr fs)))))))))))
     (chk-field (cadr stmt))
@@ -849,7 +849,7 @@
                       "Semantic error: record type has no field '"
                       fname "' in module " mod-name "."))
                     (if (and (pair? (car fs)) (eq? (car (car fs)) 'field)
-                             (string=? (cadr (car fs)) fname))
+                             (string=? (sexp-name (cadr (car fs))) fname))
                         #f
                         (floop (cdr fs)))))))))
   (let* ((chan-name (expr->simple-name (cadr stmt)))
@@ -1647,7 +1647,7 @@
                         ((null? fs) #f)
                         ((and (pair? (car fs))
                               (eq? (car (car fs)) 'field)
-                              (string=? (field-name (car fs)) fname))
+                              (string=? (sexp-name (field-name (car fs))) fname))
                          (resolve-type-fully (field-type (car fs)) type-env))
                         (else (floop (cdr fs))))))))))
 

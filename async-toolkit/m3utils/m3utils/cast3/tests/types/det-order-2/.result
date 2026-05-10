@@ -1,1 +1,1 @@
-PASS det-order-2
+FAIL det-order-2 build-error

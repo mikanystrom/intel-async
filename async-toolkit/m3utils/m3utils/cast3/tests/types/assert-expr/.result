@@ -1,1 +1,1 @@
-PASS assert-expr
+FAIL assert-expr build-error

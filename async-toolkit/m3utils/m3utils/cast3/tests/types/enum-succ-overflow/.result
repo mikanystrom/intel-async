@@ -1,1 +1,1 @@
-FAIL enum-succ-overflow should-abort
+PASS enum-succ-overflow
