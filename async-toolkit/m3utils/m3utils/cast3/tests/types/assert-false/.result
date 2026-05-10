@@ -1,1 +1,1 @@
-FAIL assert-false build-error
+PASS assert-false

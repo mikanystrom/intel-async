@@ -1,1 +1,1 @@
-FAIL repl-nondet-no-match build-error
+FAIL repl-nondet-no-match should-abort

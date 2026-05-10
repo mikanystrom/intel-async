@@ -1,1 +1,1 @@
-FAIL enum-set-ops wrong-output
+PASS enum-set-ops
