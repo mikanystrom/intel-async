@@ -128,6 +128,34 @@
         (set! *chp3-var-repr-types*
               (cons (cons var-name tname) *chp3-var-repr-types*)))))
 
+;; Track set-typed variables for operator disambiguation.
+;; When + is applied to set-typed variables, it means union (|),
+;; not arithmetic addition.
+(define *chp3-set-typed-vars* '())
+
+(define (chp3-register-set-typed-var! var-name type-expr)
+  ;; Check if type-expr resolves to a set type (set-type ...)
+  ;; or a named type that is a set type.
+  (let ((is-set
+         (cond
+           ((and (pair? type-expr) (eq? (car type-expr) 'set-type)) #t)
+           (else
+            (let ((n (lower-resolve-type-name type-expr)))
+              (if n
+                  (let ((td (assoc n *cast3c-type-defs-table*)))
+                    (and td (pair? (cdr td)) (eq? (car (cdr td)) 'set-type)))
+                  #f))))))
+    (if is-set
+        (set! *chp3-set-typed-vars*
+              (cons var-name *chp3-set-typed-vars*)))))
+
+(define (chp3-is-set-expr? expr)
+  ;; Returns #t if expr is a set-typed variable reference.
+  (and (pair? expr) (eq? (car expr) 'id)
+       (let ((name (cadr expr)))
+         (memq (if (string? name) (string->symbol name) name)
+               *chp3-set-typed-vars*))))
+
 (define (chp3-lookup-var-repr-type var-expr)
   (if (and (pair? var-expr) (eq? (car var-expr) 'id))
       (let* ((sym (cadr var-expr))
@@ -399,14 +427,14 @@
      (list '& (chp3-lower-expr (cadr expr)) (chp3-lower-expr (caddr expr))))
     ((eq? (car expr) 'set-diff)
      (list '& (chp3-lower-expr (cadr expr))
-              (list '~ (chp3-lower-expr (caddr expr)))))
+              (list 'not (chp3-lower-expr (caddr expr)))))
     ((eq? (car expr) 'set-eq)
      (list '== (chp3-lower-expr (cadr expr)) (chp3-lower-expr (caddr expr))))
     ((eq? (car expr) 'set-ne)
      (list '!= (chp3-lower-expr (cadr expr)) (chp3-lower-expr (caddr expr))))
     ((eq? (car expr) 'set-subset)
      (list '== (list '& (chp3-lower-expr (cadr expr))
-                        (list '~ (chp3-lower-expr (caddr expr)))) 0))
+                        (list 'not (chp3-lower-expr (caddr expr)))) 0))
 
     ;; --- Set-literal → bitmask constant ---
     ((eq? (car expr) 'set-literal)
@@ -468,6 +496,20 @@
                        (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
                                (if (null? rest) acc
                                    (fold (cdr rest) (list '| acc (car rest))))))))))))
+
+    ;; --- Set operators: + * - on set-typed operands → | & (& ~) ---
+    ;; The parser uses + for union, * for intersect, - for diff.
+    ;; Detect by checking if either operand is a set-typed variable.
+    ((and (memq (car expr) '(+ * -))
+          (= (length expr) 3)
+          (or (chp3-is-set-expr? (cadr expr))
+              (chp3-is-set-expr? (caddr expr))))
+     (let ((a (chp3-lower-expr (cadr expr)))
+           (b (chp3-lower-expr (caddr expr))))
+       (case (car expr)
+         ((+) (list '| a b))
+         ((*) (list '& a b))
+         ((-) (list '& a (list 'not b))))))
 
     ;; --- cspc-native expressions: recurse into children ---
     ((memq (car expr) '(
@@ -638,12 +680,13 @@
          (else (list 'assign (chp3-lower-expr (cadr stmt))
                      (chp3-lower-expr (caddr stmt)))))))
 
-    ;; --- var1: track represents-type, convert type ---
+    ;; --- var1: track represents-type and set-type, convert type ---
     ((eq? (car stmt) 'var1)
      (let* ((decl (cadr stmt)) (id-node (cadr decl))
             (name-sym (cadr id-node)) (ty (caddr decl))
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-var-repr-type! name-sym ty)
+       (chp3-register-set-typed-var! name-sym ty)
        (list 'var1 (list 'decl1 id-node (convert-type-to-csp ty) init))))
 
     ;; --- Replicated selections ---
@@ -888,6 +931,7 @@
 ;; Alpha-renames shadowed variables, then lowers CHP-3 → cspc format.
 (define (chp3-lower sexp)
   (set! *chp3-var-repr-types* '())
+  (set! *chp3-set-typed-vars* '())
   (set! *alpha-rename-counter* 0)
   (chp3-lower-stmt (alpha-rename-block sexp '())))
 

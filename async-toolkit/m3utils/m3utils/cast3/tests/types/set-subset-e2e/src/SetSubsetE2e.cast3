@@ -8,13 +8,13 @@ end SetSubsetE2e.
 module SetSubsetE2e;
   reveal T = process
     chp {
-      ghost var a : colorset;
-      ghost var b : colorset;
+      var a : colorset;
+      var b : colorset;
       begin
-        ghost a := set of color { color.red };
-        ghost b := set of color { color.red, color.green };
+        a := set of color { color.red };
+        b := set of color { color.red, color.green };
         [ a <= b -> print(1) [] else -> print(0) ];
-        ghost a := set of color { color.red, color.blue };
+        a := set of color { color.red, color.blue };
         [ a <= b -> print(1) [] else -> print(0) ]
       end
     }

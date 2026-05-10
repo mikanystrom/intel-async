@@ -8,13 +8,13 @@ end SetUnionE2e.
 module SetUnionE2e;
   reveal T = process
     chp {
-      ghost var a : colorset;
-      ghost var b : colorset;
-      ghost var c : colorset;
+      var a : colorset;
+      var b : colorset;
+      var c : colorset;
       begin
-        ghost a := set of color { color.red };
-        ghost b := set of color { color.blue };
-        ghost c := a + b;
+        a := set of color { color.red };
+        b := set of color { color.blue };
+        c := a + b;
         [ color.red in c -> print(1) [] else -> print(0) ];
         [ color.green in c -> print(1) [] else -> print(0) ];
         [ color.blue in c -> print(1) [] else -> print(0) ]

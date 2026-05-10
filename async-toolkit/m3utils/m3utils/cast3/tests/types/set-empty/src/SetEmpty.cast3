@@ -8,11 +8,11 @@ end SetEmpty.
 module SetEmpty;
   reveal T = process
     chp {
-      ghost var s : colorset;
-      ghost var t : colorset;
+      var s : colorset;
+      var t : colorset;
       begin
-        ghost s := set of color { color.red };
-        ghost t := s - s;
+        s := set of color { color.red };
+        t := s - s;
         [ color.red in t -> print(1) [] else -> print(0) ];
         [ color.green in t -> print(1) [] else -> print(0) ]
       end

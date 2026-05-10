@@ -8,13 +8,13 @@ end SetDiffE2e.
 module SetDiffE2e;
   reveal T = process
     chp {
-      ghost var all : colorset;
-      ghost var mid : colorset;
-      ghost var c : colorset;
+      var all : colorset;
+      var mid : colorset;
+      var c : colorset;
       begin
-        ghost all := set of color { color.red, color.green, color.blue };
-        ghost mid := set of color { color.green };
-        ghost c := all - mid;
+        all := set of color { color.red, color.green, color.blue };
+        mid := set of color { color.green };
+        c := all - mid;
         [ color.red in c -> print(1) [] else -> print(0) ];
         [ color.green in c -> print(1) [] else -> print(0) ];
         [ color.blue in c -> print(1) [] else -> print(0) ]

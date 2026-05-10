@@ -8,9 +8,9 @@ end SetLiteralE2e.
 module SetLiteralE2e;
   reveal T = process
     chp {
-      ghost var s : colorset;
+      var s : colorset;
       begin
-        ghost s := set of color { color.red, color.blue };
+        s := set of color { color.red, color.blue };
         [ color.red in s -> print(1) [] else -> print(0) ];
         [ color.green in s -> print(1) [] else -> print(0) ];
         [ color.blue in s -> print(1) [] else -> print(0) ]

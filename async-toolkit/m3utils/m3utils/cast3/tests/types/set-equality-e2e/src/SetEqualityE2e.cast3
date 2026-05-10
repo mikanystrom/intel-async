@@ -8,13 +8,13 @@ end SetEqualityE2e.
 module SetEqualityE2e;
   reveal T = process
     chp {
-      ghost var a : colorset;
-      ghost var b : colorset;
+      var a : colorset;
+      var b : colorset;
       begin
-        ghost a := set of color { color.red, color.blue };
-        ghost b := set of color { color.blue, color.red };
+        a := set of color { color.red, color.blue };
+        b := set of color { color.blue, color.red };
         [ a = b -> print(1) [] else -> print(0) ];
-        ghost b := set of color { color.red };
+        b := set of color { color.red };
         [ a = b -> print(1) [] else -> print(0) ]
       end
     }
