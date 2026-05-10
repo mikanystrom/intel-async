@@ -266,6 +266,51 @@ the unexpected value, and the full context.  The fix is obvious.
 \end{itemize}
 
 %% ============================================================
+\section{No Parallel Data Structures}
+
+There is ONE symbol table, ONE type system, ONE environment
+model.  If you need information about a variable (its type,
+whether it is set-typed, its encoding), \textbf{look it up in
+the existing infrastructure.}  If the information is not there,
+\textbf{add it to the existing infrastructure} --- do not
+create a parallel copy.
+
+\subsection{Wrong: shadow global list}
+
+\begin{lstlisting}
+(define *my-special-vars* '())
+
+(define (register-my-var! name)
+  (set! *my-special-vars* (cons name *my-special-vars*)))
+
+(define (is-my-var? expr)
+  (memq (cadr expr) *my-special-vars*))
+\end{lstlisting}
+
+This is a global list with no scoping.  If a variable is
+shadowed in an inner block with a different type, this list
+is wrong.  It will also be stale after alpha-renaming.
+
+\subsection{Right: use the declaration}
+
+The type of a variable is on its \fn{var1} declaration node.
+When the lowering pass needs to know the type of a variable,
+it looks at the declaration --- which is in the AST, in scope,
+and always correct.
+
+\subsection{The rule}
+
+\textbf{Never create a global list or table that tracks
+per-variable or per-name properties.}  Variables have
+declarations.  Declarations have types.  Types are in the
+AST and the symbol table.  Use them.
+
+If you find yourself writing \fn{(define *my-table* '())} and
+\fn{(set! *my-table* (cons ...))} to track something about
+variables, you are doing it wrong.  The information you need
+is already in the declaration or the symbol table.
+
+%% ============================================================
 \section{Document Invariants}
 
 Code without documented invariants is unmaintainable.  When
