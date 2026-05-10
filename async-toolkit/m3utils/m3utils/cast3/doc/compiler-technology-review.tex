@@ -1,0 +1,608 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\small, frame=none, xleftmargin=1em}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+\newcommand{\rating}[1]{\textbf{#1}}
+
+\title{Compiler Technology Review\\[6pt]
+       \large CAST-3 / CHP-3 Implementation vs.\ Standard Practice}
+\author{Agent B (automated review)}
+\date{May 10, 2026}
+
+\begin{document}
+\maketitle
+
+This review evaluates the CAST-3/CHP-3 compiler and interpreter
+implementation against standard compiler technology as described
+in Aho et al.\ \cite{dragon} (Dragon Book), Appel \cite{appel}
+(Modern Compiler Implementation), Abelson \& Sussman \cite{sicp}
+(SICP), Cooper \& Torczon \cite{cooper} (Engineering a Compiler),
+Muchnick \cite{muchnick} (Advanced Compiler Design), Wirth
+\cite{wirth} (Compiler Construction), and Cardelli \& Wegner
+\cite{cardelli} (On Understanding Types).
+
+The implementation spans 13 source files totaling approximately
+12,000 lines of Scheme.
+
+% ==================================================================
+\section{Symbol Table / Environment}
+% ==================================================================
+
+\textbf{Standard:} Hierarchical symbol table with scope chains
+\cite[Section~3.2]{sicp}, \cite[Section~2.7]{dragon}.  Each scope
+level is a frame; lookup walks the chain from innermost to outermost.
+This is the universal mechanism for lexically scoped languages.
+Aho et al.\ devote Section~2.7 specifically to symbol tables,
+emphasizing that ``a single data structure serves as the
+repository'' for all identifier information throughout the compiler.
+Cooper \& Torczon \cite[Chapter~5]{cooper} describe how the symbol
+table connects every phase: ``the symbol table holds information
+computed in one phase and used in another.''
+
+The reason for a \emph{single} symbol table is to avoid
+inconsistency: if type information is stored in two places, it
+can diverge.  This is exactly what happens in this implementation.
+
+\textbf{Implementation:}  The \emph{elaborator} (elaborate.scm,
+elab-resolve.scm) correctly uses a hierarchical environment with
+\fn{make-env}, \fn{env-bind!}, \fn{env-lookup} that walk a scope
+chain.  This follows SICP Section~3.2 faithfully:
+environments are sequences of frames, each frame is a table of
+bindings, and lookup proceeds outward.
+
+The \emph{compiler driver} (cast3c-driver.scm) and
+\emph{lowering pass} (cast3c-lower.scm) do NOT use the
+environment.  Instead, they maintain 5+ global alist/hash-table
+registries (\fn{*cast3c-type-widths*}, \fn{*cast3c-type-defs-table*},
+\fn{*cast3c-enum-types*}, \fn{*cast3c-record-types*},
+\fn{*chp3-var-repr-types*}) that are populated by walking the AST
+and looked up by string-keyed \fn{assoc}.
+
+This creates a \textbf{parallel symbol table} outside the
+environment chain.  The elaborator resolves names correctly via
+the environment; then the driver re-extracts the same information
+into flat globals.  This duplication violates the single-source-of-truth
+principle that Aho et al.\ \cite[Section~2.7]{dragon} identify as
+essential: the symbol table is ``a single repository for all
+identifier-related information.''
+
+As a reference implementation, the CM3 compiler
+itself uses a unified symbol table (the \fn{Scope.T} structure in
+\fn{m3front}) that serves all phases from parsing through code
+generation.  GCC similarly uses a single chain of \fn{DECL} nodes
+accessible to all passes.
+
+\rating{Rating: ADEQUATE} (elaborator), \rating{POOR} (driver).
+
+\textbf{Findings:}
+\begin{itemize}[nosep]
+\item \file{cast3c-records.scm}: 5 global alist registries,
+  none scoped.
+\item \file{cast3c-lower.scm} line 107: \fn{*chp3-var-repr-types*}
+  is a flat global list, not scoped to the current process.
+\item \file{cast3c-records.scm} line 459: \fn{*chp3-var-repr-types*}
+  is redefined (duplicate of lower.scm line 107).
+\item \file{cast3c-driver.scm}: \fn{*the-func-tbl*} persists
+  across compilation units (risk of cross-contamination).
+\end{itemize}
+
+% ==================================================================
+\section{Type Checking}
+% ==================================================================
+
+\textbf{Standard:} Types are properties of declarations, stored
+in the symbol table \cite[Section~6.3]{dragon}.  There is ONE type
+representation throughout the compiler.  Aho et al.\ describe type
+expressions as trees built from basic types and constructors
+\cite[Section~6.3.1]{dragon}; the same trees are used in checking,
+inference, and code generation.  Appel \cite[Chapter~5]{appel}
+presents type-checking as an operation on a \emph{single} type
+representation stored in the symbol table, not as a translation
+between representations.
+
+Cardelli \& Wegner \cite{cardelli} formalize this principle:
+``A type system assigns types to computations''---types are
+properties of the program, not artifacts of a particular pass.
+When multiple representations exist, the type system is no longer
+a coherent whole; it becomes a collection of ad-hoc translations
+that can lose information or introduce inconsistencies.
+
+The danger of multiple type representations is well-documented:
+Muchnick \cite[Chapter~4]{muchnick} warns that type information
+must be ``preserved consistently'' across all compiler phases,
+and that re-deriving or re-encoding types is a source of subtle
+bugs that escape testing.
+
+\textbf{Implementation:}  Types exist in \textbf{4+ representations}:
+\begin{enumerate}[nosep]
+\item Parser output: \fn{(nat-sugar-type 8)}, \fn{(bits-type 32)},
+  \fn{(enum-type "V1" ...)}
+\item Elaborator internal: \fn{(integer \#f \#f 32 ())}
+\item cspc internal: \fn{(integer \#f \#f 32 (0 4294967295))}
+  with intervals
+\item Lowering: bare integers, \fn{call-intrinsic} nodes
+\end{enumerate}
+
+The elaborator uses a unified representation (2), but the cspc
+pipeline expects a slightly different format (3).
+\file{cast3-to-csp.scm} exists solely to translate between them.
+\file{setup.scm} contains 35+ lines of type-predicate overrides
+(lines 73--163) to bridge the mismatch.
+
+As a counterexample, the OCaml compiler uses a single type
+representation (\fn{type\_expr} in \fn{Types.ml}) from inference
+through code generation.  SML/NJ does the same: its \fn{Types}
+module defines one type datatype used uniformly.  CM3's
+\fn{m3front} uses a single \fn{Type.T} hierarchy throughout.
+
+\rating{Rating: POOR.}  Multiple representations with translation
+layers is the hallmark of incremental accretion, not design.
+
+\textbf{Findings:}
+\begin{itemize}[nosep]
+\item \file{setup.scm} lines 73--87: overrides \fn{array-type?},
+  \fn{boolean-type?}, etc.\ because elaborator and cspc disagree
+  on type tag symbols.
+\item \file{cast3-to-csp.scm}: 200-line translation layer that
+  should not exist.
+\item \file{cast3c-records.scm}: type widths cached in 3 places
+  (\fn{*cast3c-type-widths*}, computed on demand, passed as
+  parameter).
+\item \file{codegen-m3.scm} line 4114: \fn{type-tag=?} uses
+  \fn{string=?} because symbol comparison fails --- symptom of
+  multiple symbol sources.
+\end{itemize}
+
+% ==================================================================
+\section{Name Resolution}
+% ==================================================================
+
+\textbf{Standard:} Traverse scope chains to resolve identifiers.
+Qualified names resolve through module interfaces
+\cite[Section~2.7]{dragon}.  Wirth \cite[Chapter~10]{wirth}
+describes name resolution in block-structured languages as a
+stack of scopes, each searched in order; his treatment of Oberon's
+qualified identifiers (module-dot-name) is directly applicable to
+CAST-3's \fn{Intf.Name} syntax.
+
+Cooper \& Torczon \cite[Section~5.3]{cooper} formalize this as
+the ``most-closely nested'' rule: each use of a name resolves to
+the declaration in the innermost enclosing scope.  Correct
+implementation of this rule is what prevents accidental capture
+of names from outer scopes.
+
+\textbf{Implementation:}  The elaborator correctly resolves names
+via environment chains.  Qualified references
+(\fn{MipsTypes.word}) resolve through interface records stored in
+the environment.  Generic instantiation creates new env frames
+with parameter bindings.
+
+The driver's name resolution is \textbf{ad-hoc}: string-keyed
+\fn{assoc} on global alists.  No scope chain.  This means the
+driver cannot distinguish between identically named variables in
+different scopes---it relies on alpha-renaming having already
+eliminated all shadowing.
+
+\rating{Rating: GOOD} (elaborator), \rating{POOR} (driver).
+
+% ==================================================================
+\section{Intermediate Representation}
+% ==================================================================
+
+\textbf{Standard:} Well-defined IR with documented invariants
+\cite[Chapter~6]{dragon}.  Each pass has clear input/output
+contracts.  Cooper \& Torczon \cite[Chapter~4]{cooper} describe
+the IR as the ``definitive representation'' of the program: it
+must be precisely specified so that passes can be developed,
+tested, and verified independently.
+
+Appel \cite[Chapter~7]{appel} emphasizes that tree-based IRs
+(which S-expressions are) need well-defined node types with
+documented invariants.  Without invariants, each pass must
+defensively handle every possible input shape, leading to
+combinatorial complexity.
+
+The S-expression approach is used by several production Scheme
+compilers.  Chez Scheme's nanopass framework
+%% (* UNVERIFIED *) Section references for Chez nanopass not verified
+decomposes compilation into many small passes, each with a
+precisely defined input and output language.  The key difference
+from this implementation is that nanopass \emph{defines} its
+languages formally; here, the S-expression schema is documented
+but pass-level contracts are not.
+
+\textbf{Implementation:}  The IR is S-expressions.  The schema
+is documented in \file{contracts/sexp-schema.md}.  However,
+pass contracts are \textbf{not documented}.  It is unclear what
+guarantees each pass makes about the IR.
+
+The lowering pass (\file{cast3c-lower.scm}) transforms 30+
+node types but has no comment stating what the output invariant
+is.  The only way to know is to read every case.
+
+\rating{Rating: ADEQUATE.}  S-expressions are a reasonable IR
+(cf.\ Scheme compilers like Chez), but the lack of documented
+invariants per pass is a liability.
+
+% ==================================================================
+\section{Lowering / Desugaring}
+% ==================================================================
+
+\textbf{Standard:} Syntactic sugar is eliminated early, in one
+place.  Each construct has ONE canonical form
+\cite[Section~2.3]{dragon}.  Cooper \& Torczon
+\cite[Section~4.2]{cooper} call this ``lowering'': translating
+from the source-level AST to a simpler IR.  The key principle
+is that each desugaring happens \emph{once}, at a well-defined
+point in the pipeline, so that downstream passes see only
+canonical forms.
+
+Appel \cite[Chapter~7]{appel} describes the translation from
+AST to IR trees as a single pass; further lowering (e.g.,
+linearization) is a separate, later pass.  Each boundary is
+defined by the IR language at that point.
+
+LLVM exemplifies this clearly: Clang lowers C++ to LLVM~IR in
+one step; LLVM~IR has a fixed set of operations; optimization
+passes transform LLVM~IR to LLVM~IR; then instruction selection
+lowers to target-specific MachineInstr.  There are exactly 3
+representation boundaries, each documented.
+
+\textbf{Implementation:}  Desugaring is spread across multiple
+passes:
+\begin{itemize}[nosep]
+\item Parser: \fn{post-inc} $\to$ \fn{assign}, \fn{simple-if}
+  adds else clause
+\item Elaborator: \fn{named-type} $\to$ concrete type
+\item Lowering: \fn{set-literal} $\to$ bitmask, \fn{b2i} $\to$
+  identity, \fn{rep} $\to$ table lookup, \fn{do} restructuring
+\item cspc: \fn{do} $\to$ \fn{while}, \fn{if} $\to$ \fn{local-if}
+\end{itemize}
+
+This 4-stage lowering means a single construct may be transformed
+3--4 times.  For example, \fn{post-inc} is desugared by the
+parser, then the result is lowered by the lowering pass, then
+converted by cspc.
+
+The risk is that intermediate forms exist that no pass ``owns'':
+a partially-lowered construct that the elaborator has touched but
+the lowering pass has not yet reached.  Muchnick
+\cite[Chapter~4]{muchnick} notes that undefined intermediate
+states are a leading cause of compiler bugs, because they create
+implicit contracts between passes that are never checked.
+
+\rating{Rating: ADEQUATE.}  Multi-stage lowering is common in
+real compilers, but the lack of clear stage boundaries makes it
+hard to reason about correctness.
+
+% ==================================================================
+\section{Code Generation}
+% ==================================================================
+
+\textbf{Standard:} Codegen walks the IR and emits target code.
+It does NOT make semantic decisions \cite[Chapter~8]{dragon}.
+Cooper \& Torczon \cite[Chapter~11]{cooper} describe instruction
+selection as a mapping from IR operations to target instructions;
+the mapping should depend only on the IR node type and operand
+types, not on re-analyzing source-level semantics.
+
+Appel \cite[Chapter~9]{appel} describes code generation as
+translating from the canonical IR to assembly.  The IR carries
+all needed type and width information; codegen does not consult
+the symbol table.
+
+The reason for this separation is testability: if codegen makes
+no semantic decisions, it can be tested by feeding it IR trees
+directly, without a front end.  When codegen re-derives semantic
+information, testing requires the full pipeline, and bugs can
+lurk in the re-derivation logic.
+
+\textbf{Implementation:}  \file{codegen-m3.scm} re-derives type
+information during code generation.  The \fn{m3-gen-type-module}
+function (lines 4095--4500) dispatches on type tags, looks up
+global registries (\fn{*cast3c-record-types*}), and makes
+decisions about encoding widths.
+
+This is type-directed code generation, which is acceptable, but
+the codegen accesses the same global registries that the
+elaborator populated --- violating phase separation.
+
+GCC's codegen, by contrast, operates on RTL (Register Transfer
+Language) nodes that carry all needed type information as
+attributes; it does not consult the AST or symbol table.  LLVM's
+backends similarly operate on MachineInstr nodes annotated with
+types and sizes.
+
+\rating{Rating: ADEQUATE.}
+
+\textbf{Findings:}
+\begin{itemize}[nosep]
+\item \file{codegen-m3.scm} line 4128: calls
+  \fn{cast3c-ceiling-log2} (defined in driver, not codegen).
+\item \file{codegen-m3.scm} line 4141: calls
+  \fn{cast3c-resolve-type-width} (defined in records.scm).
+\item Forward declarations added as workaround (lines 4091--4120).
+\end{itemize}
+
+% ==================================================================
+\section{Scoping}
+% ==================================================================
+
+\textbf{Standard:} Lexical scoping with nested frames
+\cite[Section~3.2]{sicp}.  Shadowing is well-defined: an inner
+binding for name~$x$ hides any outer binding of the same name.
+The environment model of evaluation (SICP Section~3.2) makes this
+precise: each procedure application creates a new frame;
+lookup in the new frame shadows the enclosing frame.
+
+Alpha-renaming (also called alpha-conversion) is a standard
+technique from the lambda calculus \cite[Section~1.1.5]{sicp}
+for eliminating shadowing.  Appel \cite[Chapter~6]{appel}
+describes this in the context of compiling to a flat namespace:
+each binding is given a unique name, making scope explicit in
+the names themselves.  The key property is that alpha-renaming
+must be performed in a \emph{single, well-defined pass}, not
+incrementally or lazily.
+
+\textbf{Implementation:}  The elaborator's environment correctly
+implements lexical scoping.  The lowering pass adds an
+\textbf{alpha-renaming} pass (\fn{alpha-rename-block}, lines
+808--893 of cast3c-lower.scm) to handle shadowed variables
+because cspc has flat variable scopes.
+
+Alpha-renaming uses a \textbf{global counter}
+(\fn{*alpha-rename-counter*}) and is 88 lines --- a code smell
+per the coding practices (40-line limit).
+
+The alpha-renaming approach is sound but the implementation is
+fragile: it relies on global mutable state.  A cleaner approach,
+per Appel \cite[Chapter~6]{appel}, is to thread a fresh-name
+supply through the renaming pass as a parameter, not as a
+global variable.  This eliminates the risk of counter collisions
+when multiple compilation units are processed.
+
+\rating{Rating: ADEQUATE.}
+
+% ==================================================================
+\section{Error Handling}
+% ==================================================================
+
+\textbf{Standard:} Errors detected at earliest point with source
+location \cite[Section~4.1]{dragon}.  Aho et al.\ describe error
+handling as a first-class concern: ``a good compiler should assist
+in identifying and locating errors.''  Cooper \& Torczon
+\cite[Section~1.3]{cooper} identify four requirements for error
+messages: (1)~accurate source location, (2)~meaningful description,
+(3)~recovery that does not cascade, and (4)~consistent behavior
+(all errors treated the same way).
+
+Wirth \cite[Chapter~11]{wirth} takes the strongest position:
+in a block-structured language compiler, every error should be
+reported with its line number and a clear description.
+``Continuation after error'' (printing a warning and proceeding
+with a default) is acceptable only in non-critical situations
+like style warnings---never for semantic errors that affect
+correctness.
+
+The CM3 compiler exemplifies good practice: every error includes
+the source file, line number, and a description; semantic errors
+are fatal; warnings are clearly distinguished and never suppress
+errors.
+
+\textbf{Implementation:}  Mixed quality.
+\begin{itemize}[nosep]
+\item \textbf{Good:} \file{elab-typecheck.scm} --- fatal errors
+  with context (module name, type names, port names).
+\item \textbf{Poor:} \file{cast3c-lower.scm} --- bare
+  \fn{(error "...")} with no source location or context.
+\item \textbf{Broken:} \file{cast3c-records.scm} line 375:
+  warning message printed but compilation continues with
+  assumption (32-bit default width).  This is exactly the
+  ``continuation after error'' anti-pattern: the compiler
+  silently invents a type width, producing code that may be
+  wrong.
+\item \textbf{Broken:} \file{elab-const.scm} line 42: returns 0
+  after reporting error --- mixed error semantics.  This
+  violates CAST-3's own design principle that ``semantic errors
+  are fatal'' (CLAUDE.md rule~10).
+\end{itemize}
+
+\rating{Rating: POOR.}
+
+% ==================================================================
+\section{Separation of Concerns}
+% ==================================================================
+
+\textbf{Standard:} Clear phases with minimal coupling
+\cite[Section~1.2]{dragon}.  The canonical compiler structure
+(Dragon Book Figure~1.6) has phases communicating through
+well-defined interfaces: the lexer produces tokens, the parser
+produces an AST, semantic analysis annotates the AST (or produces
+a new IR), optimization transforms the IR, and codegen emits
+target code.
+
+Cooper \& Torczon \cite[Section~1.3]{cooper} emphasize that phase
+separation enables independent development and testing: ``each
+phase can be debugged in isolation.''  When phases share mutable
+global state, this property is lost---a bug in any phase can
+corrupt state that another phase reads, producing errors that are
+extremely difficult to localize.
+
+Muchnick \cite[Chapter~1]{muchnick} describes the same principle
+at the level of intermediate representations: each phase defines
+its input and output IR, and coupling between phases is limited
+to these IR boundaries.
+
+\textbf{Implementation:}  Phases are present but \textbf{coupled
+through global mutable state}.  The elaborator populates
+environment chains; then the driver re-extracts type information
+into global alists; then the lowering pass reads those alists;
+then codegen reads them again.
+
+\file{setup.scm} is the coupling hub: it loads all modules,
+overrides type predicates, and initializes 20+ globals.
+This is the opposite of phase separation: it is a single file
+that reaches into every phase and wires them together through
+shared mutable state.
+
+\rating{Rating: POOR.}
+
+% ==================================================================
+\section{Data Abstraction}
+% ==================================================================
+
+\textbf{Standard:} Constructors and selectors define the
+abstraction barrier \cite[Section~2.1]{sicp}.  SICP devotes
+Chapter~2 to this principle: data should be manipulated only
+through its constructors and selectors, never through knowledge
+of its representation.  The justification is modularity: if the
+representation changes, only the constructors and selectors need
+to change, not the hundreds of call sites.
+
+Cardelli \& Wegner \cite{cardelli} formalize this as
+\emph{representation independence}: ``A value of an abstract
+type can be observed only through the operations of its type.''
+Bare \fn{car}/\fn{cdr} access on S-expression AST nodes violates
+this principle because it exposes the positional encoding of
+fields to every use site.
+
+Wirth \cite[Chapter~4]{wirth} makes the same point in the
+context of compiler data structures: AST nodes should be
+accessed through named fields (records in Modula/Oberon, structs
+in C), not positional access.  This is why ML compilers use
+pattern matching on algebraic datatypes rather than positional
+list access: the names document the structure and the compiler
+checks exhaustiveness.
+
+\textbf{Implementation:}  Three levels of quality:
+\begin{itemize}[nosep]
+\item \textbf{Good:} \file{cast3c-topology.scm} --- 50+
+  accessors, no bare \fn{car}/\fn{cdr}.  Record constructors and
+  destructors.
+\item \textbf{Good:} \file{cast3-to-csp.scm} --- 20+ accessors,
+  clean abstraction.
+\item \textbf{Poor:} \file{cast3c-lower.scm} --- heavy bare
+  \fn{car}/\fn{cdr}/\fn{caddr}/\fn{cadddr} on structured
+  expressions (lines 55--64, 78--85, 99--103, 268--289, 339--350).
+\item \textbf{Poor:} \file{cast3c-records.scm} --- bare
+  \fn{car}/\fn{cdr} on record layouts and enum tables.
+\end{itemize}
+
+\fn{cast3-accessors.scm} provides a shared accessor module, but
+not all downstream code uses it.
+
+\rating{Rating: ADEQUATE} (improving).
+
+% ==================================================================
+\section{Top 5 Architectural Issues}
+% ==================================================================
+
+Ranked by severity (impact $\times$ breadth):
+
+\begin{enumerate}
+
+\item \textbf{Type representation proliferation.}
+  4+ representations of the same type information, translated
+  between formats at 3 boundaries (parser$\to$elaborator,
+  elaborator$\to$cspc, cspc$\to$codegen).
+  \file{cast3-to-csp.scm} (200 lines) and \file{setup.scm}
+  overrides (35+ lines) exist solely to bridge the gap.
+  Standard practice is one type representation used throughout
+  \cite[Section~6.3]{dragon}, \cite{cardelli}.
+  OCaml, SML/NJ, and CM3 all use a single type representation
+  from elaboration through code generation.
+  \emph{Fix: unify elaborator and cspc type formats.}
+
+\item \textbf{Parallel data structures for type info.}
+  5 global alist registries in \file{cast3c-records.scm}
+  duplicate information that the elaborator's environment already
+  contains.  The driver re-extracts types from the flat-design
+  sexp instead of querying the elaborator's environment.
+  The symbol table should be the single repository for all
+  identifier information \cite[Section~2.7]{dragon},
+  \cite[Chapter~5]{cooper}.
+  \emph{Fix: pass the elaborator's env to the compiler, not a
+  flat sexp.}
+
+\item \textbf{Global mutable state tangle.}
+  30+ global mutable variables across 5 files, with unclear
+  ownership, scattered initialization, and no documentation of
+  lifecycle or invariants.  State persists across compilation
+  units without clear reset boundaries.
+  Phase separation requires that phases communicate through
+  well-defined interfaces, not shared mutable state
+  \cite[Section~1.2]{dragon}, \cite[Chapter~1]{muchnick}.
+  \emph{Fix: encapsulate state in objects or parameter-passing;
+  document lifecycle.}
+
+\item \textbf{Bare car/cdr on structured nodes.}
+  \file{cast3c-lower.scm} and \file{cast3c-records.scm} access
+  AST nodes through positional \fn{car}/\fn{cdr} instead of
+  named accessors.  This violates the abstraction barrier
+  \cite[Section~2.1]{sicp}, \cite{cardelli} and
+  makes the code fragile to representation changes.
+  \emph{Fix: use \file{cast3-accessors.scm} everywhere.}
+
+\item \textbf{Error handling inconsistency.}
+  Some passes use fatal errors with context (elaborator).  Others
+  use bare \fn{error} without context (lowering).  Others print
+  warnings and continue with defaults (records).  One returns 0
+  after error (elab-const).
+  Errors must be reported with source location and consistent
+  severity \cite[Section~4.1]{dragon}, \cite[Section~1.3]{cooper}.
+  \emph{Fix: establish one error protocol; all errors fatal with
+  context; no silent fallbacks.}
+
+\end{enumerate}
+
+% ==================================================================
+\newpage
+\begin{thebibliography}{99}
+
+\bibitem{dragon}
+  Alfred~V. Aho, Monica~S. Lam, Ravi Sethi, and Jeffrey~D. Ullman.
+  \emph{Compilers: Principles, Techniques, and Tools}.
+  2nd edition, Pearson/Addison-Wesley, 2007.
+
+\bibitem{appel}
+  Andrew~W. Appel.
+  \emph{Modern Compiler Implementation in ML}.
+  Cambridge University Press, 1998.
+  %% Also published as "...in Java" and "...in C" editions.
+
+\bibitem{sicp}
+  Harold Abelson and Gerald~Jay Sussman, with Julie Sussman.
+  \emph{Structure and Interpretation of Computer Programs}.
+  2nd edition, MIT Press, 1996.
+
+\bibitem{cooper}
+  Keith~D. Cooper and Linda Torczon.
+  \emph{Engineering a Compiler}.
+  3rd edition, Morgan Kaufmann, 2022.
+
+\bibitem{muchnick}
+  Steven~S. Muchnick.
+  \emph{Advanced Compiler Design and Implementation}.
+  Morgan Kaufmann, 1997.
+
+\bibitem{wirth}
+  Niklaus Wirth.
+  \emph{Compiler Construction}.
+  Addison-Wesley, 1996.
+
+\bibitem{cardelli}
+  Luca Cardelli and Peter Wegner.
+  ``On Understanding Types, Data Abstraction, and Polymorphism.''
+  \emph{Computing Surveys}, 17(4):471--523, December 1985.
+
+\end{thebibliography}
+
+\end{document}
