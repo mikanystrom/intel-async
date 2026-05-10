@@ -4,19 +4,6 @@
 ; elab-util.scm — Import resolution, file search, name helpers
 ; Depends on: types.scm, env.scm
 
-;; Coerce a name (string or symbol) to a string.
-;; The parser emits symbols for identifiers; some downstream code
-;; needs strings for string-append, env keys, file paths, etc.
-(define (as-string x)
-  (cond ((string? x) x)
-        ((symbol? x) (symbol->string x))
-        ;; Handle AST nodes: (id sym), (member-access base field), etc.
-        ((and (pair? x) (eq? (car x) 'id))
-         (as-string (cadr x)))
-        ((and (pair? x) (eq? (car x) 'member-access))
-         (string-append (as-string (cadr x)) "." (as-string (caddr x))))
-        (else (error "as-string: expected string or symbol" x))))
-
 
 ;; ===================================================================
 ;; Multi-file import resolution
@@ -303,12 +290,12 @@
                (let ((tag (car decl)))
                  (cond
                   ((eq? tag 'generic-interface)
-                   (let ((dname (as-string (cadr decl))))
+                   (let ((dname (symbol->string (cadr decl))))
                      (env-bind! global-env
                                 (string-append "generic-interface:" dname) decl)
                      (env-bind! global-env dname decl)))
                   ((eq? tag 'generic-module)
-                   (let ((dname (as-string (cadr decl))))
+                   (let ((dname (symbol->string (cadr decl))))
                      (env-bind! global-env
                                 (string-append "generic-module:" dname) decl)
                      (env-bind! global-env dname decl)))
@@ -318,7 +305,7 @@
                         (pair? (cddr decl))
                         (pair? (caddr decl))
                         (eq? (car (caddr decl)) 'params))
-                   (let* ((name (as-string (cadr decl)))
+                   (let* ((name (symbol->string (cadr decl)))
                           (gen-tag (if (eq? tag 'interface)
                                        'generic-interface
                                        'generic-module))
@@ -373,10 +360,10 @@
                (case (car decl)
                  ((interface)
                   (let ((ir (build-interface-record decl global-env)))
-                    (env-bind! global-env (as-string (cadr decl)) ir)
+                    (env-bind! global-env (sexp-name (cadr decl)) ir)
                     (env-import! global-env ir)))
                  ((module)
-                  (let ((mod-name (as-string (cadr decl))))
+                  (let ((mod-name (sexp-name (cadr decl))))
                     (*elab-module-cache* 'add-entry! mod-name decl)))
                  (else #f))))
          (cdr file-sexp)))))
@@ -393,14 +380,14 @@
           (let ((a (car raws)))
             (if (and (pair? a) (eq? (car a) 'named-arg))
                 ;; Named: find the formal by name
-                (let ((arg-name (as-string (cadr a)))
+                (let ((arg-name (symbol->string (cadr a)))
                       (arg-val (eval-const (caddr a) env)))
                   (let find ((fs formals) (i 0))
                     (if (null? fs)
                         (elab-error (string-append
                          "named argument: no parameter named '"
                          arg-name "'"))
-                        (if (string=? (as-string (cadr (car fs))) arg-name)
+                        (if (string=? (symbol->string (cadr (car fs))) arg-name)
                             (vector-set! result i arg-val)
                             (find (cdr fs) (+ i 1)))))
                   (loop (cdr raws) pos))
@@ -460,7 +447,7 @@
           ;; Check: duplicate parameter names in generic definition
           (let dup-loop ((fs formals) (seen '()))
             (if (pair? fs)
-                (let ((pname (as-string (cadr (car fs)))))
+                (let ((pname (symbol->string (cadr (car fs)))))
                   (if (member pname seen)
                       (elab-error (string-append
                        "Semantic error: duplicate parameter name '"
@@ -476,7 +463,7 @@
                 (for-each
                  (lambda (formal actual)
                    (if actual
-                       (let ((name (as-string (cadr formal))))
+                       (let ((name (symbol->string (cadr formal))))
                          (env-bind! subst-env name actual))))
                  bound-formals evaled-actuals)
                 (let* ((body (cdddr generic))
@@ -493,7 +480,7 @@
                  (lambda (formal actual)
                    (if actual
                        (let ((kind (car formal))
-                             (name (as-string (cadr formal))))
+                             (name (symbol->string (cadr formal))))
                          (case kind
                            ((param-interface)
                             ;; Check: value where interface expected
@@ -508,7 +495,8 @@
                                           (if (string? actual) actual
                                               (if (and (pair? actual)
                                                        (eq? (car actual) 'id))
-                                                  (as-string (cadr actual)) "")))))
+                                                  (let ((n (cadr actual)))
+                                                    (if (symbol? n) (symbol->string n) n)) "")))))
                                   (if (and ir (interface-record? ir))
                                       (env-import! subst-env ir name)
                                       (env-bind! subst-env name actual)))))
@@ -533,7 +521,7 @@
                          (let loop ((fs formals) (as evaled-actuals) (acc '()))
                            (if (null? fs) (reverse acc)
                                (loop (cdr fs) (cdr as)
-                                     (cons (cons (as-string (cadr (car fs))) (car as))
+                                     (cons (cons (symbol->string (cadr (car fs))) (car as))
                                            acc))))))
                     (set! *elab-generic-instances*
                           (cons (list gen-name inst-name param-alist)
@@ -569,7 +557,7 @@
    ((and (pair? x) (eq? (car x) 'member-access))
     (sexp-name (cadr x)))
    ((and (pair? x) (memq (car x) '(named-type qualified-type qualified instantiated inst-qualified)))
-    (as-string (cadr x)))
+    (let ((n (cadr x))) (if (symbol? n) (symbol->string n) n)))
    (else (if (symbol? x) (symbol->string x) ""))))
 
 (define (qname-base-name qname)
@@ -581,6 +569,6 @@
    ((and (pair? qname) (eq? (car qname) 'member-access)) (sexp-name (cadr qname)))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
-    (as-string (cadr qname)))
+    (let ((n (cadr qname))) (if (symbol? n) (symbol->string n) n)))
    (else (if (string? qname) qname ""))))
 

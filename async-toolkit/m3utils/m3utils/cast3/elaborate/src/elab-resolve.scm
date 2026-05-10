@@ -123,7 +123,7 @@
                            ,(caddr texpr)))
 
         ((named-type)
-         (let ((v (env-lookup env (as-string (cadr texpr)))))
+         (let ((v (env-lookup env (sexp-name (cadr texpr)))))
            (cond
             ((not v) texpr)
             ;; If it resolves to a type-def, extract the type
@@ -137,7 +137,7 @@
             (else texpr))))
 
         ((qualified-type)
-         (let ((v (env-lookup-qualified env (as-string (cadr texpr)) (as-string (caddr texpr)))))
+         (let ((v (env-lookup-qualified env (sexp-name (cadr texpr)) (sexp-name (caddr texpr)))))
            (cond
             ((not v) texpr)
             ((and (pair? v) (eq? (sexp-tag v) 'type-def))
@@ -222,9 +222,9 @@
         ((inst-qualified-type inst-type)
          ;; (inst-type "Intf" (actuals ...) "TypeName")
          ;; Instantiate the generic interface with actuals, then look up type
-         (let* ((intf-name (as-string (cadr texpr)))
+         (let* ((intf-name (sexp-name (cadr texpr)))
                 (actuals-sexp (caddr texpr))
-                (type-name (as-string (cadddr texpr))))
+                (type-name (sexp-name (cadddr texpr))))
            ;; First try direct qualified lookup (works if already instantiated)
            (let ((v (env-lookup-qualified env intf-name type-name)))
              (if v (resolve-type v env)
@@ -246,7 +246,7 @@
                          (for-each
                           (lambda (formal actual)
                             (let ((kind (car formal))
-                                  (name (as-string (cadr formal))))
+                                  (name (symbol->string (cadr formal))))
                               (case kind
                                 ((param-interface)
                                  (if (interface-record? actual)
@@ -273,7 +273,7 @@
                                     ((null? items) #f)
                                     ((and (pair? (car items))
                                           (memq (caar items) '(type-def type-opaque))
-                                          (string=? (as-string (cadr (car items))) (as-string type-name)))
+                                          (string=? (sexp-name (cadr (car items))) (sexp-name type-name)))
                                      (caddr (car items)))
                                     (else (find-loop (cdr items)))))))
                            (if found-type
@@ -286,13 +286,18 @@
         ;; Treated as the instantiated generic interface itself — typically
         ;; used as an interface-param actual, not directly as a concrete type.
         ((instantiated-type)
-         (let* ((intf-name (as-string (cadr texpr)))
+         (let* ((base (cadr texpr))
                 (actuals-sexp (caddr texpr)))
-           ;; Try to look up as an already-instantiated name
-           (let ((ir (env-lookup env intf-name)))
-             (if (and ir (interface-record? ir))
-                 ir   ;; return the interface record
-                 texpr))))
+           ;; If base is a member-access (Foo.T), return as-is —
+           ;; subcells instances need the named reference for topology.
+           (if (and (pair? base) (eq? (car base) 'member-access))
+               texpr
+               ;; Simple instantiation: Foo(args)
+               (let ((intf-name (sexp-name base)))
+                 (let ((ir (env-lookup env intf-name)))
+                   (if (and ir (interface-record? ir))
+                       ir   ;; return the interface record
+                       texpr))))))
 
         ;; Value that's been substituted (a raw number) — return as-is
         (else
@@ -305,7 +310,7 @@
       `(formals
         ,@(map (lambda (f)
                  (if (and (pair? f) (eq? (sexp-tag f) 'formal))
-                     (let* ((name (as-string (cadr f)))
+                     (let* ((name (sexp-name (cadr f)))
                             (dir (caddr f))
                             (ty (cadddr f))
                             (has-default (> (length f) 4))
@@ -362,7 +367,7 @@
 
         ;; Qualified — resolve const
         ((qualified)
-         (let ((v (env-lookup-qualified env (as-string (cadr expr)) (as-string (caddr expr)))))
+         (let ((v (env-lookup-qualified env (sexp-name (cadr expr)) (sexp-name (caddr expr)))))
            (cond
             ((not v) expr)
             ((number? v) v)
@@ -402,7 +407,7 @@
 
         ;; CHP statements — recurse
         ((var-decl)
-         (let* ((vname (as-string (cadr expr)))
+         (let* ((vname (sexp-name (cadr expr)))
                 (resolved-ty (resolve-type (caddr expr) env)))
            ;; Ghost-only type enforcement.
            ;; set-type is a runtime type (bitmask) per LRM §5.5,
@@ -419,7 +424,7 @@
            `(var-decl ,vname ,resolved-ty)))
 
         ((var-decl-init)
-         (let* ((vname (as-string (cadr expr)))
+         (let* ((vname (sexp-name (cadr expr)))
                 (resolved-ty (resolve-type (caddr expr) env)))
            ;; Same: set-type is runtime, not ghost-only.
            (if (and (pair? resolved-ty)
@@ -445,10 +450,10 @@
            `(const-def ,name ,val)))
 
         ((ghost-var-decl)
-         `(ghost-var-decl ,(as-string (cadr expr)) ,(resolve-type (caddr expr) env)))
+         `(ghost-var-decl ,(sexp-name (cadr expr)) ,(resolve-type (caddr expr) env)))
 
         ((ghost-var-decl-init)
-         `(ghost-var-decl-init ,(as-string (cadr expr))
+         `(ghost-var-decl-init ,(sexp-name (cadr expr))
                                ,(resolve-type (caddr expr) env)
                                ,(resolve-expr (cadddr expr) env)))
 
@@ -508,7 +513,7 @@
                                   ((memq (sexp-tag g) '(repl-det-guard repl-nondet-guard
                                                         repl-if repl-nondet-if))
                                    ;; Replicated guard: resolve range and inner guard
-                                   (let* ((var-name (as-string (cadr g)))
+                                   (let* ((var-name (sexp-name (cadr g)))
                                           (range-expr (caddr g))
                                           (inner-guard (cadddr g))
                                           (loop-env (make-env env)))
@@ -537,7 +542,7 @@
         ;; New format: repl-if, repl-nondet-if
         ;; Range bounds may be runtime expressions — preserve as-is.
         ((repl-sel repl-det-sel repl-nondet-sel repl-if repl-nondet-if)
-         (let* ((var-name (as-string (cadr expr)))
+         (let* ((var-name (sexp-name (cadr expr)))
                 (range-expr (caddr expr))
                 (template-guards (cdddr expr))
                 (loop-env (make-env env)))
@@ -587,7 +592,7 @@
         ;; runtime/synthesis backend. Only in subcells context (handled
         ;; separately in resolve-subcells-body) is it unrolled.
         ((elab-loop sequential-loop)
-         (let* ((var-name (as-string (cadr expr)))
+         (let* ((var-name (sexp-name (cadr expr)))
                 (range-expr (caddr expr))
                 (body-exprs (cdddr expr))
                 (lo (eval-const (cadr range-expr) env))
@@ -608,7 +613,7 @@
 
         ;; Elab-par-loop: unroll to parallel
         ((elab-par-loop parallel-loop)
-         (let* ((var-name (as-string (cadr expr)))
+         (let* ((var-name (sexp-name (cadr expr)))
                 (range-expr (caddr expr))
                 (body-exprs (cdddr expr))
                 (lo (eval-const (cadr range-expr) env))
@@ -739,9 +744,9 @@
                       ((null? pairs)
                        (let find ((vs vals) (idx 0))
                          (cond ((null? vs) `(enum-val ,enum-ty 0))
-                               ((string=? (as-string (car vs)) field) `(enum-val ,enum-ty ,idx))
+                               ((string=? (sexp-name (car vs)) field) `(enum-val ,enum-ty ,idx))
                                (else (find (cdr vs) (+ idx 1))))))
-                      ((string=? (let ((k (as-string (car (car pairs)))))
+                      ((string=? (let ((k (sexp-name (car (car pairs)))))
                                    (let ((dot (let scan ((i (- (string-length k) 1)))
                                                (cond ((< i 0) #f)
                                                      ((char=? (string-ref k i) #\.) i)
@@ -757,7 +762,7 @@
                         "Semantic error: '" field "' is not a value of enum type '"
                         base-name "'."))
                        `(enum-val ,enum-ty 0))
-                      ((string=? (as-string (car vs)) field) `(enum-val ,enum-ty ,idx))
+                      ((string=? (sexp-name (car vs)) field) `(enum-val ,enum-ty ,idx))
                       (else (find (cdr vs) (+ idx 1))))))))
             ;; Chained access: base is not a simple ident (e.g.,
             ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
@@ -769,7 +774,7 @@
                      (cond
                       ((null? vs)
                        `(member-access ,base-val ,field))
-                      ((string=? (as-string (car vs)) field) `(enum-val ,base-val ,idx))
+                      ((string=? (sexp-name (car vs)) field) `(enum-val ,base-val ,idx))
                       (else (find (cdr vs) (+ idx 1)))))
                    `(member-access ,base-val ,field))))
             ;; Not an interface or enum — runtime record field access
@@ -859,7 +864,7 @@
 
         ;; Reduce loops
         ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
-         (let* ((var-name (as-string (cadr expr)))
+         (let* ((var-name (sexp-name (cadr expr)))
                 (range-expr (caddr expr))
                 (body-expr (cadddr expr))
                 (lo (eval-const (cadr range-expr) env))
@@ -918,7 +923,7 @@
                  ;; New format: (chan-decl "name" (slack expr))
                  ;; Old format: (chan-decl "name" type-expr [(slack expr)])
                  ;; Channel type is inferred from port connections.
-                 (let* ((cname (as-string (cadr item)))
+                 (let* ((cname (sexp-name (cadr item)))
                         (third (caddr item))
                         (resolved
                          (if (and (pair? third) (eq? (car third) 'slack))
@@ -946,7 +951,7 @@
                  ;; Parser may emit either:
                  ;;   (instance "name" type (actuals ...) (bindings ...))
                  ;;   (new-instance "name" type (bindings ...))  — no actuals
-                 (let* ((inst-name (as-string (cadr item)))
+                 (let* ((inst-name (sexp-name (cadr item)))
                         (proc-type-expr (caddr item))
                         (rest (cdddr item))
                         ;; Check if first remaining element is (actuals ...)
@@ -1014,7 +1019,7 @@
 
                 ((elab-loop sequential-loop)
                  ;; (elab-loop "i" range-expr stmt ...)
-                 (let* ((var-name (as-string (cadr item)))
+                 (let* ((var-name (sexp-name (cadr item)))
                         (range-expr (caddr item))
                         (body-stmts (cdddr item))
                         (lo (eval-const (cadr range-expr) env))
@@ -1166,11 +1171,11 @@
                   ;; Recurse into seq/sequence children
                   (scan (append (cdr (car body)) (cdr body)) inner-acc))
                  ((memq (car (car body)) '(var-decl var-decl-init var-decl-infer))
-                  (scan (cdr body) (cons (as-string (cadr (car body))) inner-acc)))
+                  (scan (cdr body) (cons (sexp-name (cadr (car body))) inner-acc)))
                  (else (scan (cdr body) inner-acc)))))
             ;; New format: var-decl directly in items list
             ((and (pair? item) (memq (car item) '(var-decl var-decl-init var-decl-infer)))
-             (loop (cdr rest) (cons (as-string (cadr item)) acc)))
+             (loop (cdr rest) (cons (sexp-name (cadr item)) acc)))
             ;; seq/sequence: recurse into children
             ((and (pair? item) (memq (car item) '(seq sequence)))
              (loop (cdr rest) (collect-chp-var-names (append (cdr item) acc))))
@@ -1255,7 +1260,7 @@
       (case (sexp-tag item)
         ((chp-proc-def)
          ;; (chp-proc-def name formals ret-type body-stmt)
-         (let* ((name (as-string (cadr item)))
+         (let* ((name (sexp-name (cadr item)))
                 (formals (caddr item))
                 (ret-type (cadddr item))
                 (body (car (cddddr item)))
@@ -1265,7 +1270,7 @@
            `(chp-proc-def ,name ,formals ,ret-type
                           ,(resolve-expr body env))))
         ((chp-task-def)
-         (let* ((name (as-string (cadr item)))
+         (let* ((name (sexp-name (cadr item)))
                 (formals (caddr item))
                 (ret-type (cadddr item))
                 (body (car (cddddr item)))
@@ -1307,24 +1312,24 @@
   (if (not (pair? decl)) decl
       (case (sexp-tag decl)
         ((var-decl)
-         (let* ((vn (as-string (cadr decl)))
+         (let* ((vn (sexp-name (cadr decl)))
                 (resolved `(var-decl ,vn ,(resolve-type (caddr decl) env))))
            (env-bind! env vn (resolve-type (caddr decl) env))
            resolved))
         ((var-decl-init)
-         (let* ((vn (as-string (cadr decl)))
+         (let* ((vn (sexp-name (cadr decl)))
                 (ty (resolve-type (caddr decl) env))
                 (init (resolve-expr (cadddr decl) env)))
            (env-bind! env vn ty)
            `(var-decl-init ,vn ,ty ,init)))
         ((ghost-var-decl)
-         (let* ((vn (as-string (cadr decl)))
+         (let* ((vn (sexp-name (cadr decl)))
                 (resolved `(ghost-var-decl ,vn
                                           ,(resolve-type (caddr decl) env))))
            (env-bind! env vn (resolve-type (caddr decl) env))
            resolved))
         ((ghost-var-decl-init)
-         (let* ((vn (as-string (cadr decl)))
+         (let* ((vn (sexp-name (cadr decl)))
                 (ty (resolve-type (caddr decl) env))
                 (init (resolve-expr (cadddr decl) env)))
            (env-bind! env vn ty)
@@ -1342,7 +1347,7 @@
            `(const-def ,name ,val)))
         ((chp-proc-def)
          ;; Procedure declaration inside block scope
-         (let* ((name (as-string (cadr decl)))
+         (let* ((name (sexp-name (cadr decl)))
                 (formals (caddr decl))
                 (ret-type (cadddr decl))
                 (body (car (cddddr decl)))
@@ -1352,7 +1357,7 @@
                           ,(resolve-expr body env))))
         ((chp-task-def)
          ;; Task declaration inside block scope
-         (let* ((name (as-string (cadr decl)))
+         (let* ((name (sexp-name (cadr decl)))
                 (formals (caddr decl))
                 (ret-type (cadddr decl))
                 (body (car (cddddr decl)))
@@ -1396,7 +1401,7 @@
       ((symbol? name-spec)
        (env-from-import! env ir (symbol->string name-spec)))
       ((and (pair? name-spec) (eq? (sexp-tag name-spec) 'as))
-       (env-from-import! env ir (as-string (cadr name-spec)) (as-string (caddr name-spec))))
+       (env-from-import! env ir (sexp-name (cadr name-spec)) (sexp-name (caddr name-spec))))
       (else
        (elab-error (string-append
         "Unrecognized from-import name spec")))))
