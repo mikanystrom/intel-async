@@ -678,9 +678,9 @@
     ((eq? (car stmt) 'parallel)
      (cons 'parallel (map chp3-lower-stmt (cdr stmt))))
 
-    ;; do/nondet-do: recurse into guard pairs, preserve structure.
+    ;; do/nondet-do: expand replicated guards, then lower all guards.
     ((memq (car stmt) '(do nondet-do))
-     (cons (car stmt) (map chp3-lower-guard (cdr stmt))))
+     (cons (car stmt) (chp3-expand-and-lower-guards (cdr stmt))))
 
     ;; Sequential loop: idx string→symbol, recurse
     ((memq (car stmt) '(elab-loop sequential-loop))
