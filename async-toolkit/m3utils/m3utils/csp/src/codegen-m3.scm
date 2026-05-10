@@ -1371,7 +1371,7 @@
         (if (and (chp3-mode?) (or (number? expr) (boolean? expr)))
             ;; CHP-3: bare literals appearing where declared-type
             ;; expects designators — return a compatible integer type
-            (list 'integer #f #f 32 '())
+            (error "declared-type: bare literal has no declared type context" expr)
             (error "declared-type : not a designator : " expr)))
 
     (let* ((declared-id (get-designator-id expr))
@@ -4173,13 +4173,15 @@
      (let* ((base (cadr type-expr))
             (count (if (and (pair? base) (type-tag=? base "enum-type"))
                        (length (cdr base))
-                       32)))
+                       (error "m3-gen-type-module: set-type base is not an enum-type" base type-expr))))
        (string-append "UInt" (number->string count))))
 
     ;; --- Represents type: UInt of encoding width ---
     ((type-tag=? type-expr "represents-type")
      (let ((w (cast3c-resolve-type-width type-expr)))
-       (string-append "UInt" (number->string (if (number? w) w 32)))))
+       (string-append "UInt" (number->string
+                              (if (number? w) w
+                                  (error "m3-gen-type-module: represents-type width could not be resolved" w type-expr))))))
 
     ;; --- Named type / id: expand alias and recurse ---
     ((or (type-tag=? type-expr "named-type")

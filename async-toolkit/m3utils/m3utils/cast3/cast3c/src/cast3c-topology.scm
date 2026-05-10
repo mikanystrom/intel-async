@@ -701,7 +701,7 @@
                       (total-bits (cast3c-type-bit-width inner)))
                  (list 'record rec-name total-bits)))
               (else (cast3c-type-bit-width inner))))
-      32))
+      (error "cast3c-channel-type-width: not a channel-type expression" chan-type)))
 
 ;; Extract an integer slack value from a constant expression.  The
 ;; elaborator is expected to have already reduced it to (int-lit N)
@@ -1152,7 +1152,7 @@
                  (width (if (and (pair? ctype)
                                  (eq? (sexp-tag ctype) 'channel-type))
                             (cast3c-channel-type-width ctype)
-                            32))
+                            (error "cast3c-topology: chan-decl type is not a channel-type" cname ctype)))
                  (slack-clause (get-chan-decl-rest item))
                  (slack (if (and (not (null? slack-clause))
                                  (pair? (car slack-clause))
@@ -1401,7 +1401,8 @@
                           (begin
                             (set! seen (cons cname seen))
                             (set! result
-                                  (cons (make-topo-channel cname 32 1) result))))))
+                                  (cons (make-topo-channel cname
+                                    (error "cast3c-topology: cannot determine width of inferred channel" cname) 1) result))))))
                   (tinst-bindings inst)))
                instances)
               (reverse result)))

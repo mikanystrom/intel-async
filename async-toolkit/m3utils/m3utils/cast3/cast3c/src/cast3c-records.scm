@@ -279,7 +279,8 @@
 ;; Works on raw CHP-3 type S-expressions (before adapter conversion).
 (define (cast3c-resolve-type-width ty)
   (cond
-    ((not (pair? ty)) 32)
+    ((not (pair? ty))
+     (error "cast3c-resolve-type-width: not a type expression" ty))
 
     ;; Named type: resolve through type-defs table
     ((memq (car ty) '(named-type id))
@@ -298,9 +299,11 @@
     ((eq? (car ty) 'integer)
      (let ((width (cadddr ty)))
        (cond ((number? width) width)
-             ((null? width) 32)  ;; unbounded
+             ((null? width)
+              (error "cast3c-resolve-type-width: unbounded integer type has no fixed width" ty))
              (else (let ((ev (cast3c-eval-const-expr width)))
-                     (if (number? ev) ev 32))))))
+                     (if (number? ev) ev
+                         (error "cast3c-resolve-type-width: cannot evaluate integer width expression" width ty)))))))
 
     ;; New format: (boolean #f) → 1 bit
     ((eq? (car ty) 'boolean) 1)
@@ -313,12 +316,14 @@
      (let ((w (cadr ty)))
        (cond ((number? w) w)
              (else (let ((ev (cast3c-eval-const-expr w)))
-                     (if (number? ev) ev 32))))))
+                     (if (number? ev) ev
+                         (error "cast3c-resolve-type-width: cannot evaluate bits-type width expression" w ty)))))))
 
     ;; sbits[N]: (sbits-type N)
     ((eq? (car ty) 'sbits-type)
      (let ((w (cadr ty)))
-       (if (number? w) w 32)))
+       (if (number? w) w
+           (error "cast3c-resolve-type-width: sbits-type width is not a number" w ty))))
 
     ;; Unbounded types: no fixed width
     ((memq (car ty) '(nat-unbounded int-unbounded)) #f)
@@ -326,12 +331,14 @@
     ;; nat[N]: (nat-sugar-type N)
     ((eq? (car ty) 'nat-sugar-type)
      (let ((w (cadr ty)))
-       (if (number? w) w 32)))
+       (if (number? w) w
+           (error "cast3c-resolve-type-width: nat-sugar-type width is not a number" w ty))))
 
     ;; int[N]: (int-sugar-type N)
     ((eq? (car ty) 'int-sugar-type)
      (let ((w (cadr ty)))
-       (if (number? w) w 32)))
+       (if (number? w) w
+           (error "cast3c-resolve-type-width: int-sugar-type width is not a number" w ty))))
 
     ;; nat[lo..hi]: (nat-type lo hi)
     ((eq? (car ty) 'nat-type)
@@ -339,7 +346,7 @@
            (hi (caddr ty)))
        (if (and (number? lo) (number? hi))
            (cast3c-ceiling-log2 (+ hi 1))
-           32)))
+           (error "cast3c-resolve-type-width: nat-type range bounds are not numbers" lo hi ty))))
 
     ;; int[lo..hi]: (int-type lo hi)
     ((eq? (car ty) 'int-type)
@@ -347,7 +354,7 @@
            (hi (caddr ty)))
        (if (and (number? lo) (number? hi))
            (cast3c-signed-width lo hi)
-           32)))
+           (error "cast3c-resolve-type-width: int-type range bounds are not numbers" lo hi ty))))
 
     ;; bool: 1 bit
     ((eq? (car ty) 'bool-type) 1)
@@ -371,11 +378,8 @@
              (let ((td (assoc name *cast3c-type-defs-table*)))
                (if td
                    (cast3c-resolve-type-width (cdr td))
-                   (begin
-                     (display (string-append "cast3c-records: warning — unknown type width for '"
-                                             (symbol->string name) "', assuming 32"))
-                     (newline)
-                     32)))))))
+                   (error "cast3c-resolve-type-width: unknown named type, cannot determine width"
+                          name ty)))))))
 
     ;; Enum type: width is ceiling-log2 of the number of values
     ((eq? (car ty) 'enum-type)
@@ -444,7 +448,7 @@
            (* elem-width (+ 1 (- hi lo)))
            #f)))
 
-    (else 32)))
+    (else (error "cast3c-resolve-type-width: unhandled type expression" ty))))
 
 
 ;; ===================================================================

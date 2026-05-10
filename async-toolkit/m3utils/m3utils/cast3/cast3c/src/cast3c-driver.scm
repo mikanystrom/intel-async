@@ -214,28 +214,36 @@
 ;; Operates on the RAW CHP-3 type (before convert-type-to-csp).
 (define (cast3c-type-bit-width ty)
   (cond
-    ((not (pair? ty)) 32)
+    ((not (pair? ty))
+     (error "cast3c-type-bit-width: not a type expression" ty))
     ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL)
     ((eq? (car ty) 'integer)
      (let ((width (cadddr ty)))
        (cond ((number? width) width)
-             ((null? width) 32)
-             (else 32))))
+             ((null? width)
+              (error "cast3c-type-bit-width: unbounded integer type has no fixed width" ty))
+             (else
+              (error "cast3c-type-bit-width: cannot evaluate integer width expression" width ty)))))
     ;; New format: (boolean #f) → 1 bit
     ((eq? (car ty) 'boolean) 1)
     ;; New format: (string #f) → unbounded
-    ((eq? (car ty) 'string) 32)
+    ((eq? (car ty) 'string)
+     (error "cast3c-type-bit-width: string type has no fixed width" ty))
     ;; Old format types
     ;; Unbounded types: no fixed width (DynamicInt at runtime)
     ((memq (car ty) '(nat-unbounded int-unbounded)) 'unbounded)
     ((eq? (car ty) 'nat-sugar-type)
-     (if (number? (cadr ty)) (cadr ty) 32))
+     (if (number? (cadr ty)) (cadr ty)
+         (error "cast3c-type-bit-width: nat-sugar-type width is not a number" (cadr ty) ty)))
     ((eq? (car ty) 'int-sugar-type)
-     (if (number? (cadr ty)) (cadr ty) 32))
+     (if (number? (cadr ty)) (cadr ty)
+         (error "cast3c-type-bit-width: int-sugar-type width is not a number" (cadr ty) ty)))
     ((eq? (car ty) 'bits-type)
-     (if (number? (cadr ty)) (cadr ty) 32))
+     (if (number? (cadr ty)) (cadr ty)
+         (error "cast3c-type-bit-width: bits-type width is not a number" (cadr ty) ty)))
     ((eq? (car ty) 'sbits-type)
-     (if (number? (cadr ty)) (cadr ty) 32))
+     (if (number? (cadr ty)) (cadr ty)
+         (error "cast3c-type-bit-width: sbits-type width is not a number" (cadr ty) ty)))
     ((eq? (car ty) 'bool-type) 1)
     ;; nat[lo..hi]: width from range
     ((eq? (car ty) 'nat-type)
@@ -243,14 +251,14 @@
            (hi (if (number? (caddr ty)) (caddr ty) #f)))
        (if (and lo hi)
            (cast3c-ceiling-log2 (+ hi 1))
-           32)))
+           (error "cast3c-type-bit-width: nat-type range bounds are not numbers" (cadr ty) (caddr ty) ty))))
     ;; int[lo..hi]: signed width from range
     ((eq? (car ty) 'int-type)
      (let ((lo (if (number? (cadr ty)) (cadr ty) #f))
            (hi (if (number? (caddr ty)) (caddr ty) #f)))
        (if (and lo hi)
            (cast3c-signed-width lo hi)
-           32)))
+           (error "cast3c-type-bit-width: int-type range bounds are not numbers" (cadr ty) (caddr ty) ty))))
     ;; Named type: look up in the Phase E type-width table
     ;; Handle (named-type "X") and (id sym)
     ((memq (car ty) '(named-type id))
@@ -308,7 +316,7 @@
                              (and (pair? f) (eq? (car f) 'field)))
                            (cdr ty))))
        (apply + (map (lambda (f) (cast3c-type-bit-width (caddr f))) fields))))
-    (else 32)))
+    (else (error "cast3c-type-bit-width: unhandled type expression" ty))))
 
 
 ;; Build a single port-definition entry for cellinfo.

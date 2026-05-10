@@ -251,21 +251,26 @@
 ;; original port type from the parsed S-expression.
 (define (cast3c-type-bit-width ty)
   (cond
-    ((not (pair? ty)) 32)
+    ((not (pair? ty))
+     (error "cast3c-type-bit-width: not a type expression" ty))
     ;; Unbounded types: no fixed width (DynamicInt at runtime)
     ((memq (sexp-tag ty) '(nat-unbounded int-unbounded)) 'unbounded)
     ((eq? (sexp-tag ty) 'nat-sugar-type)
      (let ((w (get-type-param ty)))
-       (if (number? w) w 32)))
+       (if (number? w) w
+           (error "cast3c-type-bit-width: nat-sugar-type width is not a number" w ty))))
     ((eq? (sexp-tag ty) 'int-sugar-type)
      (let ((w (get-type-param ty)))
-       (if (number? w) w 32)))
+       (if (number? w) w
+           (error "cast3c-type-bit-width: int-sugar-type width is not a number" w ty))))
     ((eq? (sexp-tag ty) 'bits-type)
      (let ((w (get-type-param ty)))
-       (if (number? w) w 32)))
+       (if (number? w) w
+           (error "cast3c-type-bit-width: bits-type width is not a number" w ty))))
     ((eq? (sexp-tag ty) 'sbits-type)
      (let ((w (get-type-param ty)))
-       (if (number? w) w 32)))
+       (if (number? w) w
+           (error "cast3c-type-bit-width: sbits-type width is not a number" w ty))))
     ((eq? (sexp-tag ty) 'bool-type) 1)
     ;; nat[lo..hi]: width from range
     ((eq? (sexp-tag ty) 'nat-type)
@@ -273,14 +278,14 @@
            (hi (get-range-type-hi ty)))
        (if (and (number? lo) (number? hi))
            (cast3c-ceiling-log2 (+ hi 1))
-           32)))
+           (error "cast3c-type-bit-width: nat-type range bounds are not numbers" lo hi ty))))
     ;; int[lo..hi]: signed width from range
     ((eq? (sexp-tag ty) 'int-type)
      (let ((lo (get-range-type-lo ty))
            (hi (get-range-type-hi ty)))
        (if (and (number? lo) (number? hi))
            (cast3c-signed-width lo hi)
-           32)))
+           (error "cast3c-type-bit-width: int-type range bounds are not numbers" lo hi ty))))
     ;; Named type: look up in the Phase E type-width table
     ((memq (sexp-tag ty) '(named-type id ident))
      (let* ((raw (get-named-value ty))
@@ -359,7 +364,7 @@
        (apply + (map (lambda (f) (cast3c-type-bit-width (get-field-type-expr f)))
                      fields))))
 
-    (else 32)))
+    (else (error "cast3c-type-bit-width: unhandled type expression" ty))))
 
 
 ;; ===================================================================
