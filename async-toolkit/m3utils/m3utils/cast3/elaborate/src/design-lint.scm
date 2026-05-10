@@ -24,7 +24,7 @@
 ;; where NAME may be a symbol or string.
 (define (id-name-str e)
   (let ((n (cadr e)))
-    (if (symbol? n) (symbol->string n) n)))
+    (symbol->string n)))
 
 ;; --- Literals ---
 ;; Literals are bare numbers (the parser no longer emits int-lit/hex-lit).
@@ -48,7 +48,7 @@
 ;; (var1-init s) extracts the init expr from (var1 (decl1 ...) INIT) if present
 (define (var1-name s)
   (let ((n (cadr (cadr (cadr s)))))  ;; (var1 (decl1 (id NAME) ...))
-    (if (symbol? n) (symbol->string n) n)))
+    (symbol->string n)))
 (define (var1-type s) (caddr (cadr s)))  ;; (var1 (decl1 (id name) TYPE))
 (define (var1-init s) (caddr s))         ;; (var1 (decl1 ...) INIT)
 
@@ -505,11 +505,11 @@
                      ;; Helper: extract ident name
                      (let ((lhs-name (cond ((and (pair? lhs) (memq (car lhs) '(ident id))
                                                  (> (length lhs) 1))
-                                            (let ((n (cadr lhs))) (if (symbol? n) (symbol->string n) n)))
+                                            (let ((n (cadr lhs))) (symbol->string n)))
                                            (else #f)))
                            (rhs-name (cond ((and (pair? rhs) (memq (car rhs) '(ident id))
                                                  (> (length rhs) 1))
-                                            (let ((n (cadr rhs))) (if (symbol? n) (symbol->string n) n)))
+                                            (let ((n (cadr rhs))) (symbol->string n)))
                                            (else #f)))
                            ;; Helper: extract numeric value (bare numbers)
                            (lhs-num (if (number? lhs) lhs #f))
@@ -1209,10 +1209,10 @@
             (rhs (binop-rhs guard-expr)))
         ;; Helper: extract ident name from (ident X) or (id X)
         (let ((lhs-id (cond ((and (pair? lhs) (memq (car lhs) '(ident id)))
-                             (let ((n (cadr lhs))) (if (symbol? n) (symbol->string n) n)))
+                             (let ((n (cadr lhs))) (symbol->string n)))
                             (else #f)))
               (rhs-id (cond ((and (pair? rhs) (memq (car rhs) '(ident id)))
-                             (let ((n (cadr rhs))) (if (symbol? n) (symbol->string n) n)))
+                             (let ((n (cadr rhs))) (symbol->string n)))
                             (else #f)))
               ;; Helper: extract numeric value (bare numbers)
               (lhs-n (if (number? lhs) lhs #f))

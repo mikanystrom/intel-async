@@ -496,7 +496,7 @@
                                               (if (and (pair? actual)
                                                        (eq? (car actual) 'id))
                                                   (let ((n (cadr actual)))
-                                                    (if (symbol? n) (symbol->string n) n)) "")))))
+                                                    (symbol->string n)) "")))))
                                   (if (and ir (interface-record? ir))
                                       (env-import! subst-env ir name)
                                       (env-bind! subst-env name actual)))))
@@ -542,33 +542,32 @@
 
 ;; Extract a string name from any name form:
 ;;   "Foo"                              → "Foo"
-;;   (id "Foo")                         → "Foo"
-;;   (id Foo)                           → "Foo"  (symbol coerced)
-;;   (member-access (id "I") "T")       → "I"  (base name)
-;;   (qualified "I" "T")               → "I"   (old format)
-;;   (named-type "Foo")                → "Foo"  (old format)
+;;   (id Foo)                           → "Foo"
+;;   (member-access (id I) T)           → "I"  (base name)
+;;   Foo                                → "Foo" (bare symbol)
+;; Names from the parser are always symbols.
 (define (sexp-name x)
   (cond
+   ((symbol? x) (symbol->string x))
    ((string? x) x)
-   ((and (pair? x) (eq? (car x) 'id))
-    (let ((n (cadr x))) (if (symbol? n) (symbol->string n) n)))
-   ((and (pair? x) (memq (car x) '(ident id)))
-    (let ((n (cadr x))) (if (symbol? n) (symbol->string n) n)))
+   ((and (pair? x) (memq (car x) '(id ident)))
+    (symbol->string (cadr x)))
    ((and (pair? x) (eq? (car x) 'member-access))
     (sexp-name (cadr x)))
    ((and (pair? x) (memq (car x) '(named-type qualified-type qualified instantiated inst-qualified)))
-    (let ((n (cadr x))) (if (symbol? n) (symbol->string n) n)))
-   (else (if (symbol? x) (symbol->string x) ""))))
+    (symbol->string (cadr x)))
+   (else "")))
 
 (define (qname-base-name qname)
   (cond
-   ((string? qname) qname)
    ((symbol? qname) (symbol->string qname))
-   ((and (pair? qname) (eq? (car qname) 'id))
-    (let ((n (cadr qname))) (if (symbol? n) (symbol->string n) n)))
-   ((and (pair? qname) (eq? (car qname) 'member-access)) (sexp-name (cadr qname)))
+   ((string? qname) qname)
+   ((and (pair? qname) (memq (car qname) '(id ident)))
+    (symbol->string (cadr qname)))
+   ((and (pair? qname) (eq? (car qname) 'member-access))
+    (sexp-name (cadr qname)))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
-    (let ((n (cadr qname))) (if (symbol? n) (symbol->string n) n)))
-   (else (if (string? qname) qname ""))))
+    (symbol->string (cadr qname)))
+   (else "")))
 

@@ -307,7 +307,7 @@
                          ((and (pair? inner)
                                (memq (sexp-tag inner) '(ident id named-type)))
                           (let ((n (get-named-value inner)))
-                            (if (string? n) (string->symbol n) n)))
+                            n))
                          (else #f)))
             (enum-entry (if inner-name
                             (assoc inner-name *cast3c-enum-types*)

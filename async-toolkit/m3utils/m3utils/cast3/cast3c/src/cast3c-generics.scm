@@ -118,7 +118,7 @@
    ((eq? (car actual) 'bool-lit) (cadr actual))
    ((eq? (car actual) 'id)
     (let ((n (cadr actual)))
-      (if (symbol? n) (symbol->string n) n)))
+      (symbol->string n)))
    (else actual)))
 
 ;; ===================================================================
@@ -404,7 +404,7 @@
                                (pair? (cadr raw-gen))
                                (eq? (car (cadr raw-gen)) 'id))
                           (let ((n (cadr (cadr raw-gen))))
-                            (if (symbol? n) (symbol->string n) n)))
+                            (symbol->string n)))
                          (else (error "cast3c-expand-inst: unexpected generic format: " raw-gen))))
          (actuals-clause (cond
                           ;; Old format: 4th element is (actuals ...)

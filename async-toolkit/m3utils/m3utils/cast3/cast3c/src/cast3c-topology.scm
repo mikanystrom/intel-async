@@ -135,9 +135,9 @@
 (define (get-process-blocks p)
   (if (> (length p) 4) (cdr (cdddr p)) '()))
 
-;; port node: (port name dir type) — name may be string or symbol
+;; port node: (port name dir type) — name is always a symbol
 (define (get-port-name p)
-  (let ((n (cadr p))) (if (symbol? n) (symbol->string n) n)))
+  (symbol->string (cadr p)))
 ;; (get-port-type p) = (cadddr p) for (port name dir TYPE)
 (define (get-port-type p) (cadddr p))
 
@@ -147,7 +147,7 @@
 
 ;; chan-decl node: (chan-decl name chan-type-expr [(slack expr)])
 (define (get-chan-decl-name cd)
-  (let ((n (cadr cd))) (if (symbol? n) (symbol->string n) n)))
+  (symbol->string (cadr cd)))
 ;; (get-chan-decl-type cd) = (caddr cd) for (chan-decl name TYPE ...)
 (define (get-chan-decl-type cd) (caddr cd))
 ;; (get-chan-decl-rest cd) = (cdddr cd) for slack clause
@@ -155,7 +155,7 @@
 
 ;; instance / new-instance node: (instance name type-expr children...)
 (define (get-instance-name i)
-  (let ((n (cadr i))) (if (symbol? n) (symbol->string n) n)))
+  (symbol->string (cadr i)))
 ;; (get-instance-type-expr i) = (caddr i) for (instance name TYPE ...)
 (define (get-instance-type-expr i) (caddr i))
 
@@ -725,14 +725,14 @@
      (let ((base (get-field-access-base type-expr)))
        (if (and (pair? base) (eq? (sexp-tag base) 'id))
            (let ((n (get-id-name base)))
-             (if (symbol? n) (symbol->string n) n))
+             (symbol->string n))
            (stringify base))))
     ;; New format: (member-access (id Fetch) T)
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'member-access))
      (let ((base (get-member-access-base type-expr)))
        (if (and (pair? base) (eq? (sexp-tag base) 'id))
            (let ((n (get-id-name base)))
-             (if (symbol? n) (symbol->string n) n))
+             (symbol->string n))
            (stringify base))))
     ;; (instantiated-type type-expr (actuals ...))
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'instantiated-type))
@@ -740,7 +740,7 @@
     ;; (id sym) — bare identifier reference
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'id))
      (let ((n (get-id-name type-expr)))
-       (if (symbol? n) (symbol->string n) n)))
+       (symbol->string n)))
     ((string? type-expr) type-expr)
     (else (error (string-append "cast3c-topology: cannot extract process name from: "
                                 (stringify type-expr))))))
@@ -763,7 +763,7 @@
   (cond
     ((and (pair? expr) (eq? (sexp-tag expr) 'id))
      (let ((n (get-id-name expr)))
-       (if (symbol? n) (symbol->string n) n)))
+       (symbol->string n)))
     ((and (pair? expr) (eq? (sexp-tag expr) 'qualified))
      (string-append (get-qualified-first expr) "." (get-qualified-second expr)))
     ((and (pair? expr) (eq? (sexp-tag expr) 'member-access))
@@ -771,7 +771,7 @@
            (field (get-member-access-field expr)))
        (string-append (if (and (pair? base) (eq? (sexp-tag base) 'id))
                           (let ((n (get-id-name base)))
-                            (if (symbol? n) (symbol->string n) n))
+                            (symbol->string n))
                           (stringify base))
                       "."
                       (if (symbol? field) (symbol->string field) field))))

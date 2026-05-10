@@ -409,7 +409,7 @@
                      ((symbol? raw-name) (symbol->string raw-name))
                      ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
                       (let ((n (cadr raw-name)))
-                        (if (symbol? n) (symbol->string n) n)))
+                        (symbol->string n)))
                      (else #f)))
          (raw-args  (cddr call-stmt))
          (info      (if proc-name (env-lookup type-env proc-name) #f)))
@@ -1258,7 +1258,7 @@
                                ((symbol? raw-name) (symbol->string raw-name))
                                ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
                                 (let ((n (cadr raw-name)))
-                                  (if (symbol? n) (symbol->string n) n)))
+                                  (symbol->string n)))
                                (else #f)))
                    (proc-def (if proc-name (env-lookup type-env proc-name) #f)))
               (if (and proc-def (pair? proc-def)
@@ -1345,7 +1345,7 @@
                               ((symbol? raw-name) (symbol->string raw-name))
                               ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
                                (let ((n (cadr raw-name)))
-                                 (if (symbol? n) (symbol->string n) n)))
+                                 (symbol->string n)))
                               (else #f)))
                 (callee-def (if (and env called-name)
                                 (env-lookup env called-name) #f)))
@@ -1705,7 +1705,7 @@
                             ((symbol? callee) (symbol->string callee))
                             ((and (pair? callee) (memq (car callee) '(ident id)))
                              (let ((n (cadr callee)))
-                               (if (symbol? n) (symbol->string n) n)))
+                               (symbol->string n)))
                             (else #f)))
                 (info (if proc-name (env-lookup type-env proc-name) #f)))
            (if (not info) #f
@@ -2367,7 +2367,7 @@
   (cond
    ((and (pair? expr) (memq (car expr) '(ident id)))
     (let ((n (cadr expr)))
-      (if (symbol? n) (symbol->string n) n)))
+      (symbol->string n)))
    (else #f)))
 
 
@@ -2992,7 +2992,7 @@
                       ((and (pair? export-entry)
                             (memq (car export-entry) '(ident id)))
                        (let ((n (cadr export-entry)))
-                         (if (symbol? n) (symbol->string n) n)))
+                         (symbol->string n)))
                       ((and (pair? export-entry)
                             (memq (car export-entry)
                                   '(qualified instantiated inst-qualified)))
@@ -3029,7 +3029,7 @@
       (cond
        ((and (pair? port-expr) (memq (car port-expr) '(ident id)))
         (let ((n (cadr port-expr)))
-          (list (if (symbol? n) (symbol->string n) n))))
+          (list (symbol->string n))))
        (else '()))))
    (else
     (let loop ((items sexp) (acc '()))
@@ -3094,7 +3094,7 @@
                          ((symbol? raw-name) (symbol->string raw-name))
                          ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
                           (let ((n (cadr raw-name)))
-                            (if (symbol? n) (symbol->string n) n)))
+                            (symbol->string n)))
                          (else #f)))
              (func-def (if func-name (env-lookup env func-name) #f)))
         ;; Check if impure (has channel ops)

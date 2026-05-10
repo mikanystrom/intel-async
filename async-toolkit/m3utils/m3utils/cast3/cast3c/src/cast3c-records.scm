@@ -399,7 +399,7 @@
                          ((symbol? inner) inner)
                          ((and (pair? inner) (memq (car inner) '(id named-type)))
                           (let ((n (cadr inner)))
-                            (if (string? n) (string->symbol n) n)))
+                            n))
                          (else #f)))
             (enum-entry (if inner-name
                             (assoc inner-name *cast3c-enum-types*)

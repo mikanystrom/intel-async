@@ -98,7 +98,7 @@
         (let* ((proc-expr (get-apply-proc expr))
                (proc-name (if (id? proc-expr)
                               (let ((n (get-id-name proc-expr)))
-                                (if (symbol? n) (symbol->string n) n))
+                                (symbol->string n))
                               (if (string? proc-expr) proc-expr "")))
                (actuals (get-apply-actuals expr))
                (n-actuals (length actuals))
@@ -251,7 +251,7 @@
          (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
          (base-name (and (id? base)
                          (let ((n (get-id-name base)))
-                           (if (symbol? n) (symbol->string n) n))))
+                           (symbol->string n))))
          (ir (and base-name (env-lookup env base-name))))
     (cond
      ;; Interface-record: qualified constant/type access

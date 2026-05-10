@@ -47,20 +47,15 @@
 ;; Reference: cast3/doc/adapter-elimination-plan-v2.tex, Phases 3-4.
 
 ;; Resolve a type name from various formats.
+;; Names from the parser are always symbols.
 (define (lower-resolve-type-name ty-expr)
   (cond
-    ((string? ty-expr) (string->symbol ty-expr))
     ((symbol? ty-expr) ty-expr)
     ((not (pair? ty-expr)) #f)
-    ((eq? (car ty-expr) 'named-type)
-     (let ((n (cadr ty-expr)))
-       (if (string? n) (string->symbol n) n)))
-    ((eq? (car ty-expr) 'id)
-     (let ((n (cadr ty-expr)))
-       (if (string? n) (string->symbol n) n)))
+    ((memq (car ty-expr) '(named-type id))
+     (cadr ty-expr))
     ((eq? (car ty-expr) 'field-access)
-     (let ((f (caddr ty-expr)))
-       (if (string? f) (string->symbol f) (if (symbol? f) f #f))))
+     (caddr ty-expr))
     (else #f)))
 
 ;; Width extraction for sized-integer types.
@@ -278,7 +273,7 @@
             (field-key (if (string? field-sym) (string->symbol field-sym) field-sym))
             (base-name (if (and (pair? base-raw) (eq? (car base-raw) 'id))
                            (let ((n (cadr base-raw)))
-                             (if (string? n) (string->symbol n) n))
+                             n)
                            #f))
             (enum-val (if base-name (cast3c-enum-lookup base-name field-key) #f)))
        (if enum-val enum-val
@@ -300,7 +295,7 @@
                         ((symbol? callee) (symbol->string callee))
                         ((and (pair? callee) (eq? (car callee) 'id))
                          (let ((n (cadr callee)))
-                           (if (symbol? n) (symbol->string n) n)))
+                           (symbol->string n)))
                         (else #f))))
        (cond
          ((and name (string=? name "b2i"))
@@ -476,7 +471,7 @@
             (resolved
              (if (and (pair? set-expr) (eq? (car set-expr) 'id))
                  (let ((name (let ((n (cadr set-expr)))
-                               (if (string? n) (string->symbol n) n))))
+                               n)))
                    (or (let ((c (assoc name *cast3c-constants*)))
                          (if (and c (pair? (cdr c)) (eq? (car (cdr c)) 'set-literal))
                              (cdr c) #f))

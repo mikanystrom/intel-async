@@ -449,7 +449,7 @@
     ((eq? (car ty-expr) 'named-type) (cadr ty-expr))
     ((eq? (car ty-expr) 'id)
      (let ((n (cadr ty-expr)))
-       (if (symbol? n) (symbol->string n) n)))
+       (symbol->string n)))
     (else #f)))
 
 ;; Convert a CHP-3 / CAST-3 type expression to cspc's internal format.
