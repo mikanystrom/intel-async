@@ -76,51 +76,62 @@ returns a \fn{SchemeObject.T} --- the root of the AST.
 
 \section{Mscheme Types and Constructors}
 
+\textbf{Key principle:} the parser uses \emph{Scheme interfaces}
+exclusively.  It does not de-abstract to underlying M3 types.
+The parser does not know or care that symbols are \fn{Atom.T}
+internally, that numbers might be \fn{Mpz.T}, or that pairs are
+a specific M3 record type.  It speaks Scheme types through their
+published interfaces.
+
+The mscheme library provides a full Scheme number tower (exact
+integers of arbitrary precision, rationals, reals, complex).
+The parser constructs numbers through the Scheme number interface
+and lets the number tower choose the representation.  A hex
+literal \fn{0xFF}, a decimal \fn{255}, and a large number
+\fn{999999999999} all go through the same constructor.
+
 Based on the mscheme source at \fn{\textasciitilde /cm3-git/m3-scheme/mscheme/src/}:
 
 \begin{center}
 \begin{tabular}{llll}
 \toprule
-\textbf{Concept} & \textbf{M3 Type} & \textbf{Constructor} & \textbf{Use} \\
+\textbf{Concept} & \textbf{Scheme Interface} & \textbf{Constructor} & \textbf{Use} \\
 \midrule
-Symbol   & \fn{Atom.T} & \fn{Atom.FromText(t)} & identifiers, tags \\
-String   & \fn{SchemeString.T} & \fn{SchemeString.FromText(t)} & user string literals \\
-Integer  & \fn{SchemeObject.T} & \fn{SchemeInt.FromI(n)} & numeric literals \\
-Big int  & \fn{Mpz.T} & \fn{Mpz.FromText(t)} & hex/large literals \\
-Pair     & \fn{SchemePair.T} & \fn{NEW(SchemePair.T, first:=a, rest:=b)} & list nodes \\
+Symbol   & \fn{SchemeSymbol} & \fn{SchemeSymbol.FromText(t)} & identifiers, tags \\
+String   & \fn{SchemeString} & \fn{SchemeString.FromText(t)} & user string literals \\
+Number   & \fn{SchemeNumber} & \fn{SchemeNumber.FromInt(n)} & all numeric literals \\
+         &                   & \fn{SchemeNumber.FromText(t)} & hex/large literals \\
+Pair     & \fn{SchemePair}   & \fn{SchemePair.Cons(a, b)} & list nodes \\
 Boolean  & \fn{SchemeBoolean} & \fn{SchemeBoolean.True/False} & \fn{\#t}/\fn{\#f} \\
-Nil      & (none) & \fn{NIL} or \fn{SchemeNull.Null} & empty list \\
+Nil      & \fn{SchemeNull}   & \fn{SchemeNull.Null} & empty list \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-\paragraph{List construction helpers.}
-Define in \file{cast3ParseExt.e}:
+Note: the actual interface names must be verified against the
+mscheme source.  The names above are the \emph{logical} names;
+mscheme may use \fn{Atom} for symbols, \fn{SchemeInt} for
+numbers, etc.  In that case, define M3 renamings in the
+parser module to maintain the abstraction:
 
 \begin{lstlisting}
-PROCEDURE Sym(name : TEXT) : SchemeObject.T =
-  BEGIN RETURN Atom.FromText(name) END Sym;
+IMPORT Atom AS SchemeSymbol;
+IMPORT SchemeInt AS SchemeNumber;
+(* etc. *)
+\end{lstlisting}
 
-PROCEDURE SInt(n : INTEGER) : SchemeObject.T =
-  BEGIN RETURN SchemeInt.FromI(n) END SInt;
+\paragraph{List construction.}
+mscheme already provides \fn{Cons}, \fn{List1}, \fn{List2},
+\fn{List3}, \fn{Append}, etc.  \textbf{Use them.  Do NOT
+reimplement.}  The parser imports these from the mscheme
+library and calls them directly.  Define only short renamings
+if the mscheme names are verbose:
 
-PROCEDURE Cons(a, b : SchemeObject.T) : SchemeObject.T =
-  BEGIN RETURN NEW(SchemePair.T, first := a, rest := b) END Cons;
-
-PROCEDURE List1(a : SchemeObject.T) : SchemeObject.T =
-  BEGIN RETURN Cons(a, NIL) END List1;
-
-PROCEDURE List2(a, b : SchemeObject.T) : SchemeObject.T =
-  BEGIN RETURN Cons(a, List1(b)) END List2;
-
-PROCEDURE List3(a, b, c : SchemeObject.T) : SchemeObject.T =
-  BEGIN RETURN Cons(a, List2(b, c)) END List3;
-
-PROCEDURE List4(a, b, c, d : SchemeObject.T) : SchemeObject.T =
-  BEGIN RETURN Cons(a, List3(b, c, d)) END List4;
-
-PROCEDURE Append(a, b : SchemeObject.T) : SchemeObject.T =
-  BEGIN (* standard list append *) END Append;
+\begin{lstlisting}
+FROM SchemeSymbol IMPORT FromText AS Sym;
+FROM SchemeNumber IMPORT FromInt AS Num;
+FROM SchemePair IMPORT Cons;
+(* etc. — use whatever mscheme provides *)
 \end{lstlisting}
 
 \section{Semantic Value Type Change}
