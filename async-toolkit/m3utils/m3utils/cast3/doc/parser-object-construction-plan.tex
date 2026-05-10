@@ -1,0 +1,405 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{Plan: Parser Constructs Scheme Objects Directly}\\
+       Issue \#102}
+\author{Mika Nystr\"om}
+\date{May 9, 2026}
+
+\begin{document}
+
+\maketitle
+
+\section{Problem}
+
+The CAST-3 parser (\file{cast3fe}) constructs the AST as
+Modula-3 \fn{TEXT} via string concatenation (\fn{\&}).
+The result is printed to stdout, piped through a temp file,
+and re-parsed by mscheme's \fn{(read)}.
+
+This roundtrip causes three categories of bugs:
+
+\begin{enumerate}[nosep]
+\item \textbf{Symbol/string confusion.}  The \fn{Q()} function
+  wraps identifiers in double quotes, creating strings where
+  symbols are needed.  The recent parser change (commit
+  \fn{dd9d1ef7b}) removed \fn{Q()} from 28 sites and added
+  \fn{as-string} coercions in the elaborator --- a fragile
+  fix for a problem that should not exist.
+
+\item \textbf{The \fn{\textbackslash 001} delimiter hack.}
+  Grammar productions that reduce comma-separated identifier
+  lists to a single \fn{TEXT} value cannot represent list
+  structure.  Instead, names are concatenated with a
+  \fn{\textbackslash 001} byte, and nine \fn{Expand*}
+  procedures in \file{cast3ParseExt.e} post-process the
+  delimited string to emit multiple S-expression nodes.
+  These are string parsers inside the parser.
+
+\item \textbf{No type safety.}  Symbols, strings, numbers,
+  and lists are all \fn{TEXT}.  A number that happens to
+  look like a symbol produces wrong output silently.
+\end{enumerate}
+
+\section{Target Architecture}
+
+Parser actions construct native mscheme Scheme objects:
+\fn{SchemeSymbol.T} for identifiers, \fn{SchemePair.T}
+for list structure, \fn{SchemeInt.T} for numbers,
+\fn{SchemeString.T} for user string literals.  The parser
+returns a \fn{SchemeObject.T} --- the root of the AST.
+
+\section{Mscheme Types and Constructors}
+
+Based on the mscheme source at \fn{\textasciitilde /cm3-git/m3-scheme/mscheme/src/}:
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+\textbf{Concept} & \textbf{M3 Type} & \textbf{Constructor} & \textbf{Use} \\
+\midrule
+Symbol   & \fn{Atom.T} & \fn{Atom.FromText(t)} & identifiers, tags \\
+String   & \fn{SchemeString.T} & \fn{SchemeString.FromText(t)} & user string literals \\
+Integer  & \fn{SchemeObject.T} & \fn{SchemeInt.FromI(n)} & numeric literals \\
+Big int  & \fn{Mpz.T} & \fn{Mpz.FromText(t)} & hex/large literals \\
+Pair     & \fn{SchemePair.T} & \fn{NEW(SchemePair.T, first:=a, rest:=b)} & list nodes \\
+Boolean  & \fn{SchemeBoolean} & \fn{SchemeBoolean.True/False} & \fn{\#t}/\fn{\#f} \\
+Nil      & (none) & \fn{NIL} or \fn{SchemeNull.Null} & empty list \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{List construction helpers.}
+Define in \file{cast3ParseExt.e}:
+
+\begin{lstlisting}
+PROCEDURE Sym(name : TEXT) : SchemeObject.T =
+  BEGIN RETURN Atom.FromText(name) END Sym;
+
+PROCEDURE SInt(n : INTEGER) : SchemeObject.T =
+  BEGIN RETURN SchemeInt.FromI(n) END SInt;
+
+PROCEDURE Cons(a, b : SchemeObject.T) : SchemeObject.T =
+  BEGIN RETURN NEW(SchemePair.T, first := a, rest := b) END Cons;
+
+PROCEDURE List1(a : SchemeObject.T) : SchemeObject.T =
+  BEGIN RETURN Cons(a, NIL) END List1;
+
+PROCEDURE List2(a, b : SchemeObject.T) : SchemeObject.T =
+  BEGIN RETURN Cons(a, List1(b)) END List2;
+
+PROCEDURE List3(a, b, c : SchemeObject.T) : SchemeObject.T =
+  BEGIN RETURN Cons(a, List2(b, c)) END List3;
+
+PROCEDURE List4(a, b, c, d : SchemeObject.T) : SchemeObject.T =
+  BEGIN RETURN Cons(a, List3(b, c, d)) END List4;
+
+PROCEDURE Append(a, b : SchemeObject.T) : SchemeObject.T =
+  BEGIN (* standard list append *) END Append;
+\end{lstlisting}
+
+\section{Semantic Value Type Change}
+
+\subsection{Current: TEXT}
+
+Every grammar production declares:
+
+\begin{lstlisting}
+rule_name: { val : TEXT; }
+\end{lstlisting}
+
+Some also carry an integer counter:
+
+\begin{lstlisting}
+chp_body: { val : TEXT; cnt : INTEGER; }
+\end{lstlisting}
+
+\subsection{Target: SchemeObject.T}
+
+Change the semantic value to:
+
+\begin{lstlisting}
+rule_name: { val : SchemeObject.T; }
+\end{lstlisting}
+
+Where \fn{SchemeObject.T = REFANY}.  No runtime type checking
+is needed because the parser actions produce correctly-typed
+objects at each production.  The \fn{cnt} fields remain
+\fn{INTEGER} where needed.
+
+\subsection{kyacc compatibility}
+
+The \fn{kyacc} parser generator used by this project
+(from \fn{parserlib}) generates M3 code with a record
+type for semantic values.  The record fields are declared
+by the \fn{\{ \}} block in each production.  Changing
+\fn{val : TEXT} to \fn{val : SchemeObject.T} is a
+mechanical change to the grammar file.  Since
+\fn{SchemeObject.T = REFANY}, this requires no special
+kyacc support --- \fn{REFANY} is a standard M3 type.
+
+\section{Migration Strategy}
+
+\subsection{Incremental vs.\ all-at-once}
+
+An incremental migration is \textbf{not feasible}.  Every
+production's semantic value type must match: if a parent
+production expects \fn{SchemeObject.T} but a child returns
+\fn{TEXT}, the concatenation \fn{\$1 \& \$2} fails.
+Conversely, \fn{Cons(\$1, \$2)} fails if children are
+\fn{TEXT}.
+
+The migration must be \textbf{all-at-once}: change every
+production in a single commit.
+
+\subsection{Migration steps}
+
+\begin{enumerate}
+\item \textbf{Add mscheme imports} to
+  \file{parse/src/m3makefile}:
+  \fn{import("mscheme")}.  Add \fn{IMPORT} statements
+  for \fn{Atom}, \fn{SchemePair}, \fn{SchemeInt},
+  \fn{SchemeString}, \fn{SchemeBoolean} to
+  \file{cast3ParseExt.e}.
+
+\item \textbf{Define utility procedures} (\fn{Sym},
+  \fn{SInt}, \fn{Cons}, \fn{List1}--\fn{List4},
+  \fn{Append}) in \file{cast3ParseExt.e}.
+
+\item \textbf{Change all \fn{val : TEXT} to
+  \fn{val : SchemeObject.T}} in \file{cast3.y}
+  (77 productions).
+
+\item \textbf{Rewrite every parser action} in
+  \file{cast3ParseExt.e} from string concatenation
+  to list construction.  This is the bulk of the work.
+  There are 282 uses of \fn{\&} to replace.
+
+\item \textbf{Delete Q() and all Expand* procedures}
+  (9 procedures, $\sim$110 lines).  Replace \fn{Q(\$1)}
+  with \fn{Sym(\$1)} or \fn{\$1} (already a symbol
+  from the lexer).
+
+\item \textbf{Update the lexer} (\file{cast3LexExt.e}):
+  \fn{T\_IDENT} returns \fn{Atom.FromText(matched\_text)},
+  \fn{T\_STRING\_LIT} returns
+  \fn{SchemeString.FromText(...)},
+  \fn{T\_INTEGER} etc.\ return \fn{SchemeInt.FromI(...)}.
+  The lexer's semantic value type changes from
+  \fn{TEXT} to \fn{SchemeObject.T}.
+
+\item \textbf{Update Main.m3}: replace
+  \fn{Wr.PutText(stdout, parser.scmResult)} with
+  \fn{SchemeWrite.Write(stdout, parser.astResult)}.
+  The mscheme printer correctly formats symbols
+  as bare words and strings with quotes.
+
+\item \textbf{Verify}: run the full parser test suite
+  (\fn{run-parser-tests.sh}).  The S-expression output
+  must match all \fn{.expected.sexp} files exactly.
+  If symbol quoting changes (strings become symbols),
+  update the expected files.
+\end{enumerate}
+
+\section{Identifier List Productions}
+
+The grammar has productions like:
+
+\begin{lstlisting}
+ident_list: { val : TEXT; }
+  single  { $$.val := Q($1) }
+  cons    { $$.val := $1 & "\001" & Q($2) }
+\end{lstlisting}
+
+With Scheme objects, this becomes:
+
+\begin{lstlisting}
+ident_list: { val : SchemeObject.T; }
+  single  { $$.val := List1($1) }
+  cons    { $$.val := Append($1, List1($2)) }
+\end{lstlisting}
+
+The nine \fn{Expand*} procedures are deleted.  A production
+like \fn{var\_decl} that previously emitted:
+
+\begin{lstlisting}
+$$.val := ExpandVarDecls($1, $2)
+\end{lstlisting}
+
+Now builds the var-decl list directly in the grammar:
+
+\begin{lstlisting}
+$$.val := MakeVarDecls($1, $2)
+(* where $1 is a list of symbols, $2 is a type object *)
+\end{lstlisting}
+
+\fn{MakeVarDecls} is a simple M3 loop that maps each name
+in the list to a \fn{(var-decl name type)} triple.
+
+\section{Impact on Downstream}
+
+\subsection{cast3c (compiled mode)}
+
+Currently: cast3c invokes \fn{cast3fe} as a subprocess,
+captures TEXT to a temp file, calls \fn{(read)} to parse
+the S-expression.
+
+After: Two options.
+
+\begin{enumerate}[label=(\alph*)]
+\item \textbf{Keep subprocess model.}  \fn{cast3fe} prints
+  the AST using \fn{SchemeWrite}, producing identical
+  S-expression TEXT output.  \fn{cast3c} reads it with
+  \fn{(read)} as before.  No change to \fn{cast3c}.
+
+\item \textbf{In-process parsing.}  Import the parser module
+  via \fn{SchemeStubs} and call \fn{Parse(path)} directly.
+  The result is a \fn{SchemePair.T} --- no serialization,
+  no temp file, no \fn{(read)}.  This eliminates a
+  subprocess spawn and two file I/O operations per file.
+\end{enumerate}
+
+Option (a) is the safe migration path.  Option (b) is the
+long-term goal but requires adding \fn{SchemeStubs("Cast3Parse")}
+to the \fn{cast3c} m3makefile.
+
+\subsection{cast3interp (interpreter)}
+
+Same two options.  The interpreter currently calls
+\fn{parse-cast3-file} which invokes \fn{cast3fe} as a
+subprocess.  In-process parsing would be a significant
+performance win for the REPL and multi-file elaboration.
+
+\subsection{Elaborator}
+
+The elaborator processes the S-expression from \fn{(read)}.
+After migration:
+
+\begin{itemize}[nosep]
+\item Names that were strings (\fn{"Foo"}) become symbols
+  (\fn{Foo}).  The recent \fn{as-string} coercions in
+  \file{elaborate.scm} become unnecessary and can be
+  deleted.
+\item The \fn{string->symbol} / \fn{symbol->string}
+  conversions scattered throughout the pipeline
+  (\fn{cast3c-driver.scm}, \fn{cast3c-lower.scm})
+  are simplified: names are always symbols.
+\end{itemize}
+
+\subsection{Expected output files}
+
+The 200+ \fn{.expected.sexp} files in \fn{cast3/tests/}
+may need updating if the output format changes
+(e.g., \fn{"Foo"} becomes \fn{Foo}).  This is a one-time
+bulk update: run \fn{cast3fe} on each test file and replace
+the expected output.
+
+\section{Size Estimate}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+\textbf{Item} & \textbf{Estimate} \\
+\midrule
+Productions to change (cast3.y) & 77 \\
+Parser actions to rewrite (cast3ParseExt.e) & $\sim$200 \\
+String concat (\fn{\&}) sites to replace & 282 \\
+\fn{Q()} calls to remove & 28 \\
+\fn{Expand*} procedures to delete & 9 ($\sim$110 lines) \\
+Lexer actions to change (cast3LexExt.e) & 7 tokens \\
+Main.m3 output change & $\sim$10 lines \\
+Utility procedures to add & $\sim$40 lines \\
+Expected output files to update & $\sim$200 \\
+\midrule
+Total lines changed & $\sim$800--1000 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Net effect: \file{cast3ParseExt.e} shrinks by $\sim$100 lines
+(Expand procedures deleted, utility procedures added, actions
+become shorter because \fn{List3(a,b,c)} is shorter than
+\fn{"(" \& a \& " " \& b \& " " \& c \& ")"}).
+
+\section{Build System Changes}
+
+\file{parse/src/m3makefile} adds:
+
+\begin{lstlisting}
+import("mscheme")
+\end{lstlisting}
+
+This brings in \fn{Atom}, \fn{SchemePair}, \fn{SchemeInt},
+\fn{SchemeString}, \fn{SchemeBoolean}, and \fn{SchemeWrite}.
+The mscheme library is already built as a dependency of
+\fn{cspsimlib} and \fn{cast3c}, so no new build-order
+constraints are introduced.
+
+The parser binary (\fn{cast3fe}) grows slightly due to the
+mscheme library linkage, but since it already links against
+\fn{libm3} and \fn{cit\_util}, the additional size is
+negligible.
+
+\section{Risk Assessment}
+
+\begin{center}
+\begin{tabular}{llp{7cm}}
+\toprule
+\textbf{Risk} & \textbf{Level} & \textbf{Mitigation} \\
+\midrule
+All-at-once migration & Medium & Write the full change, then
+  run test suite.  If any test fails, the error message will
+  be a type mismatch (not a silent wrong result). \\
+Expected output drift & Low & Bulk-update expected files in
+  the same commit. \\
+kyacc REFANY handling & Low & REFANY is a standard M3 type;
+  kyacc generates standard record types. \\
+Performance regression & None & Object construction is faster
+  than string concatenation + re-parsing. \\
+Symbol/string semantics & Low & Symbols are the correct
+  representation.  Any downstream code that expects strings
+  for names has a pre-existing bug. \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Conclusion}
+
+This is a mechanical refactoring with high confidence of
+correctness: every parser action changes from string
+concatenation to typed list construction.  The result is
+a parser that produces correct Scheme data structures
+without a serialization roundtrip, eliminates the
+\fn{Q()}/\fn{Expand*}/\fn{\textbackslash 001} hacks,
+and enables in-process parsing for cast3c and cast3interp.
+
+The change is estimated at 800--1000 lines modified across
+4 files, with $\sim$200 expected output files updated.
+It should be done as a single commit on the parser branch.
+
+\end{document}
