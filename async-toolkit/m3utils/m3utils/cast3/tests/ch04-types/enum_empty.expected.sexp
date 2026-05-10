@@ -1,3 +1,1 @@
-(cast3-file
-  (interface "EnumEmpty"
-    (type-def empty_enum (enum-type))))
+(cast3-file (interface EnumEmpty (type-def empty_enum (enum-type))))

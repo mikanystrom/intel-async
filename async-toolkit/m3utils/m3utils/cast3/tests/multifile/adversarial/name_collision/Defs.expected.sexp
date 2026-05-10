@@ -1,3 +1,1 @@
-(cast3-file
-  (interface "Defs"
-    (type-def T (integer #f #f 8 ()))))
+(cast3-file (interface Defs (type-def T (integer #f #f 8 ()))))

@@ -1,6 +1,7 @@
 MODULE Main;
 IMPORT Params, FileRd, Rd, Wr, Thread, OSError, Text, Fmt, Process;
 IMPORT cast3Tok, cast3LexExt, cast3ParseExt;
+IMPORT Scheme, SchemeUtils;
 FROM Stdio IMPORT stdout, stderr;
 <* FATAL Wr.Failure, Thread.Alerted *>
 
@@ -188,8 +189,16 @@ BEGIN
       ELSE
         parser.setLex(lexer).parse().discard();
         IF doScm THEN
-          Wr.PutText(stdout, parser.scmResult & "\n");
-          Wr.Flush(stdout);
+          TRY
+            EVAL SchemeUtils.Write(parser.astResult, stdout, TRUE);
+            Wr.PutText(stdout, "\n");
+            Wr.Flush(stdout);
+          EXCEPT
+          | Scheme.E(msg) =>
+              Wr.PutText(stderr, "cast3fe: write error: " & msg & "\n");
+              Wr.Flush(stderr);
+              Process.Exit(1);
+          END;
         ELSE
           Wr.PutText(stdout, fname & ": syntax ok\n");
           Wr.Flush(stdout);

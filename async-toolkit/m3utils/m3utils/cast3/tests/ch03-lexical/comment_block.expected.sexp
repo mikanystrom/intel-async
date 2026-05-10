@@ -1,3 +1,1 @@
-(cast3-file
-  (interface "CommentBlock"
-    (const-def x 1)))
+(cast3-file (interface CommentBlock (const-def x 1)))

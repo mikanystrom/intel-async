@@ -1,10 +1,1 @@
-(cast3-file
-  (interface BitsNat
-    (type-opaque T (process-type
-        (port L - (integer #f #f 8 ()))
-        (port R + (integer #f #f 8 (0 255))))))
-  (module BitsNat (exports BitsNat)
-    (reveal (id T) (process
-      (chp
-        (do
-          (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))))
+(cast3-file (interface BitsNat (type-opaque T (process-type (port L - (integer #f #f 8 ())) (port R + (integer #f #f 8 (0 255)))))) (module BitsNat (exports BitsNat) (reveal (id T) (process (chp (do (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))))

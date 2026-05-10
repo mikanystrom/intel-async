@@ -1,3 +1,1 @@
-(cast3-file
-  (module "OrphanModule" (exports "OrphanModule")
-    (const-def SECRET 99)))
+(cast3-file (module OrphanModule (exports OrphanModule) (const-def SECRET 99)))

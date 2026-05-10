@@ -1,3 +1,1 @@
-(cast3-file
-  (interface Marker
-))
+(cast3-file (interface Marker))

@@ -1,3 +1,1 @@
-(cast3-file
-  (interface "EmptyIntf"
-))
+(cast3-file (interface EmptyIntf))

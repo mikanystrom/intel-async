@@ -1,11 +1,1 @@
-(cast3-file
-  (interface Adder
-    (type-opaque T (process-type
-        (port A - (integer #f #f 8 (0 255)))
-        (port B - (integer #f #f 8 (0 255)))
-        (port S + (integer #f #f 8 (0 255))))))
-  (module Adder (exports Adder)
-    (reveal (id T) (process
-      (chp
-        (do
-          (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id A) (id x)) (send (id S) (id x)))))))))))
+(cast3-file (interface Adder (type-opaque T (process-type (port A - (integer #f #f 8 (0 255))) (port B - (integer #f #f 8 (0 255))) (port S + (integer #f #f 8 (0 255)))))) (module Adder (exports Adder) (reveal (id T) (process (chp (do (#t (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id A) (id x)) (send (id S) (id x)))))))))))

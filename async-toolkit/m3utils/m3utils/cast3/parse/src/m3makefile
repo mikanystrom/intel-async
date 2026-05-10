@@ -4,6 +4,7 @@
 import ("libm3")
 import ("cit_util")
 import ("parserlib")
+import ("mscheme")
 
 Token("cast3")
 Lexer("cast3","cast3")
