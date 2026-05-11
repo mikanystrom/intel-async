@@ -488,11 +488,15 @@
                        ,(if (null? the-range) '() (range the-range)))
            ))
 
-          ;; CHP-3 mode: string type (string CONST?) — no sub-expressions
-          ;; to visit, pass through unchanged.  FCSP already falls through
-          ;; to the else branch, but explicit handling avoids surprises.
           ((eq? 'string (car t)) t)
           ((eq? 'boolean (car t)) t)
+          ((eq? 'structure (car t)) t)
+
+          ;; FIREWALL: CHP-3 types MUST be lowered before cspc.
+          ;; DO NOT REMOVE THIS CHECK.  If it fires, the bug is in
+          ;; the lowering pass, NOT here.  Fix the lowering pass.
+          ((memq (car t) '(enum-type set-type represents-type))
+           (error "cspc: CHP-3 type not lowered before reaching cspc" t))
 
           (else t))
         )
