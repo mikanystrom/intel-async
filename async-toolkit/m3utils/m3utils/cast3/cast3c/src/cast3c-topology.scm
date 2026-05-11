@@ -61,7 +61,7 @@
 ;; A topology record:
 ;;   (topology system-name channels instances strap-map)
 ;;
-;; channel:  (topo-channel name width slack)
+;; channel:  (topo-channel name width slack cspc-type)
 ;; instance: (topo-instance name proc-type-name port-bindings)
 ;; port-binding: (topo-binding port-name channel-name)
 ;; strap:    (topo-strap inst-name port-name value)
@@ -81,12 +81,13 @@
 (define *cast3c-default-slack* 1)
 (define (topo-straps t)     (car (cddddr t)))
 
-(define (make-topo-channel name width slack)
-  (list 'topo-channel name width slack))
+(define (make-topo-channel name width slack cspc-type)
+  (list 'topo-channel name width slack cspc-type))
 
-(define (tchan-name ch)  (cadr ch))
-(define (tchan-width ch) (caddr ch))
-(define (tchan-slack ch) (cadddr ch))
+(define (tchan-name ch)      (cadr ch))
+(define (tchan-width ch)     (caddr ch))
+(define (tchan-slack ch)     (cadddr ch))
+(define (tchan-cspc-type ch) (car (cddddr ch)))
 
 (define (make-topo-instance name proc-type bindings)
   (list 'topo-instance name proc-type bindings))
@@ -703,6 +704,15 @@
               (else (cast3c-type-bit-width inner))))
       (error "cast3c-channel-type-width: not a channel-type expression" chan-type)))
 
+;; Convert the inner type of a channel-type to cspc format.
+;; Returns the cspc type expression (integer ...), (boolean ...), (structure ...), etc.
+;; If chan-type is not a well-formed channel-type, returns #f.
+(define (cast3c-channel-cspc-type chan-type)
+  (if (and (pair? chan-type) (eq? (sexp-tag chan-type) 'channel-type))
+      (let ((inner (get-channel-type-inner chan-type)))
+        (convert-type-to-csp inner))
+      #f))
+
 ;; Extract an integer slack value from a constant expression.  The
 ;; elaborator is expected to have already reduced it to (int-lit N)
 ;; by evaluating any parameter references.  We still accept a bare
@@ -840,12 +850,15 @@
            ((and (pair? item) (eq? (sexp-tag item) 'chan-decl))
             (let* ((name (get-chan-decl-name item))
                    (ctype (get-chan-decl-type item))
-                   (width (if (and (pair? ctype)
-                                   (eq? (sexp-tag ctype) 'channel-type))
+                   (is-chan (and (pair? ctype)
+                                (eq? (sexp-tag ctype) 'channel-type)))
+                   (width (if is-chan
                               (cast3c-channel-type-width ctype)
                               #f))  ;; type missing — resolve from port types later
-                   (slack-clause (if (and (pair? ctype)
-                                          (eq? (sexp-tag ctype) 'channel-type))
+                   (cspc-ty (if is-chan
+                                (cast3c-channel-cspc-type ctype)
+                                #f))
+                   (slack-clause (if is-chan
                                     (get-chan-decl-rest item)
                                     ;; no type: (chan-decl name (slack N))
                                     (cddr item)))
@@ -859,7 +872,7 @@
                   (error (string-append "chan-decl '" name "': slack must be non-negative, got "
                                         (number->string slack))))
               (set! channels
-                    (cons (make-topo-channel name width slack) channels))))
+                    (cons (make-topo-channel name width slack cspc-ty) channels))))
 
            ;; Instance: (instance "name" type-expr (actuals ...) (bindings ...))
            ;; Also: (new-instance "name" type-expr (bindings ...))
@@ -1023,7 +1036,8 @@
                             (if resolved
                                 (make-topo-channel (tchan-name ch)
                                                    (cdr resolved)
-                                                   (tchan-slack ch))
+                                                   (tchan-slack ch)
+                                                   (tchan-cspc-type ch))
                                 ch)))
                         channels))
                  ;; No topology or top process — use original widths
@@ -1102,7 +1116,8 @@
                                   (cons (make-topo-channel
                                          (string-append iname "_" cname)
                                          (tchan-width ch)
-                                         (tchan-slack ch))
+                                         (tchan-slack ch)
+                                         (tchan-cspc-type ch))
                                         new-channels)))))
                     sub-channels)
 
@@ -1156,10 +1171,14 @@
          ((and (pair? item) (eq? (sexp-tag item) 'chan-decl))
           (let* ((cname (get-chan-decl-name item))
                  (ctype (get-chan-decl-type item))
-                 (width (if (and (pair? ctype)
-                                 (eq? (sexp-tag ctype) 'channel-type))
+                 (is-chan (and (pair? ctype)
+                              (eq? (sexp-tag ctype) 'channel-type)))
+                 (width (if is-chan
                             (cast3c-channel-type-width ctype)
                             (error "cast3c-topology: chan-decl type is not a channel-type" cname ctype)))
+                 (cspc-ty (if is-chan
+                              (cast3c-channel-cspc-type ctype)
+                              #f))
                  (slack-clause (get-chan-decl-rest item))
                  (slack (if (and (not (null? slack-clause))
                                  (pair? (car slack-clause))
@@ -1167,7 +1186,7 @@
                             (cast3c-extract-slack-value
                              (get-slack-expr (car slack-clause)))
                             *cast3c-default-slack*)))
-            (set! channels (cons (make-topo-channel cname width slack) channels))))
+            (set! channels (cons (make-topo-channel cname width slack cspc-ty) channels))))
 
          ;; Instance
          ((and (pair? item) (eq? (sexp-tag item) 'instance))
@@ -1270,7 +1289,8 @@
       (let ((resolved (map (lambda (ch)
                              (let ((r (assoc (tchan-name ch) chan-width-map)))
                                (if r
-                                   (make-topo-channel (tchan-name ch) (cdr r) (tchan-slack ch))
+                                   (make-topo-channel (tchan-name ch) (cdr r) (tchan-slack ch)
+                                                      (tchan-cspc-type ch))
                                    ch)))
                            (reverse channels))))
         (make-topology name resolved (reverse instances) (reverse straps))))))
@@ -1409,7 +1429,7 @@
                             (set! seen (cons cname seen))
                             (set! result
                                   (cons (make-topo-channel cname
-                                    (error "cast3c-topology: cannot determine width of inferred channel" cname) 1) result))))))
+                                    (error "cast3c-topology: cannot determine width of inferred channel" cname) 1 #f) result))))))
                   (tinst-bindings inst)))
                instances)
               (reverse result)))

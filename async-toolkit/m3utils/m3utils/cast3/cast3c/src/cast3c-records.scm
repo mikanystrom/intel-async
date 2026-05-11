@@ -702,6 +702,15 @@
            ;; Record type
            ((and (pair? ty) (eq? (car ty) 'record-type))
             (cast3c-register-record-type! name (cdr ty))
+            ;; Update the type-def to have cspc-format field types so
+            ;; codegen doesn't need to call convert-type-to-csp.
+            (let ((lowered-fields
+                   (map (lambda (f)
+                          (if (and (pair? f) (eq? (car f) 'field))
+                              (list 'field (cadr f) (convert-type-to-csp (caddr f)))
+                              f))
+                        (cdr ty))))
+              (cast3c-register-type-def! name (cons 'record-type lowered-fields)))
             ;; Also register the total width for cross-references
             (cast3c-register-type-width! name
               (cast3c-record-total-width name)))

@@ -4139,6 +4139,13 @@
         (m3-gen-type-module-uncached type-expr dir))))
 
 (define (m3-gen-type-module-uncached type-expr dir)
+  ;; Warn if we receive an unlowered CHP-3 type that should have been
+  ;; converted to cspc format by the lowering pass or topology extraction.
+  (if (and (pair? type-expr)
+           (memq (car type-expr) '(enum-type set-type represents-type named-type)))
+      (begin
+        (display "WARNING: m3-gen-type-module got unlowered type: ")
+        (display type-expr) (newline)))
   (cond
     ;; --- Boolean ---
     ((type-tag=? type-expr "boolean")
@@ -4252,12 +4259,9 @@
                         (fname (m3-ident (if (string? fname-raw)
                                             (string->symbol fname-raw)
                                             fname-raw)))
-                        (ftype-raw (caddr f))
-                        (ftype (if (pair? ftype-raw)
-                                   (convert-type-to-csp ftype-raw)
-                                   ftype-raw))
+                        (ftype (caddr f))  ;; already cspc format (lowered by cast3c-records)
                         (fmod  (m3-gen-type-module ftype dir))
-                        (fwidth (cast3c-resolve-type-width ftype-raw)))
+                        (fwidth (cast3c-resolve-type-width ftype)))
                    (list fname fmod fwidth)))
                fields))
          (total-width (apply + (map caddr field-info)))
@@ -5060,9 +5064,9 @@
                (ret-proposed (if *proposed-types*
                                  (*proposed-types* 'retrieve ret-sym)
                                  '*hash-table-search-failed*))
-               ;; Always compute declared return type — it's the contract.
+               ;; Return type is already in cspc format (lowered by cast3c-driver).
                (ret-cspc (if (pair? proc-ret-type)
-                             (convert-type-to-csp proc-ret-type)
+                             proc-ret-type
                              #f))
                (ret-m3 (cond
                         ;; Struct return: use M3 RECORD type
@@ -5129,9 +5133,10 @@
                                   (string-append
                                    (symbol->string ret-sym) "_result"))
                                  #f))
+             ;; Return type is already in cspc format (lowered by cast3c-driver).
              (ret-decl-type (if (and (not (void-return-type? proc-ret-type))
                                      (pair? proc-ret-type))
-                                (convert-type-to-csp proc-ret-type)
+                                proc-ret-type
                                 #f)))
         ;; Set globals for body compilation to redirect assignments.
         (set! *procedure-return-name* (if ret-result-sym ret-sym #f))
