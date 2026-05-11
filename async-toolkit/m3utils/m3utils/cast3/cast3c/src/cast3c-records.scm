@@ -677,6 +677,7 @@
 
     ;; First pass: register simple type widths (bits, nat, etc.)
     ;; so that record fields referencing named types can be resolved.
+    ;; Skip non-data types (process-type, task-type) which have no bit width.
     (for-each
      (lambda (td)
        (let ((name (cadr td))
@@ -684,9 +685,11 @@
          ;; Remember the raw type sexp so the type intrinsics
          ;; (first, last, bitsize...) can unwrap named types.
          (cast3c-register-type-def! name ty)
-         (let ((width (cast3c-resolve-type-width ty)))
-           (if (number? width)
-               (cast3c-register-type-width! name width)))))
+         (if (not (and (pair? ty)
+                       (memq (car ty) '(process-type task-type func-def))))
+             (let ((width (cast3c-resolve-type-width ty)))
+               (if (number? width)
+                   (cast3c-register-type-width! name width))))))
      type-defs)
 
     ;; Second pass: register record types (may reference named types
