@@ -68,11 +68,27 @@ symbol table travels alongside the design S-expression through
 the cast3c pipeline.  It is the single source of truth for type
 information.
 
-The symbol table is \textbf{lowered progressively} as it passes
-through the pipeline stages.  When the lowering pass converts a
-CHP-3 enum type to a cspc integer, it updates the corresponding
-symbol table entry.  By the time the symbol table reaches cspc,
-all types are in cspc format.
+Each binding in the symbol table carries \textbf{two type slots}:
+
+\begin{itemize}[nosep]
+\item \textbf{Source type} --- the CHP-3 type as written by the
+      programmer and resolved by the elaborator.  This is the
+      authority for error messages, diagnostics, and any tool
+      that needs the original type (\fn{Color}, not \fn{UInt2}).
+\item \textbf{cspc type} --- the lowered FCSP-format type for
+      the backend.  Initially empty (filled by the lowering pass).
+\end{itemize}
+
+The lowering pass \textbf{decorates} bindings by filling in the
+cspc slot.  It never destroys the source type.  Information
+accumulates as the symbol table passes through stages; nothing
+is lost.
+
+cspc does not read the symbol table at all.  It uses its own
+per-process symbol table built from \fn{var1} declarations,
+which already carry concrete cspc-format types.  The hierarchical
+symbol table is consumed entirely within the cast3c pipeline
+(lowering pass, topology extraction).
 
 \section{Serialized Format}
 
@@ -84,18 +100,40 @@ all types are in cspc format.
     ...)
 
   (frame 0 #f             (* id=0, parent=#f: module scope *)
-    (word type-def (integer #f #f 32 ()) 32)
-    (half type-def (integer #f #f 16 ()) 16)
-    (opcode enum-def ((Red . 0) (Green . 1)) ord 2)
-    (rtype record-def ((op 0 6 (integer #f #f 6 ())) ...))
+
+    (* source-type and cspc-type slots: *)
+    (word type-def
+      (source (bits-type 32))            (* what the programmer wrote *)
+      (cspc (integer #f #f 32 ()))       (* lowered for backend *)
+      (width 32))
+
+    (opcode type-def
+      (source (enum-type Red Green Blue))
+      (cspc (integer #f #f 2 ()))
+      (width 2)
+      (enum-info ((Red . 0) (Green . 1) (Blue . 2)) ord))
+
+    (rtype type-def
+      (source (record-type (field op ...) (field rs ...)))
+      (cspc (structure #f rtype))
+      (width 32)
+      (record-fields ((op 0 6 (integer #f #f 6 ()))
+                      (rs 6 5 (integer #f #f 5 ())))))
+
     (BIAS const-def 127)
     (MipsTypes import 3))  (* qualified lookup -> frame 3 *)
 
   (frame 1 0              (* id=1, parent=0: process scope *)
-    (local_t type-def (integer #f #f 4 ()) 4))
+    (local_t type-def
+      (source (bits-type 4))
+      (cspc (integer #f #f 4 ()))
+      (width 4)))
 
   (frame 3 #f             (* id=3: interface MipsTypes *)
-    (word type-def (integer #f #f 32 ()) 32)))
+    (word type-def
+      (source (bits-type 32))
+      (cspc (integer #f #f 32 ()))
+      (width 32))))
 \end{lstlisting}
 
 \section{Invariants}
@@ -103,38 +141,48 @@ all types are in cspc format.
 \begin{enumerate}[nosep]
 \item Each frame has a unique integer id.
 \item The parent link forms a tree (no cycles).
-\item Lookup walks the parent chain: innermost binding wins (shadowing).
-\item Qualified lookup (\fn{MipsTypes.word}) follows import links
-      to the interface's frame, then looks up the member.
+\item Lookup walks the parent chain: innermost binding wins
+      (shadowing).
+\item Qualified lookup (\fn{MipsTypes.word}) follows import
+      links to the interface's frame, then looks up the member.
 \item The scope-map associates named scopes (modules, processes,
       procedures) with their frame ids.
 \item The AST is \textbf{not annotated} with scope ids.  The
       lowering pass determines scope from its position in the
       tree traversal.
+\item The source type slot is populated by the elaborator and
+      \textbf{never modified}.
+\item The cspc type slot starts empty and is populated by the
+      lowering pass.  Once set, it is not modified.
+\item cspc does not read or write the symbol table.
 \end{enumerate}
 
-\section{Progressive Lowering}
+\section{Lowering as Decoration}
 
-The symbol table is emitted by the elaborator in elaborator-format
-types.  As the pipeline processes it:
+The elaborator emits the symbol table with source types only.
+The lowering pass adds cspc types:
 
-\begin{enumerate}[nosep]
-\item \textbf{After elaboration}: types are in elaborator format
-      (\fn{(enum-type Red Green Blue)}, \fn{(record-type ...)},
-      \fn{(named-type word)}).
-\item \textbf{After lowering}: types are in cspc format
-      (\fn{(integer \#f \#f 2 ())}, \fn{(structure \#f Name)}).
-      Enum values, record field layouts, and named-type aliases
-      are resolved.
-\item \textbf{At cspc}: the symbol table contains only cspc-format
-      types.  cspc's type walker firewall rejects any unleaked
-      CHP-3 types.
-\end{enumerate}
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+\textbf{Stage} & \textbf{Source slot} & \textbf{cspc slot} \\
+\midrule
+After elaboration & populated & empty \\
+After lowering & unchanged & populated \\
+At cspc & unchanged & used by backend \\
+\bottomrule
+\end{tabular}
+\end{center}
 
-The lowering pass updates symbol table entries in place as it
-processes them.  This replaces the current pattern where the
-lowering pass reads from the registries and writes lowered code
-but never updates the type information.
+The lowering pass reads the source type to decide how to lower
+(e.g., enum ordinal vs.\ explicit encoding), then writes the
+cspc type.  Error messages always reference the source type
+(``expected Color, got nat[8]'').
+
+The cspc type walker firewall
+(\file{visit.scm}) rejects any CHP-3 type that appears in a
+\fn{var1} declaration, ensuring the backend never sees unleaked
+source types.
 
 \section{Migration Path}
 
@@ -148,17 +196,24 @@ but never updates the type information.
       registry references.  Uses \fn{*the-struct-tbl*} for
       record lookups.
 
-\item \textbf{Next}: migrate the lowering pass from the four
-      registries to \fn{symtab-lookup}.  The lowering pass
-      threads a scope-id as it descends into processes and blocks.
-      \fn{(assoc name *cast3c-enum-types*)} becomes
-      \fn{(symtab-enum-info name scope-id)}.
+\item \textbf{Done}: cspc type firewall rejects
+      \fn{enum-type}, \fn{set-type}, \fn{represents-type},
+      \fn{named-type} in the type walker.
 
-\item \textbf{Then}: migrate the topology extraction from the
-      registries to \fn{symtab-lookup}.
+\item Enrich serialization: emit \fn{enum-info} and
+      \fn{record-fields} in the symbol table so the lowering
+      pass can read them.  Update the binding format to carry
+      source/cspc dual slots.
 
-\item \textbf{Finally}: delete the four registries and
-      \fn{cast3c-process-type-defs!}.
+\item Migrate the lowering pass from the four registries to
+      \fn{symtab-lookup}.  Thread a scope-id as the lowering
+      pass descends into processes and blocks.
+
+\item Migrate the topology extraction from the registries to
+      \fn{symtab-lookup}.
+
+\item Delete the four registries, \fn{cast3c-process-type-defs!},
+      and \fn{cast3-to-csp.scm}.
 \end{enumerate}
 
 \section{What This Enables}
@@ -167,9 +222,10 @@ but never updates the type information.
 \item Block-scoped type aliases (issue \#65).
 \item Correct shadowing in nested scopes.
 \item Elimination of the 200-line \file{cast3-to-csp.scm}
-      translation layer (types are lowered in the symbol table,
-      not translated at each use site).
+      translation layer.
 \item Single source of truth for all type information.
+\item Meaningful error messages that reference source types,
+      not lowered representations.
 \end{itemize}
 
 \end{document}
