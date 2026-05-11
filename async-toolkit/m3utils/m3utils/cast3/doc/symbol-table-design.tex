@@ -1,0 +1,175 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{article}
+
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+    moredelim=[is][\itshape]{(*}{*)},
+}
+
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+\newcommand{\fn}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{Design: Hierarchical Symbol Table for cast3c}\\
+       Replacing Flat Registries with Scoped Lookup}
+\author{Mika Nystr\"om}
+\date{May 11, 2026}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+
+\section{Problem}
+
+The cast3c compiler pipeline maintains four global alist registries
+in \file{cast3c-records.scm}:
+
+\begin{itemize}[nosep]
+\item \fn{*cast3c-type-widths*} --- name $\to$ bit width
+\item \fn{*cast3c-type-defs-table*} --- name $\to$ raw type S-expression
+\item \fn{*cast3c-enum-types*} --- name $\to$ enum values + encoding
+\item \fn{*cast3c-record-types*} --- name $\to$ field layout
+\end{itemize}
+
+These are populated by \fn{cast3c-process-type-defs!}, which walks
+the flat design S-expression and re-extracts type information that
+the elaborator already computed.  This is the ``parallel data
+structures'' problem identified in the compiler technology review:
+the elaborator has a proper hierarchical symbol table, but discards
+it; the driver rebuilds a flat approximation.
+
+The flat registries cannot handle shadowing, block-scoped type
+aliases, or qualified imports correctly.  They are keyed by name
+with no scope information.
+
+\section{Decision}
+
+The elaborator serializes its environment chain as a hierarchical
+symbol table: a list of numbered frames with parent links.  This
+symbol table travels alongside the design S-expression through
+the cast3c pipeline.  It is the single source of truth for type
+information.
+
+The symbol table is \textbf{lowered progressively} as it passes
+through the pipeline stages.  When the lowering pass converts a
+CHP-3 enum type to a cspc integer, it updates the corresponding
+symbol table entry.  By the time the symbol table reaches cspc,
+all types are in cspc format.
+
+\section{Serialized Format}
+
+\begin{lstlisting}
+(symbol-table
+  (scope-map
+    ("MipsSeq" . 0)       (* module -> frame 0 *)
+    ("Fetch" . 1)          (* process -> frame 1 *)
+    ...)
+
+  (frame 0 #f             (* id=0, parent=#f: module scope *)
+    (word type-def (integer #f #f 32 ()) 32)
+    (half type-def (integer #f #f 16 ()) 16)
+    (opcode enum-def ((Red . 0) (Green . 1)) ord 2)
+    (rtype record-def ((op 0 6 (integer #f #f 6 ())) ...))
+    (BIAS const-def 127)
+    (MipsTypes import 3))  (* qualified lookup -> frame 3 *)
+
+  (frame 1 0              (* id=1, parent=0: process scope *)
+    (local_t type-def (integer #f #f 4 ()) 4))
+
+  (frame 3 #f             (* id=3: interface MipsTypes *)
+    (word type-def (integer #f #f 32 ()) 32)))
+\end{lstlisting}
+
+\section{Invariants}
+
+\begin{enumerate}[nosep]
+\item Each frame has a unique integer id.
+\item The parent link forms a tree (no cycles).
+\item Lookup walks the parent chain: innermost binding wins (shadowing).
+\item Qualified lookup (\fn{MipsTypes.word}) follows import links
+      to the interface's frame, then looks up the member.
+\item The scope-map associates named scopes (modules, processes,
+      procedures) with their frame ids.
+\item The AST is \textbf{not annotated} with scope ids.  The
+      lowering pass determines scope from its position in the
+      tree traversal.
+\end{enumerate}
+
+\section{Progressive Lowering}
+
+The symbol table is emitted by the elaborator in elaborator-format
+types.  As the pipeline processes it:
+
+\begin{enumerate}[nosep]
+\item \textbf{After elaboration}: types are in elaborator format
+      (\fn{(enum-type Red Green Blue)}, \fn{(record-type ...)},
+      \fn{(named-type word)}).
+\item \textbf{After lowering}: types are in cspc format
+      (\fn{(integer \#f \#f 2 ())}, \fn{(structure \#f Name)}).
+      Enum values, record field layouts, and named-type aliases
+      are resolved.
+\item \textbf{At cspc}: the symbol table contains only cspc-format
+      types.  cspc's type walker firewall rejects any unleaked
+      CHP-3 types.
+\end{enumerate}
+
+The lowering pass updates symbol table entries in place as it
+processes them.  This replaces the current pattern where the
+lowering pass reads from the registries and writes lowered code
+but never updates the type information.
+
+\section{Migration Path}
+
+\begin{enumerate}
+\item \textbf{Done}: symbol table infrastructure
+      (\file{cast3c-symtab.scm}, \file{serialize-env.scm}).
+      Populated after elaboration with 8 frames for MiniMIPS.
+      Qualified lookups verified.
+
+\item \textbf{Done}: codegen-m3 cleaned of all \fn{cast3c-}
+      registry references.  Uses \fn{*the-struct-tbl*} for
+      record lookups.
+
+\item \textbf{Next}: migrate the lowering pass from the four
+      registries to \fn{symtab-lookup}.  The lowering pass
+      threads a scope-id as it descends into processes and blocks.
+      \fn{(assoc name *cast3c-enum-types*)} becomes
+      \fn{(symtab-enum-info name scope-id)}.
+
+\item \textbf{Then}: migrate the topology extraction from the
+      registries to \fn{symtab-lookup}.
+
+\item \textbf{Finally}: delete the four registries and
+      \fn{cast3c-process-type-defs!}.
+\end{enumerate}
+
+\section{What This Enables}
+
+\begin{itemize}[nosep]
+\item Block-scoped type aliases (issue \#65).
+\item Correct shadowing in nested scopes.
+\item Elimination of the 200-line \file{cast3-to-csp.scm}
+      translation layer (types are lowered in the symbol table,
+      not translated at each use site).
+\item Single source of truth for all type information.
+\end{itemize}
+
+\end{document}
