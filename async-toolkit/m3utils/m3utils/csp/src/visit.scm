@@ -495,7 +495,7 @@
           ;; FIREWALL: CHP-3 types MUST be lowered before cspc.
           ;; DO NOT REMOVE THIS CHECK.  If it fires, the bug is in
           ;; the lowering pass, NOT here.  Fix the lowering pass.
-          ((memq (car t) '(enum-type set-type represents-type))
+          ((memq (car t) '(enum-type set-type represents-type named-type))
            (error "cspc: CHP-3 type not lowered before reaching cspc" t))
 
           (else t))
