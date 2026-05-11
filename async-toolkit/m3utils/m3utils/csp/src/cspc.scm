@@ -811,8 +811,6 @@
         ((bits?          x)  (get-designator-id (cadr x)))
         ((array-access?  x)  (get-designator-id (cadr x)))
         ((member-access? x)  (get-designator-id (cadr x)))
-        ;; CHP-3: bare literals in RHS of array-assign — synthetic id
-        ((and (chp3-mode?) (number? x)) '__literal)
         (else (error "get-designator-id : not a designator : " x))))
 
 (define (get-designator-depend-ids x)
@@ -1189,13 +1187,7 @@
         (begin
           (set! *retrieve-defn-failed-sym* sym)
           (set! *retrieve-defn-failed-syms* syms)
-          ;; CHP-3 mode: return default int type for missing symbols
-          ;; instead of erroring. The cspc inliner can create variables
-          ;; in nested scopes that fold-constants looks up in parent
-          ;; scopes. These are always integer variables.
-          (if (chp3-mode?)
-              *default-int-type*
-              (error "retrieve-defn : sym not found : " sym))
+          (error "retrieve-defn : sym not found : " sym)
           )
 
         (let ((this-result ((car p) 'retrieve sym)))
