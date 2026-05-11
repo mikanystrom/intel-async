@@ -1,0 +1,24 @@
+(* LRM Section 6.7: Representation types *)
+(* LRM Section 10.4.7: rep, abstract, decode *)
+(* Compiler technology review: represents-type lowering chain *)
+interface RepresentsQuality;
+  type color = { red, green, blue };
+  type color_oh = represents color as onehot;
+  type T <: process ();
+end RepresentsQuality.
+
+module RepresentsQuality;
+  reveal T = process
+    chp {
+      var c : color;
+      var r : color_oh;
+      begin
+        c := color.green;
+        r := rep(c, color_oh);
+        c := abstract(r);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end RepresentsQuality.

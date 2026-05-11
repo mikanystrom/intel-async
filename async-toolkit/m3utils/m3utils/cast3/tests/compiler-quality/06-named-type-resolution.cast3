@@ -1,0 +1,23 @@
+(* LRM Section 7.2: Type declarations — type aliases *)
+(* Symbol table design: named types resolved through scope chain *)
+(* Type leak audit: named-type must not reach codegen unresolved *)
+interface NamedTypeQuality;
+  type word = bits[32];
+  type byte = bits[8];
+  type T <: process (-L : port word; +R : port byte);
+end NamedTypeQuality.
+
+module NamedTypeQuality;
+  reveal T = process
+    chp {
+      var w : word;
+      var b : byte;
+      begin
+        L?w;
+        b := w & 16#FF;
+        R!b
+      end
+    }
+  end;
+begin
+end NamedTypeQuality.

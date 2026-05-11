@@ -1,0 +1,28 @@
+(* LRM Section 6.5: Record types *)
+(* LRM Section 10.5.1: Field access — dot notation *)
+(* Compiler technology review: record layout via cast3c-compute-layout *)
+interface RecordQuality;
+  type header = record
+    src  : nat[8];
+    dst  : nat[8];
+    data : bits[16];
+  end;
+  type T <: process ();
+end RecordQuality.
+
+module RecordQuality;
+  reveal T = process
+    chp {
+      var h : header;
+      begin
+        h.src := 1;
+        h.dst := 2;
+        h.data := 16#DEAD;
+        print(h.src);
+        print(h.dst);
+        print(h.data)
+      end
+    }
+  end;
+begin
+end RecordQuality.

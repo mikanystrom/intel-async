@@ -1,0 +1,29 @@
+(* LRM Section 6.9: Set types *)
+(* LRM Section 10.4.8: Set operations — union +, intersection *, difference - *)
+(* LRM Section 10.4.9: Set membership — in *)
+(* Compiler technology review: set lowering via bitmask encoding *)
+interface SetQuality;
+  type opfield = { ADD, SUB, MUL, DIV };
+  type T <: process ();
+end SetQuality.
+
+module SetQuality;
+  reveal T = process
+    chp {
+      var arith_ops : set of opfield;
+      var mul_ops : set of opfield;
+      var combined : set of opfield;
+      var op : opfield;
+      begin
+        arith_ops := set of opfield { opfield.ADD, opfield.SUB };
+        mul_ops := set of opfield { opfield.MUL, opfield.DIV };
+        combined := arith_ops + mul_ops;
+        op := opfield.ADD;
+        [ op in arith_ops -> print(1)
+        [] else -> print(0)
+        ]
+      end
+    }
+  end;
+begin
+end SetQuality.

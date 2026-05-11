@@ -1,0 +1,29 @@
+(* LRM Section 6.6: Enumeration types *)
+(* LRM Section 10.4.6: Enum intrinsics — first, last, number, ord, val, succ, pred *)
+(* LRM Section 12.3: Selection statement *)
+(* Compiler technology review: type representation must survive full pipeline *)
+interface EnumQuality;
+  type state = { idle, fetch, execute, writeback };
+  type T <: process ();
+end EnumQuality.
+
+module EnumQuality;
+  reveal T = process
+    chp {
+      var s : state;
+      var n : nat[8];
+      begin
+        s := state.idle;
+        n := ord(s);
+        s := val(n, state);
+        [ s = state.idle -> n := 0
+        [] s = state.fetch -> n := 1
+        [] s = state.execute -> n := 2
+        [] s = state.writeback -> n := 3
+        ];
+        print(n)
+      end
+    }
+  end;
+begin
+end EnumQuality.

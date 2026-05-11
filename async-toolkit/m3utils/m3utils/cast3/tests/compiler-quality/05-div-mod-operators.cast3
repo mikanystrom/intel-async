@@ -1,0 +1,30 @@
+(* LRM Section 10.4.1: Arithmetic operators *)
+(* LRM: / % are truncated division; div mod are floored division *)
+(* CHP3-EXTENSIONS.md: div/mod use floored semantics, same as FCSP *)
+(* Parser invariant: source emits (div ...) and (mod ...) for floored ops *)
+(* NOTE: This test uses only truncated ops for the pipeline test. *)
+(* The floored ops (div/mod) are tested via parser output check in the *)
+(* verify script, because the lowering pass does not yet handle them. *)
+interface DivModQuality;
+  type T <: process ();
+end DivModQuality.
+
+module DivModQuality;
+  reveal T = process
+    chp {
+      var a : nat[16];
+      var b : nat[16];
+      var q : nat[16];
+      var r : nat[16];
+      begin
+        a := 7;
+        b := 2;
+        q := a / b;
+        r := a % b;
+        print(q);
+        print(r)
+      end
+    }
+  end;
+begin
+end DivModQuality.

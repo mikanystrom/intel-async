@@ -1,0 +1,32 @@
+(* LRM Section 6.5: Record types *)
+(* LRM Section 6.6: Enumeration types *)
+(* LRM Section 7.2: Type declarations *)
+(* Compiler technology review: multiple type representations must unify *)
+(* End-to-end: enums, records, named types, and channels in one module *)
+interface MixedTypesQuality;
+  type opcode = { load, store, add, halt };
+  type word = bits[32];
+  type packet = record
+    op   : opcode;
+    data : word;
+  end;
+  type T <: process (-L : port packet; +R : port word);
+end MixedTypesQuality.
+
+module MixedTypesQuality;
+  reveal T = process
+    chp {
+      var p : packet;
+      var result : word;
+      begin
+        L?p;
+        [ p.op = opcode.load -> result := p.data
+        [] p.op = opcode.store -> result := p.data
+        [] else -> result := 0
+        ];
+        R!result
+      end
+    }
+  end;
+begin
+end MixedTypesQuality.
