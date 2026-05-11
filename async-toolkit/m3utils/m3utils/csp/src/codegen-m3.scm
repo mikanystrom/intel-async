@@ -4138,14 +4138,42 @@
     (if cached (cdr cached)
         (m3-gen-type-module-uncached type-expr dir))))
 
+;; Extract bit width directly from a cspc-format type expression.
+;; Returns an integer width, or #f if the type has no fixed width.
+(define (cspc-type-width ty)
+  (cond ((not (pair? ty)) #f)
+        ((type-tag=? ty "integer")
+         (let ((w (cadddr ty)))
+           (if (or (number? w) (bigint? w)) w #f)))
+        ((type-tag=? ty "boolean") 1)
+        ((type-tag=? ty "structure") #f)
+        ((type-tag=? ty "array")
+         (let* ((bounds (cadr ty))
+                (lo (cadr bounds))
+                (hi (caddr bounds))
+                (elem-w (cspc-type-width (caddr ty))))
+           (if (and (number? lo) (number? hi) (number? elem-w))
+               (* elem-w (+ 1 (- hi lo)))
+               #f)))
+        (else #f)))
+
+;; Convert a *the-struct-tbl* entry to *cast3c-record-types* layout format.
+;; Input:  (structdecl name (decl1 (id fname) cspc-type none ()) ...)
+;; Output: (name . ((fname offset width cspc-type) ...))
+(define (struct-tbl-entry-to-registry sname sd)
+  (let* ((fields (cddr sd))  ;; skip 'structdecl and name
+         (offset 0))
+    (cons sname
+          (map (lambda (f)
+                 (let* ((fname (cadr (cadr f)))  ;; (id fname) → fname
+                        (ftype (caddr f))
+                        (fw (or (cspc-type-width ftype) 0))
+                        (result (list fname offset fw ftype)))
+                   (set! offset (+ offset fw))
+                   result))
+               fields))))
+
 (define (m3-gen-type-module-uncached type-expr dir)
-  ;; Warn if we receive an unlowered CHP-3 type that should have been
-  ;; converted to cspc format by the lowering pass or topology extraction.
-  (if (and (pair? type-expr)
-           (memq (car type-expr) '(enum-type set-type represents-type named-type)))
-      (begin
-        (display "WARNING: m3-gen-type-module got unlowered type: ")
-        (display type-expr) (newline)))
   (cond
     ;; --- Boolean ---
     ((type-tag=? type-expr "boolean")
@@ -4169,60 +4197,17 @@
     ((type-tag=? type-expr "nil-type")
      "BoolType")  ;; Width=0 channel uses BoolType with Width overridden
 
-    ;; --- Enum type: UInt of ceil(log2(count)) ---
-    ((type-tag=? type-expr "enum-type")
-     (let* ((count (length (cdr type-expr)))
-            (w (if (<= count 1) 1 (cast3c-ceiling-log2 count))))
-       (string-append "UInt" (number->string w))))
-
-    ;; --- Set type: UInt of enum count ---
-    ((type-tag=? type-expr "set-type")
-     (let* ((base (cadr type-expr))
-            (count (if (and (pair? base) (type-tag=? base "enum-type"))
-                       (length (cdr base))
-                       (error "m3-gen-type-module: set-type base is not an enum-type" base type-expr))))
-       (string-append "UInt" (number->string count))))
-
-    ;; --- Represents type: UInt of encoding width ---
-    ((type-tag=? type-expr "represents-type")
-     (let ((w (cast3c-resolve-type-width type-expr)))
-       (string-append "UInt" (number->string
-                              (if (number? w) w
-                                  (error "m3-gen-type-module: represents-type width could not be resolved" w type-expr))))))
-
-    ;; --- Named type / id: expand alias and recurse ---
-    ((or (type-tag=? type-expr "named-type")
-         (type-tag=? type-expr "id"))
-     (let* ((raw (cadr type-expr))
-            (name (if (string? raw) (string->symbol raw) raw))
-            (td (assoc name *cast3c-type-defs-table*)))
-       (if td
-           (m3-gen-type-module (cdr td) dir)
-           ;; Fallback: try type-widths for integer alias
-           (let ((w (assoc name *cast3c-type-widths*)))
-             (if w
-                 (string-append "UInt" (number->string (cdr w)))
-                 (error "m3-gen-type-module: unresolved named type: "
-                        type-expr))))))
-
     ;; --- Structure (cspc format) ---
     ((type-tag=? type-expr "structure")
-     (let ((sname (caddr type-expr)))
-       ;; Look up the record type definition from the registry
-       (let ((td (assoc (if (string? sname) (string->symbol sname) sname)
-                        *cast3c-type-defs-table*)))
-         (if (and td (pair? (cdr td)) (type-tag=? (cdr td) "record-type"))
-             (m3-gen-record-type-module (cdr td) sname dir)
-             ;; Try the record type registry directly
-             (let ((entry (assoc (if (string? sname)
-                                     (string->symbol sname) sname)
-                                 *cast3c-record-types*)))
-               (if entry
-                   (m3-gen-record-from-registry sname entry dir)
-                   (error "m3-gen-type-module: unresolved structure: "
-                          type-expr)))))))
+     (let* ((sname (caddr type-expr))
+            (sname-sym (if (string? sname) (string->symbol sname) sname))
+            (sd (*the-struct-tbl* 'retrieve sname-sym)))
+       (if (eq? sd '*hash-table-search-failed*)
+           (error "m3-gen-type-module: unresolved structure" type-expr)
+           (m3-gen-record-from-registry sname
+             (struct-tbl-entry-to-registry sname-sym sd) dir))))
 
-    ;; --- Record type (raw elaborator format) ---
+    ;; --- Record type (raw elaborator format, fields already cspc) ---
     ((type-tag=? type-expr "record-type")
      (m3-gen-record-type-module type-expr 'anon dir))
 
@@ -4261,7 +4246,7 @@
                                             fname-raw)))
                         (ftype (caddr f))  ;; already cspc format (lowered by cast3c-records)
                         (fmod  (m3-gen-type-module ftype dir))
-                        (fwidth (cast3c-resolve-type-width ftype)))
+                        (fwidth (or (cspc-type-width ftype) 0)))
                    (list fname fmod fwidth)))
                fields))
          (total-width (apply + (map caddr field-info)))
@@ -4465,9 +4450,7 @@
          (mod-name (string-append "array_" lo-str "_" hi-str "_"
                                   elem-mod "_Type"))
          (count (+ 1 (- hi lo)))
-         (elem-width (cast3c-resolve-type-width
-                      (if (type-tag=? type-expr "array-type")
-                          (caddr bounds) elem-type)))
+         (elem-width (cspc-type-width elem-type))
          (total-width (if (number? elem-width) (* count elem-width) -1))
          (type-key (stringify type-expr)))
 
@@ -5340,12 +5323,14 @@
          (lambda (intf)
            (if (eq? 'RecordChan (car intf))
                (let* ((rec-name (cdr intf))
-                      (td (assoc (if (string? rec-name)
-                                     (string->symbol rec-name) rec-name)
-                                 *cast3c-type-defs-table*)))
-                 (if td
-                     (let* ((type-mod (m3-gen-record-type-module
-                                       (cdr td) rec-name (build-dir)))
+                      (rec-sym (if (string? rec-name)
+                                   (string->symbol rec-name) rec-name))
+                      (sd (*the-struct-tbl* 'retrieve rec-sym)))
+                 (if (not (eq? sd '*hash-table-search-failed*))
+                     (let* ((type-mod (m3-gen-record-from-registry
+                                       rec-name
+                                       (struct-tbl-entry-to-registry rec-sym sd)
+                                       (build-dir)))
                             (ns (m3-safe-name (if (symbol? rec-name)
                                                   (symbol->string rec-name) rec-name)))
                             (chan-mod (string-append "struct_" ns "_Chan"))
