@@ -8,7 +8,7 @@ module WhileShift;
       var x : bits[16];
       var bits_set : bits[8];
       begin
-        x := 16rFF; bits_set := 0;
+        x := 0xFF; bits_set := 0;
         *[ x > 0 -> bits_set := bits_set + (x & 1); x := x >> 1 ];
         print(bits_set)
       end

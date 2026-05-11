@@ -7,8 +7,8 @@ module SelBitwiseMask;
     chp {
       var x : bits[8];
       begin
-        x := 16rAB;
-        [ (x & 16rF0) = 16rA0 -> print(1) [] else -> print(0) ]
+        x := 0xAB;
+        [ (x & 0xF0) = 0xA0 -> print(1) [] else -> print(0) ]
       end
     }
   end;

@@ -727,13 +727,13 @@
 
 (make-test "sel-bitwise-mask" "SelBitwiseMask"
   (wrap-module "SelBitwiseMask" '("var x : bits[8];")
-    '("x := 16rAB;"
-      "[ (x & 16rF0) = 16rA0 -> print(1) [] else -> print(0) ]"))
+    '("x := 0xAB;"
+      "[ (x & 0xF0) = 0xA0 -> print(1) [] else -> print(0) ]"))
   '("1"))
 
 (make-test "while-shift" "WhileShift"
   (wrap-module "WhileShift" '("var x : bits[16];" "var bits_set : bits[8];")
-    '("x := 16rFF; bits_set := 0;"
+    '("x := 0xFF; bits_set := 0;"
       "*[ x > 0 -> bits_set := bits_set + (x & 1); x := x >> 1 ];"
       "print(bits_set)"))
   '("8"))
@@ -800,7 +800,7 @@
 (make-test "while-reverse-bits" "WhileReverseBits"
   (wrap-module "WhileReverseBits"
     '("var x : bits[8];" "var r : bits[8];" "var i : bits[8];")
-    '("x := 16rA5; r := 0; i := 8;"
+    '("x := 0xA5; r := 0; i := 8;"
       "*[ i > 0 -> r := (r << 1) | (x & 1); x := x >> 1; i := i - 1 ];"
       "print(r)"))
   '("165"))  ;; 0xA5 = 10100101 reversed = 10100101 = 0xA5 = 165

@@ -54,6 +54,17 @@ workaround is never needed.
 REJECT: MSCHEME_INTERPRETED=1 in cast3.tmpl or m3makefiles
 ```
 
+## Smalltalk hex literals `16rFF` (never valid)
+
+CHP-3 hex literals use `0xFF` (C-style). The `16r` prefix is
+Smalltalk/Squeak syntax that was hallucinated by an agent and
+propagated into 26 occurrences across tests and docs.
+
+```
+REJECT: 16rFF, 16rAAAA, 16r<anything>
+CORRECT: 0xFF, 0xAAAA, 0x<anything>
+```
+
 ## Adapter (deleted e8904a562, #61)
 
 The adapter (`cast3c-adapter.scm`) is deleted. All CHP-3

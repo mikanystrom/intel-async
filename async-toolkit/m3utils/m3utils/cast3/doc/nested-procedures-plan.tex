@@ -747,7 +747,7 @@ module BasicCapture;
   reveal T = process
     procedure add_offset(-x : nat[8]) : nat[8] =
     begin
-      add_offset := (x + bias) & 16rFF
+      add_offset := (x + bias) & 0xFF
     end add_offset;
 
     var bias : nat[8];
@@ -778,8 +778,8 @@ module CaptureMutate;
   reveal T = process
     procedure update(-x : nat[8]) =
     begin
-      count := (count + 1) & 16rFF;
-      total := (total + x) & 16rFFFF
+      count := (count + 1) & 0xFF;
+      total := (total + x) & 0xFFFF
     end update;
 
     var count : nat[8];
@@ -817,7 +817,7 @@ module MultiCapture;
   reveal T = process
     procedure compute(-x : nat[8]) : nat[32] =
     begin
-      compute := ((x + offset) * scale + bias) & 16rFFFFFFFF
+      compute := ((x + offset) * scale + bias) & 0xFFFFFFFF
     end compute;
 
     var offset : nat[8];
@@ -850,12 +850,12 @@ module ChainCapture;
   reveal T = process
     procedure inner(-x : nat[8]) : nat[8] =
     begin
-      inner := (x + bias) & 16rFF
+      inner := (x + bias) & 0xFF
     end inner;
 
     procedure outer(-x : nat[8]) : nat[8] =
     begin
-      outer := inner(x) * 2 & 16rFF
+      outer := inner(x) * 2 & 0xFF
     end outer;
 
     var bias : nat[8];
@@ -885,7 +885,7 @@ module MixedFormals;
     procedure clamp(-x : nat[8]; -limit : nat[8]) : nat[8] =
     begin
       [ x + offset > limit -> clamp := limit
-      [] x + offset <= limit -> clamp := (x + offset) & 16rFF
+      [] x + offset <= limit -> clamp := (x + offset) & 0xFF
       ]
     end clamp;
 
@@ -921,7 +921,7 @@ module RecCapture;
   reveal T = process
     procedure apply(-x : nat[8]) : nat[16] =
     begin
-      apply := (x * cfg::scale + cfg::offset) & 16rFFFF
+      apply := (x * cfg::scale + cfg::offset) & 0xFFFF
     end apply;
 
     var cfg : config_t;
@@ -985,7 +985,7 @@ module TaskCallsProc;
   reveal T = process
     procedure transform(-x : nat[8]) : nat[8] =
     begin
-      transform := (x + bias) & 16rFF
+      transform := (x + bias) & 0xFF
     end transform;
 
     task do_work(-in_port : port nat[8]; +out_port : port nat[8]) =
@@ -1025,7 +1025,7 @@ module PostBlock;
   reveal T = process
     procedure apply(-x : nat[8]) : nat[8] =
     begin
-      apply := (x + factor) & 16rFF
+      apply := (x + factor) & 0xFF
     end apply;
 
     var factor : nat[8];
@@ -1061,7 +1061,7 @@ module MutateCapture;
   reveal T = process
     procedure inc_counter(-amount : nat[8]) =
     begin
-      counter := (counter + amount) & 16rFFFF
+      counter := (counter + amount) & 0xFFFF
     end inc_counter;
 
     var counter : nat[16];
@@ -1095,7 +1095,7 @@ module ExplicitFormals;
   reveal T = process
     procedure add(-a : nat[8]; -b : nat[8]) : nat[8] =
     begin
-      add := (a + b) & 16rFF
+      add := (a + b) & 0xFF
     end add;
 
     var offset : nat[8];
@@ -1136,7 +1136,7 @@ module BlockCapture;
         begin
           procedure adjust(-x : nat[8]) : nat[8] =
           begin
-            adjust := (x + local_offset + base) & 16rFF
+            adjust := (x + local_offset + base) & 0xFF
           end adjust;
 
           L?local_offset;
@@ -1171,7 +1171,7 @@ interface ConstCapture;
 end ConstCapture.
 
 module ConstCapture;
-  const MASK = 16rFF;
+  const MASK = 0xFF;
   const BIAS = 10;
 
   reveal T = process
@@ -1213,11 +1213,11 @@ module LoopCapture;
            L?x;
            procedure add_to_sum(-v : nat[8]) =
            begin
-             sum := (sum + v) & 16rFFFF
+             sum := (sum + v) & 0xFFFF
            end add_to_sum;
 
            add_to_sum(x);
-           R!(sum & 16rFF)
+           R!(sum & 0xFF)
          end ]
     end;
 
@@ -1253,7 +1253,7 @@ module WideCapture;
   reveal T = process
     procedure compute(-x : nat[8]) : nat[16] =
     begin
-      compute := (x + wide_var) & 16rFFFF
+      compute := (x + wide_var) & 0xFFFF
     end compute;
 
     var wide_var : nat[16];
