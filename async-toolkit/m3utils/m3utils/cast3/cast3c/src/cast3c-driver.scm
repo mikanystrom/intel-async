@@ -1730,6 +1730,14 @@
             'ok)  ;; cast3c-fix-outer-guard removed (issue #13)
         (set! text0 *the-text*)
 
+        ;; Dump text0 (IR fed to cspc) for debugging
+        (let ((csp-file (string-append *build-dir*
+                          "m3__" proc-name ".csp")))
+          (call-with-output-file csp-file
+            (lambda (port)
+              (write text0 port)
+              (newline port))))
+
         (display "cast3c: text0 set, ready to compile")
         (newline)
 
