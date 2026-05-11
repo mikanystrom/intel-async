@@ -220,8 +220,7 @@
     ((eq? (car ty) 'integer)
      (let ((width (cadddr ty)))
        (cond ((number? width) width)
-             ((null? width)
-              (error "cast3c-type-bit-width: unbounded integer type has no fixed width" ty))
+             ((null? width) #f)  ;; unbounded — no fixed width
              (else
               (error "cast3c-type-bit-width: cannot evaluate integer width expression" width ty)))))
     ;; New format: (boolean #f) → 1 bit

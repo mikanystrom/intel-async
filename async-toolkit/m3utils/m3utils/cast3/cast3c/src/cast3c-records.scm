@@ -299,8 +299,7 @@
     ((eq? (car ty) 'integer)
      (let ((width (cadddr ty)))
        (cond ((number? width) width)
-             ((null? width)
-              (error "cast3c-resolve-type-width: unbounded integer type has no fixed width" ty))
+             ((null? width) #f)  ;; unbounded — no fixed width (DynamicInt at runtime)
              (else (let ((ev (cast3c-eval-const-expr width)))
                      (if (number? ev) ev
                          (error "cast3c-resolve-type-width: cannot evaluate integer width expression" width ty)))))))
