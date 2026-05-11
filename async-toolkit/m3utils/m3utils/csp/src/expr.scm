@@ -12,9 +12,9 @@
 
 (define *integer-ops*
   ;; these create integers all on their own
-  ;; CHP-3 floored-div/floored-mod added here; they only appear in
+  ;; div/mod (floored) added here; they only appear in
   ;; CHP-3 S-expressions so FCSP path is unaffected.
-  '(- / % * << >> ** bits floored-div floored-mod))
+  '(- / % * << >> ** bits div mod))
 
 (define *string-ops*
   ;; these create strings all on their own

@@ -13,5 +13,5 @@
           (var-decl "b" (int-type))
           (recv (ident "A") (ident "a"))
           (recv (ident "B") (ident "b"))
-          (send (ident "Q") (floored-div (ident "a") (ident "b")))
-          (send (ident "R") (floored-mod (ident "a") (ident "b")))))))))
+          (send (ident "Q") (div (ident "a") (ident "b")))
+          (send (ident "R") (mod (ident "a") (ident "b")))))))))

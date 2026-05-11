@@ -4,4 +4,4 @@
   (module "E2eFlooredDivmod" (exports "E2eFlooredDivmod")
     (reveal "T" (process
       (chp
-        (seq (print (floored-div (int-lit 7) (int-lit 3))) (print (floored-mod (int-lit 7) (int-lit 3))) (print (floored-div (sub (int-lit 0) (int-lit 7)) (int-lit 3))) (print (floored-mod (sub (int-lit 0) (int-lit 7)) (int-lit 3)))))))))
+        (seq (print (div (int-lit 7) (int-lit 3))) (print (mod (int-lit 7) (int-lit 3))) (print (div (sub (int-lit 0) (int-lit 7)) (int-lit 3))) (print (mod (sub (int-lit 0) (int-lit 7)) (int-lit 3)))))))))

@@ -6,7 +6,7 @@
     (reveal "T" (process
       (chp
         (seq
-          (send (ident "R") (floored-div (neg (int-lit 7)) (int-lit 2)))
-          (send (ident "R") (floored-mod (neg (int-lit 7)) (int-lit 2)))
-          (send (ident "R") (floored-div (int-lit 7) (neg (int-lit 2))))
-          (send (ident "R") (floored-mod (int-lit 7) (neg (int-lit 2))))))))))
+          (send (ident "R") (div (neg (int-lit 7)) (int-lit 2)))
+          (send (ident "R") (mod (neg (int-lit 7)) (int-lit 2)))
+          (send (ident "R") (div (int-lit 7) (neg (int-lit 2))))
+          (send (ident "R") (mod (int-lit 7) (neg (int-lit 2))))))))))

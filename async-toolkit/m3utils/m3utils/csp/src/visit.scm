@@ -334,11 +334,9 @@
                     + / % * == != < > >= <= & && | || ^ << >> ** ) ;; | )
                    (map expr args))
 
-                  ;; CHP-3 floored division/remainder (mode-gated)
-                  ((floored-div floored-mod)
-                   (if (chp3-mode?)
-                       (map expr args)
-                       (error "floored-div/floored-mod only in CHP-3 mode")))
+                  ;; Floored division/remainder (M3 semantics)
+                  ((div mod)
+                   (map expr args))
 
                   ;; CHP-3 string-conv: (string-conv expr base) — visit children.
                   ;; Only appears in CHP-3 S-expressions; FCSP path unaffected.

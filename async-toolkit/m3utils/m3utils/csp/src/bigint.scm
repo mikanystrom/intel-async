@@ -91,11 +91,11 @@
 ;; CHP-3 floored division/remainder per M3 SRC-RR-52 §6.
 ;; x div y = floor(x/y); x mod y = x - y*(x div y).
 ;; Division by zero is a checked runtime error (not return-zero like CSP).
-;; Names: bigfloored-div / bigfloored-mod — the constant folder
+;; Names: bigdiv / bigmod — the constant folder
 ;; constructs (symbol-append 'big op) to find these.
-(define (bigfloored-div a b)
+(define (bigdiv a b)
   (if (zero? b)
-      (error "floored-div: division by zero")
+      (error "div: division by zero")
       (let* ((q (quotient a b))
              (r (remainder a b)))
         ;; Adjust: if remainder is nonzero and signs of a and b differ,
@@ -104,9 +104,9 @@
             (- q 1)
             q))))
 
-(define (bigfloored-mod a b)
+(define (bigmod a b)
   (if (zero? b)
-      (error "floored-mod: division by zero")
+      (error "mod: division by zero")
       (let ((r (remainder a b)))
         ;; Adjust: if remainder is nonzero and has different sign from b,
         ;; add b to get the floored remainder.
@@ -705,17 +705,17 @@
 ;; For signed operands, the key difference is the remainder sign
 ;; follows the divisor, not the dividend.
 
-(define (range-floored-div a b)
+(define (range-div a b)
   ;; Floored quotient range.  For all-nonneg operands same as truncated.
   ;; For mixed signs, split and recurse (like range-/).
   (cond ((range-straddles? a 0)
          (let* ((alist (split-range a 0))
-                (rlist (map (lambda (a) (range-floored-div a b)) alist)))
+                (rlist (map (lambda (a) (range-div a b)) alist)))
            (apply range-union rlist)))
 
         ((range-straddles? b 0)
          (let* ((blist (split-range b 0))
-                (rlist (map (lambda (b) (range-floored-div a b)) blist)))
+                (rlist (map (lambda (b) (range-div a b)) blist)))
            (apply range-union rlist)))
 
         ;; Both nonneg: same as truncated division
@@ -737,13 +737,13 @@
         ;; both neg: floor(a/b) = floor(|a|/|b|) ≥ 0
         (else (range-/ (negate-range a) (negate-range b)))))
 
-(define (range-floored-mod a b)
+(define (range-mod a b)
   ;; Floored remainder: result has sign of divisor.
   ;; b > 0: result in [0, b-1]
   ;; b < 0: result in [b+1, 0]
   (cond ((range-straddles? b 0)
          (let* ((blist (split-range b 0))
-                (rlist (map (lambda (b) (range-floored-mod a b)) blist)))
+                (rlist (map (lambda (b) (range-mod a b)) blist)))
            (apply range-union rlist)))
 
         ((range-is-zero? b) *range-complete*) ;; div-by-zero → runtime error

@@ -822,8 +822,8 @@ mul_expr: { val : SchemeObject.T; }
   mul    { $$.val := List3(Sym("*"), $1, $2) }
   slash_div { $$.val := List3(Sym("/"), $1, $2) }
   pct_mod   { $$.val := List3(Sym("%"), $1, $2) }
-  div_kw    { $$.val := List3(Sym("floored-div"), $1, $2) }
-  mod_kw    { $$.val := List3(Sym("floored-mod"), $1, $2) }
+  div_kw    { $$.val := List3(Sym("div"), $1, $2) }
+  mod_kw    { $$.val := List3(Sym("mod"), $1, $2) }
 
 unary_expr: { val : SchemeObject.T; }
   single { $$.val := $1 }
