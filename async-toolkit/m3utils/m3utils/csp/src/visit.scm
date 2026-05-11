@@ -338,12 +338,9 @@
                   ((div mod)
                    (map expr args))
 
-                  ;; CHP-3 string-conv: (string-conv expr base) — visit children.
-                  ;; Only appears in CHP-3 S-expressions; FCSP path unaffected.
+                  ;; string-conv: (string-conv expr base) — visit children.
                   ((string-conv)
-                   (if (chp3-mode?)
-                       (map expr args)
-                       (error "string-conv only in CHP-3 mode")))
+                   (map expr args))
                   
                   ((apply call-intrinsic proc-call)
 ;;                   (dis "visit apply expr : " (map stringify args) dnl)

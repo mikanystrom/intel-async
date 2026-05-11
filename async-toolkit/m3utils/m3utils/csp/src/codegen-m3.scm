@@ -2367,11 +2367,9 @@
                       (m3-compile-string-expr pc (caddr x))
                       " )"))
 
-        ;; CHP-3 mode: (string-conv expr base) — convert integer to string.
-        ;; M3's Fmt.Int supports bases 2..16 only.  The manual allows
-        ;; bases 2..36; bases > 16 are a runtime error until a helper
-        ;; is added to the runtime library.  FCSP does not use this node.
-        ((and (pair? x) (eq? 'string-conv (car x)) (chp3-mode?))
+        ;; (string-conv expr base) — convert integer to string.
+        ;; M3's Fmt.Int supports bases 2..16 only.
+        ((and (pair? x) (eq? 'string-conv (car x)))
          (let ((val-expr (m3-compile-value pc 'x (cadr x)))
                (base     (caddr x)))
            (if (and (number? base) (> base 16))
@@ -3263,8 +3261,8 @@
         ;; we can print variables of the following CSP types:
         ;; bool, string, int
 
-        ;; CHP-3 mode: string-conv expression in print context
-        ((and (chp3-mode?) (pair? x) (eq? 'string-conv (car x)))
+        ;; string-conv expression in print context
+        ((and (pair? x) (eq? 'string-conv (car x)))
          (m3-compile-string-expr pc x))
 
         ((boolean-value? pc x)

@@ -62,9 +62,8 @@ Both languages have floored division.  Gate removed (d06451622).
 
 ### `string-conv` (int-to-string conversion)
 
-Both languages have `string(expr, base)`.  The `chp3-mode?`
-guard in codegen-m3.scm:2374 and visit.scm:344 is wrong.
-Remove it.
+Both languages have `string(expr, base)`.  Gate removed from
+codegen-m3.scm and visit.scm.
 
 ### Bare literal handling (cspc.scm:815)
 
@@ -72,9 +71,13 @@ Bare numbers in expressions exist in both languages.  The
 `__literal` classification should be unconditional.  Needs
 verification that FCSP path isn't broken by removing the gate.
 
-### comms.scm:6,38
+## INVESTIGATED — chp3-mode? is CORRECT
 
-Need investigation — likely unconditional.
+### comms.scm:6,38 (struct send/recv pack/unpack)
+
+FCSP channels carry packed integers — struct sends need
+`call-intrinsic pack`.  CHP-3 typed channels carry records
+directly — no pack needed.  The guard is correct.
 
 ## LEAK — should be deleted, not gated
 
