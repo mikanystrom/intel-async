@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-val-enum-cross
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcValEnumCross")
+cast3_simulation("test")

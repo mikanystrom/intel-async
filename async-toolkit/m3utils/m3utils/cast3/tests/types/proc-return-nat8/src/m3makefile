@@ -1,0 +1,9 @@
+% m3makefile -- proc-return-nat8
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcReturnNat8")
+cast3_topology("ProcReturnNat8Test")
+cast3_simulation("test")

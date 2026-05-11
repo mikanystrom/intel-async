@@ -1,0 +1,30 @@
+(* LRM Section 6.4.1: open array types — array of T formal *)
+(* LRM Section 11.4: value parameter with open array *)
+interface ProcOpenArrayVal;
+  type T <: process ();
+end ProcOpenArrayVal.
+
+module ProcOpenArrayVal;
+  reveal T = process
+    chp {
+      procedure sum(-a : array of nat[8]) : nat[16] =
+      var i : nat[8];
+      begin
+        sum := 0;
+        i := 0;
+        *[ i < number(a) ->
+          sum := sum + a[i];
+          i := i + 1
+        ]
+      end sum;
+      var arr : array [0..3] of nat[8];
+      var s : nat[16];
+      begin
+        arr[0] := 10; arr[1] := 20; arr[2] := 30; arr[3] := 40;
+        s := sum(arr);
+        print(s)
+      end
+    }
+  end;
+begin
+end ProcOpenArrayVal.

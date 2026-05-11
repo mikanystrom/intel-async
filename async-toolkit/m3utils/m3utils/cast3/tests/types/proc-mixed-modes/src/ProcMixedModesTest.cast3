@@ -1,0 +1,14 @@
+interface ProcMixedModesTest;
+  type T <: process ();
+end ProcMixedModesTest.
+
+module ProcMixedModesTest;
+  import ProcMixedModes;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcMixedModes.T);
+  }
+  end;
+begin
+end ProcMixedModesTest.

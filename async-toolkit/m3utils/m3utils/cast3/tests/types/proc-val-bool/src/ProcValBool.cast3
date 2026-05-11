@@ -1,0 +1,19 @@
+(* LRM Section 11.4: value parameter — bool to bool *)
+interface ProcValBool;
+  type T <: process ();
+end ProcValBool.
+
+module ProcValBool;
+  reveal T = process
+    chp {
+      procedure show(-x : bool) =
+      begin print(b2i(x)) end show;
+      var b : bool;
+      begin
+        b := true;
+        show(b)
+      end
+    }
+  end;
+begin
+end ProcValBool.

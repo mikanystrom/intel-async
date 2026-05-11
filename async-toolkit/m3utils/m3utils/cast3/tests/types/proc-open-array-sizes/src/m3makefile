@@ -1,0 +1,9 @@
+% m3makefile -- proc-open-array-sizes
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcOpenArraySizes")
+cast3_topology("ProcOpenArraySizesTest")
+cast3_simulation("test")

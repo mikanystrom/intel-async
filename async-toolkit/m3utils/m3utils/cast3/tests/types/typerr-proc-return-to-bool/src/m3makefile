@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-return-to-bool
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcReturnToBool")
+cast3_simulation("test")

@@ -1,0 +1,14 @@
+interface ProcOpenArrayValTest;
+  type T <: process ();
+end ProcOpenArrayValTest.
+
+module ProcOpenArrayValTest;
+  import ProcOpenArrayVal;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcOpenArrayVal.T);
+  }
+  end;
+begin
+end ProcOpenArrayValTest.

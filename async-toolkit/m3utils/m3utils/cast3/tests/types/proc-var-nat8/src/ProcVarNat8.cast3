@@ -1,0 +1,20 @@
+(* LRM Section 11.4.2: inout parameter — exact type match *)
+interface ProcVarNat8;
+  type T <: process ();
+end ProcVarNat8.
+
+module ProcVarNat8;
+  reveal T = process
+    chp {
+      procedure inc(+-x : nat[8]) =
+      begin x := x + 1 end inc;
+      var n : nat[8];
+      begin
+        n := 41;
+        inc(n);
+        print(n)
+      end
+    }
+  end;
+begin
+end ProcVarNat8.

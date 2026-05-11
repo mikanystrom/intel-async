@@ -1,0 +1,9 @@
+% m3makefile -- proc-val-bits8
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcValBits8")
+cast3_topology("ProcValBits8Test")
+cast3_simulation("test")

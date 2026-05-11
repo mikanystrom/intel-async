@@ -1,0 +1,14 @@
+interface ProcValRecordTest;
+  type T <: process ();
+end ProcValRecordTest.
+
+module ProcValRecordTest;
+  import ProcValRecord;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcValRecord.T);
+  }
+  end;
+begin
+end ProcValRecordTest.

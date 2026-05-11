@@ -1,0 +1,14 @@
+interface ProcReturnNat8Test;
+  type T <: process ();
+end ProcReturnNat8Test.
+
+module ProcReturnNat8Test;
+  import ProcReturnNat8;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcReturnNat8.T);
+  }
+  end;
+begin
+end ProcReturnNat8Test.

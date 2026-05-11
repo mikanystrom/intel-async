@@ -1,0 +1,19 @@
+(* LRM Section 11.4.5: return value — bool to bool *)
+interface ProcReturnBool;
+  type T <: process ();
+end ProcReturnBool.
+
+module ProcReturnBool;
+  reveal T = process
+    chp {
+      procedure is_big(-x : nat[8]) : bool =
+      begin is_big := x > 100 end is_big;
+      var b : bool;
+      begin
+        b := is_big(200);
+        print(b2i(b))
+      end
+    }
+  end;
+begin
+end ProcReturnBool.

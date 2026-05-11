@@ -1,0 +1,22 @@
+(* LRM Section 10.2: assignability — different record types not assignable *)
+(* LRM Section 11.4: procedure parameters — value mode *)
+interface TypeerrProcValRecCross;
+  type r1 = record x : nat[8]; y : nat[8]; end;
+  type r2 = record a : nat[8]; b : nat[8]; end;
+  type T <: process ();
+end TypeerrProcValRecCross.
+
+module TypeerrProcValRecCross;
+  reveal T = process
+    chp {
+      procedure foo(-x : r1) =
+      begin skip end foo;
+      var v : r2;
+      begin
+        v.a := 1; v.b := 2;
+        foo(v)
+      end
+    }
+  end;
+begin
+end TypeerrProcValRecCross.

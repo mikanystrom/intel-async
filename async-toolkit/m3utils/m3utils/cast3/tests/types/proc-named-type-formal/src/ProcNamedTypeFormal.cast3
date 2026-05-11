@@ -1,0 +1,21 @@
+(* LRM Section 7.2: type aliases — named types expand for matching *)
+(* LRM Section 11.4: value parameter with named type *)
+interface ProcNamedTypeFormal;
+  type word = bits[32];
+  type T <: process ();
+end ProcNamedTypeFormal.
+
+module ProcNamedTypeFormal;
+  reveal T = process
+    chp {
+      procedure show(-x : word) =
+      begin print(x) end show;
+      var w : word;
+      begin
+        w := 12345;
+        show(w)
+      end
+    }
+  end;
+begin
+end ProcNamedTypeFormal.

@@ -1,0 +1,19 @@
+(* LRM Section 11.4.2: out parameter — writes to caller variable *)
+interface ProcOutNat8;
+  type T <: process ();
+end ProcOutNat8.
+
+module ProcOutNat8;
+  reveal T = process
+    chp {
+      procedure get(+x : nat[8]) =
+      begin x := 99 end get;
+      var n : nat[8];
+      begin
+        get(n);
+        print(n)
+      end
+    }
+  end;
+begin
+end ProcOutNat8.

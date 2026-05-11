@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-return-enum-to-int
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcReturnEnumToInt")
+cast3_simulation("test")

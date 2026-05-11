@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-val-bool-lit0
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcValBoolLit0")
+cast3_simulation("test")

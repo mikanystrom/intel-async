@@ -1,0 +1,20 @@
+(* LRM Section 6.4.1: open array — element type must match *)
+(* LRM Section 11.4: value parameter with open array *)
+interface TypeerrProcOpenArrayElem;
+  type T <: process ();
+end TypeerrProcOpenArrayElem.
+
+module TypeerrProcOpenArrayElem;
+  reveal T = process
+    chp {
+      procedure sum(-a : array of nat[8]) : nat[16] =
+      begin sum := 0 end sum;
+      var arr : array [0..3] of bits[16];
+      var r : nat[16];
+      begin
+        r := sum(arr)
+      end
+    }
+  end;
+begin
+end TypeerrProcOpenArrayElem.

@@ -1,0 +1,14 @@
+interface ProcValIntCoerceTest;
+  type T <: process ();
+end ProcValIntCoerceTest.
+
+module ProcValIntCoerceTest;
+  import ProcValIntCoerce;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcValIntCoerce.T);
+  }
+  end;
+begin
+end ProcValIntCoerceTest.

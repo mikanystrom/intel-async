@@ -1,0 +1,19 @@
+(* LRM Section 11.4.5: return value — nat[8] to nat[8] *)
+interface ProcReturnNat8;
+  type T <: process ();
+end ProcReturnNat8.
+
+module ProcReturnNat8;
+  reveal T = process
+    chp {
+      procedure double(-x : nat[8]) : nat[8] =
+      begin double := x + x end double;
+      var r : nat[8];
+      begin
+        r := double(21);
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcReturnNat8.

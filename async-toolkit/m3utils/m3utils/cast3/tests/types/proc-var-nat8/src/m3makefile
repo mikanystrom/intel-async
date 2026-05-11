@@ -1,0 +1,9 @@
+% m3makefile -- proc-var-nat8
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcVarNat8")
+cast3_topology("ProcVarNat8Test")
+cast3_simulation("test")

@@ -1,0 +1,19 @@
+(* LRM Section 11.4: value parameter — bits[8] to bits[8] *)
+interface ProcValBits8;
+  type T <: process ();
+end ProcValBits8.
+
+module ProcValBits8;
+  reveal T = process
+    chp {
+      procedure show(-x : bits[8]) =
+      begin print(x) end show;
+      var b : bits[8];
+      begin
+        b := 16#AB;
+        show(b)
+      end
+    }
+  end;
+begin
+end ProcValBits8.

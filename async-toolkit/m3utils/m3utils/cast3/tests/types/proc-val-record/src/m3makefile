@@ -1,0 +1,9 @@
+% m3makefile -- proc-val-record
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcValRecord")
+cast3_topology("ProcValRecordTest")
+cast3_simulation("test")

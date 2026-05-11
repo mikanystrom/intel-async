@@ -1,0 +1,20 @@
+(* LRM Section 10.2: assignability — enum not assignable to integer *)
+(* LRM Section 11.4.5: return value assignability *)
+interface TypeerrProcReturnEnumToInt;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrProcReturnEnumToInt.
+
+module TypeerrProcReturnEnumToInt;
+  reveal T = process
+    chp {
+      procedure get_color() : color =
+      begin get_color := color.red end get_color;
+      var n : nat[8];
+      begin
+        n := get_color()
+      end
+    }
+  end;
+begin
+end TypeerrProcReturnEnumToInt.

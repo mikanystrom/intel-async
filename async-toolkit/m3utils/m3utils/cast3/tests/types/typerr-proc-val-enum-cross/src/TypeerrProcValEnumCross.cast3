@@ -1,0 +1,22 @@
+(* LRM Section 10.2: assignability — different enum types not assignable *)
+(* LRM Section 11.4: procedure parameters — value mode *)
+interface TypeerrProcValEnumCross;
+  type color = { red, green, blue };
+  type shape = { circle, square };
+  type T <: process ();
+end TypeerrProcValEnumCross.
+
+module TypeerrProcValEnumCross;
+  reveal T = process
+    chp {
+      procedure foo(-x : color) =
+      begin skip end foo;
+      var s : shape;
+      begin
+        s := shape.circle;
+        foo(s)
+      end
+    }
+  end;
+begin
+end TypeerrProcValEnumCross.

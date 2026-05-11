@@ -1,0 +1,9 @@
+% m3makefile -- proc-val-nat8-lit
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcValNat8Lit")
+cast3_topology("ProcValNat8LitTest")
+cast3_simulation("test")

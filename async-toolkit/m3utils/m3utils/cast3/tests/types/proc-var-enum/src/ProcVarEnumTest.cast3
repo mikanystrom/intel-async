@@ -1,0 +1,14 @@
+interface ProcVarEnumTest;
+  type T <: process ();
+end ProcVarEnumTest.
+
+module ProcVarEnumTest;
+  import ProcVarEnum;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcVarEnum.T);
+  }
+  end;
+begin
+end ProcVarEnumTest.

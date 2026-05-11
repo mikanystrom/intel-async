@@ -1,0 +1,17 @@
+(* LRM Section 11.4.2: out parameter actual must be writable designator *)
+interface TypeerrProcOutLiteral;
+  type T <: process ();
+end TypeerrProcOutLiteral.
+
+module TypeerrProcOutLiteral;
+  reveal T = process
+    chp {
+      procedure get(+x : nat[8]) =
+      begin x := 42 end get;
+      begin
+        get(0)
+      end
+    }
+  end;
+begin
+end TypeerrProcOutLiteral.

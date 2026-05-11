@@ -1,0 +1,18 @@
+(* LRM Section 10.2: assignability — integer literal not assignable to bool *)
+(* LRM Section 11.4: procedure parameters — value mode *)
+interface TypeerrProcValBoolLit0;
+  type T <: process ();
+end TypeerrProcValBoolLit0.
+
+module TypeerrProcValBoolLit0;
+  reveal T = process
+    chp {
+      procedure foo(-x : bool) =
+      begin skip end foo;
+      begin
+        foo(0)
+      end
+    }
+  end;
+begin
+end TypeerrProcValBoolLit0.

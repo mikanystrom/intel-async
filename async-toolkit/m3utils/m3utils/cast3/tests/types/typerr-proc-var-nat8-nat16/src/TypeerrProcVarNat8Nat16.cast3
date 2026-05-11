@@ -1,0 +1,20 @@
+(* LRM Section 11.4.2: out/inout parameters — structurally identical required *)
+(* LRM Section 10.3: type equivalence — nat[8] != nat[16] different width *)
+interface TypeerrProcVarNat8Nat16;
+  type T <: process ();
+end TypeerrProcVarNat8Nat16.
+
+module TypeerrProcVarNat8Nat16;
+  reveal T = process
+    chp {
+      procedure inc(+-x : nat[8]) =
+      begin x := x + 1 end inc;
+      var w : nat[16];
+      begin
+        w := 42;
+        inc(w)
+      end
+    }
+  end;
+begin
+end TypeerrProcVarNat8Nat16.

@@ -1,0 +1,20 @@
+(* LRM Section 10.2: assignability — integers mutually assignable *)
+(* LRM Section 11.4: value parameter — width coercion *)
+interface ProcValIntWide;
+  type T <: process ();
+end ProcValIntWide.
+
+module ProcValIntWide;
+  reveal T = process
+    chp {
+      procedure show(-x : nat[16]) =
+      begin print(x) end show;
+      var n : nat[8];
+      begin
+        n := 200;
+        show(n)
+      end
+    }
+  end;
+begin
+end ProcValIntWide.

@@ -1,0 +1,25 @@
+(* LRM Section 6.4.1: open array types — accepts any array size *)
+interface ProcOpenArraySizes;
+  type T <: process ();
+end ProcOpenArraySizes.
+
+module ProcOpenArraySizes;
+  reveal T = process
+    chp {
+      procedure head(-a : array of nat[8]) : nat[8] =
+      begin head := a[0] end head;
+      var small : array [0..1] of nat[8];
+      var large : array [0..7] of nat[8];
+      var r : nat[8];
+      begin
+        small[0] := 11; small[1] := 22;
+        large[0] := 33;
+        r := head(small);
+        print(r);
+        r := head(large);
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcOpenArraySizes.

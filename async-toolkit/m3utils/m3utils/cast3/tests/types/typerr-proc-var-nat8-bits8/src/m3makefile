@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-var-nat8-bits8
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcVarNat8Bits8")
+cast3_simulation("test")

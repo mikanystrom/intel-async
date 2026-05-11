@@ -1,0 +1,19 @@
+(* LRM Section 10.3: type equivalence — arrays same shape required for VAR *)
+(* LRM Section 11.4.2: inout parameter — structurally identical type *)
+interface TypeerrProcArraySize;
+  type T <: process ();
+end TypeerrProcArraySize.
+
+module TypeerrProcArraySize;
+  reveal T = process
+    chp {
+      procedure fill(+-a : array [0..3] of nat[8]) =
+      begin a[0] := 1 end fill;
+      var arr : array [0..7] of nat[8];
+      begin
+        fill(arr)
+      end
+    }
+  end;
+begin
+end TypeerrProcArraySize.

@@ -1,0 +1,21 @@
+(* LRM Section 10.2: assignability — integer not assignable to enum *)
+(* LRM Section 11.4: procedure parameters — value mode *)
+interface TypeerrProcValEnumInt;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrProcValEnumInt.
+
+module TypeerrProcValEnumInt;
+  reveal T = process
+    chp {
+      procedure foo(-x : color) =
+      begin skip end foo;
+      var n : nat[8];
+      begin
+        n := 0;
+        foo(n)
+      end
+    }
+  end;
+begin
+end TypeerrProcValEnumInt.

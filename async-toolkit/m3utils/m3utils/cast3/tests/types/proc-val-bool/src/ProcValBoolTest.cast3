@@ -1,0 +1,14 @@
+interface ProcValBoolTest;
+  type T <: process ();
+end ProcValBoolTest.
+
+module ProcValBoolTest;
+  import ProcValBool;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcValBool.T);
+  }
+  end;
+begin
+end ProcValBoolTest.

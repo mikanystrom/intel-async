@@ -1,0 +1,14 @@
+interface ProcReturnBoolTest;
+  type T <: process ();
+end ProcReturnBoolTest.
+
+module ProcReturnBoolTest;
+  import ProcReturnBool;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcReturnBool.T);
+  }
+  end;
+begin
+end ProcReturnBoolTest.

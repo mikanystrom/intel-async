@@ -1,0 +1,20 @@
+(* LRM Section 11.4.2: out/inout parameters — structurally identical required *)
+(* LRM Section 10.3: type equivalence — nat[8] != bits[8] different signedness *)
+interface TypeerrProcVarNat8Bits8;
+  type T <: process ();
+end TypeerrProcVarNat8Bits8.
+
+module TypeerrProcVarNat8Bits8;
+  reveal T = process
+    chp {
+      procedure inc(+-x : nat[8]) =
+      begin x := x + 1 end inc;
+      var b : bits[8];
+      begin
+        b := 42;
+        inc(b)
+      end
+    }
+  end;
+begin
+end TypeerrProcVarNat8Bits8.

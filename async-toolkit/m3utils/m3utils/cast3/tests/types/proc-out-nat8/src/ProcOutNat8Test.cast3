@@ -1,0 +1,14 @@
+interface ProcOutNat8Test;
+  type T <: process ();
+end ProcOutNat8Test.
+
+module ProcOutNat8Test;
+  import ProcOutNat8;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcOutNat8.T);
+  }
+  end;
+begin
+end ProcOutNat8Test.

@@ -1,0 +1,26 @@
+(* LRM Section 11.4.5: return value — enum to same enum *)
+(* LRM Section 6.6: enumeration types *)
+interface ProcReturnEnum;
+  type color = { red, green, blue };
+  type T <: process ();
+end ProcReturnEnum.
+
+module ProcReturnEnum;
+  reveal T = process
+    chp {
+      procedure next_color(-c : color) : color =
+      begin
+        [ c = color.red -> next_color := color.green
+        [] c = color.green -> next_color := color.blue
+        [] c = color.blue -> next_color := color.red
+        ]
+      end next_color;
+      var c : color;
+      begin
+        c := next_color(color.red);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end ProcReturnEnum.

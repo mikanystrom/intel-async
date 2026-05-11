@@ -1,0 +1,17 @@
+(* LRM Section 11.4: value parameter — literal to nat[8] *)
+interface ProcValNat8Lit;
+  type T <: process ();
+end ProcValNat8Lit.
+
+module ProcValNat8Lit;
+  reveal T = process
+    chp {
+      procedure show(-x : nat[8]) =
+      begin print(x) end show;
+      begin
+        show(99)
+      end
+    }
+  end;
+begin
+end ProcValNat8Lit.

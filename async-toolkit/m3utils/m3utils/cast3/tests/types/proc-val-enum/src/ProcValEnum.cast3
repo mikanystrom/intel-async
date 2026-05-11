@@ -1,0 +1,21 @@
+(* LRM Section 11.4: value parameter — enum to same enum *)
+(* LRM Section 6.6: enumeration types *)
+interface ProcValEnum;
+  type color = { red, green, blue };
+  type T <: process ();
+end ProcValEnum.
+
+module ProcValEnum;
+  reveal T = process
+    chp {
+      procedure show(-c : color) =
+      begin print(ord(c)) end show;
+      var c : color;
+      begin
+        c := color.green;
+        show(c)
+      end
+    }
+  end;
+begin
+end ProcValEnum.

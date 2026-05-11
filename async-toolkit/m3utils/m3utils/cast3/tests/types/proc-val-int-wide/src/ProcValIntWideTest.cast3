@@ -1,0 +1,14 @@
+interface ProcValIntWideTest;
+  type T <: process ();
+end ProcValIntWideTest.
+
+module ProcValIntWideTest;
+  import ProcValIntWide;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcValIntWide.T);
+  }
+  end;
+begin
+end ProcValIntWideTest.

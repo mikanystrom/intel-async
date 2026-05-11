@@ -1,0 +1,9 @@
+% m3makefile -- proc-val-int-coerce
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcValIntCoerce")
+cast3_topology("ProcValIntCoerceTest")
+cast3_simulation("test")

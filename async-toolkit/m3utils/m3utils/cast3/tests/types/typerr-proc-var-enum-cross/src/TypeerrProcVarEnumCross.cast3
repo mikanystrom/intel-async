@@ -1,0 +1,22 @@
+(* LRM Section 11.4.2: out/inout parameters — structurally identical required *)
+(* LRM Section 10.3: type equivalence — different enum types not identical *)
+interface TypeerrProcVarEnumCross;
+  type color = { red, green, blue };
+  type shape = { circle, square };
+  type T <: process ();
+end TypeerrProcVarEnumCross.
+
+module TypeerrProcVarEnumCross;
+  reveal T = process
+    chp {
+      procedure set_red(+-x : color) =
+      begin x := color.red end set_red;
+      var s : shape;
+      begin
+        s := shape.circle;
+        set_red(s)
+      end
+    }
+  end;
+begin
+end TypeerrProcVarEnumCross.

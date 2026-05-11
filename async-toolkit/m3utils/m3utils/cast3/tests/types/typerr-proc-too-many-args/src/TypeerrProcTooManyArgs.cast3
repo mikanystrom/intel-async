@@ -1,0 +1,18 @@
+(* LRM Section 11.4: procedure call — argument count must match *)
+interface TypeerrProcTooManyArgs;
+  type T <: process ();
+end TypeerrProcTooManyArgs.
+
+module TypeerrProcTooManyArgs;
+  reveal T = process
+    chp {
+      procedure inc(-x : nat[8]) : nat[8] =
+      begin inc := x + 1 end inc;
+      var r : nat[8];
+      begin
+        r := inc(1, 2)
+      end
+    }
+  end;
+begin
+end TypeerrProcTooManyArgs.

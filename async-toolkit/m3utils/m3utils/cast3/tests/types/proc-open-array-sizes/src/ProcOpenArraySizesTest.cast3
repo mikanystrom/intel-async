@@ -1,0 +1,14 @@
+interface ProcOpenArraySizesTest;
+  type T <: process ();
+end ProcOpenArraySizesTest.
+
+module ProcOpenArraySizesTest;
+  import ProcOpenArraySizes;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcOpenArraySizes.T);
+  }
+  end;
+begin
+end ProcOpenArraySizesTest.

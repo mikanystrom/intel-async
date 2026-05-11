@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-val-nat8-bool
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcValNat8Bool")
+cast3_simulation("test")

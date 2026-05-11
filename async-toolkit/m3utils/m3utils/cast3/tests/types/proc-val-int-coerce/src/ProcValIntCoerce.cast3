@@ -1,0 +1,20 @@
+(* LRM Section 10.2: assignability — integers mutually assignable *)
+(* LRM Section 11.4: value parameter — integer coercion *)
+interface ProcValIntCoerce;
+  type T <: process ();
+end ProcValIntCoerce.
+
+module ProcValIntCoerce;
+  reveal T = process
+    chp {
+      procedure show(-x : nat[8]) =
+      begin print(x) end show;
+      var b : bits[8];
+      begin
+        b := 42;
+        show(b)
+      end
+    }
+  end;
+begin
+end ProcValIntCoerce.

@@ -1,0 +1,19 @@
+(* LRM Section 10.2: assignability — integer not assignable to bool *)
+(* LRM Section 11.4.5: return value assignability *)
+interface TypeerrProcReturnToBool;
+  type T <: process ();
+end TypeerrProcReturnToBool.
+
+module TypeerrProcReturnToBool;
+  reveal T = process
+    chp {
+      procedure get() : nat[8] =
+      begin get := 42 end get;
+      var b : bool;
+      begin
+        b := get()
+      end
+    }
+  end;
+begin
+end TypeerrProcReturnToBool.
