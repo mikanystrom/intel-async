@@ -67,7 +67,16 @@
   (if (or (not scope-id) (not *symtab-frames*)) #f
       (let ((frame (vector-ref *symtab-frames* scope-id)))
         (if (not frame) #f
-            (let ((found (assoc name (frame-bindings frame))))
+            ;; Binding names may be strings or symbols; normalize to try both.
+            (let* ((str-name (cond ((string? name) name)
+                                   ((symbol? name) (symbol->string name))
+                                   (else #f)))
+                   (sym-name (cond ((symbol? name) name)
+                                   ((string? name) (string->symbol name))
+                                   (else #f)))
+                   (found (or (assoc name (frame-bindings frame))
+                              (if str-name (assoc str-name (frame-bindings frame)) #f)
+                              (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
               (if found found
                   (symtab-lookup name (frame-parent-id frame))))))))
 
@@ -155,3 +164,15 @@
 (define (symtab-const-value name scope-id)
   (let ((e (symtab-lookup name scope-id)))
     (and e (eq? (cadr e) 'const-def) (caddr e))))
+
+;; --- Mutation ---
+
+;; Set the cspc slot of a type-def binding.
+;; Finds the binding in the frame where it's defined and replaces
+;; the (cspc #f) slot with (cspc actual-type).
+(define (symtab-set-cspc-type! name scope-id cspc-type)
+  (let ((e (symtab-lookup name scope-id)))
+    (if (and e (eq? (cadr e) 'type-def))
+        (let ((slot (symtab-binding-slot e 'cspc)))
+          (if slot
+              (set-car! (cdr slot) cspc-type))))))

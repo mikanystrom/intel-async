@@ -1103,7 +1103,7 @@
                     ;; Convert task body through lowering pass.
                     (inner-body body-raw)
                     (body-const (cast3c-substitute-constants inner-body))
-                    (cspc-body (chp3-lower body-const))
+                    (cspc-body (chp3-lower body-const name))
                     ;; Build the function entry.
                     ;; Procedures → proc-table (separate from func-tbl)
                     ;; Tasks → func-tbl (for inlining)
@@ -1470,7 +1470,7 @@
                                    ret-type-raw))
                      (body-raw (get-func-def-body fd))
                      (body-const (cast3c-substitute-constants body-raw))
-                     (cspc-body (chp3-lower body-const))
+                     (cspc-body (chp3-lower body-const name))
                      )
                 ;; Initialize cspc for this unit
                 (cast3c-init-globals! name)
@@ -1682,7 +1682,7 @@
           (set! chp-body (cast3c-rewrite-proc-calls chp-body)))
 
       ;; Step 4: Lower CHP body to cspc format.
-      (let ((cspc-body (chp3-lower chp-body)))
+      (let ((cspc-body (chp3-lower chp-body proc-name)))
         (display "cast3c: lowering complete")
         (newline)
 

@@ -460,7 +460,7 @@
       (set! *cellinfo* (cast3c-build-cellinfo proc-name ports))
 
       ;; Step 4: Lower CHP-3 constructs and convert to cspc format.
-      (let ((cspc-body (chp3-lower chp-body)))
+      (let ((cspc-body (chp3-lower chp-body proc-name)))
 
         ;; Step 5: Set up the program text (cspc's text0)
         ;; Port declarations are NOT in the text; they are in *cellinfo*.

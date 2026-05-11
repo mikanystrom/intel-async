@@ -98,23 +98,110 @@
    (else (map (lambda (c) (lower-subst-ident c name value)) sexp))))
 
 
+;; --- Symbol table scope for the current lowering pass ---
+;; Set by chp3-lower at the start of each process lowering.
+;; Wrappers below use this for symtab lookups, falling back to
+;; flat registries when the symtab returns #f.
+(define *lower-scope-id* 0)
+
+;; Counters for tracking symtab vs registry usage.
+(define *lower-symtab-hits* 0)
+(define *lower-registry-fallbacks* 0)
+
+;; --- Symtab-first wrappers ---
+;; Each tries the hierarchical symtab first, falls back to the
+;; flat registry if not found.  Increments the appropriate counter.
+
+(define (lower-enum-info name)
+  (let ((st (symtab-enum-info name *lower-scope-id*)))
+    (if st
+        (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
+        (let ((old (assoc name *cast3c-enum-types*)))
+          (if old
+              (begin (set! *lower-registry-fallbacks*
+                          (+ *lower-registry-fallbacks* 1))
+                     (cdr old))
+              #f)))))
+
+(define (lower-enum-encoding name)
+  (let ((st (symtab-enum-encoding name *lower-scope-id*)))
+    (if st
+        (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
+        (begin
+          (if (assoc name *cast3c-enum-types*)
+              (set! *lower-registry-fallbacks*
+                    (+ *lower-registry-fallbacks* 1)))
+          (if (cast3c-enum-is-ordinal? name) 'ord 'explicit)))))
+
+(define (lower-enum-is-ordinal? name)
+  (eq? (lower-enum-encoding name) 'ord))
+
+(define (lower-enum-count name)
+  (let ((info (lower-enum-info name)))
+    (if info (length info) 0)))
+
+(define (lower-enum-lookup enum-name value-name)
+  (let ((info (lower-enum-info enum-name)))
+    (if info
+        (let ((vname (if (symbol? value-name) (symbol->string value-name)
+                         value-name)))
+          (let ((pair (assoc vname info)))
+            (if pair (cdr pair) #f)))
+        #f)))
+
+(define (lower-enum-encoding-table name)
+  ;; Returns ((ordinal . encoded-value) ...) for non-ordinal encodings.
+  (let ((info (lower-enum-info name)))
+    (if info
+        (map (lambda (p) (cons (cdr p) (cdr p))) info)
+        '())))
+
+(define (lower-enum-encoding-to-ordinal name encoded-val)
+  ;; Reverse lookup: encoded value → ordinal.
+  (let ((info (lower-enum-info name)))
+    (if info
+        (let loop ((pairs info))
+          (cond ((null? pairs) #f)
+                ((= (cdr (car pairs)) encoded-val) (cdr (car pairs)))
+                (else (loop (cdr pairs)))))
+        #f)))
+
+(define (lower-type-def name)
+  (let ((st (symtab-source-type name *lower-scope-id*)))
+    (if st
+        (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
+        (let ((old (assoc name *cast3c-type-defs-table*)))
+          (if old
+              (begin (set! *lower-registry-fallbacks*
+                          (+ *lower-registry-fallbacks* 1))
+                     (cdr old))
+              #f)))))
+
+(define (lower-type-width name)
+  (let ((st (symtab-type-width name *lower-scope-id*)))
+    (if st
+        (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
+        #f)))
+
 ;; Resolve a represents-type expression to its enum type name.
 ;; Used when building the local repr-env from var1 declarations.
 ;; Returns the enum type name (symbol) or #f.
 (define (lower-resolve-repr-type type-expr)
   (cond
     ((let ((n (lower-resolve-type-name type-expr)))
-       (and n (assoc n *cast3c-enum-types*)
-            (not (cast3c-enum-is-ordinal? n)) n))
+       (and n (lower-enum-info n)
+            (not (lower-enum-is-ordinal? n)) n))
      => (lambda (n) n))
     ((and (pair? type-expr) (eq? (car type-expr) 'represents-type))
      (let* ((inner (cadr type-expr))
             (names (if (and (pair? inner) (eq? (car inner) 'enum-type))
                        (map (lambda (v) (if (string? v) (string->symbol v) v))
                             (cdr inner)) '())))
+       ;; Try symtab first: look for an enum type with matching value names
+       ;; Fall back to scanning *cast3c-enum-types* for compatibility
        (let loop ((types *cast3c-enum-types*))
          (cond ((null? types) #f)
-               ((and (not (cast3c-enum-is-ordinal? (caar types)))
+               ((and (not (lower-enum-is-ordinal? (caar types)))
                      (equal? (map car (cdar types)) names))
                 (caar types))
                (else (loop (cdr types)))))))
@@ -134,8 +221,8 @@
            (else
             (let ((n (lower-resolve-type-name type-expr)))
               (if n
-                  (let ((td (assoc n *cast3c-type-defs-table*)))
-                    (and td (pair? (cdr td)) (eq? (car (cdr td)) 'set-type)))
+                  (let ((td (lower-type-def n)))
+                    (and td (pair? td) (eq? (car td) 'set-type)))
                   #f))))))
     (if is-set
         (set! *chp3-set-typed-vars*
@@ -200,11 +287,11 @@
     ((memq (car ty) '(named-type id))
      (let* ((raw (cadr ty))
             (name (if (string? raw) (string->symbol raw) raw)))
-       (let ((ud (cast3c-lookup-type-def name)))
+       (let ((ud (lower-type-def name)))
          (if ud (lower-type-first ud)
-             (let ((entry (assoc name *cast3c-enum-types*)))
-               (if (and entry (pair? (cdr entry)))
-                   (cdr (car (cdr entry))) 0))))))
+             (let ((info (lower-enum-info name)))
+               (if (and info (pair? info))
+                   (cdr (car info)) 0))))))
     (else 0)))
 
 (define (lower-type-last ty)
@@ -234,11 +321,11 @@
     ((memq (car ty) '(named-type id))
      (let* ((raw (cadr ty))
             (name (if (string? raw) (string->symbol raw) raw)))
-       (let ((ud (cast3c-lookup-type-def name)))
+       (let ((ud (lower-type-def name)))
          (if ud (lower-type-last ud)
-             (let ((entry (assoc name *cast3c-enum-types*)))
-               (if (and entry (pair? (cdr entry)))
-                   (let loop ((vs (cdr entry)) (last-v 0))
+             (let ((info (lower-enum-info name)))
+               (if (and info (pair? info))
+                   (let loop ((vs info) (last-v 0))
                      (if (null? vs) last-v (loop (cdr vs) (cdr (car vs)))))
                    0))))))
     (else 0)))
@@ -275,7 +362,7 @@
                            (let ((n (cadr base-raw)))
                              n)
                            #f))
-            (enum-val (if base-name (cast3c-enum-lookup base-name field-key) #f)))
+            (enum-val (if base-name (lower-enum-lookup base-name field-key) #f)))
        (if enum-val enum-val
            (let* ((iface-entry (if base-name
                                    (assoc base-name *cast3c-iface-constants*) #f))
@@ -356,15 +443,20 @@
      (list 'call-intrinsic 'unpack (lower (cadr expr))))
 
     ;; --- Type intrinsics ---
-    ((eq? (car expr) 'bitsize)  (cast3c-type-bit-width (cadr expr)))
+    ((eq? (car expr) 'bitsize)
+     (let ((tn (lower-resolve-type-name (cadr expr))))
+       (or (and tn (lower-type-width tn))
+           (cast3c-type-bit-width (cadr expr)))))
     ((eq? (car expr) 'bytesize)
-     (let ((bits (cast3c-type-bit-width (cadr expr))))
+     (let* ((tn (lower-resolve-type-name (cadr expr)))
+            (bits (or (and tn (lower-type-width tn))
+                      (cast3c-type-bit-width (cadr expr)))))
        (if (number? bits) (quotient (+ bits 7) 8) bits)))
     ((eq? (car expr) 'first)  (lower-type-first (cadr expr)))
     ((eq? (car expr) 'last)   (lower-type-last (cadr expr)))
     ((eq? (car expr) 'number)
      (let ((tn (lower-resolve-type-name (cadr expr))))
-       (if tn (let ((c (cast3c-enum-count tn)))
+       (if tn (let ((c (lower-enum-count tn)))
                 (if (> c 0) c (lower (cadr expr))))
            (lower (cadr expr)))))
 
@@ -392,8 +484,8 @@
     ((eq? (car expr) 'rep)
      (let* ((v (lower (cadr expr)))
             (tn (lower-resolve-type-name (caddr expr))))
-       (if (or (not tn) (cast3c-enum-is-ordinal? tn)) v
-           (let ((table (cast3c-enum-encoding-table tn)))
+       (if (or (not tn) (lower-enum-is-ordinal? tn)) v
+           (let ((table (lower-enum-encoding-table tn)))
              (if (number? v)
                  (let ((enc (assoc v table))) (if enc (cdr enc) v))
                  (lower-encoding-chain v table))))))
@@ -403,20 +495,20 @@
        (let ((tn (if (> (length expr) 2)
                      (lower-resolve-type-name (caddr expr))
                      (lower-lookup-repr-type (cadr expr) repr-env))))
-         (if (or (not tn) (cast3c-enum-is-ordinal? tn)) v
-             (let ((table (cast3c-enum-encoding-table tn)))
+         (if (or (not tn) (lower-enum-is-ordinal? tn)) v
+             (let ((table (lower-enum-encoding-table tn)))
                (if (number? v)
-                   (let ((ord (cast3c-enum-encoding-to-ordinal tn v)))
+                   (let ((ord (lower-enum-encoding-to-ordinal tn v)))
                      (if ord ord v))
                    v))))))
     ;; decode(expr, T): T is the explicit type argument.
     ((eq? (car expr) 'decode)
      (let* ((v (lower (cadr expr)))
             (tn (lower-resolve-type-name (caddr expr))))
-       (if (or (not tn) (cast3c-enum-is-ordinal? tn)) v
-           (let ((table (cast3c-enum-encoding-table tn)))
+       (if (or (not tn) (lower-enum-is-ordinal? tn)) v
+           (let ((table (lower-enum-encoding-table tn)))
              (if (number? v)
-                 (let ((ord (cast3c-enum-encoding-to-ordinal tn v)))
+                 (let ((ord (lower-enum-encoding-to-ordinal tn v)))
                    (if ord ord (list 'call-intrinsic 'assert #f)))
                  v)))))
 
@@ -450,15 +542,26 @@
                                (let ((ms (if (symbol? m) (symbol->string m) m)))
                                  (let ((dot (lower-string-index-of ms #\.)))
                                    (if dot
-                                       (or (cast3c-enum-lookup
+                                       (or (lower-enum-lookup
                                             (substring ms 0 dot)
                                             (substring ms (+ dot 1) (string-length ms))) 0)
                                        (let ((ms-sym (string->symbol ms)))
-                                         (let el ((enums *cast3c-enum-types*))
-                                           (cond ((null? enums) 0)
-                                                 ((assoc ms-sym (cdr (car enums)))
-                                                  => (lambda (e) (cdr e)))
-                                                 (else (el (cdr enums))))))))))
+                                         ;; Try symtab lookup first: search current scope
+                                         ;; for a const binding with this name
+                                         (let ((sv (symtab-const-value ms-sym *lower-scope-id*)))
+                                           (if (and sv (number? sv))
+                                               (begin (set! *lower-symtab-hits*
+                                                           (+ *lower-symtab-hits* 1))
+                                                      sv)
+                                               ;; Fall back: scan all enum registries
+                                               (let el ((enums *cast3c-enum-types*))
+                                                 (cond ((null? enums) 0)
+                                                       ((assoc ms-sym (cdr (car enums)))
+                                                        => (lambda (e)
+                                                             (set! *lower-registry-fallbacks*
+                                                                   (+ *lower-registry-fallbacks* 1))
+                                                             (cdr e)))
+                                                       (else (el (cdr enums))))))))))))
                               (else (let ((v (lower m)))
                                       (if (number? v) v 0)))))
                           members)))
@@ -475,9 +578,9 @@
                    (or (let ((c (assoc name *cast3c-constants*)))
                          (if (and c (pair? (cdr c)) (eq? (car (cdr c)) 'set-literal))
                              (cdr c) #f))
-                       (let ((td (assoc name *cast3c-type-defs-table*)))
-                         (if (and td (pair? (cdr td)) (eq? (car (cdr td)) 'set-literal))
-                             (cdr td) #f))
+                       (let ((td (lower-type-def name)))
+                         (if (and td (pair? td) (eq? (car td) 'set-literal))
+                             td #f))
                        set-expr))
                  set-expr))
             (runtime-var (and (pair? resolved) (eq? (car resolved) 'id))))
@@ -688,13 +791,13 @@
                (let ((tn (if (> (length rhs) 2)
                              (lower-resolve-type-name (caddr rhs))
                              (lower-lookup-repr-type (cadr rhs) repr-env))))
-                 (and tn (not (cast3c-enum-is-ordinal? tn)) tn)))
+                 (and tn (not (lower-enum-is-ordinal? tn)) tn)))
           => (lambda (tn)
                (let* ((v (lower-e (cadr rhs)))
                       (lhs (lower-e (cadr stmt)))
-                      (table (cast3c-enum-encoding-table tn)))
+                      (table (lower-enum-encoding-table tn)))
                  (if (number? v)
-                     (let ((ord (cast3c-enum-encoding-to-ordinal tn v)))
+                     (let ((ord (lower-enum-encoding-to-ordinal tn v)))
                        (if ord (list 'assign lhs ord)
                            (list 'eval (list 'call-intrinsic 'assert #f))))
                      (cons 'local-if
@@ -976,10 +1079,35 @@
 
 ;; Lower all CHP-3 constructs in a statement tree.
 ;; Alpha-renames shadowed variables, then lowers CHP-3 → cspc format.
-(define (chp3-lower sexp)
+(define (chp3-lower sexp . opt-process-name)
   (set! *chp3-set-typed-vars* '())
   (set! *alpha-rename-counter* 0)
-  (chp3-lower-stmt (alpha-rename-block sexp '()) '()))
+  ;; Set up symtab scope for this process.
+  (let ((pname (if (null? opt-process-name) #f (car opt-process-name))))
+    (let ((str-name (cond ((not pname) #f)
+                          ((symbol? pname) (symbol->string pname))
+                          (else pname))))
+      (set! *lower-scope-id*
+            (if str-name
+                (or (symtab-scope-for str-name)
+                    (symtab-scope-for (if (symbol? pname) pname
+                                          (string->symbol pname)))
+                    ;; Procedure names may not be in scope-map; use the
+                    ;; first available scope (module scope) as fallback.
+                    ;; Type definitions are at module scope anyway.
+                    (if (pair? *symtab-scope-map*)
+                        (cdr (car *symtab-scope-map*))
+                        0)
+                    )
+                0)))
+    (set! *lower-symtab-hits* 0)
+    (set! *lower-registry-fallbacks* 0))
+  (let ((result (chp3-lower-stmt (alpha-rename-block sexp '()) '())))
+    (display (string-append "symtab: "
+               (number->string *lower-symtab-hits*) " lookups, "
+               (number->string *lower-registry-fallbacks*) " fallbacks to registry"))
+    (newline)
+    result))
 
 (display "cast3c-lower.scm loaded.")
 (newline)
