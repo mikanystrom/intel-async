@@ -47,28 +47,108 @@
         (else #f)))
 
 ;; --- Binding serialization ---
+;;
+;; Dual-slot format per symbol-table-design.tex:
+;;   (NAME type-def
+;;     (source ELAB-TYPE)
+;;     (cspc #f)                ;; filled by lowering pass
+;;     (width W-OR-#f)
+;;     (enum-info ...)          ;; optional, for enum types
+;;     (record-fields ...))     ;; optional, for record types
+
+;; Build ordinal enum-info for a plain (enum-type V1 V2 ...).
+;; Returns ((V1 . 0) (V2 . 1) ...).
+(define (enum-ordinal-alist vals)
+  (let loop ((vs vals) (i 0) (acc '()))
+    (if (null? vs) (reverse acc)
+        (let ((v (car vs)))
+          (loop (cdr vs) (+ i 1)
+                (cons (cons (if (symbol? v) (symbol->string v) v) i)
+                      acc))))))
+
+;; Build enum-info for a represents-type with explicit encoding.
+;; (represents-type (enum-type V1 V2 ...) (encoding-explicit (Q.V1 N1) ...))
+;; Returns ((V1 . N1) (V2 . N2) ...) stripping the qualified prefix.
+(define (represents-explicit-alist enum-vals enc-pairs)
+  (map (lambda (ep)
+         (let* ((qname (car ep))
+                (qstr (if (symbol? qname) (symbol->string qname) qname))
+                ;; Strip "EnumName." prefix if present
+                (dot (let scan ((i (- (string-length qstr) 1)))
+                       (cond ((< i 0) #f)
+                             ((char=? (string-ref qstr i) #\.) i)
+                             (else (scan (- i 1))))))
+                (bare (if dot (substring qstr (+ dot 1) (string-length qstr))
+                             qstr)))
+           (cons bare (cadr ep))))
+       enc-pairs))
+
+;; Compute record field layout: ((fname offset width type) ...).
+;; Offsets are MSB-first packed (FCSP convention).
+(define (compute-record-layout fields)
+  (let loop ((fs fields) (offset 0) (acc '()))
+    (if (null? fs) (reverse acc)
+        (let* ((f (car fs))
+               (fname (cadr f))
+               (ftype (caddr f))
+               (fname-str (if (symbol? fname) (symbol->string fname) fname))
+               (w (or (elab-type-width-simple ftype) 0)))
+          (loop (cdr fs) (+ offset w)
+                (cons (list fname-str offset w ftype) acc))))))
 
 ;; Serialize one env binding (name . value) → binding sexp or #f.
-;; Only emits type-def, const-def, and import bindings.
-;; Type values are stored in elaborator format (not cspc format)
-;; because convert-type-to-csp depends on registries that are not
-;; yet populated at serialization time.  Downstream consumers
-;; convert on access.
+;; Type-def bindings use dual source/cspc slots with optional
+;; enum-info and record-fields extensions.
 (define (serialize-one-binding pair)
   (let ((name (car pair))
         (val (cdr pair)))
     (cond
-      ;; type-def: → (NAME type-def elab-type width)
-      ((and (pair? val) (eq? (car val) 'type-def))
+      ;; type-def or type-opaque
+      ((and (pair? val) (memq (car val) '(type-def type-opaque)))
        (let* ((ty (get-type-def-type val))
-              (width (elab-type-width-simple ty)))
-         (list name 'type-def ty width)))
-
-      ;; type-opaque: same shape
-      ((and (pair? val) (eq? (car val) 'type-opaque))
-       (let* ((ty (get-type-def-type val))
-              (width (elab-type-width-simple ty)))
-         (list name 'type-def ty width)))
+              (width (elab-type-width-simple ty))
+              (base `(,name type-def
+                       (source ,ty)
+                       (cspc #f)
+                       (width ,width))))
+         (cond
+           ;; Enum type: add enum-info
+           ((and (pair? ty) (eq? (car ty) 'enum-type))
+            (let ((vals (cdr ty)))
+              (append base
+                      (list (list 'enum-info
+                                  (enum-ordinal-alist vals) 'ord)))))
+           ;; Represents type with explicit encoding: add enum-info
+           ((and (pair? ty) (eq? (car ty) 'represents-type)
+                 (>= (length ty) 3)
+                 (pair? (cadr ty)) (eq? (car (cadr ty)) 'enum-type)
+                 (pair? (caddr ty)) (eq? (car (caddr ty)) 'encoding-explicit))
+            (let* ((inner-enum (cadr ty))
+                   (enc-clause (caddr ty))
+                   (enc-pairs (cdr enc-clause))
+                   (alist (represents-explicit-alist (cdr inner-enum) enc-pairs))
+                   (enc-width (elab-encoding-width alist)))
+              (append (list name 'type-def
+                            (list 'source ty)
+                            (list 'cspc #f)
+                            (list 'width enc-width))
+                      (list (list 'enum-info alist 'explicit)))))
+           ;; Record type: add record-fields
+           ((and (pair? ty) (eq? (car ty) 'record-type))
+            (let* ((fields (filter (lambda (f)
+                                     (and (pair? f) (eq? (car f) 'field)))
+                                   (cdr ty)))
+                   (layout (compute-record-layout fields))
+                   (total (if (null? layout) 0
+                              (let ((last-f (car (reverse layout))))
+                                (+ (cadr last-f) (caddr last-f))))))
+              (append (list name 'type-def
+                            (list 'source ty)
+                            (list 'cspc #f)
+                            (list 'width total))
+                      (list (list 'record-fields layout)))))
+           ;; Plain type (integer, boolean, etc.)
+           (else base))))
 
       ;; const-def: → (NAME const-def value)
       ((and (pair? val) (eq? (car val) 'const-def)
@@ -80,6 +160,15 @@
 
       ;; Skip everything else (func-def, generic, etc.)
       (else #f))))
+
+;; Bit width for represents-type explicit encoding.
+(define (elab-encoding-width alist)
+  (if (null? alist) 1
+      (let ((max-val (apply max (map cdr alist))))
+        (if (<= max-val 1) 1
+            (let loop ((p 1) (k 0))
+              (if (> p max-val) k
+                  (loop (* p 2) (+ k 1))))))))
 
 ;; --- Frame serialization ---
 

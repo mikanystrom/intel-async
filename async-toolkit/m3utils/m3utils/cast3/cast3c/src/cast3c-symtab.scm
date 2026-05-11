@@ -7,15 +7,17 @@
 ; s-expression with numbered frames and parent links.  This file
 ; provides accessors for querying the serialized table.
 ;
-; Format:
+; Format (see symbol-table-design.tex):
 ;   (symbol-table
 ;     (scope-map ("ModName" . 0) ("ProcName" . 1) ...)
 ;     (frame 0 #f                ;; id parent-id bindings...
-;       (type-def word (integer #f #f 32 ()) 32)
-;       (const-def BIAS 127)
-;       (import MipsTypes 3))
-;     (frame 1 0                 ;; child of frame 0
-;       (type-def local_t (integer #f #f 4 ()) 4))
+;       (word type-def (source (integer ...)) (cspc #f) (width 32))
+;       (opcode type-def (source (enum-type ...)) (cspc #f) (width 2)
+;         (enum-info ((Red . 0) ...) ord))
+;       (rtype type-def (source (record-type ...)) (cspc #f) (width 32)
+;         (record-fields ((op 0 6 ...) ...)))
+;       (BIAS const-def 127)
+;       (MipsTypes import 3))
 ;     ...)
 
 ;; --- State ---
@@ -85,17 +87,69 @@
     (if e (cdr e) #f)))
 
 ;; --- Typed accessors ---
-;; Bindings have format (NAME KIND ...).  Each accessor checks KIND
-;; and returns the relevant data or #f.
+;;
+;; Type bindings have dual-slot format:
+;;   (NAME type-def (source ELAB-TYPE) (cspc TYPE-OR-#f) (width W)
+;;         [(enum-info ALIST ENCODING)] [(record-fields LAYOUT)])
+;;
+;; Const bindings: (NAME const-def VALUE)
+;; Import bindings: (NAME import FRAME-ID)
 
-;; (NAME type-def elab-type width)
-(define (symtab-type-def name scope-id)
+;; Helper: find a tagged slot in a type-def binding's extension list.
+;; Binding is (NAME type-def (source ...) (cspc ...) (width ...) ...).
+;; Slots start at index 2.
+(define (symtab-binding-slot binding tag)
+  (let loop ((rest (cddr binding)))
+    (cond ((null? rest) #f)
+          ((and (pair? (car rest)) (eq? (car (car rest)) tag))
+           (car rest))
+          (else (loop (cdr rest))))))
+
+;; Source type (what the programmer wrote).
+(define (symtab-source-type name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def) (caddr e))))
+    (and e (eq? (cadr e) 'type-def)
+         (let ((s (symtab-binding-slot e 'source)))
+           (and s (cadr s))))))
 
+;; Lowered cspc type (filled by lowering pass, #f until then).
+(define (symtab-cspc-type name scope-id)
+  (let ((e (symtab-lookup name scope-id)))
+    (and e (eq? (cadr e) 'type-def)
+         (let ((s (symtab-binding-slot e 'cspc)))
+           (and s (cadr s))))))
+
+;; Bit width.
 (define (symtab-type-width name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def) (cadddr e))))
+    (and e (eq? (cadr e) 'type-def)
+         (let ((s (symtab-binding-slot e 'width)))
+           (and s (cadr s))))))
+
+;; Backward-compatible: returns the source type.
+(define (symtab-type-def name scope-id)
+  (symtab-source-type name scope-id))
+
+;; Enum info: returns ((name . ord) ...) alist or #f.
+(define (symtab-enum-info name scope-id)
+  (let ((e (symtab-lookup name scope-id)))
+    (and e (eq? (cadr e) 'type-def)
+         (let ((s (symtab-binding-slot e 'enum-info)))
+           (and s (cadr s))))))
+
+;; Enum encoding kind: 'ord or 'explicit or #f.
+(define (symtab-enum-encoding name scope-id)
+  (let ((e (symtab-lookup name scope-id)))
+    (and e (eq? (cadr e) 'type-def)
+         (let ((s (symtab-binding-slot e 'enum-info)))
+           (and s (caddr s))))))
+
+;; Record field layout: ((fname offset width type) ...) or #f.
+(define (symtab-record-fields name scope-id)
+  (let ((e (symtab-lookup name scope-id)))
+    (and e (eq? (cadr e) 'type-def)
+         (let ((s (symtab-binding-slot e 'record-fields)))
+           (and s (cadr s))))))
 
 ;; (NAME const-def value)
 (define (symtab-const-value name scope-id)
