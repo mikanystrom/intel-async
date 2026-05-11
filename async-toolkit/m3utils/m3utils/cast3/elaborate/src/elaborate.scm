@@ -33,6 +33,17 @@
    (else (map strip-enum-vals tree))))
 
 ;; ===================================================================
+;; Post-elaboration env — stored for symbol-table serialization.
+;; Set by elaborate after all passes complete.  Read by serialize-env.
+;; Reset to #f at the start of each elaboration.
+;; ===================================================================
+(define *elab-global-env* #f)
+
+;; Per-module envs accumulated during Pass 3.  Alist: ((name . env) ...).
+;; Used by serialize-env to produce module-scope frames.
+(define *elab-module-envs* '())
+
+;; ===================================================================
 ;; Main elaboration pipeline
 ;; ===================================================================
 
@@ -44,6 +55,8 @@
 (define (elaborate file-sexp)
   (if (not (and (pair? file-sexp) (eq? (sexp-tag file-sexp) 'cast3-file)))
       (error "elaborate: expected (cast3-file ...)"))
+
+  (set! *elab-module-envs* '())
 
   (let ((global-env (make-env #f))
         (decls (cdr file-sexp))
@@ -577,7 +590,10 @@
                       ;; exports, import, from-import etc. are handled
                       ;; above or are structural nodes — pass through.
                       (else #f))))
-              (cddr decl)))))))
+              (cddr decl))
+             ;; Store module env for symbol-table serialization
+             (set! *elab-module-envs*
+                   (cons (cons mod-name mod-env) *elab-module-envs*)))))))
      decls)
 
     ;; === Pass 3.5: Process imported module bodies ===
@@ -975,6 +991,9 @@
     (set! processes (strip-enum-vals processes))
     (set! const-defs (strip-enum-vals const-defs))
     (set! externals (strip-enum-vals externals))
+
+    ;; Store the env for downstream symbol-table serialization
+    (set! *elab-global-env* global-env)
 
     ;; Build output
     `(flat-design ,@(reverse const-defs)

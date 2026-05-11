@@ -276,6 +276,7 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/elaborate.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/cast3-to-csp.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/cast3c-types.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/serialize-env.scm"))
         ;; Restore cspc type functions that were clobbered.
         (set! array-type?     saved-array-type?)
         (set! struct-type?    saved-struct-type?)
@@ -284,6 +285,9 @@
         (set! string-type?    saved-string-type?)
         (set! make-array-type saved-make-array-type)
         (set! *elaborator-loaded* #t))))
+
+;; Symbol table accessors (no deps on elaborator).
+(load "cast3c-symtab.scm")
 
 ;; Load cast3c-specific modules.  These are loaded in dependency order:
 ;; adapter first (no deps), then records and rangecheck (no cross-deps),

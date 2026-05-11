@@ -2253,6 +2253,19 @@
       ;; 5. Elaborate
       (display "cast3c -c: elaborating...") (newline)
       (let* ((flat (elaborate parsed))
+             ;; 5a. Serialize elaborator symbol table (purely additive)
+             (_symtab (if *elab-global-env*
+                          (let ((root-name (let ((items (cdr parsed)))
+                                            (let find ((rest items))
+                                              (cond ((null? rest) "root")
+                                                    ((and (pair? (car rest))
+                                                          (memq (car (car rest))
+                                                                '(module interface)))
+                                                     (sexp-name (cadr (car rest))))
+                                                    (else (find (cdr rest))))))))
+                            (symtab-load! (serialize-symbol-table
+                                           *elab-global-env* root-name)))
+                          #f))
              ;; 5b. Collect type-defs and func-defs from all imported files
              ;; AND from the current file.  The elaborator resolves types
              ;; inline but doesn't include type-def declarations in the
