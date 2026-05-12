@@ -1,0 +1,14 @@
+interface ProcArrayFixedSameTest;
+  type T <: process ();
+end ProcArrayFixedSameTest.
+
+module ProcArrayFixedSameTest;
+  import ProcArrayFixedSame;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcArrayFixedSame.T);
+  }
+  end;
+begin
+end ProcArrayFixedSameTest.

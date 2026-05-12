@@ -1,0 +1,14 @@
+interface ProcSetValTest;
+  type T <: process ();
+end ProcSetValTest.
+
+module ProcSetValTest;
+  import ProcSetVal;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcSetVal.T);
+  }
+  end;
+begin
+end ProcSetValTest.

@@ -1,0 +1,25 @@
+(* LRM Section 6.5: record types — fields can be any type *)
+(* LRM Section 10.5.1: field access — nested dot *)
+interface ProcRecordNested;
+  type point = record x : nat[8]; y : nat[8]; end;
+  type rect = record origin : point; size : point; end;
+  type T <: process ();
+end ProcRecordNested.
+
+module ProcRecordNested;
+  reveal T = process
+    chp {
+      procedure area(-r : rect) : nat[16] =
+      begin area := r.size.x * r.size.y end area;
+      var r : rect;
+      var a : nat[16];
+      begin
+        r.origin.x := 0; r.origin.y := 0;
+        r.size.x := 5; r.size.y := 10;
+        a := area(r);
+        print(a)
+      end
+    }
+  end;
+begin
+end ProcRecordNested.

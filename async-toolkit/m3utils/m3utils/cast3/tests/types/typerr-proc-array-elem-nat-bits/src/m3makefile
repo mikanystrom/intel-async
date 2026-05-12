@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-array-elem-nat-bits
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcArrayElemNatBits")
+cast3_simulation("test")

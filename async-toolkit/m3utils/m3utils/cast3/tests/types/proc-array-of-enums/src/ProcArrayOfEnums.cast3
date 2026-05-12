@@ -1,0 +1,35 @@
+(* LRM Section 6.4: array types *)
+(* LRM Section 6.6: enumeration types *)
+(* LRM Section 11.4: value parameter *)
+interface ProcArrayOfEnums;
+  type color = { red, green, blue };
+  type T <: process ();
+end ProcArrayOfEnums.
+
+module ProcArrayOfEnums;
+  reveal T = process
+    chp {
+      procedure count_red(-a : array [0..2] of color) : nat[8] =
+      var i : nat[8];
+      var n : nat[8];
+      begin
+        n := 0; i := 0;
+        *[ i < 3 ->
+          [ a[i] = color.red -> n := n + 1
+          [] else -> skip
+          ];
+          i := i + 1
+        ];
+        count_red := n
+      end count_red;
+      var arr : array [0..2] of color;
+      var r : nat[8];
+      begin
+        arr[0] := color.red; arr[1] := color.green; arr[2] := color.red;
+        r := count_red(arr);
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcArrayOfEnums.

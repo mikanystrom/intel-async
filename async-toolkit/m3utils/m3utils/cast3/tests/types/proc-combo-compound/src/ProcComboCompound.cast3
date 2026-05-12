@@ -1,0 +1,28 @@
+(* LRM Section 11.4: mixed parameter modes with compound types *)
+(* Tests value, inout, and compound type parameters together *)
+interface ProcComboCompound;
+  type point = record x : nat[8]; y : nat[8]; end;
+  type T <: process ();
+end ProcComboCompound.
+
+module ProcComboCompound;
+  reveal T = process
+    chp {
+      procedure apply(-scale : nat[8]; +-p : point; -offsets : array [0..1] of nat[8]) =
+      begin
+        p.x := p.x * scale + offsets[0];
+        p.y := p.y * scale + offsets[1]
+      end apply;
+      var p : point;
+      var off : array [0..1] of nat[8];
+      begin
+        p.x := 1; p.y := 2;
+        off[0] := 10; off[1] := 20;
+        apply(3, p, off);
+        print(p.x);
+        print(p.y)
+      end
+    }
+  end;
+begin
+end ProcComboCompound.

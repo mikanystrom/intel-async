@@ -1,0 +1,23 @@
+(* LRM Section 6.4: array types *)
+(* LRM Section 6.5: record types *)
+(* LRM Section 11.4: value parameter with compound element type *)
+interface ProcArrayOfRecords;
+  type point = record x : nat[8]; y : nat[8]; end;
+  type T <: process ();
+end ProcArrayOfRecords.
+
+module ProcArrayOfRecords;
+  reveal T = process
+    chp {
+      procedure show_first(-a : array [0..1] of point) =
+      begin print(a[0].x); print(a[0].y) end show_first;
+      var pts : array [0..1] of point;
+      begin
+        pts[0].x := 10; pts[0].y := 20;
+        pts[1].x := 30; pts[1].y := 40;
+        show_first(pts)
+      end
+    }
+  end;
+begin
+end ProcArrayOfRecords.

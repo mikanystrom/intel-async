@@ -1,0 +1,9 @@
+% m3makefile -- proc-record-structural-equiv
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcRecordStructuralEquiv")
+cast3_topology("ProcRecordStructuralEquivTest")
+cast3_simulation("test")

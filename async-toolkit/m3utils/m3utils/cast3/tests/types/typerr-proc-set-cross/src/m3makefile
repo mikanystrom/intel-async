@@ -1,0 +1,8 @@
+% m3makefile -- typerr-proc-set-cross
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeerrProcSetCross")
+cast3_simulation("test")

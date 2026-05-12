@@ -1,0 +1,14 @@
+interface ProcRecordArrayFieldTest;
+  type T <: process ();
+end ProcRecordArrayFieldTest.
+
+module ProcRecordArrayFieldTest;
+  import ProcRecordArrayField;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcRecordArrayField.T);
+  }
+  end;
+begin
+end ProcRecordArrayFieldTest.

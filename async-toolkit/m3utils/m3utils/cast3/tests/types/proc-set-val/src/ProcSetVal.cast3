@@ -1,0 +1,24 @@
+(* LRM Section 6.9: set types *)
+(* LRM Section 10.3: type equivalence — sets: same base enum type *)
+(* LRM Section 11.4: value parameter *)
+interface ProcSetVal;
+  type color = { red, green, blue };
+  type T <: process ();
+end ProcSetVal.
+
+module ProcSetVal;
+  reveal T = process
+    chp {
+      procedure has_red(-s : set of color) : bool =
+      begin has_red := color.red in s end has_red;
+      var colors : set of color;
+      var b : bool;
+      begin
+        colors := set of color { color.red, color.blue };
+        b := has_red(colors);
+        print(b2i(b))
+      end
+    }
+  end;
+begin
+end ProcSetVal.

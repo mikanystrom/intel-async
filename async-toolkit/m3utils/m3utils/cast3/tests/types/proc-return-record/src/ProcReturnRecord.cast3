@@ -1,0 +1,25 @@
+(* LRM Section 11.4.5: return value — record type *)
+(* LRM Section 6.5: record types *)
+interface ProcReturnRecord;
+  type point = record x : nat[8]; y : nat[8]; end;
+  type T <: process ();
+end ProcReturnRecord.
+
+module ProcReturnRecord;
+  reveal T = process
+    chp {
+      procedure make_point(-x : nat[8]; -y : nat[8]) : point =
+      begin
+        make_point.x := x;
+        make_point.y := y
+      end make_point;
+      var p : point;
+      begin
+        p := make_point(10, 20);
+        print(p.x);
+        print(p.y)
+      end
+    }
+  end;
+begin
+end ProcReturnRecord.

@@ -1,0 +1,9 @@
+% m3makefile -- proc-array-2d
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcArray2d")
+cast3_topology("ProcArray2dTest")
+cast3_simulation("test")

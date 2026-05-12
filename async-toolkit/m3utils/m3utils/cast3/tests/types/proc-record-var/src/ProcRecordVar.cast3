@@ -1,0 +1,22 @@
+(* LRM Section 11.4.2: inout parameter — structurally identical record *)
+(* LRM Section 6.5: record types *)
+interface ProcRecordVar;
+  type point = record x : nat[8]; y : nat[8]; end;
+  type T <: process ();
+end ProcRecordVar.
+
+module ProcRecordVar;
+  reveal T = process
+    chp {
+      procedure zero(+-p : point) =
+      begin p.x := 0; p.y := 0 end zero;
+      var p : point;
+      begin
+        p.x := 10; p.y := 20;
+        zero(p);
+        print(p.x); print(p.y)
+      end
+    }
+  end;
+begin
+end ProcRecordVar.

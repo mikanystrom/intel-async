@@ -1,0 +1,21 @@
+(* LRM Section 6.4: array types — same index range and element type *)
+(* LRM Section 10.3: type equivalence — arrays *)
+(* LRM Section 11.4: value parameter *)
+interface ProcArrayFixedSame;
+  type T <: process ();
+end ProcArrayFixedSame.
+
+module ProcArrayFixedSame;
+  reveal T = process
+    chp {
+      procedure show(-a : array [0..3] of nat[8]) =
+      begin print(a[0]); print(a[1]) end show;
+      var arr : array [0..3] of nat[8];
+      begin
+        arr[0] := 10; arr[1] := 20; arr[2] := 30; arr[3] := 40;
+        show(arr)
+      end
+    }
+  end;
+begin
+end ProcArrayFixedSame.

@@ -1,0 +1,9 @@
+% m3makefile -- proc-open-array-intrinsics
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcOpenArrayIntrinsics")
+cast3_topology("ProcOpenArrayIntrinsicsTest")
+cast3_simulation("test")

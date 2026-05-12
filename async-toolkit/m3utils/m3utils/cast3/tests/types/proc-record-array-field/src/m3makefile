@@ -1,0 +1,9 @@
+% m3makefile -- proc-record-array-field
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcRecordArrayField")
+cast3_topology("ProcRecordArrayFieldTest")
+cast3_simulation("test")

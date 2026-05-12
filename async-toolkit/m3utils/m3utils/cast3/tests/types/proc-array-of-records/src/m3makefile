@@ -1,0 +1,9 @@
+% m3makefile -- proc-array-of-records
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcArrayOfRecords")
+cast3_topology("ProcArrayOfRecordsTest")
+cast3_simulation("test")

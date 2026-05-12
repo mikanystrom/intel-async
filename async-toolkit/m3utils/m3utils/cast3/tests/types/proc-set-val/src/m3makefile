@@ -1,0 +1,9 @@
+% m3makefile -- proc-set-val
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcSetVal")
+cast3_topology("ProcSetValTest")
+cast3_simulation("test")

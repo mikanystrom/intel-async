@@ -1,0 +1,14 @@
+interface ProcComboCompoundTest;
+  type T <: process ();
+end ProcComboCompoundTest.
+
+module ProcComboCompoundTest;
+  import ProcComboCompound;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcComboCompound.T);
+  }
+  end;
+begin
+end ProcComboCompoundTest.

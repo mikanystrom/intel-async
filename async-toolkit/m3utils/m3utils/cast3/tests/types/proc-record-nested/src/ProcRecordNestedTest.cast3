@@ -1,0 +1,14 @@
+interface ProcRecordNestedTest;
+  type T <: process ();
+end ProcRecordNestedTest.
+
+module ProcRecordNestedTest;
+  import ProcRecordNested;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ProcRecordNested.T);
+  }
+  end;
+begin
+end ProcRecordNestedTest.

@@ -1,0 +1,9 @@
+% m3makefile -- proc-combo-compound
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcComboCompound")
+cast3_topology("ProcComboCompoundTest")
+cast3_simulation("test")

@@ -1,0 +1,23 @@
+(* LRM Section 6.4: multidimensional arrays — array of array *)
+(* LRM: a[i,j] is shorthand for a[i][j] *)
+interface ProcArray2d;
+  type T <: process ();
+end ProcArray2d.
+
+module ProcArray2d;
+  reveal T = process
+    chp {
+      procedure corner(-m : array [0..1] of array [0..1] of nat[8]) : nat[8] =
+      begin corner := m[0][0] end corner;
+      var mat : array [0..1] of array [0..1] of nat[8];
+      var r : nat[8];
+      begin
+        mat[0][0] := 42; mat[0][1] := 0;
+        mat[1][0] := 0; mat[1][1] := 0;
+        r := corner(mat);
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcArray2d.

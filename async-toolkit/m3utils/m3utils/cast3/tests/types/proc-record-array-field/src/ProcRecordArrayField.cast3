@@ -1,0 +1,35 @@
+(* LRM Section 6.5: record types — fields can be any type *)
+(* LRM Section 6.4: array types *)
+interface ProcRecordArrayField;
+  type packet = record
+    tag  : nat[8];
+    data : array [0..3] of nat[8];
+  end;
+  type T <: process ();
+end ProcRecordArrayField.
+
+module ProcRecordArrayField;
+  reveal T = process
+    chp {
+      procedure sum_data(-p : packet) : nat[16] =
+      var i : nat[8];
+      begin
+        sum_data := 0; i := 0;
+        *[ i < 4 ->
+          sum_data := sum_data + p.data[i];
+          i := i + 1
+        ]
+      end sum_data;
+      var p : packet;
+      var s : nat[16];
+      begin
+        p.tag := 1;
+        p.data[0] := 10; p.data[1] := 20;
+        p.data[2] := 30; p.data[3] := 40;
+        s := sum_data(p);
+        print(s)
+      end
+    }
+  end;
+begin
+end ProcRecordArrayField.

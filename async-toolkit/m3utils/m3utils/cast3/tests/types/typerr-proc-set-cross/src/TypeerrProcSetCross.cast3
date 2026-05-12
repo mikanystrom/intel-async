@@ -1,0 +1,22 @@
+(* LRM Section 10.3: type equivalence — sets: same base enum type required *)
+(* set of color != set of shape *)
+interface TypeerrProcSetCross;
+  type color = { red, green, blue };
+  type shape = { circle, square };
+  type T <: process ();
+end TypeerrProcSetCross.
+
+module TypeerrProcSetCross;
+  reveal T = process
+    chp {
+      procedure show(-s : set of color) =
+      begin skip end show;
+      var shapes : set of shape;
+      begin
+        shapes := set of shape { shape.circle };
+        show(shapes)
+      end
+    }
+  end;
+begin
+end TypeerrProcSetCross.

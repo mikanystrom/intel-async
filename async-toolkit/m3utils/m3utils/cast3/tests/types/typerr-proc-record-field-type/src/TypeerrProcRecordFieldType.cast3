@@ -1,0 +1,22 @@
+(* LRM Section 10.3: type equivalence — same field names, same types *)
+(* Same names but different widths makes records non-equivalent *)
+interface TypeerrProcRecordFieldType;
+  type r8 = record x : nat[8]; y : nat[8]; end;
+  type r16 = record x : nat[16]; y : nat[16]; end;
+  type T <: process ();
+end TypeerrProcRecordFieldType.
+
+module TypeerrProcRecordFieldType;
+  reveal T = process
+    chp {
+      procedure show(-r : r8) =
+      begin print(r.x) end show;
+      var v : r16;
+      begin
+        v.x := 1; v.y := 2;
+        show(v)
+      end
+    }
+  end;
+begin
+end TypeerrProcRecordFieldType.

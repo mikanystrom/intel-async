@@ -1,0 +1,9 @@
+% m3makefile -- proc-array-fixed-same
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcArrayFixedSame")
+cast3_topology("ProcArrayFixedSameTest")
+cast3_simulation("test")

@@ -1,0 +1,9 @@
+% m3makefile -- proc-record-nested
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcRecordNested")
+cast3_topology("ProcRecordNestedTest")
+cast3_simulation("test")

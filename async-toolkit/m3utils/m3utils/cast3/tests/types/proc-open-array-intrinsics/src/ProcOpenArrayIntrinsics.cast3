@@ -1,0 +1,22 @@
+(* LRM Section 6.4.1: open arrays — first, last, number *)
+(* LRM: open array indexed from 0 to number(a)-1 *)
+interface ProcOpenArrayIntrinsics;
+  type T <: process ();
+end ProcOpenArrayIntrinsics.
+
+module ProcOpenArrayIntrinsics;
+  reveal T = process
+    chp {
+      procedure info(-a : array of nat[8]) =
+      begin
+        print(number(a))
+      end info;
+      var arr : array [0..3] of nat[8];
+      begin
+        arr[0] := 1; arr[1] := 2; arr[2] := 3; arr[3] := 4;
+        info(arr)
+      end
+    }
+  end;
+begin
+end ProcOpenArrayIntrinsics.

@@ -1,0 +1,21 @@
+(* LRM Section 10.2: assignability — set not assignable to integer *)
+(* LRM Section 6.9: set types *)
+interface TypeerrProcSetToInt;
+  type color = { red, green, blue };
+  type T <: process ();
+end TypeerrProcSetToInt.
+
+module TypeerrProcSetToInt;
+  reveal T = process
+    chp {
+      procedure show(-n : nat[8]) =
+      begin print(n) end show;
+      var s : set of color;
+      begin
+        s := set of color { color.red };
+        show(s)
+      end
+    }
+  end;
+begin
+end TypeerrProcSetToInt.

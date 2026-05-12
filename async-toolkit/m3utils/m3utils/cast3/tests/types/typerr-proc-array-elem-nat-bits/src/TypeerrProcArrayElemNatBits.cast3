@@ -1,0 +1,20 @@
+(* LRM Section 10.3: type equivalence — structurally identical element type *)
+(* nat[8] and bits[8] are NOT structurally identical *)
+interface TypeerrProcArrayElemNatBits;
+  type T <: process ();
+end TypeerrProcArrayElemNatBits.
+
+module TypeerrProcArrayElemNatBits;
+  reveal T = process
+    chp {
+      procedure show(-a : array [0..3] of nat[8]) =
+      begin print(a[0]) end show;
+      var arr : array [0..3] of bits[8];
+      begin
+        arr[0] := 10;
+        show(arr)
+      end
+    }
+  end;
+begin
+end TypeerrProcArrayElemNatBits.

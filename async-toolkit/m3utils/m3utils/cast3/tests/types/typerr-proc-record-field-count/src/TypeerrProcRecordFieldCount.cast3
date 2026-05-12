@@ -1,0 +1,22 @@
+(* LRM Section 10.3: type equivalence — records must have same fields *)
+(* Different field count makes records non-equivalent *)
+interface TypeerrProcRecordFieldCount;
+  type r2 = record x : nat[8]; y : nat[8]; end;
+  type r3 = record x : nat[8]; y : nat[8]; z : nat[8]; end;
+  type T <: process ();
+end TypeerrProcRecordFieldCount.
+
+module TypeerrProcRecordFieldCount;
+  reveal T = process
+    chp {
+      procedure show(-r : r2) =
+      begin print(r.x) end show;
+      var v : r3;
+      begin
+        v.x := 1; v.y := 2; v.z := 3;
+        show(v)
+      end
+    }
+  end;
+begin
+end TypeerrProcRecordFieldCount.

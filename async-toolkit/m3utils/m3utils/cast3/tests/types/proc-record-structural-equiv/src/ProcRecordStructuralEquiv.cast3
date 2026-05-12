@@ -1,0 +1,23 @@
+(* LRM Section 10.3: type equivalence — structural, not nominal *)
+(* LRM: "Type names are irrelevant. type A = bits[8] and type B = bits[8] are the same type" *)
+(* Same field names and types in same order — structurally equivalent *)
+interface ProcRecordStructuralEquiv;
+  type point_a = record x : nat[8]; y : nat[8]; end;
+  type point_b = record x : nat[8]; y : nat[8]; end;
+  type T <: process ();
+end ProcRecordStructuralEquiv.
+
+module ProcRecordStructuralEquiv;
+  reveal T = process
+    chp {
+      procedure show(-p : point_a) =
+      begin print(p.x); print(p.y) end show;
+      var v : point_b;
+      begin
+        v.x := 10; v.y := 20;
+        show(v)
+      end
+    }
+  end;
+begin
+end ProcRecordStructuralEquiv.
