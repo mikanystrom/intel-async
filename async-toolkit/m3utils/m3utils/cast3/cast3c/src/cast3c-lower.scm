@@ -113,10 +113,11 @@
 ;; flat registry if not found.  Increments the appropriate counter.
 
 (define (lower-enum-info name)
-  (let ((st (symtab-enum-info name *lower-scope-id*)))
+  (let* ((sym (if (string? name) (string->symbol name) name))
+         (st (symtab-enum-info sym *lower-scope-id*)))
     (if st
         (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
-        (let ((old (assoc name *cast3c-enum-types*)))
+        (let ((old (assoc sym *cast3c-enum-types*)))
           (if old
               (begin (set! *lower-registry-fallbacks*
                           (+ *lower-registry-fallbacks* 1))
@@ -124,14 +125,15 @@
               #f)))))
 
 (define (lower-enum-encoding name)
-  (let ((st (symtab-enum-encoding name *lower-scope-id*)))
+  (let* ((sym (if (string? name) (string->symbol name) name))
+         (st (symtab-enum-encoding sym *lower-scope-id*)))
     (if st
         (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
         (begin
-          (if (assoc name *cast3c-enum-types*)
+          (if (assoc sym *cast3c-enum-types*)
               (set! *lower-registry-fallbacks*
                     (+ *lower-registry-fallbacks* 1)))
-          (if (cast3c-enum-is-ordinal? name) 'ord 'explicit)))))
+          (if (cast3c-enum-is-ordinal? sym) 'ord 'explicit)))))
 
 (define (lower-enum-is-ordinal? name)
   (eq? (lower-enum-encoding name) 'ord))
@@ -143,10 +145,12 @@
 (define (lower-enum-lookup enum-name value-name)
   (let ((info (lower-enum-info enum-name)))
     (if info
-        (let ((vname (if (symbol? value-name) (symbol->string value-name)
-                         value-name)))
-          (let ((pair (assoc vname info)))
-            (if pair (cdr pair) #f)))
+        ;; enum-info keys may be strings (from symtab/serialize-env) or
+        ;; symbols (from flat registry). Try both forms.
+        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+               (vsym (if (string? value-name) (string->symbol value-name) value-name))
+               (pair (or (assoc vstr info) (assoc vsym info))))
+          (if pair (cdr pair) #f))
         #f)))
 
 (define (lower-enum-encoding-table name)
@@ -174,10 +178,11 @@
         #f)))
 
 (define (lower-type-def name)
-  (let ((st (symtab-source-type name *lower-scope-id*)))
+  (let* ((sym (if (string? name) (string->symbol name) name))
+         (st (symtab-source-type sym *lower-scope-id*)))
     (if st
         (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
-        (let ((old (assoc name *cast3c-type-defs-table*)))
+        (let ((old (assoc sym *cast3c-type-defs-table*)))
           (if old
               (begin (set! *lower-registry-fallbacks*
                           (+ *lower-registry-fallbacks* 1))
@@ -185,7 +190,8 @@
               #f)))))
 
 (define (lower-type-width name)
-  (let ((st (symtab-type-width name *lower-scope-id*)))
+  (let* ((sym (if (string? name) (string->symbol name) name))
+         (st (symtab-type-width sym *lower-scope-id*)))
     (if st
         (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
         #f)))
