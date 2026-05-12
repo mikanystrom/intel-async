@@ -1,0 +1,16 @@
+(* LRM §10.1: var b : bool := true — explicit bool initializer. *)
+interface InitDeclBoolTrue;
+  type T <: process ();
+end InitDeclBoolTrue.
+
+module InitDeclBoolTrue;
+  reveal T = process
+    chp {
+      var b : bool := true;
+      begin
+        print(b2i(b))
+      end
+    }
+  end;
+begin
+end InitDeclBoolTrue.

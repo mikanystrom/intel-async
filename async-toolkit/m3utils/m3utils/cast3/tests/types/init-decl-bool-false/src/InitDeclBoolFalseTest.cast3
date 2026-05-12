@@ -1,0 +1,14 @@
+interface InitDeclBoolFalseTest;
+  type T <: process ();
+end InitDeclBoolFalseTest.
+
+module InitDeclBoolFalseTest;
+  import InitDeclBoolFalse;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InitDeclBoolFalse.T);
+  }
+  end;
+begin
+end InitDeclBoolFalseTest.

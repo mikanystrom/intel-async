@@ -1,0 +1,9 @@
+% m3makefile — init-multi-var type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitMultiVar")
+cast3_topology("InitMultiVarTest")
+cast3_simulation("test")

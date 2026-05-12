@@ -1,0 +1,16 @@
+(* LRM §4.2 Default Initializers: bool default is false (= 0). *)
+interface InitDefaultBool;
+  type T <: process ();
+end InitDefaultBool.
+
+module InitDefaultBool;
+  reveal T = process
+    chp {
+      var b : bool;
+      begin
+        print(b2i(b))
+      end
+    }
+  end;
+begin
+end InitDefaultBool.

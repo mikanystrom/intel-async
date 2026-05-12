@@ -1,0 +1,14 @@
+interface InitAssignBoolTrueTest;
+  type T <: process ();
+end InitAssignBoolTrueTest.
+
+module InitAssignBoolTrueTest;
+  import InitAssignBoolTrue;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InitAssignBoolTrue.T);
+  }
+  end;
+begin
+end InitAssignBoolTrueTest.

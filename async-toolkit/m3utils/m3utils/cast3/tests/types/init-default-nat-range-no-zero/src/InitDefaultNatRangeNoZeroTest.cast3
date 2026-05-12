@@ -1,0 +1,14 @@
+interface InitDefaultNatRangeNoZeroTest;
+  type T <: process ();
+end InitDefaultNatRangeNoZeroTest.
+
+module InitDefaultNatRangeNoZeroTest;
+  import InitDefaultNatRangeNoZero;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InitDefaultNatRangeNoZero.T);
+  }
+  end;
+begin
+end InitDefaultNatRangeNoZeroTest.

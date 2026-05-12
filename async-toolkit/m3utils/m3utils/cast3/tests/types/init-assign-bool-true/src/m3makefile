@@ -1,0 +1,9 @@
+% m3makefile — init-assign-bool-true type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitAssignBoolTrue")
+cast3_topology("InitAssignBoolTrueTest")
+cast3_simulation("test")

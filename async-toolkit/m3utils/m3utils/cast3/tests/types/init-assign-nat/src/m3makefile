@@ -1,0 +1,9 @@
+% m3makefile — init-assign-nat type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitAssignNat")
+cast3_topology("InitAssignNatTest")
+cast3_simulation("test")

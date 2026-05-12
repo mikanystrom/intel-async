@@ -1,0 +1,14 @@
+interface InitMultiVarTest;
+  type T <: process ();
+end InitMultiVarTest.
+
+module InitMultiVarTest;
+  import InitMultiVar;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InitMultiVar.T);
+  }
+  end;
+begin
+end InitMultiVarTest.

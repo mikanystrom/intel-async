@@ -1,0 +1,20 @@
+(* LRM §4.2, §10.2: b := true then b := false must preserve both.
+   Regression for #112: b := false was stripped as default init. *)
+interface InitReassignBool;
+  type T <: process ();
+end InitReassignBool.
+
+module InitReassignBool;
+  reveal T = process
+    chp {
+      var b : bool;
+      begin
+        b := true;
+        print(b2i(b));
+        b := false;
+        print(b2i(b))
+      end
+    }
+  end;
+begin
+end InitReassignBool.

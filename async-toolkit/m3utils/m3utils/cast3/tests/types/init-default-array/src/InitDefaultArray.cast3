@@ -1,0 +1,17 @@
+(* LRM §4.2: array elements default-initialized per element type.
+   nat[8] includes 0, so each element defaults to 0. *)
+interface InitDefaultArray;
+  type T <: process ();
+end InitDefaultArray.
+
+module InitDefaultArray;
+  reveal T = process
+    chp {
+      var a : array [0..3] of nat[8];
+      begin
+        print(a[0])
+      end
+    }
+  end;
+begin
+end InitDefaultArray.

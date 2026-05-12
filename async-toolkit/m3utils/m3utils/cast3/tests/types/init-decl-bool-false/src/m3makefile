@@ -1,0 +1,9 @@
+% m3makefile — init-decl-bool-false type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitDeclBoolFalse")
+cast3_topology("InitDeclBoolFalseTest")
+cast3_simulation("test")

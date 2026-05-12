@@ -1,0 +1,9 @@
+% m3makefile — init-default-sbits8 type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitDefaultSbits8")
+cast3_topology("InitDefaultSbits8Test")
+cast3_simulation("test")

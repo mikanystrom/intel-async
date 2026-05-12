@@ -1,0 +1,14 @@
+interface InitDefaultNat8Test;
+  type T <: process ();
+end InitDefaultNat8Test.
+
+module InitDefaultNat8Test;
+  import InitDefaultNat8;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InitDefaultNat8.T);
+  }
+  end;
+begin
+end InitDefaultNat8Test.

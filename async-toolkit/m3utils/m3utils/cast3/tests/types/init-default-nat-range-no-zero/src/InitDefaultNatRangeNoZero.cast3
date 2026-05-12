@@ -1,0 +1,16 @@
+(* LRM §4.2: nat[5..10] does not include 0, default is first(T) = 5. *)
+interface InitDefaultNatRangeNoZero;
+  type T <: process ();
+end InitDefaultNatRangeNoZero.
+
+module InitDefaultNatRangeNoZero;
+  reveal T = process
+    chp {
+      var x : nat[5..10];
+      begin
+        print(x)
+      end
+    }
+  end;
+begin
+end InitDefaultNatRangeNoZero.

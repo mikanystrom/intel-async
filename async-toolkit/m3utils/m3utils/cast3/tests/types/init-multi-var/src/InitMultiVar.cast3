@@ -1,0 +1,20 @@
+(* LRM §4.2, §10.1: multiple variables, all default-initialized. *)
+interface InitMultiVar;
+  type T <: process ();
+end InitMultiVar.
+
+module InitMultiVar;
+  reveal T = process
+    chp {
+      var a : nat[8];
+      var b : bool;
+      var c : bits[16];
+      begin
+        print(a);
+        print(b2i(b));
+        print(c)
+      end
+    }
+  end;
+begin
+end InitMultiVar.

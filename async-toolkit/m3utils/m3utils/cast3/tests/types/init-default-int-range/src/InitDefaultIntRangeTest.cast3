@@ -1,0 +1,14 @@
+interface InitDefaultIntRangeTest;
+  type T <: process ();
+end InitDefaultIntRangeTest.
+
+module InitDefaultIntRangeTest;
+  import InitDefaultIntRange;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InitDefaultIntRange.T);
+  }
+  end;
+begin
+end InitDefaultIntRangeTest.

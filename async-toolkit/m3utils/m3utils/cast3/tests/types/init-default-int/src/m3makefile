@@ -1,0 +1,9 @@
+% m3makefile — init-default-int type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitDefaultInt")
+cast3_topology("InitDefaultIntTest")
+cast3_simulation("test")

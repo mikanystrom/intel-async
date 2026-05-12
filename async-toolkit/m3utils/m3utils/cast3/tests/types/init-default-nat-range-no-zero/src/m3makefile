@@ -1,0 +1,9 @@
+% m3makefile — init-default-nat-range-no-zero type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitDefaultNatRangeNoZero")
+cast3_topology("InitDefaultNatRangeNoZeroTest")
+cast3_simulation("test")

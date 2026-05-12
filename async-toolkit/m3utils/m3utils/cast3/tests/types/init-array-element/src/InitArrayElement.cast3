@@ -1,0 +1,17 @@
+(* LRM §10.2: array element assignment then read. *)
+interface InitArrayElement;
+  type T <: process ();
+end InitArrayElement.
+
+module InitArrayElement;
+  reveal T = process
+    chp {
+      var a : array [0..3] of nat[8];
+      begin
+        a[0] := 5;
+        print(a[0])
+      end
+    }
+  end;
+begin
+end InitArrayElement.

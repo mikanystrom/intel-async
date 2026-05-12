@@ -1,0 +1,17 @@
+(* LRM §4.2, §10.2: assign true then read. *)
+interface InitAssignBoolTrue;
+  type T <: process ();
+end InitAssignBoolTrue.
+
+module InitAssignBoolTrue;
+  reveal T = process
+    chp {
+      var b : bool;
+      begin
+        b := true;
+        print(b2i(b))
+      end
+    }
+  end;
+begin
+end InitAssignBoolTrue.

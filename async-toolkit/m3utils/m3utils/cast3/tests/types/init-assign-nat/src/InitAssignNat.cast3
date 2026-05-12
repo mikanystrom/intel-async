@@ -1,0 +1,17 @@
+(* LRM §10.2: assign 42 to nat[8] then read. *)
+interface InitAssignNat;
+  type T <: process ();
+end InitAssignNat.
+
+module InitAssignNat;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := 42;
+        print(x)
+      end
+    }
+  end;
+begin
+end InitAssignNat.

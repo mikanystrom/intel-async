@@ -1,0 +1,16 @@
+(* LRM §10.1: var x : nat[8] := 3 + 4 — initializer is expression. *)
+interface InitDeclExpr;
+  type T <: process ();
+end InitDeclExpr.
+
+module InitDeclExpr;
+  reveal T = process
+    chp {
+      var x : nat[8] := 3 + 4;
+      begin
+        print(x)
+      end
+    }
+  end;
+begin
+end InitDeclExpr.

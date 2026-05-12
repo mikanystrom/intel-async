@@ -1,0 +1,14 @@
+interface InitReassignIntTest;
+  type T <: process ();
+end InitReassignIntTest.
+
+module InitReassignIntTest;
+  import InitReassignInt;
+
+  reveal T = process () =
+  subcells {
+    var p := new(InitReassignInt.T);
+  }
+  end;
+begin
+end InitReassignIntTest.

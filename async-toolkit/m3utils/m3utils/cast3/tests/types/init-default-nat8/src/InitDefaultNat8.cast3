@@ -1,0 +1,16 @@
+(* LRM §4.2 Default Initializers: nat[8] includes 0, default is 0. *)
+interface InitDefaultNat8;
+  type T <: process ();
+end InitDefaultNat8.
+
+module InitDefaultNat8;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        print(x)
+      end
+    }
+  end;
+begin
+end InitDefaultNat8.

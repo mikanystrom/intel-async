@@ -1,0 +1,16 @@
+(* LRM §10.1: var x : nat[8] := 42 — explicit initializer. *)
+interface InitDeclNat;
+  type T <: process ();
+end InitDeclNat.
+
+module InitDeclNat;
+  reveal T = process
+    chp {
+      var x : nat[8] := 42;
+      begin
+        print(x)
+      end
+    }
+  end;
+begin
+end InitDeclNat.

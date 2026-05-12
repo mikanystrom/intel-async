@@ -1,0 +1,9 @@
+% m3makefile — init-default-bool type test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("InitDefaultBool")
+cast3_topology("InitDefaultBoolTest")
+cast3_simulation("test")
