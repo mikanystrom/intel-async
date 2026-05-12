@@ -4772,7 +4772,6 @@
              adims
              'struct_init))))))
   )
-  )
 
 
 (define *the-decls* #f)

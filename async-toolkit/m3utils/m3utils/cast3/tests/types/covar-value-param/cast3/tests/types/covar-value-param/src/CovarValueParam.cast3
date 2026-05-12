@@ -1,0 +1,28 @@
+(* Value param: nat[8] actual for bits[8] formal — covariant.
+   LRM §4.4 Assignability: integer types are assignable if the
+   actual's value range is a subset of the formal's value range.
+   nat[8] and bits[8] are both unsigned 8-bit — assignable. *)
+interface CovarValueParam;
+  procedure identity(-x : bits[8]) : bits[8];
+  type T <: process ();
+end CovarValueParam.
+
+module CovarValueParam;
+  procedure identity(-x : bits[8]) : bits[8] =
+  begin
+    identity := x
+  end identity;
+
+  reveal T = process
+    chp {
+      var n : nat[8];
+      var r : bits[8];
+      begin
+        n := 42;
+        r := identity(n);
+        print(r)
+      end
+    }
+  end;
+begin
+end CovarValueParam.
