@@ -1718,13 +1718,7 @@
         (if (chp3-mode?)
             (let ((pcv (cast3c-extract-proc-call-vars *the-text*)))
               (if (pair? pcv)
-                  (begin
-                    (set! *the-initvars* (append *the-initvars* pcv))
-                    ;; Collect boolean/enum guard vars from text
-                    (set! *cast3c-guard-vars* '())
-                    (cast3c-collect-guard-vars *the-text*)
-                    (set! *the-text*
-                          (cast3c-remove-initvar-assigns *the-text*))))))
+                  (set! *the-initvars* (append *the-initvars* pcv)))))
         ;; Fix TYPE-as-value in implement-local-if guards.
         (if (chp3-mode?)
             'ok)  ;; cast3c-fix-outer-guard removed (issue #13)
@@ -2446,57 +2440,6 @@
 ;; Frame fields are zero-initialized by M3, so the init is redundant.
 ;; Build a set of boolean/enum variable names from var1 declarations.
 ;; These are variables whose init := 0 can be safely removed
-;; (they're selection guards, not program logic like pc := 0).
-(define *cast3c-guard-vars* '())
-
-(define (cast3c-collect-guard-vars tree)
-  ;; Find var1 declarations with width ≤ 4 (bool=1, enum≤4)
-  ;; and that are in *the-initvars*.
-  (cond
-   ((not (pair? tree)) #f)
-   ((and (eq? (car tree) 'var1)
-         (pair? (cadr tree))
-         (eq? (car (cadr tree)) 'decl1))
-    (let* ((decl (cadr tree))
-           (id (cadr (cadr decl)))  ;; id from (id sym)
-           (ty (caddr decl)))
-      (if (and (member id *the-initvars*)
-               (pair? ty)
-               (or (and (integer-type? ty)
-                        (number? (cadddr ty))
-                        (<= (cadddr ty) 4))
-                   (eq? (car ty) 'boolean)))
-          (set! *cast3c-guard-vars*
-                (cons id *cast3c-guard-vars*)))))
-   (else (for-each cast3c-collect-guard-vars (cdr tree)))))
-
-(define (cast3c-remove-initvar-assigns tree)
-  ;; Remove x := 0 assignments for boolean/enum guard variables.
-  ;; Do NOT remove integer inits (pc := 0, hi := 0, etc.)
-  (cond
-   ((not (pair? tree)) tree)
-   ((and (eq? (car tree) 'assign)
-         (pair? (cadr tree))
-         (eq? (car (cadr tree)) 'id)
-         (member (cadr (cadr tree)) *cast3c-guard-vars*)
-         (or (equal? (caddr tree) 0)
-             (eq? (caddr tree) #f)))
-    'skip)
-   (else
-    (cons (cast3c-remove-initvar-assigns (car tree))
-          (cast3c-remove-initvar-assigns (cdr tree))))))
-
-;; Add (else skip) to local-ifs that lack an else arm.
-;; CHP-3 selections are deterministic: if no guard is true, skip.
-;; Fix false outer implement-local-if guards in procedure text.
-;; The pipeline assigns (integer 0 0 () ()) — a TYPE expression —
-;; to guard variables, making them always false.  Replace these
-;; assignments with value 1 (always true) so the procedure body
-;; executes.
-;; cast3c-fix-outer-guard: DELETED (issue #13).
-;; With booleans as booleans, guard variables have (boolean #f) type.
-;; The pipeline no longer confuses TYPE expressions with values.
-
 ;; Save proc-call argument lists from the text tree BEFORE the
 ;; Insert temporaries for proc-call VALUE args and return values.
 ;; For each VALUE arg, create a temp with the formal's declared type.
