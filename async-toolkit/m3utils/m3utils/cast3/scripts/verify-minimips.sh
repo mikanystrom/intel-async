@@ -148,11 +148,44 @@ if [ ! -x "$SIM" ]; then
     exit 1
 fi
 
-OUTPUT=$(cd "$CAST3/designs/minimips" && "$SIM" 2>&1)
-echo "Output: $OUTPUT"
+# Run sim from the minimips directory (where program.hex lives).
+# Capture stdout and stderr separately so runtime crashes are detected.
+SIM_STDOUT=$(mktemp)
+SIM_STDERR=$(mktemp)
+trap 'rm -f "$SIM_STDOUT" "$SIM_STDERR"' EXIT
 
+set +e
+(cd "$CAST3/designs/minimips" && gtimeout 30 "$SIM") >"$SIM_STDOUT" 2>"$SIM_STDERR"
+SIM_RC=$?
+set -e
+
+echo "Exit code: $SIM_RC"
+echo "Stdout: $(cat "$SIM_STDOUT")"
+if [ -s "$SIM_STDERR" ]; then
+    echo "Stderr: $(cat "$SIM_STDERR")"
+fi
+
+# Check 1: non-zero exit code means runtime crash
+if [ $SIM_RC -ne 0 ]; then
+    echo ""
+    echo "FAIL: sim exited with code $SIM_RC (runtime crash)"
+    if [ -s "$SIM_STDERR" ]; then
+        echo "  stderr: $(head -5 "$SIM_STDERR")"
+    fi
+    exit 1
+fi
+
+# Check 2: stderr must not contain runtime errors
+if grep -qi "runtime error\|abort\|fault\|out of range\|exception\|ASSERT\|segmentation" "$SIM_STDERR" 2>/dev/null; then
+    echo ""
+    echo "FAIL: sim produced runtime error on stderr"
+    echo "  stderr: $(head -5 "$SIM_STDERR")"
+    exit 1
+fi
+
+# Check 3: stdout must contain the expected value
 # Extract the printed value (format: "N: cpu: VALUE")
-VALUE=$(echo "$OUTPUT" | sed 's/^[0-9]*: [a-zA-Z_]*: //')
+VALUE=$(sed 's/^[0-9]*: [a-zA-Z_]*: //' "$SIM_STDOUT")
 
 if [ "$VALUE" = "$EXPECTED" ]; then
     echo ""
@@ -161,5 +194,8 @@ if [ "$VALUE" = "$EXPECTED" ]; then
 else
     echo ""
     echo "FAIL: expected '$EXPECTED', got '$VALUE'"
+    if [ -z "$VALUE" ]; then
+        echo "  (stdout was empty — sim may have crashed before producing output)"
+    fi
     exit 1
 fi
