@@ -853,7 +853,10 @@
                  (cast3c-register-proc-var-type!
                   (symbol->string name-sym)
                   ty))))
-       (list 'var1 (list 'decl1 id-node (convert-type-to-csp ty) init))))
+       (let ((cspc-ty (convert-type-to-csp ty)))
+         (validate-cspc-type cspc-ty
+           (string-append "var1 " (symbol->string name-sym)))
+         (list 'var1 (list 'decl1 id-node cspc-ty init)))))
 
     ;; --- Replicated selections ---
     ((memq (car stmt) '(repl-sel repl-if))
@@ -1114,6 +1117,48 @@
 
 ;; Lower all CHP-3 constructs in a statement tree.
 ;; Alpha-renames shadowed variables, then lowers CHP-3 → cspc format.
+;; ===================================================================
+;; Type validation: reject CHP-3 types that should have been lowered.
+;; Called after convert-type-to-csp to catch lowering bugs early.
+;; ===================================================================
+
+;; Valid cspc types:
+;;   (integer CONST? SIGNED? WIDTH RANGES)
+;;   (boolean CONST?)
+;;   (string CONST?)
+;;   (structure CONST? NAME)
+;;   (array (range LO HI) ELEM-TYPE)
+;;   (open-array-type ELEM-TYPE)
+;;   ()  — void/empty
+;; Invalid (CHP-3 types that must be lowered):
+;;   enum-type, set-type, represents-type, named-type,
+;;   nat-type, int-type, bits-type, sbits-type, nat-sugar-type,
+;;   int-sugar-type, bool-type, nil-type, record-type,
+;;   channel-type, process-type, shared-type, port-type
+(define (validate-cspc-type ty context)
+  (if (not (pair? ty))
+      ;; Atoms: numbers, booleans, symbols, empty list — all OK
+      #t
+      (let ((tag (car ty)))
+        (cond
+          ;; Valid cspc types
+          ((memq tag '(integer boolean string structure array
+                       open-array-type))
+           #t)
+          ;; CHP-3 types that should have been lowered
+          ((memq tag '(enum-type set-type represents-type named-type
+                       nat-type int-type bits-type sbits-type
+                       nat-sugar-type int-sugar-type bool-type
+                       nil-type record-type channel-type process-type
+                       shared-type port-type subrange-type option-type
+                       map-type seq-type))
+           (error (string-append
+                   "validate-cspc-type: CHP-3 type not lowered: "
+                   (symbol->string tag)
+                   " in " context)))
+          ;; Unknown — pass through (may be a valid extension)
+          (else #t)))))
+
 (define (chp3-lower sexp . opt-process-name)
   (set! *chp3-set-typed-vars* '())
   (set! *alpha-rename-counter* 0)
