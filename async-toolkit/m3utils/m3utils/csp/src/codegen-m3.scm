@@ -1919,12 +1919,32 @@
          (comp-lhs
           (sa (m3-format-designator pc lhs) " := "))
 
+         ;; CHP-3: checked-type range lookup.  cspc widens types and
+         ;; strips ranges, so we use the side table populated by the
+         ;; lowering pass (cast3c-rangecheck.scm) which preserves
+         ;; the original CHP-3 type with its range constraints.
+         (checked-ranges
+          (and (chp3-mode?)
+               (ident? lhs)
+               (let* ((var-name (symbol->string (cadr lhs)))
+                      (orig-ty (cast3c-lookup-proc-var-type var-name)))
+                 (and orig-ty
+                      (pair? orig-ty)
+                      (eq? (car orig-ty) 'integer)
+                      (>= (length orig-ty) 5)
+                      (let ((ranges (car (cddddr orig-ty))))
+                        (and (pair? ranges)
+                             (number? (car ranges))
+                             (number? (cadr ranges))
+                             ranges))))))
+
          (builder
           (lambda(rhs)
             (if (and in-range (not force-mask))
                 (sa comp-lhs rhs)
                 (sa comp-lhs (m3-mask-native-assign tgt-type rhs))
                 )))
+
          
          (result
           (cond ((or
@@ -1993,9 +2013,22 @@
     (dis "m3-compile-native-int-assign : ass-rng  : " ass-rng dnl)
     (dis "m3-compile-native-int-assign : in-range : " in-range dnl)
     (dis "m3-compile-native-int-assign : result   : " result dnl)
-    
-    result
-    
+
+    ;; CHP-3: append range check for checked types (nat[lo..hi], int[lo..hi]).
+    ;; This runs AFTER the assignment, checking the actual value.
+    (if checked-ranges
+        (let ((lo (car checked-ranges))
+              (hi (cadr checked-ranges))
+              (lhs-txt (m3-format-designator pc lhs)))
+          (sa "BEGIN " result ";" dnl
+              "IF " lhs-txt " < " (number->string lo)
+              " OR " lhs-txt " > " (number->string hi) " THEN" dnl
+              "  Debug.Error(\"Range error: \" & Fmt.Int("
+              lhs-txt ") & \" not in "
+              (number->string lo) ".." (number->string hi) "\")" dnl
+              "END END"))
+        result)
+
     );;*tel
   )
 
@@ -3664,6 +3697,11 @@
       (m3-compile-write-stmt (indent-writer w "  ") pc (cadar p)))
 
     (cond ((null? p)
+           ;; CHP-3: selection with no else — abort if no guard matched.
+           ;; Per LRM: "no guard true" in a selection is a fatal error
+           ;; when all guards depend only on local state.
+           (if (chp3-mode?)
+               (w "ELSE Debug.Error(\"selection: no matching guard\")" dnl))
            (w "END") (Wx.ToText wx)
            )
 

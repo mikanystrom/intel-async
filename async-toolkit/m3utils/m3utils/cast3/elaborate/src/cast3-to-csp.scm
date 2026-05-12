@@ -470,23 +470,27 @@
            (let ((w (if (number? (cadr ty)) (cadr ty) '())))
              (list 'integer #f #t w '())))
 
-          ;; nat[lo..hi]: (nat-type lo hi)
+          ;; nat[lo..hi]: (nat-type lo hi) — checked type, preserve ranges
           ((nat-type)
            (let* ((lo (range-type-lo ty))
                   (hi (range-type-hi ty))
                   (width (if (and (number? lo) (number? hi))
                              (bits-needed-unsigned hi)
-                             '())))
-             (list 'integer #f #f width '())))
+                             '()))
+                  (ranges (if (and (number? lo) (number? hi))
+                              (list lo hi) '())))
+             (list 'integer #f #f width ranges)))
 
-          ;; int[lo..hi]: (int-type lo hi)
+          ;; int[lo..hi]: (int-type lo hi) — checked type, preserve ranges
           ((int-type)
            (let* ((lo (range-type-lo ty))
                   (hi (range-type-hi ty))
                   (width (if (and (number? lo) (number? hi))
                              (bits-needed-signed lo hi)
-                             '())))
-             (list 'integer #f #t width '())))
+                             '()))
+                  (ranges (if (and (number? lo) (number? hi))
+                              (list lo hi) '())))
+             (list 'integer #f #t width ranges)))
 
           ;; bits[W]: (bits-type W) → (integer #f #f W (0 2^W-1))
           ((bits-type)

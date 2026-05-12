@@ -810,7 +810,7 @@
          (else (list 'assign (lower-e (cadr stmt))
                      (lower-e (caddr stmt)))))))
 
-    ;; --- var1: track set-type, convert type ---
+    ;; --- var1: track set-type, register checked ranges, convert type ---
     ;; Note: repr-env is extended in the sequence handler (below),
     ;; not here. This handler just emits the converted var1 node.
     ((eq? (car stmt) 'var1)
@@ -818,6 +818,16 @@
             (name-sym (cadr id-node)) (ty (caddr decl))
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
+       ;; Register checked-type range for runtime range checks.
+       ;; Types with explicit ranges (0 255) are checked; empty () are unchecked.
+       (if (and (pair? ty) (eq? (car ty) 'integer)
+                (>= (length ty) 5)
+                (pair? (car (cddddr ty))))
+           (let ((ranges (car (cddddr ty))))
+             (if (and (number? (car ranges)) (number? (cadr ranges)))
+                 (cast3c-register-proc-var-type!
+                  (symbol->string name-sym)
+                  ty))))
        (list 'var1 (list 'decl1 id-node (convert-type-to-csp ty) init))))
 
     ;; --- Replicated selections ---
