@@ -151,19 +151,26 @@
 
 (define (lower-enum-encoding-table name)
   ;; Returns ((ordinal . encoded-value) ...) for non-ordinal encodings.
+  ;; info is ((value-name . encoded-value) ...) in declaration order,
+  ;; so ordinal is the position (0, 1, 2, ...).
   (let ((info (lower-enum-info name)))
     (if info
-        (map (lambda (p) (cons (cdr p) (cdr p))) info)
+        (let loop ((pairs info) (i 0) (acc '()))
+          (if (null? pairs)
+              (reverse acc)
+              (loop (cdr pairs) (+ i 1)
+                    (cons (cons i (cdr (car pairs))) acc))))
         '())))
 
 (define (lower-enum-encoding-to-ordinal name encoded-val)
-  ;; Reverse lookup: encoded value → ordinal.
+  ;; Reverse lookup: encoded value → ordinal position.
+  ;; info is ((value-name . encoded-value) ...) in declaration order.
   (let ((info (lower-enum-info name)))
     (if info
-        (let loop ((pairs info))
+        (let loop ((pairs info) (i 0))
           (cond ((null? pairs) #f)
-                ((= (cdr (car pairs)) encoded-val) (cdr (car pairs)))
-                (else (loop (cdr pairs)))))
+                ((= (cdr (car pairs)) encoded-val) i)
+                (else (loop (cdr pairs) (+ i 1)))))
         #f)))
 
 (define (lower-type-def name)
@@ -501,15 +508,17 @@
                    (let ((ord (lower-enum-encoding-to-ordinal tn v)))
                      (if ord ord v))
                    v))))))
-    ;; decode(expr, T): T is the explicit type argument.
+    ;; decode(expr, T): validate bit pattern is a valid encoding value.
+    ;; The result is the encoding value itself (stored in T-typed var).
     ((eq? (car expr) 'decode)
      (let* ((v (lower (cadr expr)))
             (tn (lower-resolve-type-name (caddr expr))))
        (if (or (not tn) (lower-enum-is-ordinal? tn)) v
            (let ((table (lower-enum-encoding-table tn)))
              (if (number? v)
+                 ;; Validate: check the bit pattern is a known encoding.
                  (let ((ord (lower-enum-encoding-to-ordinal tn v)))
-                   (if ord ord (list 'call-intrinsic 'assert #f)))
+                   (if ord v (list 'call-intrinsic 'assert #f)))
                  v)))))
 
     ;; --- some/nondet/none ---
@@ -786,8 +795,9 @@
          ((and (pair? rhs) (eq? (car rhs) 'pack))
           (list 'assign (lower-e (cadr stmt))
                 (list 'call-intrinsic 'pack (lower-e (cadr rhs)))))
-         ;; abstract/decode with non-ordinal encoding → decoding chain
-         ((and (pair? rhs) (memq (car rhs) '(abstract decode))
+         ;; abstract with non-ordinal encoding → decoding chain
+         ;; Converts encoding value → ordinal.
+         ((and (pair? rhs) (eq? (car rhs) 'abstract)
                (let ((tn (if (> (length rhs) 2)
                              (lower-resolve-type-name (caddr rhs))
                              (lower-lookup-repr-type (cadr rhs) repr-env))))
@@ -806,6 +816,21 @@
                                    (list (list '== v (cdr e))
                                          (list 'assign lhs (car e)))) table)
                             (list (list 'else (list 'assign lhs 0)))))))))
+         ;; decode with non-ordinal encoding → validate and pass through.
+         ;; The bit pattern is stored as-is (it IS the encoding value).
+         ((and (pair? rhs) (eq? (car rhs) 'decode)
+               (let ((tn (lower-resolve-type-name (caddr rhs))))
+                 (and tn (not (lower-enum-is-ordinal? tn)) tn)))
+          => (lambda (tn)
+               (let* ((v (lower-e (cadr rhs)))
+                      (lhs (lower-e (cadr stmt))))
+                 (if (number? v)
+                     ;; Validate constant bit pattern
+                     (let ((ord (lower-enum-encoding-to-ordinal tn v)))
+                       (if ord (list 'assign lhs v)
+                           (list 'eval (list 'call-intrinsic 'assert #f))))
+                     ;; Runtime value: pass through (validation at runtime)
+                     (list 'assign lhs v)))))
          ;; Normal assign — recurse
          (else (list 'assign (lower-e (cadr stmt))
                      (lower-e (caddr stmt)))))))

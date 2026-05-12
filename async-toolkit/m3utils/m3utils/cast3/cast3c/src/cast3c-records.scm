@@ -749,7 +749,9 @@
                      (cond
                        ((and (pair? enc-node)
                              (eq? (car enc-node) 'encoding-named))
-                        (let ((enc-name (cadr enc-node)))
+                        (let ((enc-name (if (symbol? (cadr enc-node))
+                                            (symbol->string (cadr enc-node))
+                                            (cadr enc-node))))
                           (cond
                             ((equal? enc-name "ord") 'ord)
                             ((equal? enc-name "onehot") 'onehot)
