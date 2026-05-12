@@ -4152,14 +4152,10 @@
             (cond ((char=? c #\.) (loop (+ i 1) (string-append acc "_")))
                   (else (loop (+ i 1) (string-append acc (string c))))))))))
 
-;; Type expression tag comparison robust to symbol interning issues.
-(define (type-tag=? type tag-str)
-  (and (pair? type) (symbol? (car type))
-       (string=? (symbol->string (car type)) tag-str)))
 
 ;; Is this an unbounded integer type (DynamicInt)?
 (define (m3-unbounded-int? ty)
-  (and (type-tag=? ty "integer")
+  (and (pair? ty) (eq? (car ty) 'integer)
        (let ((w (cadddr ty)))
          (or (null? w)
              (and (not (number? w)) (not (bigint? w)))))))
@@ -4178,12 +4174,12 @@
 ;; Returns an integer width, or #f if the type has no fixed width.
 (define (cspc-type-width ty)
   (cond ((not (pair? ty)) #f)
-        ((type-tag=? ty "integer")
+        ((and (pair? ty) (eq? (car ty) 'integer))
          (let ((w (cadddr ty)))
            (if (or (number? w) (bigint? w)) w #f)))
-        ((type-tag=? ty "boolean") 1)
-        ((type-tag=? ty "structure") #f)
-        ((type-tag=? ty "array")
+        ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
+        ((and (pair? ty) (eq? (car ty) 'structure)) #f)
+        ((and (pair? ty) (eq? (car ty) 'array))
          (let* ((bounds (cadr ty))
                 (lo (cadr bounds))
                 (hi (caddr bounds))
@@ -4212,11 +4208,11 @@
 (define (m3-gen-type-module-uncached type-expr dir)
   (cond
     ;; --- Boolean ---
-    ((type-tag=? type-expr "boolean")
+    ((and (pair? type-expr) (eq? (car type-expr) 'boolean))
      "BoolType")
 
     ;; --- Bounded integer (natively representable) ---
-    ((and (type-tag=? type-expr "integer")
+    ((and (pair? type-expr) (eq? (car type-expr) 'integer)
           (not (m3-unbounded-int? type-expr)))
      (let* ((signed (eq? (caddr type-expr) #t))
             (width  (cadddr type-expr))
@@ -4225,16 +4221,16 @@
            (string-append "UInt" w))))
 
     ;; --- Unbounded integer ---
-    ((and (type-tag=? type-expr "integer")
+    ((and (pair? type-expr) (eq? (car type-expr) 'integer)
           (m3-unbounded-int? type-expr))
      "DynIntType")
 
     ;; --- Nil type ---
-    ((type-tag=? type-expr "nil-type")
+    ((and (pair? type-expr) (eq? (car type-expr) 'nil-type))
      "BoolType")  ;; Width=0 channel uses BoolType with Width overridden
 
     ;; --- Structure (cspc format) ---
-    ((type-tag=? type-expr "structure")
+    ((and (pair? type-expr) (eq? (car type-expr) 'structure))
      (let* ((sname (caddr type-expr))
             (sname-sym (if (string? sname) (string->symbol sname) sname))
             (sd (*the-struct-tbl* 'retrieve sname-sym)))
@@ -4244,12 +4240,12 @@
              (struct-tbl-entry-to-registry sname-sym sd) dir))))
 
     ;; --- Record type (raw elaborator format, fields already cspc) ---
-    ((type-tag=? type-expr "record-type")
+    ((and (pair? type-expr) (eq? (car type-expr) 'record-type))
      (m3-gen-record-type-module type-expr 'anon dir))
 
     ;; --- Array type ---
-    ((or (type-tag=? type-expr "array")
-         (type-tag=? type-expr "array-type"))
+    ((or (and (pair? type-expr) (eq? (car type-expr) 'array))
+         (and (pair? type-expr) (eq? (car type-expr) 'array-type)))
      (m3-gen-array-type-module type-expr dir))
 
     (else
@@ -4271,7 +4267,7 @@
                          (else "anon")))
          (mod-name (string-append "struct_" (m3-safe-name name-str) "_Type"))
          (fields   (filter (lambda (f)
-                             (and (pair? f) (type-tag=? f "field")))
+                             (and (pair? f) (eq? (car f) 'field)))
                            (cdr type-expr)))
          ;; Recurse on each field type to get its Type module name
          (field-info
@@ -4470,7 +4466,7 @@
 ;; ---------------------------------------------------------------
 
 (define (m3-gen-array-type-module type-expr dir)
-  (let* ((bounds (if (type-tag=? type-expr "array-type")
+  (let* ((bounds (if (and (pair? type-expr) (eq? (car type-expr) 'array-type))
                      (array-type-bounds type-expr)
                      ;; cspc format: (array (range lo hi) elem)
                      (list (cadr (cadr type-expr))
