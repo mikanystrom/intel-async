@@ -452,6 +452,24 @@
        (symbol->string n)))
     (else #f)))
 
+;; Evaluate a constant expression from a type range.
+;; Handles: bare numbers, (- N) for negation, (+ A B) etc.
+;; Returns a Scheme number or the original expression if not evaluable.
+(define (csp-eval-const-expr e)
+  (cond ((number? e) e)
+        ((and (pair? e) (eq? (car e) '-) (null? (cddr e))
+              (number? (cadr e)))
+         (- (cadr e)))
+        ((and (pair? e) (eq? (car e) '+) (= (length e) 3))
+         (let ((a (csp-eval-const-expr (cadr e)))
+               (b (csp-eval-const-expr (caddr e))))
+           (if (and (number? a) (number? b)) (+ a b) e)))
+        ((and (pair? e) (eq? (car e) '-) (= (length e) 3))
+         (let ((a (csp-eval-const-expr (cadr e)))
+               (b (csp-eval-const-expr (caddr e))))
+           (if (and (number? a) (number? b)) (- a b) e)))
+        (else e)))
+
 ;; Convert a CHP-3 / CAST-3 type expression to cspc's internal format.
 ;; Handles all type formats from the parser and elaborator.
 ;; Uses the driver's global tables (*cast3c-record-types*, *cast3c-type-widths*,
@@ -667,7 +685,31 @@
                  (list 'integer #f #f count '())
                  '(integer #f #f () ()))))
 
-          ;; Default: pass through (integer, boolean, string, etc.)
+          ;; integer: already in cspc format. If width is empty but
+          ;; ranges are present with unevaluated expressions like
+          ;; (- 128), evaluate them and compute the width.
+          ;; This handles int[-128..127] from the parser.
+          ((integer)
+           (let* ((branded (cadr ty))
+                  (signed  (caddr ty))
+                  (width   (cadddr ty))
+                  (ranges  (if (>= (length ty) 5) (car (cddddr ty)) '())))
+             (if (and (or (null? width) (not (number? width)))
+                      (pair? ranges))
+                 ;; Evaluate range bounds and compute width
+                 (let* ((lo (csp-eval-const-expr (car ranges)))
+                        (hi (csp-eval-const-expr (cadr ranges))))
+                   (if (and (number? lo) (number? hi))
+                       (let ((w (if signed
+                                    (bits-needed-signed lo hi)
+                                    (bits-needed-unsigned hi))))
+                         (list 'integer branded signed w (list lo hi)))
+                       ;; Can't evaluate — pass through
+                       ty))
+                 ;; Width already set or no ranges — pass through
+                 ty)))
+
+          ;; Default: pass through (boolean, string, etc.)
           (else ty)))))
 
 
