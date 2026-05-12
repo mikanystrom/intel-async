@@ -402,6 +402,42 @@
 ;;;
 ;;; array-slice actuals have type (open-array-type ElemType(base)).
 
+;; Check intrinsic argument types for b2i and i2b.
+;; b2i(x): x must be boolean.  i2b(x): x must be integer.
+(define (tc-intrinsic-args! proc-name raw-args type-env mod-name)
+  (cond
+   ((string=? proc-name "b2i")
+    (if (not (null? raw-args))
+        (let ((atype (static-type-of (car raw-args) type-env)))
+          (if (and atype (not (bool-type? atype)))
+              (elab-error (string-append
+               "Type error: b2i() requires a bool argument, got "
+               (type-description atype)
+               " in module " mod-name "."))))))
+   ((string=? proc-name "i2b")
+    (if (not (null? raw-args))
+        (let ((atype (static-type-of (car raw-args) type-env)))
+          (if (and atype (not (integer-type? atype)))
+              (elab-error (string-append
+               "Type error: i2b() requires an integer argument, got "
+               (type-description atype)
+               " in module " mod-name "."))))))
+   (else #f)))
+
+;; Short description of a type for error messages.
+(define (type-description ty)
+  (cond ((not (pair? ty)) (if ty (stringify ty) "unknown"))
+        ((bool-type? ty) "bool")
+        ((integer-type? ty)
+         (let ((w (cadddr ty)))
+           (if (number? w)
+               (string-append "integer[" (number->string w) "]")
+               "integer")))
+        ((eq? (car ty) 'enum-type) "enum")
+        ((eq? (car ty) 'record-type) "record")
+        ((eq? (car ty) 'process-type) "process")
+        (else (stringify ty))))
+
 (define (tc-call-site! call-stmt type-env mod-name)
   (let* ((raw-name (cadr call-stmt))
          (proc-name (cond
@@ -413,6 +449,9 @@
                      (else #f)))
          (raw-args  (cddr call-stmt))
          (info      (if proc-name (env-lookup type-env proc-name) #f)))
+    ;; Check intrinsic argument types: b2i requires bool, i2b requires integer.
+    (if proc-name
+        (tc-intrinsic-args! proc-name raw-args type-env mod-name))
     (if (not info) #f   ;; can't check — undefined (warning elsewhere)
         (let ((unwrapped (unwrap-type info)))
           (if (not (and (pair? unwrapped)
@@ -669,6 +708,16 @@
           (else #f)))))
 
 (define (tc-assign! stmt type-env mod-name)
+  ;; Check intrinsic argument types in RHS (b2i/i2b)
+  (let ((rhs (caddr stmt)))
+    (if (and (pair? rhs) (eq? (car rhs) 'apply))
+        (let* ((callee (cadr rhs))
+               (pn (cond ((string? callee) callee)
+                         ((symbol? callee) (symbol->string callee))
+                         ((and (pair? callee) (memq (car callee) '(ident id)))
+                          (symbol->string (cadr callee)))
+                         (else #f))))
+          (if pn (tc-intrinsic-args! pn (cddr rhs) type-env mod-name)))))
   ;; Issue #11: check field-access/member-access for nonexistent record fields
   (let ((chk-field (lambda (e)
     (if (and (pair? e) (memq (car e) '(field-access member-access)))
@@ -831,6 +880,16 @@
                         )))))))))
 
 (define (tc-send! stmt type-env mod-name)
+  ;; Check intrinsic argument types in send value (b2i/i2b)
+  (let ((val-expr (caddr stmt)))
+    (if (and (pair? val-expr) (eq? (car val-expr) 'apply))
+        (let* ((callee (cadr val-expr))
+               (pn (cond ((string? callee) callee)
+                         ((symbol? callee) (symbol->string callee))
+                         ((and (pair? callee) (memq (car callee) '(ident id)))
+                          (symbol->string (cadr callee)))
+                         (else #f))))
+          (if pn (tc-intrinsic-args! pn (cddr val-expr) type-env mod-name)))))
   ;; Issue #11: check field-access/member-access on value
   (let ((val-e (caddr stmt)))
     (if (and (pair? val-e) (memq (car val-e) '(field-access member-access)))
@@ -1708,8 +1767,14 @@
                                (symbol->string n)))
                             (else #f)))
                 (info (if proc-name (env-lookup type-env proc-name) #f)))
-           (if (not info) #f
-               (let ((unwrapped (unwrap-type info)))
+           ;; Intrinsic return types: b2i → integer, i2b → bool
+           (cond
+            ((and proc-name (string=? proc-name "b2i"))
+             '(integer #f #f 1 ()))
+            ((and proc-name (string=? proc-name "i2b"))
+             '(boolean #f))
+            ((not info) #f)
+            (else (let ((unwrapped (unwrap-type info)))
                  (cond
                   ((and (pair? unwrapped)
                         (memq (car unwrapped) '(proc-def task-def)))
@@ -1717,7 +1782,7 @@
                   ((and (pair? unwrapped)
                         (memq (car unwrapped) '(func-def func-external)))
                    (resolve-type-fully (cadddr unwrapped) type-env))
-                  (else #f))))))
+                  (else #f)))))))
         ((call)
          (let* ((proc-name (cadr expr))
                 (info (env-lookup type-env proc-name)))
@@ -1985,8 +2050,16 @@
                    (cddr expr)))
         ;; Apply: check arguments (callee is (id name) or string)
         ((apply)
-         (for-each (lambda (a) (check-expr-names! a type-env mod-name))
-                   (cddr expr)))
+         (let* ((callee (cadr expr))
+                (pn (cond ((string? callee) callee)
+                          ((symbol? callee) (symbol->string callee))
+                          ((and (pair? callee) (memq (car callee) '(ident id)))
+                           (let ((n (cadr callee)))
+                             (symbol->string n)))
+                          (else #f))))
+           (if pn (tc-intrinsic-args! pn (cddr expr) type-env mod-name))
+           (for-each (lambda (a) (check-expr-names! a type-env mod-name))
+                     (cddr expr))))
         ;; Qualified call: check arguments (mod+proc names are strings)
         ((call-qualified)
          (for-each (lambda (a) (check-expr-names! a type-env mod-name))

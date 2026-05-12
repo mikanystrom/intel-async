@@ -1,0 +1,17 @@
+(* i2b(true) must be rejected: i2b requires an integer argument *)
+interface I2bWrongType;
+  type T <: process (-L : port bool);
+end I2bWrongType.
+
+module I2bWrongType;
+  reveal T = process
+    chp {
+      var b : bool;
+      begin
+        L?b;
+        b := i2b(true)   (* ERROR: true is bool, not integer *)
+      end
+    }
+  end;
+begin
+end I2bWrongType.

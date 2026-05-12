@@ -1,0 +1,13 @@
+(* b2i(42) must be rejected: b2i requires a bool argument *)
+interface B2iWrongType;
+  type T <: process (+R : port nat[8]);
+end B2iWrongType.
+
+module B2iWrongType;
+  reveal T = process
+    chp {
+      R!b2i(42)    (* ERROR: 42 is integer, not bool *)
+    }
+  end;
+begin
+end B2iWrongType.
