@@ -544,6 +544,7 @@
 ;;   (member-access (id I) T)           → "I"  (base name)
 ;;   Foo                                → "Foo" (bare symbol)
 ;; Names from the parser are always symbols.
+;; Returns a STRING.  Use sexp-symbol for symbol keys.
 (define (sexp-name x)
   (cond
    ((symbol? x) (symbol->string x))
@@ -557,7 +558,7 @@
    (else "")))
 
 ;; Like sexp-name but returns a symbol instead of a string.
-;; Used during the sexp-name → symbol migration (#118).
+;; Canonical for env keys, eq? comparisons, and hash table keys.
 (define (sexp-symbol x)
   (cond
    ((symbol? x) x)

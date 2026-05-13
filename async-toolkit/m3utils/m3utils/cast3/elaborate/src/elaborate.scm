@@ -143,7 +143,8 @@
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (sexp-tag decl) 'interface-inst))
-           (let* ((inst-name (sexp-name (cadr decl)))
+           (let* ((inst-name (sexp-name   (cadr decl)))
+                  (inst-key  (sexp-symbol (cadr decl)))
                   ;; Parser may produce either:
                   ;;   (interface-inst "Name" "GenName" (actuals ...))    — old format
                   ;;   (interface-inst "Name" (instantiated-type (ident "GenName") (actuals ...)))
@@ -250,7 +251,7 @@
                       (inst-sexp `(interface ,inst-name ,@resolved-body))
                       (ir (build-interface-record inst-sexp global-env)))
                  ;; Register in global env
-                 (env-bind! global-env inst-name ir)
+                 (env-bind! global-env inst-key ir)
                  (env-import! global-env ir)
                  ;; Register for generic module instantiation (Pass 4.3)
                  ;; so the module body gets processed with E=8, M=23 etc.
