@@ -257,7 +257,7 @@
                                        (if (and ir (interface-record? ir))
                                            (env-import! subst-env ir name)
                                            (env-bind! subst-env (string->symbol name) actual)))))
-                                (else (env-bind! subst-env name actual)))))
+                                (else (env-bind! subst-env (string->symbol name) actual)))))
                           formals evaled-actuals)
                          ;; Resolve the generic body and look up the type
                          (let* ((body (cdddr generic))
@@ -269,7 +269,7 @@
                                     ((null? items) #f)
                                     ((and (pair? (car items))
                                           (memq (caar items) '(type-def type-opaque))
-                                          (string=? (sexp-name (cadr (car items))) (sexp-name type-name)))
+                                          (eq? (sexp-symbol (cadr (car items))) (sexp-symbol type-name)))
                                      (caddr (car items)))
                                     (else (find-loop (cdr items)))))))
                            (if found-type
@@ -742,15 +742,15 @@
                       ((null? pairs)
                        (let find ((vs vals) (idx 0))
                          (cond ((null? vs) `(enum-val ,enum-ty 0))
-                               ((string=? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
+                               ((eq? (sexp-symbol (car vs)) (sexp-symbol field)) `(enum-val ,enum-ty ,idx))
                                (else (find (cdr vs) (+ idx 1))))))
-                      ((string=? (let ((k (sexp-name (car (car pairs)))))
-                                   (let ((dot (let scan ((i (- (string-length k) 1)))
-                                               (cond ((< i 0) #f)
-                                                     ((char=? (string-ref k i) #\.) i)
-                                                     (else (scan (- i 1)))))))
-                                     (if dot (substring k (+ dot 1) (string-length k)) k)))
-                                 (sexp-name field))
+                      ((eq? (let ((k (sexp-name (car (car pairs)))))
+                              (let ((dot (let scan ((i (- (string-length k) 1)))
+                                          (cond ((< i 0) #f)
+                                                ((char=? (string-ref k i) #\.) i)
+                                                (else (scan (- i 1)))))))
+                                (string->symbol (if dot (substring k (+ dot 1) (string-length k)) k))))
+                            (sexp-symbol field))
                        `(enum-val ,enum-ty ,(cadr (car pairs))))
                       (else (find-enc (cdr pairs)))))
                    (let find ((vs vals) (idx 0))
@@ -760,7 +760,7 @@
                         "Semantic error: '" (sexp-name field) "' is not a value of enum type '"
                         base-name "'."))
                        `(enum-val ,enum-ty 0))
-                      ((string=? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
+                      ((eq? (sexp-symbol (car vs)) (sexp-symbol field)) `(enum-val ,enum-ty ,idx))
                       (else (find (cdr vs) (+ idx 1))))))))
             ;; Chained access: base is not a simple ident (e.g.,
             ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
@@ -772,7 +772,7 @@
                      (cond
                       ((null? vs)
                        `(member-access ,base-val ,field))
-                      ((string=? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,base-val ,idx))
+                      ((eq? (sexp-symbol (car vs)) (sexp-symbol field)) `(enum-val ,base-val ,idx))
                       (else (find (cdr vs) (+ idx 1)))))
                    `(member-access ,base-val ,field))))
             ;; Not an interface or enum — runtime record field access
