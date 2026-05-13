@@ -482,7 +482,8 @@
                       ;; (func-def "name" (formals ...) return-type body)
                       ;; Resolve types in formals, return type, and body.
                       ((func-def)
-                       (let* ((fname (sexp-name (cadr item)))
+                       (let* ((fkey (sexp-symbol (cadr item)))
+                              (fname (sexp-name (cadr item)))
                               (formals (caddr item))
                               (ret-type (cadddr item))
                               (body (if (> (length item) 4) (car (cddddr item)) '()))
@@ -510,7 +511,7 @@
                                                           ,resolved-ret ,resolved-body)))
                            ;; Bind in mod-env so call sites can find formals
                            ;; (needed for default parameter insertion)
-                           (env-bind! mod-env fname resolved-def)
+                           (env-bind! mod-env fkey resolved-def)
                            (set! externals (cons resolved-def externals)))))
 
                       ;; Abstraction declaration (module level, with bodies)
