@@ -81,7 +81,7 @@
    ((null? decls) #f)
    ((and (pair? (car decls))
          (memq (car (car decls)) '(module generic-module))
-         (string=? (sexp-name (cadr (car decls))) (sexp-name name)))
+         (eq? (sexp-symbol (cadr (car decls))) (sexp-symbol name)))
     (car decls))
    (else (find-module-decl-in name (cdr decls)))))
 
@@ -91,7 +91,7 @@
    ((null? decls) #f)
    ((and (pair? (car decls))
          (memq (car (car decls)) '(interface generic-interface))
-         (string=? (sexp-name (cadr (car decls))) (sexp-name name)))
+         (eq? (sexp-symbol (cadr (car decls))) (sexp-symbol name)))
     (car decls))
    (else (find-intf-decl-in name (cdr decls)))))
 
@@ -123,7 +123,7 @@
    ((null? items) #f)
    ((and (pair? (car items))
          (memq (car (car items)) '(type-opaque type-def))
-         (string=? (sexp-name (cadr (car items))) (sexp-name name)))
+         (eq? (sexp-symbol (cadr (car items))) (sexp-symbol name)))
     (car items))
    (else (find-type-opaque-by-name name (cdr items)))))
 
@@ -737,17 +737,18 @@
                (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                             ((string? fname-raw) fname-raw)
                             (else #f)))
+               (fkey (sexp-symbol fname-raw))
                (bkey (expr->simple-symbol base))
                (btype-raw (if bkey (env-lookup type-env bkey) #f))
                (btype (if btype-raw (resolve-type-fully btype-raw type-env) #f)))
-          (if (and fname btype (record-type? btype))
+          (if (and fkey btype (record-type? btype))
               (let floop ((fs (record-fields btype)))
                 (if (null? fs)
                     (elab-error (string-append
                       "Semantic error: record type has no field '"
                       fname "' in module " mod-name "."))
                     (if (and (pair? (car fs)) (eq? (car (car fs)) 'field)
-                             (string=? (sexp-name (cadr (car fs))) fname))
+                             (eq? (sexp-symbol (cadr (car fs))) fkey))
                         #f
                         (floop (cdr fs)))))))))))
     (chk-field (cadr stmt))
@@ -911,17 +912,18 @@
                (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                             ((string? fname-raw) fname-raw)
                             (else #f)))
+               (fkey (sexp-symbol fname-raw))
                (bkey (expr->simple-symbol base))
                (btype-raw (if bkey (env-lookup type-env bkey) #f))
                (btype (if btype-raw (resolve-type-fully btype-raw type-env) #f)))
-          (if (and fname btype (record-type? btype))
+          (if (and fkey btype (record-type? btype))
               (let floop ((fs (record-fields btype)))
                 (if (null? fs)
                     (elab-error (string-append
                       "Semantic error: record type has no field '"
                       fname "' in module " mod-name "."))
                     (if (and (pair? (car fs)) (eq? (car (car fs)) 'field)
-                             (string=? (sexp-name (cadr (car fs))) fname))
+                             (eq? (sexp-symbol (cadr (car fs))) fkey))
                         #f
                         (floop (cdr fs)))))))))
   (let* ((chan-name (expr->simple-name (cadr stmt)))
@@ -1722,11 +1724,12 @@
         ((member-access field-access)
          (let* ((base-expr (cadr expr))
                 (fname-raw (caddr expr))
+                (fkey (sexp-symbol fname-raw))
                 (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                              ((string? fname-raw) fname-raw)
                              (else #f)))
                 (base-type (static-type-of base-expr type-env)))
-           (if (or (not base-type) (not fname)) #f
+           (if (or (not base-type) (not fkey)) #f
                (let ((resolved (resolve-type-fully base-type type-env)))
                  (if (not (record-type? resolved)) #f
                      ;; Scan fields for the matching name
@@ -1735,7 +1738,7 @@
                         ((null? fs) #f)
                         ((and (pair? (car fs))
                               (eq? (car (car fs)) 'field)
-                              (string=? (sexp-name (field-name (car fs))) fname))
+                              (eq? (sexp-symbol (field-name (car fs))) fkey))
                          (resolve-type-fully (field-type (car fs)) type-env))
                         (else (floop (cdr fs))))))))))
 
@@ -3013,7 +3016,7 @@
     (if (null? entries) #f
         (let ((e (car entries)))
           (if (and (pair? e) (eq? (car e) 'process)
-                   (string=? (sexp-name (cadr e)) mod-name))
+                   (eq? (sexp-symbol (cadr e)) (sexp-symbol mod-name)))
               #t
               (loop (cdr entries)))))))
 
@@ -3187,10 +3190,11 @@
       (for-each
        (lambda (ip)
          (if (and (pair? ip) (eq? (car ip) 'port))
-             (let ((pname (sexp-name (cadr ip))))
+             (let ((pkey (sexp-symbol (cadr ip)))
+                   (pname (sexp-name (cadr ip))))
                (if (not (find (lambda (rp)
                                 (and (pair? rp) (eq? (car rp) 'port)
-                                     (string=? (sexp-name (cadr rp)) pname)))
+                                     (eq? (sexp-symbol (cadr rp)) pkey)))
                               revealed-ports))
                    (elab-warning (string-append
                     "Revealed process type '" type-name
