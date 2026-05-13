@@ -817,7 +817,7 @@
                   (if (and (enum-type? lt-for-bare)
                            rhs-key
                            (not (env-lookup type-env rhs-key))
-                           (not (env-find-in-any-import type-env rhs-key)))
+                           (not (env-find-in-any-import type-env rhs-name)))
                       (elab-error (string-append
                        "Type error: bare identifier '" rhs-name
                        "' in assignment to enum variable '" lhs-name
