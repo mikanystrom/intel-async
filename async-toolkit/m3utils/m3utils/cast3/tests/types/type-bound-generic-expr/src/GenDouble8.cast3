@@ -1,0 +1,3 @@
+(* LRM Section 8.3: derived interfaces — 2*8 = 16 bit width *)
+interface GenDouble8 = GenDouble(8);
+end GenDouble8.

@@ -1,0 +1,17 @@
+(* LRM Section 7.3: constant declarations *)
+(* LRM Section 10.4.4: bitwise operators in constant expressions *)
+interface TypeBoundConstBitwise;
+  const MASK = 16#FF;
+  const W = 8;
+  type T = bits[W];
+  type P <: process ();
+end TypeBoundConstBitwise.
+
+module TypeBoundConstBitwise;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := MASK; print(x) end
+    }
+  end;
+begin end TypeBoundConstBitwise.

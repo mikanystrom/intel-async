@@ -1,0 +1,5 @@
+(* LRM Section 8.2: generic interfaces — inner generic *)
+interface Inner(W : nat);
+  type T = bits[W];
+  type P <: process ();
+end Inner.

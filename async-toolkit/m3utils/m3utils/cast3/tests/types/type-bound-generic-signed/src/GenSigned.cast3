@@ -1,0 +1,6 @@
+(* LRM Section 8.2: generic interfaces *)
+(* LRM Section 6.2: int[lo..hi] — signed range from generic param *)
+interface GenSigned(W : nat);
+  type T = int[-(2**(W-1))..2**(W-1)-1];
+  type P <: process ();
+end GenSigned.

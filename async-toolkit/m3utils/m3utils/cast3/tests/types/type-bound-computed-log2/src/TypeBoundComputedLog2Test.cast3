@@ -1,0 +1,9 @@
+interface TypeBoundComputedLog2Test;
+  type T <: process ();
+end TypeBoundComputedLog2Test.
+module TypeBoundComputedLog2Test;
+  import TypeBoundComputedLog2;
+  reveal T = process () =
+  subcells { var p := new(TypeBoundComputedLog2.T); }
+  end;
+begin end TypeBoundComputedLog2Test.

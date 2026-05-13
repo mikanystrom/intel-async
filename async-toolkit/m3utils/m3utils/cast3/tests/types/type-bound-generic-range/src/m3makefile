@@ -1,0 +1,8 @@
+% m3makefile -- type-bound-generic-range
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("GenRange256")
+cast3_topology("GenRange256Test")
+cast3_simulation("test")

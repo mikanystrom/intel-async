@@ -1,0 +1,9 @@
+% m3makefile -- type-bound-neg-lit
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeBoundNegLit")
+cast3_topology("TypeBoundNegLitTest")
+cast3_simulation("test")

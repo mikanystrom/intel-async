@@ -1,0 +1,14 @@
+interface TypeBoundNegLitTest;
+  type T <: process ();
+end TypeBoundNegLitTest.
+
+module TypeBoundNegLitTest;
+  import TypeBoundNegLit;
+
+  reveal T = process () =
+  subcells {
+    var p := new(TypeBoundNegLit.T);
+  }
+  end;
+begin
+end TypeBoundNegLitTest.

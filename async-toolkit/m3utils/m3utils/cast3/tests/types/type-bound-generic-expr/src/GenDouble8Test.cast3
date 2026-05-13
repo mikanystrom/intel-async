@@ -1,0 +1,9 @@
+interface GenDouble8Test;
+  type T <: process ();
+end GenDouble8Test.
+module GenDouble8Test;
+  import GenDouble8;
+  reveal T = process () =
+  subcells { var p := new(GenDouble8.P); }
+  end;
+begin end GenDouble8Test.

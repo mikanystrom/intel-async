@@ -1,0 +1,9 @@
+interface TypeBoundExprMulTest;
+  type T <: process ();
+end TypeBoundExprMulTest.
+module TypeBoundExprMulTest;
+  import TypeBoundExprMul;
+  reveal T = process () =
+  subcells { var p := new(TypeBoundExprMul.T); }
+  end;
+begin end TypeBoundExprMulTest.

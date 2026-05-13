@@ -1,0 +1,16 @@
+(* LRM Section 7.3: constant declarations *)
+(* LRM Section 6.3: bits[W] — W may be a constant *)
+interface TypeBoundConst;
+  const W = 16;
+  type T = bits[W];
+  type P <: process ();
+end TypeBoundConst.
+
+module TypeBoundConst;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 1000; print(x) end
+    }
+  end;
+begin end TypeBoundConst.

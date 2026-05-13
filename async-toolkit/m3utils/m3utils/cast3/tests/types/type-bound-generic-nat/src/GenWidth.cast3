@@ -1,0 +1,6 @@
+(* LRM Section 8.2: generic interfaces — parameter as type width *)
+(* LRM Section 6.3: bits[N] — N is a generic parameter *)
+interface GenWidth(N : nat);
+  type T = bits[N];
+  type P <: process ();
+end GenWidth.

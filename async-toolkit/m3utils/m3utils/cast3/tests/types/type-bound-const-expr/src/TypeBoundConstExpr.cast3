@@ -1,0 +1,16 @@
+(* LRM Section 7.3: constant declarations *)
+(* LRM Section 6.1: nat[0..2**W-1] — constant in exponentiation *)
+interface TypeBoundConstExpr;
+  const W = 8;
+  type T = nat[0..2**W-1];
+  type P <: process ();
+end TypeBoundConstExpr.
+
+module TypeBoundConstExpr;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 42; print(x) end
+    }
+  end;
+begin end TypeBoundConstExpr.

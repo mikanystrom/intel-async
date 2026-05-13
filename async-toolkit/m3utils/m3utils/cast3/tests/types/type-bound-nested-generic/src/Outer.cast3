@@ -1,0 +1,6 @@
+(* LRM Section 8.2: generic interfaces — outer instantiates inner *)
+(* LRM Section 8.3: derived interfaces — nested instantiation *)
+interface Outer(N : nat);
+  type T = bits[2*N];
+  type P <: process ();
+end Outer.

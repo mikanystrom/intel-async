@@ -1,0 +1,8 @@
+% m3makefile -- type-bound-const-bitwise
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TypeBoundConstBitwise")
+cast3_topology("TypeBoundConstBitwiseTest")
+cast3_simulation("test")

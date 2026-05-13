@@ -1,0 +1,19 @@
+(* LRM Section 6.2: int[lo..hi] — signed integer with explicit range *)
+(* LRM Section 10.4.1: arithmetic — negative literals *)
+interface TypeBoundNegLit;
+  type T = int[-128..127];
+  type P <: process ();
+end TypeBoundNegLit.
+
+module TypeBoundNegLit;
+  reveal P = process
+    chp {
+      var x : T;
+      begin
+        x := -1;
+        print(x)
+      end
+    }
+  end;
+begin
+end TypeBoundNegLit.

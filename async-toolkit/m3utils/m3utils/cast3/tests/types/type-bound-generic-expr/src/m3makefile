@@ -1,0 +1,8 @@
+% m3makefile -- type-bound-generic-expr
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("GenDouble8")
+cast3_topology("GenDouble8Test")
+cast3_simulation("test")

@@ -1,0 +1,24 @@
+(* LRM Section 7.3: constant declarations *)
+(* LRM Section 4.3: elaboration-time execution — procedures callable in const *)
+(* LRM: "Procedures are pure and may be called in constant expressions" *)
+interface TypeBoundComputedConst;
+  procedure factorial(-n : nat) : nat =
+  begin
+    [ n = 0 -> factorial := 1
+    [] n > 0 -> factorial := n * factorial(n - 1)
+    ]
+  end factorial;
+
+  const F5 = factorial(5);
+  type T = nat[0..F5];
+  type P <: process ();
+end TypeBoundComputedConst.
+
+module TypeBoundComputedConst;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 120; print(x) end
+    }
+  end;
+begin end TypeBoundComputedConst.

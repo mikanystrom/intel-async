@@ -1,0 +1,3 @@
+(* Instantiate Outer with N=8 → bits[16] *)
+interface Outer16 = Outer(8);
+end Outer16.

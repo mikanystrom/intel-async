@@ -1,0 +1,18 @@
+(* LRM Section 6.6: enumeration types *)
+(* LRM Section 10.4.6: bitsize(T) — bit width of type *)
+(* LRM Section 6.3: bits[bitsize(T)] — bitsize in type bound *)
+interface TypeBoundEnumBitsize;
+  type color = { red, green, blue, yellow };
+  type byte = bits[8];
+  type mask = bits[bitsize(byte)];
+  type P <: process ();
+end TypeBoundEnumBitsize.
+
+module TypeBoundEnumBitsize;
+  reveal P = process
+    chp {
+      var m : mask;
+      begin m := 255; print(m) end
+    }
+  end;
+begin end TypeBoundEnumBitsize.

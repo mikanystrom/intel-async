@@ -1,0 +1,9 @@
+interface TypeBoundChanConstTest;
+  type T <: process ();
+end TypeBoundChanConstTest.
+module TypeBoundChanConstTest;
+  import TypeBoundChanConst;
+  reveal T = process () =
+  subcells { var p := new(TypeBoundChanConst.T); }
+  end;
+begin end TypeBoundChanConstTest.

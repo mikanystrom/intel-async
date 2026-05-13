@@ -1,0 +1,21 @@
+(* LRM Section 6.4: array types — size from computed constant *)
+(* LRM Section 7.3: constant declarations *)
+interface TypeBoundArrayConstSize;
+  const DEPTH = 8;
+  const LAST = DEPTH - 1;
+  type P <: process ();
+end TypeBoundArrayConstSize.
+
+module TypeBoundArrayConstSize;
+  reveal P = process
+    chp {
+      var buf : array [0..LAST] of nat[8];
+      begin
+        buf[0] := 10;
+        buf[LAST] := 99;
+        print(buf[0]);
+        print(buf[LAST])
+      end
+    }
+  end;
+begin end TypeBoundArrayConstSize.

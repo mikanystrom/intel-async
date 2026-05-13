@@ -1,0 +1,9 @@
+interface TypeBoundConstWidthExprTest;
+  type T <: process ();
+end TypeBoundConstWidthExprTest.
+module TypeBoundConstWidthExprTest;
+  import TypeBoundConstWidthExpr;
+  reveal T = process () =
+  subcells { var p := new(TypeBoundConstWidthExpr.T); }
+  end;
+begin end TypeBoundConstWidthExprTest.

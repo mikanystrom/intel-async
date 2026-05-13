@@ -1,0 +1,6 @@
+(* LRM Section 8.2: generic interfaces *)
+(* LRM Section 6.1: nat[0..N-1] — range depends on generic parameter *)
+interface GenRange(N : nat);
+  type T = nat[0..N-1];
+  type P <: process ();
+end GenRange.

@@ -1,0 +1,9 @@
+% m3makefile -- type-bound-neg-zero
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TypeBoundNegZero")
+cast3_topology("TypeBoundNegZeroTest")
+cast3_simulation("test")

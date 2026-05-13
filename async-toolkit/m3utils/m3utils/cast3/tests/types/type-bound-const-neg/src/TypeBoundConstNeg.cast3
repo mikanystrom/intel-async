@@ -1,0 +1,17 @@
+(* LRM Section 7.3: constant declarations — negative constants *)
+(* LRM Section 6.2: int[LO..HI] — constants in range bounds *)
+interface TypeBoundConstNeg;
+  const LO = -128;
+  const HI = 127;
+  type T = int[LO..HI];
+  type P <: process ();
+end TypeBoundConstNeg.
+
+module TypeBoundConstNeg;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := -1; print(x) end
+    }
+  end;
+begin end TypeBoundConstNeg.

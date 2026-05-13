@@ -1,0 +1,17 @@
+(* LRM Section 6.6: enumeration types *)
+(* LRM Section 10.4.6: number(T) — number of enum values *)
+(* LRM Section 6.1: nat[0..number(T)-1] — enum count in type bound *)
+interface TypeBoundEnumNumber;
+  type color = { red, green, blue, yellow };
+  type idx = nat[0..number(color)-1];
+  type P <: process ();
+end TypeBoundEnumNumber.
+
+module TypeBoundEnumNumber;
+  reveal P = process
+    chp {
+      var i : idx;
+      begin i := 3; print(i) end
+    }
+  end;
+begin end TypeBoundEnumNumber.

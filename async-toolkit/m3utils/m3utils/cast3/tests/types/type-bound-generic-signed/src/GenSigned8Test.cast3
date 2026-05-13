@@ -1,0 +1,9 @@
+interface GenSigned8Test;
+  type T <: process ();
+end GenSigned8Test.
+module GenSigned8Test;
+  import GenSigned8;
+  reveal T = process () =
+  subcells { var p := new(GenSigned8.P); }
+  end;
+begin end GenSigned8Test.

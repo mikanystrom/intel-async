@@ -1,0 +1,15 @@
+(* LRM Section 6.3: bits[W] — width from multiplication *)
+(* LRM Section 10.4.1: arithmetic in type expressions *)
+interface TypeBoundExprMul;
+  type T = bits[4*2];
+  type P <: process ();
+end TypeBoundExprMul.
+
+module TypeBoundExprMul;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 200; print(x) end
+    }
+  end;
+begin end TypeBoundExprMul.

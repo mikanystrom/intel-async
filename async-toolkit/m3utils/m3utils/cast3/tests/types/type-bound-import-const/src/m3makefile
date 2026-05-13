@@ -1,0 +1,9 @@
+% m3makefile -- type-bound-import-const
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("Defs")
+cast3_process("TypeBoundImportConst")
+cast3_topology("TypeBoundImportConstTest")
+cast3_simulation("test")

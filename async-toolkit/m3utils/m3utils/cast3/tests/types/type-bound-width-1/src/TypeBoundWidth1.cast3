@@ -1,0 +1,14 @@
+(* LRM Section 6.3: bits[W] — minimum width W=1 *)
+interface TypeBoundWidth1;
+  type T = bits[1];
+  type P <: process ();
+end TypeBoundWidth1.
+
+module TypeBoundWidth1;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 1; print(x) end
+    }
+  end;
+begin end TypeBoundWidth1.

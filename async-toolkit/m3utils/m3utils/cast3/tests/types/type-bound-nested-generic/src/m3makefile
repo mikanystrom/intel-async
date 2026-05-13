@@ -1,0 +1,8 @@
+% m3makefile -- type-bound-nested-generic
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("Outer16")
+cast3_topology("Outer16Test")
+cast3_simulation("test")

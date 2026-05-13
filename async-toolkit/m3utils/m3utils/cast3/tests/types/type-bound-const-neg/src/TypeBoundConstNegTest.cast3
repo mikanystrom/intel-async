@@ -1,0 +1,9 @@
+interface TypeBoundConstNegTest;
+  type T <: process ();
+end TypeBoundConstNegTest.
+module TypeBoundConstNegTest;
+  import TypeBoundConstNeg;
+  reveal T = process () =
+  subcells { var p := new(TypeBoundConstNeg.T); }
+  end;
+begin end TypeBoundConstNegTest.

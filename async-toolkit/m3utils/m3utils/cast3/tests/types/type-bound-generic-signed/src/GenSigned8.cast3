@@ -1,0 +1,3 @@
+(* int[-128..127] from W=8 *)
+interface GenSigned8 = GenSigned(8);
+end GenSigned8.

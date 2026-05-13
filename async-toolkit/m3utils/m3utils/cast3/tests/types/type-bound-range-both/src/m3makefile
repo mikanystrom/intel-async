@@ -1,0 +1,8 @@
+% m3makefile -- type-bound-range-both
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TypeBoundRangeBoth")
+cast3_topology("TypeBoundRangeBothTest")
+cast3_simulation("test")

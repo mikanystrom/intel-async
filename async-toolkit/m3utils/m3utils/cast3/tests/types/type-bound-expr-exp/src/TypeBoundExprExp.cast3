@@ -1,0 +1,15 @@
+(* LRM Section 6.3: bits[W] — width from exponentiation *)
+(* LRM Section 10.4.1: ** exponentiation operator *)
+interface TypeBoundExprExp;
+  type T = bits[2**3];
+  type P <: process ();
+end TypeBoundExprExp.
+
+module TypeBoundExprExp;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 200; print(x) end
+    }
+  end;
+begin end TypeBoundExprExp.

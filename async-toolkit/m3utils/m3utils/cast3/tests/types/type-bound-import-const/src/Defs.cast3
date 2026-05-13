@@ -1,0 +1,6 @@
+(* LRM Section 7.3: constant declarations in interfaces *)
+(* LRM Section 7.1: interface exports *)
+interface Defs;
+  const W = 8;
+  const MAX = 2**W - 1;
+end Defs.

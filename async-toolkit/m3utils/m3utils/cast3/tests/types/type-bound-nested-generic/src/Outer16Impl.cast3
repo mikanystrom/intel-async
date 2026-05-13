@@ -1,0 +1,8 @@
+module Outer16 exports Outer16;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 40000; print(x) end
+    }
+  end;
+begin end Outer16.

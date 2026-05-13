@@ -1,0 +1,15 @@
+(* LRM Section 7.5: import — using imported constants in type bounds *)
+(* LRM Section 6.3: bits[W] — W from imported constant *)
+interface TypeBoundImportConst;
+  type P <: process ();
+end TypeBoundImportConst.
+
+module TypeBoundImportConst;
+  import Defs;
+  reveal P = process
+    chp {
+      var x : bits[Defs.W];
+      begin x := Defs.MAX; print(x) end
+    }
+  end;
+begin end TypeBoundImportConst.

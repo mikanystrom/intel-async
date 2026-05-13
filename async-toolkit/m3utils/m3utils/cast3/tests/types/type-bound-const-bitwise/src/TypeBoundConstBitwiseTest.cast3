@@ -1,0 +1,9 @@
+interface TypeBoundConstBitwiseTest;
+  type T <: process ();
+end TypeBoundConstBitwiseTest.
+module TypeBoundConstBitwiseTest;
+  import TypeBoundConstBitwise;
+  reveal T = process () =
+  subcells { var p := new(TypeBoundConstBitwise.T); }
+  end;
+begin end TypeBoundConstBitwiseTest.

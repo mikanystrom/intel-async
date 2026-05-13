@@ -1,0 +1,26 @@
+(* LRM Section 7.3: constant declarations — computed via procedure *)
+(* LRM Section 4.3: elaboration-time execution *)
+interface TypeBoundComputedLog2;
+  procedure ceil_log2(-n : nat) : nat =
+  var r : nat;
+  var v : nat;
+  begin
+    r := 0; v := 1;
+    *[ v < n -> v := v * 2; r := r + 1 ];
+    ceil_log2 := r
+  end ceil_log2;
+
+  const DEPTH = 256;
+  const ADDR_BITS = ceil_log2(DEPTH);
+  type addr = bits[ADDR_BITS];
+  type P <: process ();
+end TypeBoundComputedLog2.
+
+module TypeBoundComputedLog2;
+  reveal P = process
+    chp {
+      var a : addr;
+      begin a := 200; print(a) end
+    }
+  end;
+begin end TypeBoundComputedLog2.

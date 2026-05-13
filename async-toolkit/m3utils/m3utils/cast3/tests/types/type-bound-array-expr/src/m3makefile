@@ -1,0 +1,8 @@
+% m3makefile -- type-bound-array-expr
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TypeBoundArrayExpr")
+cast3_topology("TypeBoundArrayExprTest")
+cast3_simulation("test")

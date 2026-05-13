@@ -1,0 +1,9 @@
+interface Outer16Test;
+  type T <: process ();
+end Outer16Test.
+module Outer16Test;
+  import Outer16;
+  reveal T = process () =
+  subcells { var p := new(Outer16.P); }
+  end;
+begin end Outer16Test.

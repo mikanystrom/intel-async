@@ -1,0 +1,8 @@
+% m3makefile -- type-bound-expr-sub
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TypeBoundExprSub")
+cast3_topology("TypeBoundExprSubTest")
+cast3_simulation("test")

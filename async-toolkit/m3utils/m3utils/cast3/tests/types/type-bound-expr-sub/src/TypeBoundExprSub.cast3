@@ -1,0 +1,15 @@
+(* LRM Section 6.1: nat[lo..hi] — range with subtraction expression *)
+(* LRM Section 10.4.1: arithmetic in elaboration-time expressions *)
+interface TypeBoundExprSub;
+  type T = nat[0..256-1];
+  type P <: process ();
+end TypeBoundExprSub.
+
+module TypeBoundExprSub;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 255; print(x) end
+    }
+  end;
+begin end TypeBoundExprSub.
