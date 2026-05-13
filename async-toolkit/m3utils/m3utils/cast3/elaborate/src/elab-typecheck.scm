@@ -201,7 +201,7 @@
         (if (and ir (interface-record? ir))
             (for-each
              (lambda (binding)
-               (env-bind! type-env (car binding) (cdr binding)))
+               (env-bind! type-env (sexp-symbol (car binding)) (cdr binding)))
              (interface-record-bindings ir))))
       ;; Register port types — resolve through type-env.
       ;; Also enforce D8: port directions must be - or +, NOT +- (VAR).
