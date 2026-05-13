@@ -223,7 +223,8 @@
          (lambda (p)
            (cond
             ((and (pair? p) (eq? (car p) 'port))
-             (let ((port-name (sexp-name (cadr p)))
+             (let ((port-key (sexp-symbol (cadr p)))
+                   (port-name (sexp-name (cadr p)))
                    (port-dir (caddr p))
                    (resolved (resolve-type-fully (cadddr p) type-env)))
                (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
@@ -237,13 +238,13 @@
                     "Warning: port '" port-name
                     "' has type 'string' which is not synthesizable.")))
                ;; Store port with direction tag for send/recv checks
-               (env-bind! type-env port-name
+               (env-bind! type-env port-key
                           (list (quote port-info) port-dir resolved))))
             ;; Strap ports: bind as constant in the type environment
             ((and (pair? p) (eq? (car p) 'strap-port))
-             (let ((strap-name (sexp-name (cadr p)))
+             (let ((strap-key (sexp-symbol (cadr p)))
                    (resolved (resolve-type-fully (cadddr p) type-env)))
-               (env-bind! type-env strap-name resolved)))))
+               (env-bind! type-env strap-key resolved)))))
          port-list)
       ;; Check each block
       (for-each
@@ -447,8 +448,14 @@
                       (let ((n (cadr raw-name)))
                         (symbol->string n)))
                      (else #f)))
+         (proc-key (cond
+                    ((symbol? raw-name) raw-name)
+                    ((string? raw-name) (string->symbol raw-name))
+                    ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
+                     (cadr raw-name))
+                    (else #f)))
          (raw-args  (cddr call-stmt))
-         (info      (if proc-name (env-lookup type-env proc-name) #f)))
+         (info      (if proc-key (env-lookup type-env proc-key) #f)))
     ;; Check intrinsic argument types: b2i requires bool, i2b requires integer.
     (if proc-name
         (tc-intrinsic-args! proc-name raw-args type-env mod-name))
@@ -600,7 +607,8 @@
 ;;; ================================================================
 
 (define (tc-var-decl! stmt type-env mod-name)
-  (let ((var-name (sexp-name (cadr stmt)))
+  (let ((var-key (sexp-symbol (cadr stmt)))
+        (var-name (sexp-name (cadr stmt)))
         (resolved (resolve-type-fully (caddr stmt) type-env)))
     ;; Ghost-only type enforcement.
     ;; set-type is runtime (bitmask, LRM §5.5), not ghost-only.
@@ -609,23 +617,24 @@
          "Semantic error: type '" (type->string resolved)
          "' may only be used in ghost declarations, not for variable '"
          var-name "' in module " mod-name ".")))
-    (let ((existing (env-lookup-local type-env var-name)))
+    (let ((existing (env-lookup-local type-env var-key)))
       (if existing
           (elab-error (string-append
            "Semantic error: duplicate declaration of '" var-name
            "' in same scope in module " mod-name "."))))
-    (env-bind! type-env var-name resolved)))
+    (env-bind! type-env var-key resolved)))
 
 (define (tc-var-decl-init! stmt type-env mod-name)
-  (let* ((var-name (sexp-name (cadr stmt)))
+  (let* ((var-key (sexp-symbol (cadr stmt)))
+         (var-name (sexp-name (cadr stmt)))
          (var-type (resolve-type-fully (caddr stmt) type-env))
          (init-val (cadddr stmt)))
-    (let ((existing (env-lookup-local type-env var-name)))
+    (let ((existing (env-lookup-local type-env var-key)))
       (if existing
           (elab-error (string-append
            "Semantic error: duplicate declaration of '" var-name
            "' in same scope in module " mod-name "."))))
-    (env-bind! type-env var-name var-type)
+    (env-bind! type-env var-key var-type)
     (check-range-init! var-name var-type init-val mod-name)))
 
 ;; Check that a type has decidable equality — reject process/channel types.
@@ -645,7 +654,7 @@
         (check-decidable-eq! (cadr resolved) "ghost set element type" mod-name))
     (if (and (pair? resolved) (eq? (car resolved) 'map-type))
         (check-decidable-eq! (cadr resolved) "ghost map key type" mod-name))
-    (env-bind! type-env (sexp-name (cadr stmt)) (list 'ghost-info resolved))))
+    (env-bind! type-env (sexp-symbol (cadr stmt)) (list 'ghost-info resolved))))
 
 (define (tc-ghost-var-decl-init! stmt type-env mod-name)
   (let ((resolved (resolve-type-fully (caddr stmt) type-env)))
@@ -654,13 +663,14 @@
         (check-decidable-eq! (cadr resolved) "ghost set element type" mod-name))
     (if (and (pair? resolved) (eq? (car resolved) 'map-type))
         (check-decidable-eq! (cadr resolved) "ghost map key type" mod-name))
-    (env-bind! type-env (sexp-name (cadr stmt)) (list 'ghost-info resolved))))
+    (env-bind! type-env (sexp-symbol (cadr stmt)) (list 'ghost-info resolved))))
 
 ;; Type-inferred variable: (var-decl-infer "name" init-expr)
 ;; Uses static-type-of to determine the variable's type from its initializer.
 ;; Infrastructure for future parser support (var x := expr).
 (define (tc-var-decl-infer! stmt type-env mod-name)
-  (let* ((var-name (sexp-name (cadr stmt)))
+  (let* ((var-key (sexp-symbol (cadr stmt)))
+         (var-name (sexp-name (cadr stmt)))
          (init-expr (caddr stmt))
          (inferred (static-type-of init-expr type-env)))
     (if (not inferred)
@@ -670,12 +680,12 @@
          ". Consider an explicit type annotation."))
         (begin
           (check-expr-names! init-expr type-env mod-name)
-          (let ((existing (env-lookup-local type-env var-name)))
+          (let ((existing (env-lookup-local type-env var-key)))
             (if existing
                 (elab-error (string-append
                  "Semantic error: duplicate declaration of '" var-name
                  "' in same scope in module " mod-name "."))))
-          (env-bind! type-env var-name inferred)))))
+          (env-bind! type-env var-key inferred)))))
 
 ;; #16: Check if an expression uses enum/bool values in arithmetic
 (define (check-enum-arith! expr type-env mod-name)
@@ -726,8 +736,8 @@
                (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                             ((string? fname-raw) fname-raw)
                             (else #f)))
-               (bname (expr->simple-name base))
-               (btype-raw (if bname (env-lookup type-env bname) #f))
+               (bkey (expr->simple-symbol base))
+               (btype-raw (if bkey (env-lookup type-env bkey) #f))
                (btype (if btype-raw (resolve-type-fully btype-raw type-env) #f)))
           (if (and fname btype (record-type? btype))
               (let floop ((fs (record-fields btype)))
@@ -742,18 +752,20 @@
     (chk-field (cadr stmt))
     (chk-field (caddr stmt)))
   (let* ((lhs-name (expr->simple-name (cadr stmt)))
+         (lhs-key (expr->simple-symbol (cadr stmt)))
          (rhs-name (expr->simple-name (caddr stmt)))
+         (rhs-key (expr->simple-symbol (caddr stmt)))
          (rhs-expr (caddr stmt)))
     (if lhs-name
-        (let ((lhs-info (env-lookup type-env lhs-name)))
+        (let ((lhs-info (env-lookup type-env lhs-key)))
           (if (not lhs-info)
               (elab-warning (string-append
                "Undeclared identifier '" lhs-name
                "' in assignment (may be a parameter)."))
               (begin
                 ;; Ghost-to-real check
-                (if rhs-name
-                    (let ((rhs-info (env-lookup type-env rhs-name)))
+                (if rhs-key
+                    (let ((rhs-info (env-lookup type-env rhs-key)))
                       (if (and (is-ghost? rhs-info) (not (is-ghost? lhs-info)))
                           (elab-error (string-append
                            "Semantic error: ghost variable '" rhs-name
@@ -803,9 +815,9 @@
                 ;; and LHS is an enum type, suggest qualified syntax.
                 (let ((lt-for-bare (resolve-type-fully (unwrap-type lhs-info) type-env)))
                   (if (and (enum-type? lt-for-bare)
-                           rhs-name
-                           (not (env-lookup type-env rhs-name))
-                           (not (env-find-in-any-import type-env rhs-name)))
+                           rhs-key
+                           (not (env-lookup type-env rhs-key))
+                           (not (env-find-in-any-import type-env rhs-key)))
                       (elab-error (string-append
                        "Type error: bare identifier '" rhs-name
                        "' in assignment to enum variable '" lhs-name
@@ -813,13 +825,13 @@
                        ". Enum values must be qualified (e.g., "
                        (type->string lt-for-bare) "." rhs-name ")."))))
                 (let ((rhs-type-raw
-                       (if rhs-name
-                           (env-lookup type-env rhs-name)
+                       (if rhs-key
+                           (env-lookup type-env rhs-key)
                            (static-type-of rhs-expr type-env))))
                   (if rhs-type-raw
                       (let* ((lt (resolve-type-fully (unwrap-type lhs-info) type-env))
                              (rt (resolve-type-fully
-                                  (if rhs-name
+                                  (if rhs-key
                                       (unwrap-type rhs-type-raw)
                                       rhs-type-raw)
                                   type-env))
@@ -898,8 +910,8 @@
                (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                             ((string? fname-raw) fname-raw)
                             (else #f)))
-               (bname (expr->simple-name base))
-               (btype-raw (if bname (env-lookup type-env bname) #f))
+               (bkey (expr->simple-symbol base))
+               (btype-raw (if bkey (env-lookup type-env bkey) #f))
                (btype (if btype-raw (resolve-type-fully btype-raw type-env) #f)))
           (if (and fname btype (record-type? btype))
               (let floop ((fs (record-fields btype)))
@@ -912,9 +924,11 @@
                         #f
                         (floop (cdr fs)))))))))
   (let* ((chan-name (expr->simple-name (cadr stmt)))
-         (val-name (expr->simple-name (caddr stmt))))
-    (if chan-name
-        (let ((chan-info (env-lookup type-env chan-name)))
+         (chan-key (expr->simple-symbol (cadr stmt)))
+         (val-name (expr->simple-name (caddr stmt)))
+         (val-key (expr->simple-symbol (caddr stmt))))
+    (if chan-key
+        (let ((chan-info (env-lookup type-env chan-key)))
           (if (not chan-info)
               (elab-error (string-append
                "Semantic error: undeclared channel or port '" chan-name
@@ -933,13 +947,13 @@
                     (check-expr-names! (caddr stmt) type-env mod-name))
                 ;; Type compatibility — use static-type-of for non-simple expressions
                 (let ((val-type-raw
-                       (if val-name
-                           (env-lookup type-env val-name)
+                       (if val-key
+                           (env-lookup type-env val-key)
                            (static-type-of (caddr stmt) type-env))))
                   (if val-type-raw
                       (let ((ct (resolve-type-fully (unwrap-type chan-info) type-env))
                             (vt (resolve-type-fully
-                                 (if val-name
+                                 (if val-key
                                      (unwrap-type val-type-raw)
                                      val-type-raw)
                                  type-env)))
@@ -950,10 +964,12 @@
 
 (define (tc-recv! stmt type-env mod-name)
   (let ((chan-name (expr->simple-name (cadr stmt)))
-        (var-name (expr->simple-name (caddr stmt))))
+        (chan-key (expr->simple-symbol (cadr stmt)))
+        (var-name (expr->simple-name (caddr stmt)))
+        (var-key (expr->simple-symbol (caddr stmt))))
     ;; Check channel is declared
-    (if (not chan-name) #f
-        (let ((chan-info (env-lookup type-env chan-name)))
+    (if (not chan-key) #f
+        (let ((chan-info (env-lookup type-env chan-key)))
           (if (not chan-info)
               (elab-error (string-append
                "Semantic error: undeclared channel or port '" chan-name
@@ -967,8 +983,8 @@
                        chan-name "' in module " mod-name
                        ". Output ports (+) only support send (!)."))))
                 ;; Type compatibility: channel data type vs variable type
-                (if (and var-name chan-info)
-                    (let ((var-info (env-lookup type-env var-name)))
+                (if (and var-key chan-info)
+                    (let ((var-info (env-lookup type-env var-key)))
                       (if var-info
                           (let ((ct (resolve-type-fully
                                      (unwrap-type chan-info) type-env))
@@ -1076,28 +1092,31 @@
        (if (pair? d)
            (case (car d)
              ((var-decl)
-              (env-bind! block-env (sexp-name (cadr d)) (resolve-type-fully (caddr d) block-env)))
+              (env-bind! block-env (sexp-symbol (cadr d)) (resolve-type-fully (caddr d) block-env)))
              ((var-decl-init)
-              (let* ((vn (sexp-name (cadr d)))
+              (let* ((vk (sexp-symbol (cadr d)))
+                     (vn (sexp-name (cadr d)))
                      (vt (resolve-type-fully (caddr d) block-env)))
-                (env-bind! block-env vn vt)
+                (env-bind! block-env vk vt)
                 (check-range-init! vn vt (cadddr d) mod-name)))
              ((ghost-var-decl)
-              (env-bind! block-env (sexp-name (cadr d))
+              (env-bind! block-env (sexp-symbol (cadr d))
                          (list 'ghost-info (resolve-type-fully (caddr d) block-env))))
              ((ghost-var-decl-init)
-              (env-bind! block-env (sexp-name (cadr d))
+              (env-bind! block-env (sexp-symbol (cadr d))
                          (list 'ghost-info (resolve-type-fully (caddr d) block-env))))
              ((chp-proc-def)
-              (let* ((nm (sexp-name (cadr d))) (fm (caddr d)) (rt (cadddr d))
+              (let* ((nk (sexp-symbol (cadr d))) (nm (sexp-name (cadr d)))
+                     (fm (caddr d)) (rt (cadddr d))
                      (bd (car (cddddr d))) (pe (make-env block-env)))
-                (env-bind! block-env nm `(proc-def ,nm ,fm ,rt ,bd))
+                (env-bind! block-env nk `(proc-def ,nm ,fm ,rt ,bd))
                 (check-proc-body-blocking! bd nm mod-name block-env)
                 (type-check-chp! (list bd) pe mod-name)))
              ((chp-task-def)
-              (let* ((nm (sexp-name (cadr d))) (fm (caddr d)) (rt (cadddr d))
+              (let* ((nk (sexp-symbol (cadr d))) (nm (sexp-name (cadr d)))
+                     (fm (caddr d)) (rt (cadddr d))
                      (bd (car (cddddr d))) (te (make-env block-env)))
-                (env-bind! block-env nm `(task-def ,nm ,fm ,rt ,bd))
+                (env-bind! block-env nk `(task-def ,nm ,fm ,rt ,bd))
                 (type-check-chp! (list bd) te mod-name)))
              (else #f))))
      decls)
@@ -1134,7 +1153,7 @@
            ((counted-loop)
             (let ((loop-env (make-env type-env)))
               ;; Register loop variable as nat (read-only, scoped)
-              (env-bind! loop-env (sexp-name (cadr stmt)) '(integer #f #f () ()))
+              (env-bind! loop-env (sexp-symbol (cadr stmt)) '(integer #f #f () ()))
               (type-check-chp! (cdddr stmt) loop-env mod-name)))
            ;; sel/det-sel/ndet-sel/if/nondet-if: each guard branch has its own scope
            ((sel det-sel ndet-sel if nondet-if)
@@ -1245,38 +1264,41 @@
                  (if (pair? d)
                      (case (car d)
                        ((var-decl)
-                        (env-bind! block-env (sexp-name (cadr d))
+                        (env-bind! block-env (sexp-symbol (cadr d))
                                    (resolve-type-fully (caddr d) block-env)))
                        ((var-decl-init)
-                        (let* ((vn (sexp-name (cadr d)))
+                        (let* ((vk (sexp-symbol (cadr d)))
+                               (vn (sexp-name (cadr d)))
                                (var-type (resolve-type-fully (caddr d) block-env)))
-                          (env-bind! block-env vn var-type)
+                          (env-bind! block-env vk var-type)
                           (check-range-init! vn var-type (cadddr d) mod-name)))
                        ((ghost-var-decl)
-                        (env-bind! block-env (sexp-name (cadr d))
-                                   (resolve-type-fully (caddr d) block-env)))
+                        (env-bind! block-env (sexp-symbol (cadr d))
+                                   (list 'ghost-info (resolve-type-fully (caddr d) block-env))))
                        ((ghost-var-decl-init)
                         (let ((var-type (resolve-type-fully (caddr d) block-env)))
-                          (env-bind! block-env (sexp-name (cadr d)) var-type)))
+                          (env-bind! block-env (sexp-symbol (cadr d)) var-type)))
                        ((var-decl-infer)
                         (tc-var-decl-infer! d block-env mod-name))
                        ((chp-proc-def)
-                        (let* ((name (sexp-name (cadr d)))
+                        (let* ((nk (sexp-symbol (cadr d)))
+                               (name (sexp-name (cadr d)))
                                (formals (caddr d))
                                (ret-type (cadddr d))
                                (body-d (car (cddddr d)))
                                (proc-env (make-env block-env)))
-                          (env-bind! block-env name
+                          (env-bind! block-env nk
                                      `(proc-def ,name ,formals ,ret-type ,body-d))
                           (check-proc-body-blocking! body-d name mod-name block-env)
                           (type-check-chp! (list body-d) proc-env mod-name)))
                        ((chp-task-def)
-                        (let* ((name (sexp-name (cadr d)))
+                        (let* ((nk (sexp-symbol (cadr d)))
+                               (name (sexp-name (cadr d)))
                                (formals (caddr d))
                                (ret-type (cadddr d))
                                (body-d (car (cddddr d)))
                                (task-env (make-env block-env)))
-                          (env-bind! block-env name
+                          (env-bind! block-env nk
                                      `(task-def ,name ,formals ,ret-type ,body-d))
                           (type-check-chp! (list body-d) task-env mod-name)))
                        (else #f))))
@@ -1289,10 +1311,10 @@
            ((method-call)
             (let* ((obj-expr (cadr stmt))
                    (method-name (caddr stmt))
-                   (obj-name (expr->simple-name obj-expr))
-                   (obj-type (if obj-name
+                   (obj-key (expr->simple-symbol obj-expr))
+                   (obj-type (if obj-key
                                  (resolve-type-fully
-                                  (or (env-lookup type-env obj-name) '())
+                                  (or (env-lookup type-env obj-key) '())
                                   type-env)
                                  #f)))
               ;; If we can resolve the object's type, check method exists
@@ -1319,7 +1341,13 @@
                                 (let ((n (cadr raw-name)))
                                   (symbol->string n)))
                                (else #f)))
-                   (proc-def (if proc-name (env-lookup type-env proc-name) #f)))
+                   (proc-key (cond
+                              ((symbol? raw-name) raw-name)
+                              ((string? raw-name) (string->symbol raw-name))
+                              ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
+                               (cadr raw-name))
+                              (else #f)))
+                   (proc-def (if proc-key (env-lookup type-env proc-key) #f)))
               (if (and proc-def (pair? proc-def)
                        (memq (car proc-def) '(proc-def task-def))
                        ;; proc-def: (proc-def name formals ret-type body)
@@ -1604,8 +1632,8 @@
         ;; New AST: (id name) with symbol name
         ((id)
          (let* ((raw-name (cadr expr))
-                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
-                (info (env-lookup type-env name)))
+                (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
+                (info (env-lookup type-env key)))
            (if (not info) #f
                (let ((unwrapped (unwrap-type info)))
                  (cond
@@ -1619,7 +1647,7 @@
                   (else (resolve-type-fully unwrapped type-env)))))))
         ;; Legacy: (ident "name")
         ((ident)
-         (let ((info (env-lookup type-env (cadr expr))))
+         (let ((info (env-lookup type-env (sexp-symbol (cadr expr)))))
            (if (not info) #f
                (let ((unwrapped (unwrap-type info)))
                  (cond
@@ -1766,7 +1794,13 @@
                              (let ((n (cadr callee)))
                                (symbol->string n)))
                             (else #f)))
-                (info (if proc-name (env-lookup type-env proc-name) #f)))
+                (proc-key (cond
+                           ((symbol? callee) callee)
+                           ((string? callee) (string->symbol callee))
+                           ((and (pair? callee) (memq (car callee) '(ident id)))
+                            (cadr callee))
+                           (else #f)))
+                (info (if proc-key (env-lookup type-env proc-key) #f)))
            ;; Intrinsic return types: b2i → integer, i2b → bool
            (cond
             ((and proc-name (string=? proc-name "b2i"))
@@ -1785,7 +1819,8 @@
                   (else #f)))))))
         ((call)
          (let* ((proc-name (cadr expr))
-                (info (env-lookup type-env proc-name)))
+                (proc-key (sexp-symbol proc-name))
+                (info (env-lookup type-env proc-key)))
            (if (not info) #f
                (let ((unwrapped (unwrap-type info)))
                  (cond
@@ -1883,8 +1918,9 @@
         ;; New: (id name) with symbol name
         ((id)
          (let* ((raw-name (cadr expr))
+                (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
                 (name (if (symbol? raw-name) (symbol->string raw-name) raw-name)))
-           (if (not (or (env-lookup type-env name)
+           (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
                (elab-warning (string-append
                 "Undeclared identifier '" name
@@ -1892,8 +1928,10 @@
                 " (may be a procedure parameter).")))))
         ;; Legacy: (ident "name")
         ((ident)
-         (let ((name (cadr expr)))
-           (if (not (or (env-lookup type-env name)
+         (let* ((raw (cadr expr))
+                (key (sexp-symbol raw))
+                (name (if (symbol? raw) (symbol->string raw) raw)))
+           (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
                (elab-warning (string-append
                 "Undeclared identifier '" name
@@ -2015,8 +2053,8 @@
          ;; OOB check: if base has bits type, verify hi < width
          (let* ((base (cadr expr))
                 (hi-expr (caddr expr))
-                (bname (expr->simple-name base))
-                (btype-raw (if bname (env-lookup type-env bname) #f))
+                (bkey (expr->simple-symbol base))
+                (btype-raw (if bkey (env-lookup type-env bkey) #f))
                 (btype (if btype-raw (resolve-type-fully
                                       (unwrap-type btype-raw) type-env) #f))
                 (hi-val (cond ((number? hi-expr) hi-expr)
@@ -2306,20 +2344,20 @@
 
 ;; --- Pass 1 helper: register a channel declaration ---
 (define (tc-chan-decl! item type-env)
-  (let ((chan-name (sexp-name (cadr item)))
+  (let ((chan-key (sexp-symbol (cadr item)))
         (chan-type (caddr item)))
     (cond
      ;; Typed channel: (channel-type data-type)
      ((and (pair? chan-type) (eq? (car chan-type) 'channel-type)
            (not (null? (cdr chan-type))))
-      (env-bind! type-env chan-name (cadr chan-type)))
+      (env-bind! type-env chan-key (cadr chan-type)))
      ;; Untyped channel: (channel-type) — mark as untyped, infer later
      ((and (pair? chan-type) (eq? (car chan-type) 'channel-type)
            (null? (cdr chan-type)))
-      (env-bind! type-env chan-name '(untyped-channel)))
+      (env-bind! type-env chan-key '(untyped-channel)))
      ;; Other type expression (direct type, not wrapped in channel-type)
      (else
-      (env-bind! type-env chan-name chan-type)))))
+      (env-bind! type-env chan-key chan-type)))))
 
 ;; --- Pass 2 helper: check one instance's port bindings ---
 ;; Returns (chan-dirs . shared-dirs) pair.
@@ -2441,6 +2479,13 @@
    ((and (pair? expr) (memq (car expr) '(ident id)))
     (let ((n (cadr expr)))
       (symbol->string n)))
+   (else #f)))
+
+;; Like expr->simple-name but returns a symbol for env lookups (#118).
+(define (expr->simple-symbol expr)
+  (cond
+   ((and (pair? expr) (memq (car expr) '(ident id)))
+    (cadr expr))
    (else #f)))
 
 

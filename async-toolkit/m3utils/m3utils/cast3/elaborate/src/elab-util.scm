@@ -558,6 +558,21 @@
     (symbol->string (cadr x)))
    (else "")))
 
+;; Like sexp-name but returns a symbol instead of a string.
+;; Used during the sexp-name → symbol migration (#118).
+(define (sexp-symbol x)
+  (cond
+   ((symbol? x) x)
+   ((string? x) (string->symbol x))
+   ((and (pair? x) (memq (car x) '(id ident)))
+    (cadr x))
+   ((and (pair? x) (eq? (car x) 'member-access))
+    (sexp-symbol (cadr x)))
+   ((and (pair? x) (memq (car x)
+     '(named-type qualified-type qualified instantiated inst-qualified)))
+    (cadr x))
+   (else (string->symbol ""))))
+
 (define (qname-base-name qname)
   (cond
    ((symbol? qname) (symbol->string qname))
