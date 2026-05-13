@@ -1375,7 +1375,7 @@
 ;; Try to resolve an import name: if not in env, try file resolution
 (define (resolve-import-name! name global-env)
   (let ((name (if (string? name) name (sexp-name name))))
-    (if (not (env-lookup global-env name))
+    (if (not (env-lookup global-env (string->symbol name)))
         (if (member name *elab-loading-files*)
             (elab-error (string-append
              "Semantic error: circular import dependency involving '" name "'."))

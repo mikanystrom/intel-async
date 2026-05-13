@@ -199,7 +199,7 @@
         ;; yet (happens when a fresh global-env is created per
         ;; elaborate call but the file cache persists).
         (begin
-          (if (not (or (env-lookup global-env name)
+          (if (not (or (env-lookup global-env (string->symbol name))
                        (env-lookup-import global-env name)))
               (register-file-decls! cached-val global-env))
           #t)
@@ -292,13 +292,13 @@
                   ((eq? tag 'generic-interface)
                    (let ((dname (symbol->string (cadr decl))))
                      (env-bind! global-env
-                                (string-append "generic-interface:" dname) decl)
-                     (env-bind! global-env dname decl)))
+                                (string->symbol (string-append "generic-interface:" dname)) decl)
+                     (env-bind! global-env (cadr decl) decl)))
                   ((eq? tag 'generic-module)
                    (let ((dname (symbol->string (cadr decl))))
                      (env-bind! global-env
-                                (string-append "generic-module:" dname) decl)
-                     (env-bind! global-env dname decl)))
+                                (string->symbol (string-append "generic-module:" dname)) decl)
+                     (env-bind! global-env (cadr decl) decl)))
                   ;; New parser: (interface "Name" (params ...) body...)
                   ;; Treat as generic-interface if it has a (params ...) child
                   ((and (memq tag '(interface module))
@@ -306,14 +306,15 @@
                         (pair? (caddr decl))
                         (eq? (car (caddr decl)) 'params))
                    (let* ((name (symbol->string (cadr decl)))
+                          (dkey (cadr decl))
                           (gen-tag (if (eq? tag 'interface)
                                        'generic-interface
                                        'generic-module))
                           ;; Reconstruct as (generic-interface name (params ...) body...)
                           (gen-decl (cons gen-tag (cdr decl))))
                      (env-bind! global-env
-                                (string-append (symbol->string gen-tag) ":" name) gen-decl)
-                     (env-bind! global-env name gen-decl)))
+                                (string->symbol (string-append (symbol->string gen-tag) ":" name)) gen-decl)
+                     (env-bind! global-env dkey gen-decl)))
                   (else #f)))))
          (cdr file-sexp))
         ;; Third pass: instantiate generics (interface-inst and
@@ -344,12 +345,13 @@
                           (process-interface-inst! inst-decl global-env))
                         ;; No actuals: just an alias — register the
                         ;; parent interface under the new name
-                        (let ((parent-name (sexp-name parent)))
-                          (let ((ir (or (env-lookup global-env parent-name)
+                        (let ((parent-key (sexp-symbol parent))
+                              (parent-name (sexp-name parent)))
+                          (let ((ir (or (env-lookup global-env parent-key)
                                         (env-lookup-import global-env parent-name))))
                             (if ir
                                 (begin
-                                  (env-bind! global-env inst-name ir)
+                                  (env-bind! global-env (sexp-symbol inst-name) ir)
                                   (env-import! global-env ir))))))))
                  (else #f))))
          (cdr file-sexp))
@@ -360,7 +362,7 @@
                (case (car decl)
                  ((interface)
                   (let ((ir (build-interface-record decl global-env)))
-                    (env-bind! global-env (sexp-name (cadr decl)) ir)
+                    (env-bind! global-env (sexp-symbol (cadr decl)) ir)
                     (env-import! global-env ir)))
                  ((module)
                   (let ((mod-name (sexp-name (cadr decl))))
@@ -413,15 +415,15 @@
          (raw-actuals (if (and (pair? actuals-clause) (eq? (car actuals-clause) 'actuals))
                           (cdr actuals-clause)
                           (if (pair? actuals-clause) (list actuals-clause) '())))
-         (generic (or (env-lookup global-env
-                                  (string-append "generic-interface:" gen-name))
-                      (env-lookup global-env gen-name)
+         (gen-key (string->symbol gen-name))
+         (gen-intf-key (string->symbol (string-append "generic-interface:" gen-name)))
+         (generic (or (env-lookup global-env gen-intf-key)
+                      (env-lookup global-env gen-key)
                       ;; Demand-load if not found
                       (begin
                         (resolve-import-name! gen-name global-env)
-                        (or (env-lookup global-env
-                                        (string-append "generic-interface:" gen-name))
-                            (env-lookup global-env gen-name))))))
+                        (or (env-lookup global-env gen-intf-key)
+                            (env-lookup global-env gen-key))))))
     (if (not generic)
         (display (string-append "elaborate: generic not found for inst: "
                                 gen-name NL-elab))
@@ -492,11 +494,7 @@
                             (if (interface-record? actual)
                                 (env-import! subst-env actual name)
                                 (let ((ir (env-lookup global-env
-                                          (if (string? actual) actual
-                                              (if (and (pair? actual)
-                                                       (eq? (car actual) 'id))
-                                                  (let ((n (cadr actual)))
-                                                    (symbol->string n)) "")))))
+                                          (sexp-symbol actual))))
                                   (if (and ir (interface-record? ir))
                                       (env-import! subst-env ir name)
                                       (env-bind! subst-env name actual)))))

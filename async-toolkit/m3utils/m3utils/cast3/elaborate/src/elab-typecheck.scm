@@ -159,7 +159,7 @@
                          (else (loop (cdr items)))))))
       (if from-ptype from-ptype
           ;; Case 3: interface record or raw interface sexp from global-env
-          (let ((ir (env-lookup global-env mod-name)))
+          (let ((ir (env-lookup global-env (sexp-symbol mod-name))))
             (cond
              ;; Standard interface-record
              ((and ir (interface-record? ir))
@@ -190,14 +190,15 @@
              (else '()))))))))
 
 (define (type-check-process! proc global-env)
-  (let* ((mod-name (cadr proc))
+  (let* ((mod-name (sexp-name (cadr proc)))
+         (mod-key (sexp-symbol (cadr proc)))
          (ports-clause (cadddr proc))
          (blocks (cddddr proc)))
     ;; Build a type environment from port declarations
     (let ((type-env (make-env global-env)))
       ;; Make exported interface names visible (for type resolution)
       ;; Look up the interface with the same name as the module
-      (let ((ir (env-lookup global-env mod-name)))
+      (let ((ir (env-lookup global-env mod-key)))
         (if (and ir (interface-record? ir))
             (for-each
              (lambda (binding)
@@ -2540,7 +2541,7 @@
              ((import)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
-                (let ((ir (env-lookup env iname)))
+                (let ((ir (env-lookup env (string->symbol iname))))
                   (if ir (env-import! intf-env ir)
                       (elab-error (string-append
                        "Import error: interface '" iname
@@ -2548,7 +2549,7 @@
              ((import-as)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
-                (let ((ir (env-lookup env iname)))
+                (let ((ir (env-lookup env (string->symbol iname))))
                   (if ir (env-import! intf-env ir (caddr item))
                       (elab-error (string-append
                        "Import error: interface '" iname
@@ -2558,7 +2559,7 @@
               (let* ((iname (qname-base-name (cadr item)))
                      (names (cddr item)))
                 (resolve-import-name! iname env)
-                (let ((ir (or (env-lookup env iname)
+                (let ((ir (or (env-lookup env (string->symbol iname))
                               (env-lookup-import env iname))))
                   (if ir (process-from-import-names! intf-env ir names)
                       (elab-error (string-append
@@ -2567,7 +2568,7 @@
              ((from-import-as)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
-                (let ((ir (or (env-lookup env iname)
+                (let ((ir (or (env-lookup env (string->symbol iname))
                               (env-lookup-import env iname))))
                   (if ir (env-from-import! intf-env ir
                                            (caddr item) (cadddr item))))))
@@ -2738,15 +2739,17 @@
          (if (not (pair? item)) item
              (case (car item)
                ((const-def)
-                (let* ((cname (sexp-name (cadr item)))
+                (let* ((ckey (sexp-symbol (cadr item)))
+                       (cname (sexp-name (cadr item)))
                        (val (eval-const (caddr item) env)))
-                  (env-bind! env cname `(const-def ,cname ,val))
+                  (env-bind! env ckey `(const-def ,cname ,val))
                   `(const-def ,cname ,val)))
                ((type-def)
-                (let* ((tname (sexp-name (cadr item)))
+                (let* ((tkey (sexp-symbol (cadr item)))
+                       (tname (sexp-name (cadr item)))
                        (resolved `(type-def ,tname
                                           ,(resolve-type (caddr item) env))))
-                  (env-bind! env tname resolved)
+                  (env-bind! env tkey resolved)
                   resolved))
                ((type-opaque)
                 `(type-opaque ,(sexp-name (cadr item))
@@ -2755,7 +2758,8 @@
                ((proc-def)
                 ;; Resolve types and expressions in the procedure body
                 ;; so generic parameters are substituted
-                (let* ((name (sexp-name (cadr item)))
+                (let* ((nkey (sexp-symbol (cadr item)))
+                       (name (sexp-name (cadr item)))
                        (formals (caddr item))
                        (ret-type (cadddr item))
                        (body (if (> (length item) 4) (car (cddddr item)) #f))
@@ -2773,11 +2777,11 @@
                                    (formals ,@resolved-formals)
                                    ,resolved-ret
                                    ,@(if resolved-body (list resolved-body) '()))))
-                  (env-bind! env name resolved)
+                  (env-bind! env nkey resolved)
                   resolved))
                ((proc-forward proc-external)
                 ;; Bind procedure name so it can be referenced
-                (env-bind! env (sexp-name (cadr item)) item)
+                (env-bind! env (sexp-symbol (cadr item)) item)
                 item)
                ((reveal-partial)
                 ;; Subtype claims: resolve the super-type expression
@@ -2847,7 +2851,7 @@
     (let loop ((names intf-names))
       (if (null? names)
           '(ports)  ;; no ports found
-          (let* ((ir (env-lookup global-env (car names)))
+          (let* ((ir (env-lookup global-env (sexp-symbol (car names))))
                  ;; Extract type-decl: from interface-record or raw sexp
                  (type-decl
                   (cond
@@ -3117,7 +3121,7 @@
                        (sexp-name (cadr export-entry)))
                       (else #f)))
                     (ir (if intf-name
-                            (or (env-lookup global-env intf-name)
+                            (or (env-lookup global-env (string->symbol intf-name))
                                 (env-lookup-import global-env intf-name))
                             #f)))
                (cond
@@ -3237,7 +3241,7 @@
   ;; proc-type might be (qualified-type "Intf" "T"), (named-type "T"),
   ;; or (field-access (ident "Intf") "T")
   (define (lookup-ports intf-name type-name)
-    (let ((ir (or (env-lookup global-env intf-name)
+    (let ((ir (or (env-lookup global-env (sexp-symbol intf-name))
                   (env-lookup-import global-env intf-name))))
       (if (and ir (interface-record? ir))
           (let ((td (interface-record-lookup ir type-name)))
@@ -3265,7 +3269,7 @@
       (lookup-ports intf-name type-name)))
    ;; named-type: look up in global-env
    ((and (pair? proc-type) (eq? (car proc-type) 'named-type))
-    (let ((v (env-lookup global-env (cadr proc-type))))
+    (let ((v (env-lookup global-env (sexp-symbol (cadr proc-type)))))
       (if (and v (pair? v) (memq (car v) '(type-opaque type-def)))
           (let ((pt (caddr v)))
             (if (and (pair? pt) (eq? (car pt) 'process-type))
