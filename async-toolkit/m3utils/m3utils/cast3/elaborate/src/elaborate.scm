@@ -1269,7 +1269,7 @@
     (if (null? entries) #f
         (let ((e (car entries)))
           (if (and (pair? e) (eq? (car e) 'process)
-                   (string=? (sexp-name (cadr e)) mod-name))
+                   (eq? (sexp-symbol (cadr e)) (sexp-symbol mod-name)))
               #t
               (loop (cdr entries)))))))
 
