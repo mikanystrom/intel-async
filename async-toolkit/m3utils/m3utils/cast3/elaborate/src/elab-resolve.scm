@@ -123,7 +123,7 @@
                            ,(caddr texpr)))
 
         ((named-type)
-         (let ((v (env-lookup env (sexp-name (cadr texpr)))))
+         (let ((v (env-lookup env (sexp-symbol (cadr texpr)))))
            (cond
             ((not v) texpr)
             ;; If it resolves to a type-def, extract the type
@@ -150,8 +150,9 @@
         ;; New: (id name) — same as old (named-type "T")
         ((id)
          (let* ((raw-name (cadr texpr))
+                (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
                 (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
-                (v (env-lookup env name)))
+                (v (env-lookup env key)))
            (cond
             ((not v) texpr)
             ((and (pair? v) (eq? (sexp-tag v) 'type-def))
@@ -180,9 +181,10 @@
          (let* ((base (cadr texpr))
                 (raw-member (caddr texpr))
                 (member (if (symbol? raw-member) (symbol->string raw-member) raw-member))
+                (intf-key (sexp-symbol base))
                 (intf-name (sexp-name base)))
            ;; Check if base names an enum type (not valid in type context)
-           (let ((direct (env-lookup env intf-name)))
+           (let ((direct (env-lookup env intf-key)))
              (if (and direct (pair? direct) (eq? (car direct) 'type-def)
                       (pair? (caddr direct)) (eq? (car (caddr direct)) 'enum-type))
                  (begin
@@ -231,8 +233,8 @@
                  ;; Not found: try to instantiate the generic on-the-fly.
                  ;; Look up the generic interface and its formals.
                  (let ((generic (or (env-lookup env
-                                      (string-append "generic-interface:" intf-name))
-                                    (env-lookup env intf-name))))
+                                      (string->symbol (string-append "generic-interface:" intf-name)))
+                                    (env-lookup env (string->symbol intf-name)))))
                    (if (and generic (pair? generic)
                             (eq? (sexp-tag generic) 'generic-interface))
                        ;; Instantiate generic, look up the type member
@@ -251,16 +253,10 @@
                                 ((param-interface)
                                  (if (interface-record? actual)
                                      (env-import! subst-env actual name)
-                                     (let ((ir (env-lookup env
-                                                 (if (string? actual) actual
-                                                     (if (and (pair? actual)
-                                                              (eq? (sexp-tag actual) 'id))
-                                                         (let ((rn (cadr actual)))
-                                                           (if (symbol? rn) (symbol->string rn) rn))
-                                                         "")))))
+                                     (let ((ir (env-lookup env (sexp-symbol actual))))
                                        (if (and ir (interface-record? ir))
                                            (env-import! subst-env ir name)
-                                           (env-bind! subst-env name actual)))))
+                                           (env-bind! subst-env (string->symbol name) actual)))))
                                 (else (env-bind! subst-env name actual)))))
                           formals evaled-actuals)
                          ;; Resolve the generic body and look up the type
@@ -293,8 +289,8 @@
            (if (and (pair? base) (eq? (car base) 'member-access))
                texpr
                ;; Simple instantiation: Foo(args)
-               (let ((intf-name (sexp-name base)))
-                 (let ((ir (env-lookup env intf-name)))
+               (let ((intf-key (sexp-symbol base)))
+                 (let ((ir (env-lookup env intf-key)))
                    (if (and ir (interface-record? ir))
                        ir   ;; return the interface record
                        texpr))))))
@@ -344,8 +340,9 @@
         ;; Ident — try to resolve if it's a const
         ((id)
          (let* ((raw-name (cadr expr))
+                (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
                 (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
-                (v (env-lookup env name)))
+                (v (env-lookup env key)))
            (cond
             ((not v) expr)
             ((number? v) v)
@@ -462,8 +459,9 @@
          (let ((lhs (cadr expr)))
            (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
                (let* ((raw-n (cadr lhs))
+                      (nkey (if (symbol? raw-n) raw-n (string->symbol raw-n)))
                       (n (if (symbol? raw-n) (symbol->string raw-n) raw-n))
-                      (v (env-lookup env n)))
+                      (v (env-lookup env nkey)))
                  (if (and v (pair? v) (eq? (sexp-tag v) 'const-def))
                      (elab-error (string-append
                       "Semantic error: assignment to constant '"
@@ -692,10 +690,10 @@
          (let* ((base (cadr expr))
                 (raw-field (caddr expr))
                 (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
-                (base-name (and (pair? base) (eq? (sexp-tag base) 'id)
-                                (let ((rn (cadr base)))
-                                  (if (symbol? rn) (symbol->string rn) rn))))
-                (ir (and base-name (env-lookup env base-name))))
+                (base-key (and (pair? base) (eq? (sexp-tag base) 'id)
+                               (cadr base)))
+                (base-name (and base-key (symbol->string base-key)))
+                (ir (and base-key (env-lookup env base-key))))
            (cond
             ;; Interface-record: qualified access
             ((and ir (interface-record? ir))
@@ -726,7 +724,7 @@
                                      (string-append (substring base-name 0 (- len 5))
                                                     "_repr")
                                      #f)))
-                    (repr-def (and repr-name (env-lookup env repr-name)))
+                    (repr-def (and repr-name (env-lookup env (string->symbol repr-name))))
                     (repr-ty (and repr-def (pair? repr-def)
                                   (eq? (car repr-def) 'type-def)
                                   (pair? (caddr repr-def))
@@ -808,7 +806,13 @@
                              (let ((rn (cadr callee)))
                                (if (symbol? rn) (symbol->string rn) rn)))
                             (else #f)))
-                (proc-def (and proc-name (env-lookup env proc-name)))
+                (proc-key (cond
+                           ((symbol? callee) callee)
+                           ((string? callee) (string->symbol callee))
+                           ((and (pair? callee) (eq? (sexp-tag callee) 'id))
+                            (cadr callee))
+                           (else #f)))
+                (proc-def (and proc-key (env-lookup env proc-key)))
                 (actuals (cddr expr))
                 (n-actuals (length actuals)))
            (if (and proc-def (pair? proc-def) (eq? (sexp-tag proc-def) 'func-def))

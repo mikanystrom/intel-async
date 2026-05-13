@@ -461,9 +461,10 @@
                                                     ,port-map))))
 
                       ((const-def)
-                       (let* ((cname (sexp-name (cadr item)))
+                       (let* ((ckey (sexp-symbol (cadr item)))
+                              (cname (sexp-name (cadr item)))
                               (val (eval-const (caddr item) mod-env)))
-                         (env-bind! mod-env cname
+                         (env-bind! mod-env ckey
                                     `(const-def ,cname ,val))
                          (set! const-defs
                                (cons `(const-def ,cname ,val)
@@ -829,9 +830,10 @@
                                          (lambda (mi)
                                            (if (and (pair? mi)
                                                     (eq? (sexp-tag mi) 'const-def))
-                                               (let ((cname (cadr mi))
-                                                     (cval (eval-const (caddr mi) mod-env)))
-                                                 (env-bind! mod-env cname
+                                               (let* ((ckey (sexp-symbol (cadr mi)))
+                                                      (cname (sexp-name (cadr mi)))
+                                                      (cval (eval-const (caddr mi) mod-env)))
+                                                 (env-bind! mod-env ckey
                                                             `(const-def ,cname ,cval))
                                                  (set! const-defs
                                                        (cons `(const-def ,cname ,cval)

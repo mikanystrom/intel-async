@@ -31,8 +31,9 @@
        ;; Identifier lookup: try env, unwrap const-def
        ((eq? tag 'id)
         (let* ((raw-name (get-id-name expr))
+               (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
-               (v (env-lookup env name)))
+               (v (env-lookup env key)))
           (if v
               (cond
                ((const-def? v)
@@ -82,7 +83,7 @@
 
        ;; instantiated: G(args) in value position
        ((eq? tag 'instantiated)
-        (let ((ir (env-lookup env (get-instantiated-intf expr))))
+        (let ((ir (env-lookup env (sexp-symbol (get-instantiated-intf expr)))))
           (if ir ir expr)))
 
        ;; member-access: interface-record or enum-type member
@@ -100,10 +101,13 @@
                               (let ((n (get-id-name proc-expr)))
                                 (symbol->string n))
                               (if (string? proc-expr) proc-expr "")))
+               (proc-key (if (id? proc-expr)
+                             (get-id-name proc-expr)
+                             (if (string? proc-expr) (string->symbol proc-expr) #f)))
                (actuals (get-apply-actuals expr))
                (n-actuals (length actuals))
-               (proc-def (if (> (string-length proc-name) 0)
-                             (env-lookup env proc-name)
+               (proc-def (if proc-key
+                             (env-lookup env proc-key)
                              #f)))
           (if (and proc-def (func-def? proc-def))
               (let* ((formals-clause (get-func-def-formals proc-def))
@@ -249,10 +253,9 @@
   (let* ((base (get-member-access-base expr))
          (raw-field (get-member-access-field expr))
          (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
-         (base-name (and (id? base)
-                         (let ((n (get-id-name base)))
-                           (symbol->string n))))
-         (ir (and base-name (env-lookup env base-name))))
+         (base-key (and (id? base) (get-id-name base)))
+         (base-name (and base-key (symbol->string base-key)))
+         (ir (and base-key (env-lookup env base-key))))
     (cond
      ;; Interface-record: qualified constant/type access
      ((and ir (interface-record? ir))
@@ -280,7 +283,7 @@
                               (string-append (substring base-name 0 (- len 5))
                                              "_repr")
                               #f)))
-             (repr-def (and repr-name (env-lookup env repr-name)))
+             (repr-def (and repr-name (env-lookup env (string->symbol repr-name))))
              (repr-ty (and repr-def (type-def? repr-def)
                            (pair? (get-type-def-type repr-def))
                            (represents-type? (get-type-def-type repr-def))

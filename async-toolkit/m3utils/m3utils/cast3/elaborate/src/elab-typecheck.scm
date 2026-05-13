@@ -2509,13 +2509,14 @@
            (case (car item)
              ((proc-def proc-forward proc-external func-def func-forward func-external
                task-def task-forward task-external)
-              (let ((iname (sexp-name (cadr item))))
-                (env-bind! intf-env iname item)
+              (let ((ikey (sexp-symbol (cadr item)))
+                    (iname (sexp-name (cadr item))))
+                (env-bind! intf-env ikey item)
                 ;; Mark impure if has channel ops
                 (if (and (memq (car item) '(proc-def func-def))
                          (proc-has-channel-op? item))
                     (env-bind! intf-env
-                      (string-append "__impure__" iname) #t))))
+                      (string->symbol (string-append "__impure__" iname)) #t))))
              (else #f))))
      body)
 
@@ -2525,16 +2526,17 @@
        (if (pair? item)
            (case (car item)
              ((const-def)
-              (let ((cname (sexp-name (cadr item))))
+              (let ((ckey (sexp-symbol (cadr item)))
+                    (cname (sexp-name (cadr item))))
               ;; Check for duplicate const name
-              (if (env-lookup-local intf-env cname)
+              (if (env-lookup-local intf-env ckey)
                   (elab-error (string-append
                    "Semantic error: duplicate constant '" cname
                    "' in interface '" name "'.")))
               ;; Check const purity
               (check-const-purity! cname (caddr item) intf-env)
               (let ((val (eval-const (caddr item) intf-env)))
-                (env-bind! intf-env cname `(const-def ,cname ,val))
+                (env-bind! intf-env ckey `(const-def ,cname ,val))
                 (set! bindings
                       (cons (cons cname `(const-def ,cname ,val))
                             bindings)))))
@@ -2581,15 +2583,16 @@
        (if (pair? item)
            (case (car item)
              ((type-def)
-              (let* ((tname (sexp-name (cadr item)))
+              (let* ((tkey (sexp-symbol (cadr item)))
+                     (tname (sexp-name (cadr item)))
                      (resolved `(type-def ,tname
                                         ,(resolve-type (caddr item) intf-env))))
                 ;; Check for duplicate identifier
-                (if (env-lookup-local intf-env tname)
+                (if (env-lookup-local intf-env tkey)
                     (elab-error (string-append
                      "Semantic error: identifier '" tname
                      "' already declared in interface '" name "'.")))
-                (env-bind! intf-env tname resolved)
+                (env-bind! intf-env tkey resolved)
                 (set! bindings (cons (cons tname resolved) bindings))
                 ;; If this is a represents-type, register enum values as constants
                 ;; and check for non-injective encoding (duplicate values)
@@ -2623,7 +2626,7 @@
                                     (if (pair? pair)
                                         (let ((ename (car pair))
                                               (eval  (cadr pair)))
-                                          (env-bind! intf-env ename
+                                          (env-bind! intf-env (sexp-symbol ename)
                                                      `(const-def ,ename ,eval))
                                           (set! bindings
                                                 (cons (cons ename `(const-def ,ename ,eval))
@@ -2631,20 +2634,22 @@
                                   (cdr enc)))))
                          encodings))))))
              ((type-opaque)
-              (let* ((tname (sexp-name (cadr item)))
+              (let* ((tkey (sexp-symbol (cadr item)))
+                     (tname (sexp-name (cadr item)))
                      (resolved `(type-opaque ,tname
                                            ,(resolve-type (caddr item) intf-env))))
-                (env-bind! intf-env tname resolved)
+                (env-bind! intf-env tkey resolved)
                 (set! bindings (cons (cons tname resolved) bindings))))
              ((proc-def proc-forward proc-external)
-              (let ((pname (sexp-name (cadr item))))
+              (let ((pkey (sexp-symbol (cadr item)))
+                    (pname (sexp-name (cadr item))))
                 (set! bindings (cons (cons pname item) bindings))
-                (env-bind! intf-env pname item)
+                (env-bind! intf-env pkey item)
                 ;; Check non_pure_const: if proc-def has send/recv, mark impure
                 (if (and (eq? (car item) 'proc-def)
                          (proc-has-channel-op? item))
                     (env-bind! intf-env
-                      (string-append "__impure__" pname) #t))))
+                      (string->symbol (string-append "__impure__" pname)) #t))))
              ((assume guarantee invariant)
               ;; Contract: (assume name expr) or (assume name (string-lit "..."))
               ;; String form is legacy documentation.
@@ -2682,10 +2687,11 @@
                      (key (string-append "__abstraction__"
                                          concrete-str "->" abstract-str)))
                 (set! bindings (cons (cons key item) bindings))
-                (env-bind! intf-env key item)))
+                (env-bind! intf-env (string->symbol key) item)))
              ;; func-def / func-forward / func-external from parser
              ((func-def func-forward func-external)
-              (let ((fname (sexp-name (cadr item))))
+              (let ((fkey (sexp-symbol (cadr item)))
+                    (fname (sexp-name (cadr item))))
               ;; Check: defaults only on input (-) formals
               (let ((fmls (caddr item)))
                 (if (and (pair? fmls) (eq? (car fmls) 'formals))
@@ -2701,17 +2707,18 @@
                             (symbol->string (caddr f)) ")."))))
                      (cdr fmls))))
               (set! bindings (cons (cons fname item) bindings))
-              (env-bind! intf-env fname item)
+              (env-bind! intf-env fkey item)
               ;; Check non_pure_const: if func-def has send/recv, mark impure
               (if (and (eq? (car item) 'func-def)
                        (proc-has-channel-op? item))
                   (env-bind! intf-env
-                    (string-append "__impure__" fname) #t))))
+                    (string->symbol (string-append "__impure__" fname)) #t))))
              ;; task-def / task-forward / task-external from parser
              ((task-def task-forward task-external)
-              (let ((tname (sexp-name (cadr item))))
+              (let ((tkey (sexp-symbol (cadr item)))
+                    (tname (sexp-name (cadr item))))
                 (set! bindings (cons (cons tname item) bindings))
-                (env-bind! intf-env tname item)))
+                (env-bind! intf-env tkey item)))
              ;; reveal-partial: subtype claim in interfaces
              ;; (reveal-partial "T" super-type-expr)
              ((reveal-partial)
@@ -2720,7 +2727,7 @@
                      (super-type (resolve-type super-type-raw intf-env))
                      (port-map (if (> (length item) 3) (cadddr item) '()))
                      (key (string-append "__subtype__" type-name)))
-                (env-bind! intf-env key
+                (env-bind! intf-env (string->symbol key)
                            `(subtype-claim ,type-name ,super-type ,port-map))
                 (set! bindings (cons (cons key
                                      `(subtype-claim ,type-name ,super-type ,port-map))
@@ -3218,10 +3225,11 @@
                           (let ((n (cadr raw-name)))
                             (symbol->string n)))
                          (else #f)))
-             (func-def (if func-name (env-lookup env func-name) #f)))
+             (func-key (if func-name (string->symbol func-name) #f))
+             (func-def (if func-key (env-lookup env func-key) #f)))
         ;; Check if impure (has channel ops)
         (if (and func-name
-                 (env-lookup env (string-append "__impure__" func-name)))
+                 (env-lookup env (string->symbol (string-append "__impure__" func-name))))
             (elab-error (string-append
              "Semantic error: procedure '" func-name
              "' performs channel operations and cannot be called "
