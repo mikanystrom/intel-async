@@ -262,14 +262,14 @@
                  ((interface-inst)
                   ;; (interface-inst "MipsArith" "ArithOps" (actuals ...))
                   ;; Demand-load the generic source name (3rd element)
-                  (resolve-import-name! (sexp-name (caddr decl)) global-env))
+                  (resolve-import-name! (symbol->string (sexp-symbol (caddr decl))) global-env))
                  ((derived-interface)
                   ;; (derived-interface "MipsArith" (instantiated-type (ident "ArithOps") (actuals ...)))
                   ;; Demand-load the generic source from the instantiated-type
                   (let ((parent-type (caddr decl)))
                     (if (and (pair? parent-type)
                              (eq? (car parent-type) 'instantiated-type))
-                        (resolve-import-name! (sexp-name (cadr parent-type)) global-env))))
+                        (resolve-import-name! (symbol->string (sexp-symbol (cadr parent-type))) global-env))))
                  ((interface generic-interface module generic-module derived-interface)
                   ;; Process imports nested inside bodies
                   (for-each
@@ -339,14 +339,14 @@
                     (if (and (pair? parent)
                              (eq? (car parent) 'instantiated-type))
                         ;; Has actuals: convert to interface-inst
-                        (let* ((gen-name (sexp-name (cadr parent)))
+                        (let* ((gen-name (symbol->string (sexp-symbol (cadr parent))))
                                (actuals-clause (caddr parent))
                                (inst-decl `(interface-inst ,inst-name ,gen-name ,actuals-clause)))
                           (process-interface-inst! inst-decl global-env))
                         ;; No actuals: just an alias — register the
                         ;; parent interface under the new name
                         (let ((parent-key (sexp-symbol parent))
-                              (parent-name (sexp-name parent)))
+                              (parent-name (symbol->string (sexp-symbol parent))))
                           (let ((ir (or (env-lookup global-env parent-key)
                                         (env-lookup-import global-env parent-name))))
                             (if ir
@@ -365,7 +365,7 @@
                     (env-bind! global-env (sexp-symbol (cadr decl)) ir)
                     (env-import! global-env ir)))
                  ((module)
-                  (let ((mod-name (sexp-name (cadr decl))))
+                  (let ((mod-name (symbol->string (sexp-symbol (cadr decl)))))
                     (*elab-module-cache* 'add-entry! mod-name decl)))
                  (else #f))))
          (cdr file-sexp)))))
@@ -401,14 +401,14 @@
     (vector->list result)))
 
 (define (process-interface-inst! decl global-env)
-  (let* ((inst-name (sexp-name (cadr decl)))
+  (let* ((inst-name (symbol->string (sexp-symbol (cadr decl))))
          ;; Handle both formats:
          ;;   (interface-inst "name" "gen" (actuals ...))  — 4 elements
          ;;   (interface-inst "name" (instantiated-type (ident "gen") (actuals ...))) — 3 elements
          (third (caddr decl))
          (gen-name (if (and (pair? third) (eq? (car third) 'instantiated-type))
-                       (sexp-name (cadr third))
-                       (sexp-name third)))
+                       (symbol->string (sexp-symbol (cadr third)))
+                       (symbol->string (sexp-symbol third))))
          (actuals-clause (if (and (pair? third) (eq? (car third) 'instantiated-type))
                              (caddr third)
                              (cadddr decl)))
@@ -579,7 +579,7 @@
    ((and (pair? qname) (memq (car qname) '(id ident)))
     (symbol->string (cadr qname)))
    ((and (pair? qname) (eq? (car qname) 'member-access))
-    (sexp-name (cadr qname)))
+    (symbol->string (sexp-symbol (cadr qname))))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
     (symbol->string (cadr qname)))

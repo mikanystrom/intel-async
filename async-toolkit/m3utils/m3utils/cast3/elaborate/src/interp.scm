@@ -4752,13 +4752,13 @@
                   (>= (length node) 3)
                   (pair? (caddr node))
                   (eq? (car (caddr node)) 'enum-type))
-             (let ((type-name (sexp-name (cadr node))))
+             (let ((type-name (symbol->string (sexp-symbol (cadr node)))))
                (let eloop ((names (cdr (caddr node))) (idx 0))
                  (if (not (null? names))
-                     (let ((mname (sexp-name (car names))))
+                     (let ((mname (symbol->string (sexp-symbol (car names)))))
                        (if (> (string-length mname) 0)
                            (interp-constant-set!
-                            (string-append type-name "." mname) idx))
+                            (string->symbol (string-append type-name "." mname)) idx))
                        (eloop (cdr names) (+ idx 1)))))))
             (else #f))
           ;; Recurse into children
@@ -4793,13 +4793,13 @@
                         ;; enum-type: register qualified names (T.value)
                         (if (and (pair? texpr)
                                  (eq? (car texpr) 'enum-type))
-                            (let ((tname (sexp-name name)))
+                            (let ((tname (symbol->string (sexp-symbol name))))
                               (let eloop ((names (cdr texpr)) (idx 0))
                                 (if (not (null? names))
-                                    (let ((mname (sexp-name (car names))))
+                                    (let ((mname (symbol->string (sexp-symbol (car names)))))
                                       (if (> (string-length mname) 0)
                                           (interp-constant-set!
-                                           (string-append tname "." mname) idx))
+                                           (string->symbol (string-append tname "." mname)) idx))
                                       (eloop (cdr names) (+ idx 1)))))))
                         ;; represents-type with encoding-explicit
                         (if (and (pair? texpr)
@@ -4813,7 +4813,7 @@
                                         (or (string? (car entry)) (symbol? (car entry)))
                                         (> (length entry) 1)
                                         (number? (cadr entry)))
-                                   (interp-constant-set! (sexp-name (car entry)) (cadr entry))))
+                                   (interp-constant-set! (sexp-symbol (car entry)) (cadr entry))))
                              (cdr (caddr texpr))))
                         ;; Type alias: register in *type-alias-env*
                         (if (not (and (pair? texpr)

@@ -301,7 +301,7 @@
                   (cond ((null? vs) 0)
                         ((eq? (sexp-symbol (car vs)) (sexp-symbol field)) idx)
                         (else (find (cdr vs) (+ idx 1))))))
-               ((eq? (let ((k (sexp-name (car (car pairs)))))
+               ((eq? (let ((k (symbol->string (sexp-symbol (car (car pairs))))))
                        (let ((dot (let scan ((i (- (string-length k) 1)))
                                    (cond ((< i 0) #f)
                                          ((char=? (string-ref k i) #\.) i)
