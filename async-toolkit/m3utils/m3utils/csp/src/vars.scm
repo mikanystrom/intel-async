@@ -502,9 +502,6 @@
                ;; CHP-3: boolean channel — width 1
                ((eq? 'standard.channel.bool   (cadr channel-type))
                 1)
-               ;; CHP-3: unbounded channel — width 0
-               ((eq? 'standard.channel.ref    (cadr channel-type))
-                0)
                ;; CHP-3: record channel — width from first element of width list
                ((eq? 'standard.channel.record (cadr channel-type))
                 (car (caddr channel-type)))

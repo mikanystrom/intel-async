@@ -17,11 +17,6 @@
               (eq? 'standard.channel.bool (cadr ptype)))
          1)
 
-        ;; CHP-3: unbounded reference channel (DynamicInt.T)
-        ((and (eq? 'channel              (car  ptype))
-              (eq? 'standard.channel.ref (cadr ptype)))
-         0)
-
         ;; CHP-3: record-typed channel — width is first element of width list
         ((and (eq? 'channel                 (car  ptype))
               (eq? 'standard.channel.record (cadr ptype)))
@@ -43,11 +38,6 @@
         ((and (eq? 'channel               (car  ptype))
               (eq? 'standard.channel.bool (cadr ptype)))
          '(bool 1))
-
-        ;; CHP-3: unbounded reference channel (DynamicInt.T)
-        ((and (eq? 'channel              (car  ptype))
-              (eq? 'standard.channel.ref (cadr ptype)))
-         '(ref 0))
 
         ;; CHP-3: record-typed channel
         ;; Width list is (total-bits rec-name).

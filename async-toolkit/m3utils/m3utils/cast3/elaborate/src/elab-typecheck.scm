@@ -2368,7 +2368,24 @@
      ;; Typed channel: (channel-type data-type)
      ((and (pair? chan-type) (eq? (car chan-type) 'channel-type)
            (not (null? (cdr chan-type))))
-      (env-bind! type-env chan-key (cadr chan-type)))
+      (let ((data-ty (cadr chan-type)))
+        ;; Reject unbounded types — channels are wires, wires have fixed widths
+        (if (and (pair? data-ty)
+                 (memq (car data-ty) '(nat-unbounded int-unbounded)))
+            (elab-error (string-append
+              "Semantic error: channel '"
+              (symbol->string chan-key)
+              "' has unbounded type. Channels must have fixed width.")))
+        ;; Reject unbounded unified integer format: (integer _ _ () ())
+        (if (and (pair? data-ty)
+                 (eq? (car data-ty) 'integer)
+                 (>= (length data-ty) 4)
+                 (null? (cadddr data-ty)))
+            (elab-error (string-append
+              "Semantic error: channel '"
+              (symbol->string chan-key)
+              "' has unbounded type. Channels must have fixed width.")))
+        (env-bind! type-env chan-key data-ty)))
      ;; Untyped channel: (channel-type) — mark as untyped, infer later
      ((and (pair? chan-type) (eq? (car chan-type) 'channel-type)
            (null? (cdr chan-type)))

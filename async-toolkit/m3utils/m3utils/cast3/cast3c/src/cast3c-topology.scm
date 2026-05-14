@@ -97,8 +97,10 @@
     (cond
       ;; BoolType → BoolChan (not BoolTypeChan)
       ((equal? tmod "BoolType") "BoolChan")
-      ;; DynIntType → RefChan
-      ((equal? tmod "DynIntType") "RefChan")
+      ;; Unbounded integer → rejected by type checker, should not reach here
+      ((and (pair? ctype) (eq? (car ctype) 'integer)
+            (or (null? (cadddr ctype)) (not (number? (cadddr ctype)))))
+       (error "cspc-type-chan-name: unbounded integer channel — rejected by type checker"))
       ;; UInt8 → UInt8Chan, SInt8 → SInt8Chan
       ;; struct_X_Type → struct_X_Chan
       ((let ((len (string-length tmod)))

@@ -1185,9 +1185,6 @@
       (w "<*NOWARN*>IMPORT CastChpBindings;" dnl))
   (w "<*NOWARN*>IMPORT Text;" dnl)
   (w "<*NOWARN*>IMPORT CspChannel;" dnl)
-  ;; CHP-3: import RefChan if any port uses unbounded reference channels
-  (if (member 'RefChan (map car intfs))
-      (w "<*NOWARN*>IMPORT RefChan;" dnl))
   ;; CHP-3: import BoolChan and BoolType if any port uses bool channels
   (if (member 'BoolChan (map car intfs))
       (begin (w "<*NOWARN*>IMPORT BoolChan;" dnl)
@@ -1205,9 +1202,8 @@
    intfs)
   (map (lambda(intf)(w "IMPORT " intf ";" dnl))
        (map format-intf-name
-            ;; Filter out RefChan, BoolChan, RecordChan — imported explicitly above
-            (filter (lambda(i)(and (not (eq? 'RefChan    (car i)))
-                                   (not (eq? 'BoolChan   (car i)))
+            ;; Filter out BoolChan, RecordChan — imported explicitly above
+            (filter (lambda(i)(and (not (eq? 'BoolChan   (car i)))
                                    (not (eq? 'RecordChan (car i)))))
                     intfs)))
   )
@@ -1266,7 +1262,6 @@
           ((node) (string-append "Node" (number->string (cadr stype) 10)))
           ((bd)   (string-append "UInt" (number->string (cadr stype) 10) "Chan"))
           ((bool) "BoolChan")   ;; CHP-3: typed boolean channel
-          ((ref)  "RefChan")    ;; CHP-3: unbounded reference channel
           ;; CHP-3: record-typed channel — struct_<name>_Chan
           ((record)
            (let ((rn (cadr stype)))
@@ -1294,7 +1289,6 @@
           ((node)  (cons 'Node (cadr stype)))
           ((bd)    (cons 'UInt (cadr stype)))
           ((bool)  (cons 'BoolChan 0))   ;; CHP-3: BoolChan (no width suffix)
-          ((ref)   (cons 'RefChan 0))    ;; CHP-3: no width parameter
           ;; CHP-3: record-typed channel
           ((record) (cons 'RecordChan (cadr stype)))
           (else (error))
@@ -3051,18 +3045,6 @@
 (define (get-port-def-type pdef) (cadddr pdef))
 (define (get-port-def-dir pdef) (caddr pdef))
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;;
-;; CHP-3: RefChan (unbounded reference channel) send/recv support.
-;;
-
-(define (m3-refchan-port? port-type)
-  ;; Detect standard.channel.ref (peel array layers).
-  (let ((base (if (array? port-type) (caddr port-type) port-type)))
-    (and (pair? base)
-         (eq? 'channel (car base))
-         (eq? 'standard.channel.ref (cadr base)))))
-
 (define (m3-boolchan-port? port-type)
   ;; Detect standard.channel.bool (peel array layers).
   (let ((base (if (array? port-type) (caddr port-type) port-type)))
@@ -3076,58 +3058,6 @@
     (and (pair? base)
          (eq? 'channel (car base))
          (eq? 'standard.channel.record (cadr base)))))
-
-(define (m3-compile-refchan-send pc port-typenam m3-pname rhs literal)
-  ;; RefChan.SendDynamic(c, x : DynamicInt.T, cl) : BOOLEAN
-  ;; RefChan.SendNative(c, x : INTEGER, cl) : BOOLEAN
-  (cond
-   ((and literal (bigint? rhs))
-    (sa "IF NOT " port-typenam ".SendNative( " m3-pname ", "
-        (m3-compile-value pc 'native rhs) " , cl) THEN RETURN FALSE END"))
-   ((and literal (boolean? rhs))
-    ;; Boolean literal: convert to integer via ORD for SendNative.
-    ;; UIntNChan has no SendBoolean — channels carry integers.
-    (sa "IF NOT " port-typenam ".SendNative( " m3-pname ", ORD("
-        (m3-compile-value pc 'x rhs) ") , cl) THEN RETURN FALSE END"))
-   (else
-    (let* ((rhs-type  (if literal (literal-type rhs) (declared-type pc rhs)))
-           (rhs-class (cond ((and (integer-type? rhs-type)
-                                  (m3-natively-representable-type? rhs-type))
-                             'native)
-                            (else 'dynamic))))
-      (case rhs-class
-        ((native)
-         (sa "IF NOT " port-typenam ".SendNative( " m3-pname ", "
-             (m3-format-designator pc rhs) " , cl) THEN RETURN FALSE END"))
-        ((dynamic)
-         (sa "IF NOT " port-typenam ".SendDynamic( " m3-pname ", "
-             (m3-format-designator pc rhs) " , cl) THEN RETURN FALSE END")))))))
-
-(define (m3-compile-refchan-recv pc port-typenam m3-pname rhs)
-  ;; RefChan.RecvDynamic(c, x(*OUT*) : DynamicInt.T, cl) : BOOLEAN
-  ;; RefChan.RecvNative(c, VAR x : INTEGER, cl) : BOOLEAN
-  (if (null? rhs)
-      ;; Discard recv
-      (sa "VAR toRecv : " port-typenam ".Item; BEGIN " dnl
-          "toRecv := Mpz.New(); " dnl
-          "IF NOT " port-typenam ".RecvDynamic( " m3-pname
-          " , toRecv , cl ) THEN RETURN FALSE END" dnl "END")
-      ;; Recv into variable
-      (let* ((rhs-type  (declared-type pc rhs))
-             (rhs-class (cond ((and (integer-type? rhs-type)
-                                    (m3-natively-representable-type? rhs-type))
-                               'native)
-                              (else 'dynamic))))
-        (case rhs-class
-          ((native)
-           (sa "VAR toRecvNat : INTEGER; BEGIN " dnl
-               "IF NOT " port-typenam ".RecvNative( " m3-pname
-               " , toRecvNat , cl ) THEN RETURN FALSE END;" dnl
-               (m3-format-designator pc rhs) " := toRecvNat" dnl "END"))
-          ((dynamic)
-           (sa "IF NOT " port-typenam ".RecvDynamic( " m3-pname
-               " , " (m3-format-designator pc rhs)
-               " , cl ) THEN RETURN FALSE END"))))))
 
 (define *ss-rhs* #f)
 
@@ -3147,15 +3077,10 @@
          (port-class   (m3-convert-port-ass-category port-type))
 
          (literal      (literal? (get-send-rhs stmt)))
-         (is-refchan   (m3-refchan-port? port-type))
          (is-boolchan  (m3-boolchan-port? port-type))
          )
 
     (set! *ss-rhs* rhs)
-
-    ;; CHP-3: RefChan send path
-    (if is-refchan
-        (m3-compile-refchan-send pc port-typenam m3-pname rhs literal)
 
     ;; Typed channel send — Item = Type.T, call Send directly.
     (if literal
@@ -3190,9 +3115,9 @@
         (sa "IF NOT " port-typenam ".Send( " m3-pname " , "
             (m3-format-designator pc rhs) " , cl ) THEN RETURN FALSE END"
             )
-        );;fi
-    ));;fi is-refchan
-  )
+        );;fi literal
+  );;let*
+)
 
 (define *rs* #f)
 
@@ -3212,12 +3137,7 @@
 
          (m3-pname     (m3-format-designator pc port-des))
          (port-class   (m3-convert-port-ass-category port-type))
-         (is-refchan   (m3-refchan-port? port-type))
          )
-
-    ;; CHP-3: RefChan recv path
-    (if is-refchan
-        (m3-compile-refchan-recv pc port-typenam m3-pname rhs)
 
     (begin ;; typed channel recv — no word-array conversion needed
     (define (null-rhs)
@@ -3233,7 +3153,7 @@
           (m3-format-designator pc rhs) " , cl ) THEN RETURN FALSE END"))
 
     (if (null? rhs) (null-rhs) (nonnull-rhs))
-    ));;fi is-refchan
+    )
   )
   )
 
@@ -3918,12 +3838,6 @@
     (cond ((member intf-kind '(UInt SInt))
            (m3-write-int-intfs mkfile-write intf-kind intf-width))
 
-          ;; CHP-3: RefChan generic instantiation
-          ((eq? intf-kind 'RefChan)
-           (mkfile-write
-            "build_generic_intf(\"RefChan\", \"RefChannel\", [], VISIBLE)" dnl
-            "build_generic_impl(\"RefChan\", \"RefChannel\", [\"CspDebug\"])" dnl))
-
           ;; CHP-3: RecordChan — emit quake entries for Type module
           ;; and Channel instantiation.  The .i3/.m3 files are already
           ;; generated by do-m3! during the -c phase.
@@ -4220,10 +4134,10 @@
        (if signed (string-append "SInt" w)
            (string-append "UInt" w))))
 
-    ;; --- Unbounded integer ---
+    ;; --- Unbounded integer — not supported in this mode ---
     ((and (pair? type-expr) (eq? (car type-expr) 'integer)
           (m3-unbounded-int? type-expr))
-     "DynIntType")
+     (error "m3-gen-type-module: unbounded integer type not supported" type-expr))
 
     ;; --- Nil type ---
     ((and (pair? type-expr) (eq? (car type-expr) 'nil-type))
@@ -4714,7 +4628,6 @@
 
 (define (node->uint-intf intf)
   (cond ((eq? 'Node       (car intf)) (cons 'UInt (cdr intf)))
-        ((eq? 'RefChan    (car intf)) intf)  ;; CHP-3: pass through
         ((eq? 'BoolChan   (car intf)) intf)  ;; CHP-3: pass through
         ((eq? 'RecordChan (car intf)) intf)  ;; CHP-3: pass through
         (else intf))
@@ -5277,8 +5190,7 @@
            (filter (lambda(pt)(eq? 'Node (car pt))) m3-port-data-intfs)
            ;;)
 
-           ;; CHP-3: RefChan, BoolChan, RecordChan are their own types (no Chan suffix)
-           (filter (lambda(pt)(eq? 'RefChan    (car pt))) m3-port-data-intfs)
+           ;; CHP-3: BoolChan, RecordChan are their own types (no Chan suffix)
            (filter (lambda(pt)(eq? 'BoolChan   (car pt))) m3-port-data-intfs)
            (filter (lambda(pt)(eq? 'RecordChan (car pt))) m3-port-data-intfs)
 
@@ -5287,7 +5199,6 @@
                                  ))
 
                 (filter (lambda(pt)(and (not (eq? 'Node       (car pt)))
-                                       (not (eq? 'RefChan    (car pt)))
                                        (not (eq? 'BoolChan   (car pt)))
                                        (not (eq? 'RecordChan (car pt)))))
                         m3-port-data-intfs))))

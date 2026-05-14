@@ -316,19 +316,6 @@
 ;; Build a single port-definition entry for cellinfo.
 (define (cast3c-make-port-def name dir width)
   (cond
-    ((eq? width 'unbounded)
-     ;; Reference channel: unbounded type, no bit width.
-     ;; Uses standard.channel.ref marker (CHP-3 only).
-     (list 'port-definition name dir
-           (list 'channel 'standard.channel.ref '(0)
-                 1 0 'f
-                 (list
-                  (list 'port-definition 'C 'out
-                        (list 'structure 'standard.channel.bdc
-                              (list (list 'port-definition 'q 'out '(node #f 1))
-                                    (list 'port-definition 'a 'in '(node #f 1)))))
-                  (list 'port-definition 'D 'out
-                        (list 'node #t 0))))))
     ((eq? width 'bool)
      ;; Boolean channel: typed BoolChan, width 1.
      ;; Uses standard.channel.bool marker (CHP-3 only).

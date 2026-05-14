@@ -211,15 +211,9 @@
                                 (else 'in)))
                         (ty   (get-port-type port))
                         (width (cast3c-type-bit-width ty))
+                        (dummy (if (eq? width 'unbounded)
+                                   (error "cast3c: unbounded channel types not supported")))
                         (chan-type
-                         (if (eq? width 'unbounded)
-                             ;; Unbounded channel: no fixed bit width
-                             (list 'channel 'standard.channel.ref '(0)
-                                   1 0 'f
-                                   (list (list 'port-definition 'D
-                                               (if (eq? dir 'in) 'out 'in)
-                                               (list 'node #t 0))))
-                             ;; Bounded channel
                              (list 'channel
                                    (string->symbol
                                     (string-append "standard.channel.bd("
@@ -229,7 +223,7 @@
                                    'f
                                    (list (list 'port-definition 'D
                                                (if (eq? dir 'in) 'out 'in)
-                                               (list 'node #t width)))))))
+                                               (list 'node #t width))))))
                    (list 'port-definition name dir chan-type)))
                ports))
          ;; Standard system ports that cspc expects on every process
