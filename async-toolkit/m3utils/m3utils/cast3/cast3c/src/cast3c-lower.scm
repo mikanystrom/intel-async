@@ -1135,10 +1135,11 @@
                        nil-type record-type channel-type process-type
                        shared-type port-type subrange-type option-type
                        map-type seq-type))
-           (error (string-append
-                   "validate-cspc-type: CHP-3 type not lowered: "
-                   (symbol->string tag)
-                   " in " context)))
+           (compiler-error "lower" "CHP-3 type not lowered before reaching cspc"
+             `((type-tag . ,tag)
+               (context . ,context)
+               (module . ,*the-prog-name*)
+               (type . ,ty))))
           ;; Unknown — pass through (may be a valid extension)
           (else #t)))))
 
