@@ -262,14 +262,12 @@
     ;; Handle (named-type "X") and (id sym)
     ((memq (car ty) '(named-type id))
      (let* ((raw (cadr ty))
-            (name (if (string? raw) (string->symbol raw) raw)))
-       (let ((entry (assoc name *cast3c-type-widths*)))
-         (if entry (cdr entry)
-             ;; Try type-defs table for alias resolution
-             (let ((td (assoc name *cast3c-type-defs-table*)))
-               (if td
-                   (cast3c-type-bit-width (cdr td))
-                   (error "cast3c: unresolved named type width in cast3c-type-bit-width: " ty)))))))
+            (name (if (string? raw) (string->symbol raw) raw))
+            (w (symtab-type-width name 0)))
+       (or w
+           (let ((st (symtab-source-type name 0)))
+             (if st (cast3c-type-bit-width st)
+                 (error "cast3c: unresolved named type width in cast3c-type-bit-width: " ty))))))
     ;; Enum type: width from value count
     ((eq? (car ty) 'enum-type)
      (let ((count (length (cdr ty))))
@@ -286,18 +284,15 @@
                           (let ((n (cadr inner)))
                             n))
                          (else #f)))
-            ;; Look up enum in registry
-            (enum-entry (if inner-name
-                            (assoc inner-name *cast3c-enum-types*)
-                            #f)))
-       (if (not enum-entry)
-           ;; Enum not registered yet — try resolving inner type width
+            ;; Look up enum in symtab
+            (enum-info (if inner-name (symtab-enum-info inner-name 0) #f)))
+       (if (not enum-info)
+           ;; Enum not in symtab — try resolving inner type width
            (if (pair? inner)
                (cast3c-type-bit-width inner)
                (error "cast3c: unresolved represents-type in cast3c-type-bit-width: " ty))
            ;; Compute width from encoding
-           (let* ((values (cdr enum-entry))
-                  (count  (length values))
+           (let* ((count  (length enum-info))
                   (enc-name (if (and (pair? encoding)
                                      (eq? (car encoding) 'encoding-named))
                                 (cadr encoding) #f)))
@@ -307,7 +302,7 @@
                (cast3c-ceiling-log2 count))
               ;; Explicit encoding: max bit width of all encoded values
               (else
-               (let ((max-val (apply max (map cdr values))))
+               (let ((max-val (apply max (map cdr enum-info))))
                  (cast3c-ceiling-log2 (+ max-val 1)))))))))
     ;; Record type: sum of field widths
     ((eq? (car ty) 'record-type)
