@@ -78,7 +78,33 @@
                               (if str-name (assoc str-name (frame-bindings frame)) #f)
                               (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
               (if found found
-                  (symtab-lookup name (frame-parent-id frame))))))))
+                  (if (frame-parent-id frame)
+                      (symtab-lookup name (frame-parent-id frame))
+                      ;; Reached the root — search ALL frames as last resort.
+                      ;; This handles types from cross-module imports (e.g.,
+                      ;; opcode_enum from MipsExecute's scope when compiling
+                      ;; MipsSeq which inlines MipsExecute's procedures).
+                      (symtab-lookup-all-frames name))))))))
+
+;; Brute-force search through every frame in the symtab.
+;; Used when the parent-chain walk fails (cross-module inlining).
+(define (symtab-lookup-all-frames name)
+  (if (not *symtab-frames*) #f
+      (let* ((str-name (cond ((string? name) name)
+                              ((symbol? name) (symbol->string name))
+                              (else #f)))
+             (sym-name (cond ((symbol? name) name)
+                              ((string? name) (string->symbol name))
+                              (else #f)))
+             (n (vector-length *symtab-frames*)))
+        (let loop ((i 0))
+          (if (>= i n) #f
+              (let ((frame (vector-ref *symtab-frames* i)))
+                (if (not frame) (loop (+ i 1))
+                    (let ((found (or (assoc name (frame-bindings frame))
+                                     (if str-name (assoc str-name (frame-bindings frame)) #f)
+                                     (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
+                      (if found found (loop (+ i 1)))))))))))
 
 ;; Qualified lookup: name.member across an import boundary.
 ;; First finds the import binding for intf-name, then looks
@@ -164,6 +190,27 @@
 (define (symtab-const-value name scope-id)
   (let ((e (symtab-lookup name scope-id)))
     (and e (eq? (cadr e) 'const-def) (caddr e))))
+
+;; Find an enum type (non-ordinal) whose value names match the given list.
+;; Searches all frames.  Returns the enum type name (symbol) or #f.
+(define (symtab-find-enum-by-values value-names)
+  (if (or (not *symtab-frames*) (null? value-names)) #f
+      (let ((n (vector-length *symtab-frames*)))
+        (let floop ((i 0))
+          (if (>= i n) #f
+              (let ((frame (vector-ref *symtab-frames* i)))
+                (if (not frame) (floop (+ i 1))
+                    (let bloop ((bindings (frame-bindings frame)))
+                      (cond
+                        ((null? bindings) (floop (+ i 1)))
+                        ((let ((b (car bindings)))
+                           (and (pair? b) (eq? (cadr b) 'type-def)
+                                (let ((ei (symtab-binding-slot b 'enum-info)))
+                                  (and ei (eq? (caddr ei) 'explicit)
+                                       (equal? (map car (cadr ei)) value-names)
+                                       (car b)))))
+                         => (lambda (name) name))
+                        (else (bloop (cdr bindings))))))))))))
 
 ;; --- Mutation ---
 

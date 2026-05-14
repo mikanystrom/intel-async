@@ -117,23 +117,14 @@
          (st (symtab-enum-info sym *lower-scope-id*)))
     (if st
         (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
-        (let ((old (assoc sym *cast3c-enum-types*)))
-          (if old
-              (begin (set! *lower-registry-fallbacks*
-                          (+ *lower-registry-fallbacks* 1))
-                     (cdr old))
-              #f)))))
+        #f)))
 
 (define (lower-enum-encoding name)
   (let* ((sym (if (string? name) (string->symbol name) name))
          (st (symtab-enum-encoding sym *lower-scope-id*)))
     (if st
         (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
-        (begin
-          (if (assoc sym *cast3c-enum-types*)
-              (set! *lower-registry-fallbacks*
-                    (+ *lower-registry-fallbacks* 1)))
-          (if (cast3c-enum-is-ordinal? sym) 'ord 'explicit)))))
+        'ord)))
 
 (define (lower-enum-is-ordinal? name)
   (eq? (lower-enum-encoding name) 'ord))
@@ -182,12 +173,7 @@
          (st (symtab-source-type sym *lower-scope-id*)))
     (if st
         (begin (set! *lower-symtab-hits* (+ *lower-symtab-hits* 1)) st)
-        (let ((old (assoc sym *cast3c-type-defs-table*)))
-          (if old
-              (begin (set! *lower-registry-fallbacks*
-                          (+ *lower-registry-fallbacks* 1))
-                     (cdr old))
-              #f)))))
+        #f)))
 
 (define (lower-type-width name)
   (let* ((sym (if (string? name) (string->symbol name) name))
@@ -210,14 +196,8 @@
             (names (if (and (pair? inner) (eq? (car inner) 'enum-type))
                        (map (lambda (v) (if (string? v) (string->symbol v) v))
                             (cdr inner)) '())))
-       ;; Try symtab first: look for an enum type with matching value names
-       ;; Fall back to scanning *cast3c-enum-types* for compatibility
-       (let loop ((types *cast3c-enum-types*))
-         (cond ((null? types) #f)
-               ((and (not (lower-enum-is-ordinal? (caar types)))
-                     (equal? (map car (cdar types)) names))
-                (caar types))
-               (else (loop (cdr types)))))))
+       ;; Search all symtab frames for an enum type with matching value names
+       (symtab-find-enum-by-values names)))
     (else #f)))
 
 ;; Track set-typed variables for operator disambiguation.
@@ -568,15 +548,8 @@
                                                (begin (set! *lower-symtab-hits*
                                                            (+ *lower-symtab-hits* 1))
                                                       sv)
-                                               ;; Fall back: scan all enum registries
-                                               (let el ((enums *cast3c-enum-types*))
-                                                 (cond ((null? enums) 0)
-                                                       ((assoc ms-sym (cdr (car enums)))
-                                                        => (lambda (e)
-                                                             (set! *lower-registry-fallbacks*
-                                                                   (+ *lower-registry-fallbacks* 1))
-                                                             (cdr e)))
-                                                       (else (el (cdr enums))))))))))))
+                                               ;; Symtab didn't find it — error or default to 0
+                                               0)))))))
                               (else (let ((v (lower m)))
                                       (if (number? v) v 0)))))
                           members)))
