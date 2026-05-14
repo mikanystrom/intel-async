@@ -3082,7 +3082,16 @@
 
     (set! *ss-rhs* rhs)
 
-    ;; Typed channel send — Item = Type.T, call Send directly.
+    ;; CHP-3: all channels are Channel(Type). Just call .Send().
+    ;; Value is already the right M3 type.
+    (if (chp3-mode?)
+        (sa "IF NOT " port-typenam ".Send( " m3-pname " , "
+            (if literal
+                (m3-compile-value pc 'native rhs)
+                (m3-format-designator pc rhs))
+            " , cl) THEN RETURN FALSE END")
+
+    ;; FCSP: dispatch on channel type and value representation.
     (if literal
         (sa "IF NOT " port-typenam
             (let* ((ty    (operand-type pc rhs))
@@ -3097,8 +3106,6 @@
                          (m3-compile-value pc 'native rhs)))
 
                     ((boolean? rhs)
-                     ;; BoolChan carries BOOLEAN directly — no ORD.
-                     ;; UIntNChan carries INTEGER — needs ORD.
                      (if is-boolchan
                          (sa ".Send( " m3-pname ", "
                              (m3-compile-value pc 'x rhs))
@@ -3111,11 +3118,11 @@
             " , cl) THEN RETURN FALSE END"
             )
 
-        ;; Variable send: pass variable directly to typed Send.
+        ;; Variable send
         (sa "IF NOT " port-typenam ".Send( " m3-pname " , "
             (m3-format-designator pc rhs) " , cl ) THEN RETURN FALSE END"
             )
-        );;fi literal
+        ));;fi literal / chp3
   );;let*
 )
 
