@@ -283,7 +283,7 @@
 ;;   - Named types: expand alias and compare underlying type
 ;;
 ;; Input: raw CHP-3 type S-expressions as emitted by the elaborator.
-;; Uses *cast3c-type-defs-table* for named type expansion.
+;; Uses symtab for named type expansion.
 
 ;; Field name accessor: (field "name" type)
 ;; (get-field-name-str f) = (cadr f) for (field NAME type)
@@ -298,8 +298,7 @@
     (else p)))
 
 ;; Expand named types to their underlying definition.
-;; Uses the symtab (scope 0 = root/global) with fallback to
-;; *cast3c-type-defs-table* for types not yet in the symtab.
+;; Uses the symtab (scope 0 = root/global, with all-frames fallback).
 ;; Returns the type unchanged if it is not a named reference.
 (define (cast3c-expand-named-type ty)
   (cond
@@ -307,16 +306,11 @@
     ((memq (sexp-tag ty) '(named-type id ident))
      (let* ((raw (get-named-value ty))
             (name (if (string? raw) (string->symbol raw) raw))
-            ;; Try symtab first (scope 0 = global)
-            (st (symtab-source-type name 0))
-            (resolved (or st
-                          (let ((td (assoc name *cast3c-type-defs-table*)))
-                            (and td (cdr td))))))
-       (if resolved
-           (cast3c-expand-named-type resolved)
+            (st (symtab-source-type name 0)))
+       (if st
+           (cast3c-expand-named-type st)
            ty)))
     ((eq? (sexp-tag ty) 'qualified-type)
-     ;; Try symtab qualified lookup first
      (let* ((mod-name (cadr ty))
             (type-name (caddr ty))
             (mod-sym (if (symbol? mod-name) mod-name (string->symbol mod-name)))
@@ -327,17 +321,7 @@
              (if src
                  (cast3c-expand-named-type (cadr src))
                  ty))
-           ;; Fall back to flat registry
-           (let* ((qname (string->symbol
-                          (string-append (symbol->string mod-sym)
-                                         "." (symbol->string type-sym))))
-                  (td (assoc qname *cast3c-type-defs-table*)))
-             (if td
-                 (cast3c-expand-named-type (cdr td))
-                 (let ((td2 (assoc type-sym *cast3c-type-defs-table*)))
-                   (if td2
-                       (cast3c-expand-named-type (cdr td2))
-                       ty)))))))
+           ty)))
     (else ty)))
 
 ;; Normalize a type to its canonical structural form for comparison.
