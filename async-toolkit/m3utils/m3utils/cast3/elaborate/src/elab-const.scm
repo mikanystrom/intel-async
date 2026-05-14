@@ -83,7 +83,7 @@
 
        ;; instantiated: G(args) in value position
        ((eq? tag 'instantiated)
-        (let ((ir (env-lookup env (sexp-symbol (get-instantiated-intf expr)))))
+        (let ((ir (env-lookup env (sexp-name (get-instantiated-intf expr)))))
           (if ir ir expr)))
 
        ;; member-access: interface-record or enum-type member
@@ -299,22 +299,22 @@
                ((null? pairs)
                 (let find ((vs vals) (idx 0))
                   (cond ((null? vs) 0)
-                        ((eq? (sexp-symbol (car vs)) (sexp-symbol field)) idx)
+                        ((eq? (sexp-name (car vs)) (sexp-name field)) idx)
                         (else (find (cdr vs) (+ idx 1))))))
-               ((eq? (let ((k (symbol->string (sexp-symbol (car (car pairs))))))
+               ((eq? (let ((k (symbol->string (sexp-name (car (car pairs))))))
                        (let ((dot (let scan ((i (- (string-length k) 1)))
                                    (cond ((< i 0) #f)
                                          ((char=? (string-ref k i) #\.) i)
                                          (else (scan (- i 1)))))))
                          (string->symbol (if dot (substring k (+ dot 1) (string-length k)) k))))
-                     (sexp-symbol field))
+                     (sexp-name field))
                 (let ((enc-val (cadr (car pairs))))
                   (if (number? enc-val) enc-val
                       (eval-const enc-val env))))
                (else (find-enc (cdr pairs)))))
             (let find ((vs vals) (idx 0))
               (cond ((null? vs) 0)
-                    ((eq? (sexp-symbol (car vs)) (sexp-symbol field)) idx)
+                    ((eq? (sexp-name (car vs)) (sexp-name field)) idx)
                     (else (find (cdr vs) (+ idx 1))))))))
      ;; Type-def but not enum
      ((and ir (type-def? ir)) ir)

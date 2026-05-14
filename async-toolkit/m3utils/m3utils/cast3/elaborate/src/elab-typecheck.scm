@@ -52,7 +52,7 @@
           (let* ((mod-body (cdddr mod-decl))   ;; (skip name, params, exports)
                  (reveal (find-reveal-in-body mod-body)))
             (if (not reveal) #f
-                (let* ((type-name (sexp-symbol (cadr reveal)))
+                (let* ((type-name (sexp-name (cadr reveal)))
                        (proc-body (caddr reveal))   ;; (process ...)
                        (blocks (if (and (pair? proc-body)
                                         (eq? (car proc-body) 'process))
@@ -81,7 +81,7 @@
    ((null? decls) #f)
    ((and (pair? (car decls))
          (memq (car (car decls)) '(module generic-module))
-         (eq? (sexp-symbol (cadr (car decls))) (sexp-symbol name)))
+         (eq? (sexp-name (cadr (car decls))) (sexp-name name)))
     (car decls))
    (else (find-module-decl-in name (cdr decls)))))
 
@@ -91,7 +91,7 @@
    ((null? decls) #f)
    ((and (pair? (car decls))
          (memq (car (car decls)) '(interface generic-interface))
-         (eq? (sexp-symbol (cadr (car decls))) (sexp-symbol name)))
+         (eq? (sexp-name (cadr (car decls))) (sexp-name name)))
     (car decls))
    (else (find-intf-decl-in name (cdr decls)))))
 
@@ -123,7 +123,7 @@
    ((null? items) #f)
    ((and (pair? (car items))
          (memq (car (car items)) '(type-opaque type-def))
-         (eq? (sexp-symbol (cadr (car items))) (sexp-symbol name)))
+         (eq? (sexp-name (cadr (car items))) (sexp-name name)))
     (car items))
    (else (find-type-opaque-by-name name (cdr items)))))
 
@@ -159,7 +159,7 @@
                          (else (loop (cdr items)))))))
       (if from-ptype from-ptype
           ;; Case 3: interface record or raw interface sexp from global-env
-          (let ((ir (env-lookup global-env (sexp-symbol mod-name))))
+          (let ((ir (env-lookup global-env (sexp-name mod-name))))
             (cond
              ;; Standard interface-record
              ((and ir (interface-record? ir))
@@ -190,8 +190,8 @@
              (else '()))))))))
 
 (define (type-check-process! proc global-env)
-  (let* ((mod-name (symbol->string (sexp-symbol (cadr proc))))
-         (mod-key (sexp-symbol (cadr proc)))
+  (let* ((mod-name (symbol->string (sexp-name (cadr proc))))
+         (mod-key (sexp-name (cadr proc)))
          (ports-clause (cadddr proc))
          (blocks (cddddr proc)))
     ;; Build a type environment from port declarations
@@ -202,7 +202,7 @@
         (if (and ir (interface-record? ir))
             (for-each
              (lambda (binding)
-               (env-bind! type-env (sexp-symbol (car binding)) (cdr binding)))
+               (env-bind! type-env (sexp-name (car binding)) (cdr binding)))
              (interface-record-bindings ir))))
       ;; Register port types — resolve through type-env.
       ;; Also enforce D8: port directions must be - or +, NOT +- (VAR).
@@ -224,8 +224,8 @@
          (lambda (p)
            (cond
             ((and (pair? p) (eq? (car p) 'port))
-             (let ((port-key (sexp-symbol (cadr p)))
-                   (port-name (symbol->string (sexp-symbol (cadr p))))
+             (let ((port-key (sexp-name (cadr p)))
+                   (port-name (symbol->string (sexp-name (cadr p))))
                    (port-dir (caddr p))
                    (resolved (resolve-type-fully (cadddr p) type-env)))
                (if (or (eq? port-dir '+-) (equal? port-dir "+-"))
@@ -243,7 +243,7 @@
                           (list (quote port-info) port-dir resolved))))
             ;; Strap ports: bind as constant in the type environment
             ((and (pair? p) (eq? (car p) 'strap-port))
-             (let ((strap-key (sexp-symbol (cadr p)))
+             (let ((strap-key (sexp-name (cadr p)))
                    (resolved (resolve-type-fully (cadddr p) type-env)))
                (env-bind! type-env strap-key resolved)))))
          port-list)
@@ -608,8 +608,8 @@
 ;;; ================================================================
 
 (define (tc-var-decl! stmt type-env mod-name)
-  (let ((var-key (sexp-symbol (cadr stmt)))
-        (var-name (symbol->string (sexp-symbol (cadr stmt))))
+  (let ((var-key (sexp-name (cadr stmt)))
+        (var-name (symbol->string (sexp-name (cadr stmt))))
         (resolved (resolve-type-fully (caddr stmt) type-env)))
     ;; Ghost-only type enforcement.
     ;; set-type is runtime (bitmask, LRM §5.5), not ghost-only.
@@ -626,8 +626,8 @@
     (env-bind! type-env var-key resolved)))
 
 (define (tc-var-decl-init! stmt type-env mod-name)
-  (let* ((var-key (sexp-symbol (cadr stmt)))
-         (var-name (symbol->string (sexp-symbol (cadr stmt))))
+  (let* ((var-key (sexp-name (cadr stmt)))
+         (var-name (symbol->string (sexp-name (cadr stmt))))
          (var-type (resolve-type-fully (caddr stmt) type-env))
          (init-val (cadddr stmt)))
     (let ((existing (env-lookup-local type-env var-key)))
@@ -655,7 +655,7 @@
         (check-decidable-eq! (cadr resolved) "ghost set element type" mod-name))
     (if (and (pair? resolved) (eq? (car resolved) 'map-type))
         (check-decidable-eq! (cadr resolved) "ghost map key type" mod-name))
-    (env-bind! type-env (sexp-symbol (cadr stmt)) (list 'ghost-info resolved))))
+    (env-bind! type-env (sexp-name (cadr stmt)) (list 'ghost-info resolved))))
 
 (define (tc-ghost-var-decl-init! stmt type-env mod-name)
   (let ((resolved (resolve-type-fully (caddr stmt) type-env)))
@@ -664,14 +664,14 @@
         (check-decidable-eq! (cadr resolved) "ghost set element type" mod-name))
     (if (and (pair? resolved) (eq? (car resolved) 'map-type))
         (check-decidable-eq! (cadr resolved) "ghost map key type" mod-name))
-    (env-bind! type-env (sexp-symbol (cadr stmt)) (list 'ghost-info resolved))))
+    (env-bind! type-env (sexp-name (cadr stmt)) (list 'ghost-info resolved))))
 
 ;; Type-inferred variable: (var-decl-infer "name" init-expr)
 ;; Uses static-type-of to determine the variable's type from its initializer.
 ;; Infrastructure for future parser support (var x := expr).
 (define (tc-var-decl-infer! stmt type-env mod-name)
-  (let* ((var-key (sexp-symbol (cadr stmt)))
-         (var-name (symbol->string (sexp-symbol (cadr stmt))))
+  (let* ((var-key (sexp-name (cadr stmt)))
+         (var-name (symbol->string (sexp-name (cadr stmt))))
          (init-expr (caddr stmt))
          (inferred (static-type-of init-expr type-env)))
     (if (not inferred)
@@ -737,7 +737,7 @@
                (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                             ((string? fname-raw) fname-raw)
                             (else #f)))
-               (fkey (sexp-symbol fname-raw))
+               (fkey (sexp-name fname-raw))
                (bkey (expr->simple-symbol base))
                (btype-raw (if bkey (env-lookup type-env bkey) #f))
                (btype (if btype-raw (resolve-type-fully btype-raw type-env) #f)))
@@ -748,7 +748,7 @@
                       "Semantic error: record type has no field '"
                       fname "' in module " mod-name "."))
                     (if (and (pair? (car fs)) (eq? (car (car fs)) 'field)
-                             (eq? (sexp-symbol (cadr (car fs))) fkey))
+                             (eq? (sexp-name (cadr (car fs))) fkey))
                         #f
                         (floop (cdr fs)))))))))))
     (chk-field (cadr stmt))
@@ -912,7 +912,7 @@
                (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                             ((string? fname-raw) fname-raw)
                             (else #f)))
-               (fkey (sexp-symbol fname-raw))
+               (fkey (sexp-name fname-raw))
                (bkey (expr->simple-symbol base))
                (btype-raw (if bkey (env-lookup type-env bkey) #f))
                (btype (if btype-raw (resolve-type-fully btype-raw type-env) #f)))
@@ -923,7 +923,7 @@
                       "Semantic error: record type has no field '"
                       fname "' in module " mod-name "."))
                     (if (and (pair? (car fs)) (eq? (car (car fs)) 'field)
-                             (eq? (sexp-symbol (cadr (car fs))) fkey))
+                             (eq? (sexp-name (cadr (car fs))) fkey))
                         #f
                         (floop (cdr fs)))))))))
   (let* ((chan-name (expr->simple-name (cadr stmt)))
@@ -1071,8 +1071,8 @@
    (cdr stmt)))
 
 (define (tc-chp-proc-def! stmt type-env mod-name)
-  (let* ((name     (symbol->string (sexp-symbol (cadr stmt))))
-         (name-key (sexp-symbol (cadr stmt)))
+  (let* ((name     (symbol->string (sexp-name (cadr stmt))))
+         (name-key (sexp-name (cadr stmt)))
          (formals (caddr stmt))
          (ret-type (cadddr stmt)) (body (car (cddddr stmt)))
          (proc-env (make-env type-env)))
@@ -1082,8 +1082,8 @@
     (type-check-chp! (list body) proc-env mod-name)))
 
 (define (tc-chp-task-def! stmt type-env mod-name)
-  (let* ((name     (symbol->string (sexp-symbol (cadr stmt))))
-         (name-key (sexp-symbol (cadr stmt)))
+  (let* ((name     (symbol->string (sexp-name (cadr stmt))))
+         (name-key (sexp-name (cadr stmt)))
          (formals (caddr stmt))
          (ret-type (cadddr stmt)) (body (car (cddddr stmt)))
          (task-env (make-env type-env)))
@@ -1099,30 +1099,30 @@
        (if (pair? d)
            (case (car d)
              ((var-decl)
-              (env-bind! block-env (sexp-symbol (cadr d)) (resolve-type-fully (caddr d) block-env)))
+              (env-bind! block-env (sexp-name (cadr d)) (resolve-type-fully (caddr d) block-env)))
              ((var-decl-init)
-              (let* ((vk (sexp-symbol (cadr d)))
-                     (vn (sexp-symbol (cadr d)))
+              (let* ((vk (sexp-name (cadr d)))
+                     (vn (sexp-name (cadr d)))
                      (vt (resolve-type-fully (caddr d) block-env)))
                 (env-bind! block-env vk vt)
                 (check-range-init! vn vt (cadddr d) mod-name)))
              ((ghost-var-decl)
-              (env-bind! block-env (sexp-symbol (cadr d))
+              (env-bind! block-env (sexp-name (cadr d))
                          (list 'ghost-info (resolve-type-fully (caddr d) block-env))))
              ((ghost-var-decl-init)
-              (env-bind! block-env (sexp-symbol (cadr d))
+              (env-bind! block-env (sexp-name (cadr d))
                          (list 'ghost-info (resolve-type-fully (caddr d) block-env))))
              ((chp-proc-def)
-              (let* ((nk (sexp-symbol (cadr d)))
-                     (nm (symbol->string (sexp-symbol (cadr d))))
+              (let* ((nk (sexp-name (cadr d)))
+                     (nm (symbol->string (sexp-name (cadr d))))
                      (fm (caddr d)) (rt (cadddr d))
                      (bd (car (cddddr d))) (pe (make-env block-env)))
                 (env-bind! block-env nk `(proc-def ,nm ,fm ,rt ,bd))
                 (check-proc-body-blocking! bd nm mod-name block-env)
                 (type-check-chp! (list bd) pe mod-name)))
              ((chp-task-def)
-              (let* ((nk (sexp-symbol (cadr d)))
-                     (nm (symbol->string (sexp-symbol (cadr d))))
+              (let* ((nk (sexp-name (cadr d)))
+                     (nm (symbol->string (sexp-name (cadr d))))
                      (fm (caddr d)) (rt (cadddr d))
                      (bd (car (cddddr d))) (te (make-env block-env)))
                 (env-bind! block-env nk `(task-def ,nm ,fm ,rt ,bd))
@@ -1162,7 +1162,7 @@
            ((counted-loop)
             (let ((loop-env (make-env type-env)))
               ;; Register loop variable as nat (read-only, scoped)
-              (env-bind! loop-env (sexp-symbol (cadr stmt)) '(integer #f #f () ()))
+              (env-bind! loop-env (sexp-name (cadr stmt)) '(integer #f #f () ()))
               (type-check-chp! (cdddr stmt) loop-env mod-name)))
            ;; sel/det-sel/ndet-sel/if/nondet-if: each guard branch has its own scope
            ((sel det-sel ndet-sel if nondet-if)
@@ -1205,8 +1205,8 @@
            ;; chp-proc-def: nested procedure declaration in CHP scope.
            ;; Register in env and check body with blocking restriction.
            ((chp-proc-def)
-            (let* ((name     (symbol->string (sexp-symbol (cadr stmt))))
-                   (name-key (sexp-symbol (cadr stmt)))
+            (let* ((name     (symbol->string (sexp-name (cadr stmt))))
+                   (name-key (sexp-name (cadr stmt)))
                    (formals (caddr stmt))
                    (ret-type (cadddr stmt))
                    (body (car (cddddr stmt)))
@@ -1217,8 +1217,8 @@
               (type-check-chp! (list body) proc-env mod-name)))
            ;; chp-task-def: nested task — can block, no restriction
            ((chp-task-def)
-            (let* ((name     (symbol->string (sexp-symbol (cadr stmt))))
-                   (name-key (sexp-symbol (cadr stmt)))
+            (let* ((name     (symbol->string (sexp-name (cadr stmt))))
+                   (name-key (sexp-name (cadr stmt)))
                    (formals (caddr stmt))
                    (ret-type (cadddr stmt))
                    (body (car (cddddr stmt)))
@@ -1228,20 +1228,20 @@
               (type-check-chp! (list body) task-env mod-name)))
            ;; Inner-scope type-def: register type in local scope
            ((type-def)
-            (let ((name     (symbol->string (sexp-symbol (cadr stmt))))
-                  (name-key (sexp-symbol (cadr stmt)))
+            (let ((name     (symbol->string (sexp-name (cadr stmt))))
+                  (name-key (sexp-name (cadr stmt)))
                   (texpr (caddr stmt)))
               (env-bind! type-env name-key `(type-def ,name ,texpr))))
            ;; Inner-scope const-def: evaluate and register
            ((const-def)
-            (let* ((name     (symbol->string (sexp-symbol (cadr stmt))))
-                   (name-key (sexp-symbol (cadr stmt)))
+            (let* ((name     (symbol->string (sexp-name (cadr stmt))))
+                   (name-key (sexp-name (cadr stmt)))
                    (val (eval-const (caddr stmt) type-env)))
               (env-bind! type-env name-key `(const-def ,name ,val))))
            ;; func-def in var-block: same as chp-proc-def
            ((func-def)
-            (let* ((name     (symbol->string (sexp-symbol (cadr stmt))))
-                   (name-key (sexp-symbol (cadr stmt)))
+            (let* ((name     (symbol->string (sexp-name (cadr stmt))))
+                   (name-key (sexp-name (cadr stmt)))
                    (formals (caddr stmt))
                    (ret-type (cadddr stmt))
                    (body (if (> (length stmt) 4) (car (cddddr stmt)) '()))
@@ -1252,8 +1252,8 @@
               (type-check-chp! (list body) proc-env mod-name)))
            ;; task-def in var-block: same as chp-task-def
            ((task-def)
-            (let* ((name     (symbol->string (sexp-symbol (cadr stmt))))
-                   (name-key (sexp-symbol (cadr stmt)))
+            (let* ((name     (symbol->string (sexp-name (cadr stmt))))
+                   (name-key (sexp-name (cadr stmt)))
                    (formals (caddr stmt))
                    (ret-type (cadddr stmt))
                    (body (if (> (length stmt) 4) (car (cddddr stmt)) '()))
@@ -1279,25 +1279,25 @@
                  (if (pair? d)
                      (case (car d)
                        ((var-decl)
-                        (env-bind! block-env (sexp-symbol (cadr d))
+                        (env-bind! block-env (sexp-name (cadr d))
                                    (resolve-type-fully (caddr d) block-env)))
                        ((var-decl-init)
-                        (let* ((vk (sexp-symbol (cadr d)))
-                               (vn (sexp-symbol (cadr d)))
+                        (let* ((vk (sexp-name (cadr d)))
+                               (vn (sexp-name (cadr d)))
                                (var-type (resolve-type-fully (caddr d) block-env)))
                           (env-bind! block-env vk var-type)
                           (check-range-init! vn var-type (cadddr d) mod-name)))
                        ((ghost-var-decl)
-                        (env-bind! block-env (sexp-symbol (cadr d))
+                        (env-bind! block-env (sexp-name (cadr d))
                                    (list 'ghost-info (resolve-type-fully (caddr d) block-env))))
                        ((ghost-var-decl-init)
                         (let ((var-type (resolve-type-fully (caddr d) block-env)))
-                          (env-bind! block-env (sexp-symbol (cadr d)) var-type)))
+                          (env-bind! block-env (sexp-name (cadr d)) var-type)))
                        ((var-decl-infer)
                         (tc-var-decl-infer! d block-env mod-name))
                        ((chp-proc-def)
-                        (let* ((nk   (sexp-symbol (cadr d)))
-                               (name (symbol->string (sexp-symbol (cadr d))))
+                        (let* ((nk   (sexp-name (cadr d)))
+                               (name (symbol->string (sexp-name (cadr d))))
                                (formals (caddr d))
                                (ret-type (cadddr d))
                                (body-d (car (cddddr d)))
@@ -1307,8 +1307,8 @@
                           (check-proc-body-blocking! body-d name mod-name block-env)
                           (type-check-chp! (list body-d) proc-env mod-name)))
                        ((chp-task-def)
-                        (let* ((nk   (sexp-symbol (cadr d)))
-                               (name (symbol->string (sexp-symbol (cadr d))))
+                        (let* ((nk   (sexp-name (cadr d)))
+                               (name (symbol->string (sexp-name (cadr d))))
                                (formals (caddr d))
                                (ret-type (cadddr d))
                                (body-d (car (cddddr d)))
@@ -1562,7 +1562,7 @@
        (else ty))))
    ;; (member-access expr field) — same as qualified-type (new AST format)
    ((and (pair? ty) (eq? (car ty) 'member-access))
-    (let* ((intf-name (symbol->string (sexp-symbol (cadr ty))))
+    (let* ((intf-name (symbol->string (sexp-name (cadr ty))))
            (member-raw (caddr ty))
            (member (if (symbol? member-raw) (symbol->string member-raw) member-raw))
            (v (env-lookup-qualified env intf-name member)))
@@ -1589,7 +1589,7 @@
        (else ty))))
    ;; Legacy: (field-access (ident "I") "T") — same as qualified-type
    ((and (pair? ty) (eq? (car ty) 'field-access))
-    (let* ((intf-name (symbol->string (sexp-symbol (cadr ty))))
+    (let* ((intf-name (symbol->string (sexp-name (cadr ty))))
            (member (caddr ty))
            (v (env-lookup-qualified env intf-name member)))
       (cond
@@ -1662,7 +1662,7 @@
                   (else (resolve-type-fully unwrapped type-env)))))))
         ;; Legacy: (ident "name")
         ((ident)
-         (let ((info (env-lookup type-env (sexp-symbol (cadr expr)))))
+         (let ((info (env-lookup type-env (sexp-name (cadr expr)))))
            (if (not info) #f
                (let ((unwrapped (unwrap-type info)))
                  (cond
@@ -1736,7 +1736,7 @@
         ((member-access field-access)
          (let* ((base-expr (cadr expr))
                 (fname-raw (caddr expr))
-                (fkey (sexp-symbol fname-raw))
+                (fkey (sexp-name fname-raw))
                 (fname (cond ((symbol? fname-raw) (symbol->string fname-raw))
                              ((string? fname-raw) fname-raw)
                              (else #f)))
@@ -1750,7 +1750,7 @@
                         ((null? fs) #f)
                         ((and (pair? (car fs))
                               (eq? (car (car fs)) 'field)
-                              (eq? (sexp-symbol (field-name (car fs))) fkey))
+                              (eq? (sexp-name (field-name (car fs))) fkey))
                          (resolve-type-fully (field-type (car fs)) type-env))
                         (else (floop (cdr fs))))))))))
 
@@ -1835,7 +1835,7 @@
                   (else #f)))))))
         ((call)
          (let* ((proc-name (cadr expr))
-                (proc-key (sexp-symbol proc-name))
+                (proc-key (sexp-name proc-name))
                 (info (env-lookup type-env proc-key)))
            (if (not info) #f
                (let ((unwrapped (unwrap-type info)))
@@ -1945,7 +1945,7 @@
         ;; Legacy: (ident "name")
         ((ident)
          (let* ((raw (cadr expr))
-                (key (sexp-symbol raw))
+                (key (sexp-name raw))
                 (name (if (symbol? raw) (symbol->string raw) raw)))
            (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
@@ -2360,7 +2360,7 @@
 
 ;; --- Pass 1 helper: register a channel declaration ---
 (define (tc-chan-decl! item type-env)
-  (let ((chan-key (sexp-symbol (cadr item)))
+  (let ((chan-key (sexp-name (cadr item)))
         (chan-type (caddr item)))
     (cond
      ;; Typed channel: (channel-type data-type)
@@ -2378,7 +2378,7 @@
 ;; --- Pass 2 helper: check one instance's port bindings ---
 ;; Returns (chan-dirs . shared-dirs) pair.
 (define (tc-instance! item type-env mod-name global-env dirs-pair)
-  (let* ((inst-name (symbol->string (sexp-symbol (cadr item))))
+  (let* ((inst-name (symbol->string (sexp-name (cadr item))))
          (raw-type (caddr item))
          ;; Unwrap instantiated-type: extract inner type and actuals
          (proc-type (if (and (pair? raw-type)
@@ -2511,7 +2511,7 @@
 
 ;; Build an interface-record from an interface sexp, resolving types
 (define (build-interface-record intf-sexp env)
-  (let* ((name (symbol->string (sexp-symbol (cadr intf-sexp))))
+  (let* ((name (symbol->string (sexp-name (cadr intf-sexp))))
          (body (cddr intf-sexp))
          (intf-env (make-env env))
          (bindings '()))
@@ -2524,8 +2524,8 @@
            (case (car item)
              ((proc-def proc-forward proc-external func-def func-forward func-external
                task-def task-forward task-external)
-              (let ((ikey (sexp-symbol (cadr item)))
-                    (iname (symbol->string (sexp-symbol (cadr item)))))
+              (let ((ikey (sexp-name (cadr item)))
+                    (iname (symbol->string (sexp-name (cadr item)))))
                 (env-bind! intf-env ikey item)
                 ;; Mark impure if has channel ops
                 (if (and (memq (car item) '(proc-def func-def))
@@ -2541,8 +2541,8 @@
        (if (pair? item)
            (case (car item)
              ((const-def)
-              (let ((ckey (sexp-symbol (cadr item)))
-                    (cname (symbol->string (sexp-symbol (cadr item)))))
+              (let ((ckey (sexp-name (cadr item)))
+                    (cname (symbol->string (sexp-name (cadr item)))))
               ;; Check for duplicate const name
               (if (env-lookup-local intf-env ckey)
                   (elab-error (string-append
@@ -2598,8 +2598,8 @@
        (if (pair? item)
            (case (car item)
              ((type-def)
-              (let* ((tkey (sexp-symbol (cadr item)))
-                     (tname (symbol->string (sexp-symbol (cadr item))))
+              (let* ((tkey (sexp-name (cadr item)))
+                     (tname (symbol->string (sexp-name (cadr item))))
                      (resolved `(type-def ,tname
                                         ,(resolve-type (caddr item) intf-env))))
                 ;; Check for duplicate identifier
@@ -2641,7 +2641,7 @@
                                     (if (pair? pair)
                                         (let ((ename (car pair))
                                               (eval  (cadr pair)))
-                                          (env-bind! intf-env (sexp-symbol ename)
+                                          (env-bind! intf-env (sexp-name ename)
                                                      `(const-def ,ename ,eval))
                                           (set! bindings
                                                 (cons (cons ename `(const-def ,ename ,eval))
@@ -2649,15 +2649,15 @@
                                   (cdr enc)))))
                          encodings))))))
              ((type-opaque)
-              (let* ((tkey (sexp-symbol (cadr item)))
-                     (tname (symbol->string (sexp-symbol (cadr item))))
+              (let* ((tkey (sexp-name (cadr item)))
+                     (tname (symbol->string (sexp-name (cadr item))))
                      (resolved `(type-opaque ,tname
                                            ,(resolve-type (caddr item) intf-env))))
                 (env-bind! intf-env tkey resolved)
                 (set! bindings (cons (cons tname resolved) bindings))))
              ((proc-def proc-forward proc-external)
-              (let ((pkey (sexp-symbol (cadr item)))
-                    (pname (symbol->string (sexp-symbol (cadr item)))))
+              (let ((pkey (sexp-name (cadr item)))
+                    (pname (symbol->string (sexp-name (cadr item)))))
                 (set! bindings (cons (cons pname item) bindings))
                 (env-bind! intf-env pkey item)
                 ;; Check non_pure_const: if proc-def has send/recv, mark impure
@@ -2671,7 +2671,7 @@
               ;; Expression form is a boolean expression over ghost vars
               ;; (for the proof system, not runtime checking).
               ;; Resolve the expression so constants fold.
-              (let* ((name (symbol->string (sexp-symbol (cadr item))))
+              (let* ((name (symbol->string (sexp-name (cadr item))))
                      (body (caddr item))
                      (is-string (or (string? body)
                                     (and (pair? body)
@@ -2685,7 +2685,7 @@
                           `(,(car item) ,name ,(resolve-expr body intf-env)))))
                 (set! bindings (cons (cons name resolved) bindings))))
              ((ghost-var)
-              (set! bindings (cons (cons (symbol->string (sexp-symbol (cadr item))) item) bindings)))
+              (set! bindings (cons (cons (symbol->string (sexp-name (cadr item))) item) bindings)))
              ;; Abstraction forward declarations (interface level)
              ;; Names may be "string" or (qualified "I" "T")
              ((abstraction-forward)
@@ -2705,8 +2705,8 @@
                 (env-bind! intf-env (string->symbol key) item)))
              ;; func-def / func-forward / func-external from parser
              ((func-def func-forward func-external)
-              (let ((fkey (sexp-symbol (cadr item)))
-                    (fname (symbol->string (sexp-symbol (cadr item)))))
+              (let ((fkey (sexp-name (cadr item)))
+                    (fname (symbol->string (sexp-name (cadr item)))))
               ;; Check: defaults only on input (-) formals
               (let ((fmls (caddr item)))
                 (if (and (pair? fmls) (eq? (car fmls) 'formals))
@@ -2718,7 +2718,7 @@
                            (elab-error (string-append
                             "Semantic error: default parameter values are only "
                             "allowed on input (-) formals, not on '"
-                            (symbol->string (sexp-symbol (cadr f))) "' (direction "
+                            (symbol->string (sexp-name (cadr f))) "' (direction "
                             (symbol->string (caddr f)) ")."))))
                      (cdr fmls))))
               (set! bindings (cons (cons fname item) bindings))
@@ -2730,14 +2730,14 @@
                     (string->symbol (string-append "__impure__" fname)) #t))))
              ;; task-def / task-forward / task-external from parser
              ((task-def task-forward task-external)
-              (let ((tkey (sexp-symbol (cadr item)))
-                    (tname (symbol->string (sexp-symbol (cadr item)))))
+              (let ((tkey (sexp-name (cadr item)))
+                    (tname (symbol->string (sexp-name (cadr item)))))
                 (set! bindings (cons (cons tname item) bindings))
                 (env-bind! intf-env tkey item)))
              ;; reveal-partial: subtype claim in interfaces
              ;; (reveal-partial "T" super-type-expr)
              ((reveal-partial)
-              (let* ((type-name (symbol->string (sexp-symbol (cadr item))))
+              (let* ((type-name (symbol->string (sexp-name (cadr item))))
                      (super-type-raw (caddr item))
                      (super-type (resolve-type super-type-raw intf-env))
                      (port-map (if (> (length item) 3) (cadddr item) '()))
@@ -2761,27 +2761,27 @@
          (if (not (pair? item)) item
              (case (car item)
                ((const-def)
-                (let* ((ckey (sexp-symbol (cadr item)))
-                       (cname (symbol->string (sexp-symbol (cadr item))))
+                (let* ((ckey (sexp-name (cadr item)))
+                       (cname (symbol->string (sexp-name (cadr item))))
                        (val (eval-const (caddr item) env)))
                   (env-bind! env ckey `(const-def ,cname ,val))
                   `(const-def ,cname ,val)))
                ((type-def)
-                (let* ((tkey (sexp-symbol (cadr item)))
-                       (tname (symbol->string (sexp-symbol (cadr item))))
+                (let* ((tkey (sexp-name (cadr item)))
+                       (tname (symbol->string (sexp-name (cadr item))))
                        (resolved `(type-def ,tname
                                           ,(resolve-type (caddr item) env))))
                   (env-bind! env tkey resolved)
                   resolved))
                ((type-opaque)
-                `(type-opaque ,(symbol->string (sexp-symbol (cadr item)))
+                `(type-opaque ,(symbol->string (sexp-name (cadr item)))
                               ,(resolve-type (caddr item) env)))
                ((import import-as from-import from-import-as) item)
                ((proc-def)
                 ;; Resolve types and expressions in the procedure body
                 ;; so generic parameters are substituted
-                (let* ((nkey (sexp-symbol (cadr item)))
-                       (name (symbol->string (sexp-symbol (cadr item))))
+                (let* ((nkey (sexp-name (cadr item)))
+                       (name (symbol->string (sexp-name (cadr item))))
                        (formals (caddr item))
                        (ret-type (cadddr item))
                        (body (if (> (length item) 4) (car (cddddr item)) #f))
@@ -2803,11 +2803,11 @@
                   resolved))
                ((proc-forward proc-external)
                 ;; Bind procedure name so it can be referenced
-                (env-bind! env (sexp-symbol (cadr item)) item)
+                (env-bind! env (sexp-name (cadr item)) item)
                 item)
                ((reveal-partial)
                 ;; Subtype claims: resolve the super-type expression
-                (let* ((type-name (symbol->string (sexp-symbol (cadr item))))
+                (let* ((type-name (symbol->string (sexp-name (cadr item))))
                        (super-type-raw (caddr item))
                        (super-type (resolve-type super-type-raw env))
                        (port-map (if (> (length item) 3) (cadddr item) '())))
@@ -2873,7 +2873,7 @@
     (let loop ((names intf-names))
       (if (null? names)
           '(ports)  ;; no ports found
-          (let* ((ir (env-lookup global-env (sexp-symbol (car names))))
+          (let* ((ir (env-lookup global-env (sexp-name (car names))))
                  ;; Extract type-decl: from interface-record or raw sexp
                  (type-decl
                   (cond
@@ -2972,8 +2972,8 @@
             (lambda (entry)
               (cond
                 ((and (pair? entry) (eq? (car entry) 'process))
-                 (let* ((mod-name (symbol->string (sexp-symbol (cadr entry))))
-                        (type-name (symbol->string (sexp-symbol (caddr entry))))
+                 (let* ((mod-name (symbol->string (sexp-name (cadr entry))))
+                        (type-name (symbol->string (sexp-name (caddr entry))))
                         (key (string-append mod-name "." type-name)))
                    (if (member key seen-procs)
                        #f  ;; skip duplicate
@@ -3028,7 +3028,7 @@
     (if (null? entries) #f
         (let ((e (car entries)))
           (if (and (pair? e) (eq? (car e) 'process)
-                   (eq? (sexp-symbol (cadr e)) (sexp-symbol mod-name)))
+                   (eq? (sexp-name (cadr e)) (sexp-name mod-name)))
               #t
               (loop (cdr entries)))))))
 
@@ -3140,7 +3140,7 @@
                       ((and (pair? export-entry)
                             (memq (car export-entry)
                                   '(qualified instantiated inst-qualified)))
-                       (symbol->string (sexp-symbol (cadr export-entry))))
+                       (symbol->string (sexp-name (cadr export-entry))))
                       (else #f)))
                     (ir (if intf-name
                             (or (env-lookup global-env (string->symbol intf-name))
@@ -3202,11 +3202,11 @@
       (for-each
        (lambda (ip)
          (if (and (pair? ip) (eq? (car ip) 'port))
-             (let ((pkey (sexp-symbol (cadr ip)))
-                   (pname (symbol->string (sexp-symbol (cadr ip)))))
+             (let ((pkey (sexp-name (cadr ip)))
+                   (pname (symbol->string (sexp-name (cadr ip)))))
                (if (not (find (lambda (rp)
                                 (and (pair? rp) (eq? (car rp) 'port)
-                                     (eq? (sexp-symbol (cadr rp)) pkey)))
+                                     (eq? (sexp-name (cadr rp)) pkey)))
                               revealed-ports))
                    (elab-warning (string-append
                     "Revealed process type '" type-name
@@ -3221,7 +3221,7 @@
          (lambda (ip)
            (if (and (pair? ip) (eq? (car ip) 'port)
                     (not (eq? (car ip) 'strap-port)))
-               (let ((pname (symbol->string (sexp-symbol (cadr ip)))))
+               (let ((pname (symbol->string (sexp-name (cadr ip)))))
                  (if (not (member pname used))
                      (elab-warning (string-append
                       "Revealed process type '" type-name
@@ -3265,7 +3265,7 @@
   ;; proc-type might be (qualified-type "Intf" "T"), (named-type "T"),
   ;; or (field-access (ident "Intf") "T")
   (define (lookup-ports intf-name type-name)
-    (let ((ir (or (env-lookup global-env (sexp-symbol intf-name))
+    (let ((ir (or (env-lookup global-env (sexp-name intf-name))
                   (env-lookup-import global-env intf-name))))
       (if (and ir (interface-record? ir))
           (let ((td (interface-record-lookup ir type-name)))
@@ -3281,19 +3281,19 @@
     (lookup-ports (cadr proc-type) (caddr proc-type)))
    ;; member-access: (member-access (id Intf) T) — new AST
    ((and (pair? proc-type) (eq? (car proc-type) 'member-access))
-    (let ((intf-name (symbol->string (sexp-symbol (cadr proc-type))))
+    (let ((intf-name (symbol->string (sexp-name (cadr proc-type))))
           (type-name-raw (caddr proc-type))
           (type-name (let ((r (caddr proc-type)))
                        (if (symbol? r) (symbol->string r) r))))
       (lookup-ports intf-name type-name)))
    ;; field-access: (field-access (ident "Intf") "T") — legacy
    ((and (pair? proc-type) (eq? (car proc-type) 'field-access))
-    (let ((intf-name (symbol->string (sexp-symbol (cadr proc-type))))
+    (let ((intf-name (symbol->string (sexp-name (cadr proc-type))))
           (type-name (caddr proc-type)))
       (lookup-ports intf-name type-name)))
    ;; named-type: look up in global-env
    ((and (pair? proc-type) (eq? (car proc-type) 'named-type))
-    (let ((v (env-lookup global-env (sexp-symbol (cadr proc-type)))))
+    (let ((v (env-lookup global-env (sexp-name (cadr proc-type)))))
       (if (and v (pair? v) (memq (car v) '(type-opaque type-def)))
           (let ((pt (caddr v)))
             (if (and (pair? pt) (eq? (car pt) 'process-type))

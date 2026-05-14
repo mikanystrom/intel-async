@@ -262,14 +262,14 @@
                  ((interface-inst)
                   ;; (interface-inst "MipsArith" "ArithOps" (actuals ...))
                   ;; Demand-load the generic source name (3rd element)
-                  (resolve-import-name! (symbol->string (sexp-symbol (caddr decl))) global-env))
+                  (resolve-import-name! (symbol->string (sexp-name (caddr decl))) global-env))
                  ((derived-interface)
                   ;; (derived-interface "MipsArith" (instantiated-type (ident "ArithOps") (actuals ...)))
                   ;; Demand-load the generic source from the instantiated-type
                   (let ((parent-type (caddr decl)))
                     (if (and (pair? parent-type)
                              (eq? (car parent-type) 'instantiated-type))
-                        (resolve-import-name! (symbol->string (sexp-symbol (cadr parent-type))) global-env))))
+                        (resolve-import-name! (symbol->string (sexp-name (cadr parent-type))) global-env))))
                  ((interface generic-interface module generic-module derived-interface)
                   ;; Process imports nested inside bodies
                   (for-each
@@ -339,19 +339,19 @@
                     (if (and (pair? parent)
                              (eq? (car parent) 'instantiated-type))
                         ;; Has actuals: convert to interface-inst
-                        (let* ((gen-name (symbol->string (sexp-symbol (cadr parent))))
+                        (let* ((gen-name (symbol->string (sexp-name (cadr parent))))
                                (actuals-clause (caddr parent))
                                (inst-decl `(interface-inst ,inst-name ,gen-name ,actuals-clause)))
                           (process-interface-inst! inst-decl global-env))
                         ;; No actuals: just an alias — register the
                         ;; parent interface under the new name
-                        (let ((parent-key (sexp-symbol parent))
-                              (parent-name (symbol->string (sexp-symbol parent))))
+                        (let ((parent-key (sexp-name parent))
+                              (parent-name (symbol->string (sexp-name parent))))
                           (let ((ir (or (env-lookup global-env parent-key)
                                         (env-lookup-import global-env parent-name))))
                             (if ir
                                 (begin
-                                  (env-bind! global-env (sexp-symbol inst-name) ir)
+                                  (env-bind! global-env (sexp-name inst-name) ir)
                                   (env-import! global-env ir))))))))
                  (else #f))))
          (cdr file-sexp))
@@ -362,10 +362,10 @@
                (case (car decl)
                  ((interface)
                   (let ((ir (build-interface-record decl global-env)))
-                    (env-bind! global-env (sexp-symbol (cadr decl)) ir)
+                    (env-bind! global-env (sexp-name (cadr decl)) ir)
                     (env-import! global-env ir)))
                  ((module)
-                  (let ((mod-name (symbol->string (sexp-symbol (cadr decl)))))
+                  (let ((mod-name (symbol->string (sexp-name (cadr decl)))))
                     (*elab-module-cache* 'add-entry! mod-name decl)))
                  (else #f))))
          (cdr file-sexp)))))
@@ -401,14 +401,14 @@
     (vector->list result)))
 
 (define (process-interface-inst! decl global-env)
-  (let* ((inst-name (symbol->string (sexp-symbol (cadr decl))))
+  (let* ((inst-name (symbol->string (sexp-name (cadr decl))))
          ;; Handle both formats:
          ;;   (interface-inst "name" "gen" (actuals ...))  — 4 elements
          ;;   (interface-inst "name" (instantiated-type (ident "gen") (actuals ...))) — 3 elements
          (third (caddr decl))
          (gen-name (if (and (pair? third) (eq? (car third) 'instantiated-type))
-                       (symbol->string (sexp-symbol (cadr third)))
-                       (symbol->string (sexp-symbol third))))
+                       (symbol->string (sexp-name (cadr third)))
+                       (symbol->string (sexp-name third))))
          (actuals-clause (if (and (pair? third) (eq? (car third) 'instantiated-type))
                              (caddr third)
                              (cadddr decl)))
@@ -494,7 +494,7 @@
                             (if (interface-record? actual)
                                 (env-import! subst-env actual name)
                                 (let ((ir (env-lookup global-env
-                                          (sexp-symbol actual))))
+                                          (sexp-name actual))))
                                   (if (and ir (interface-record? ir))
                                       (env-import! subst-env ir name)
                                       (env-bind! subst-env name actual)))))
@@ -538,35 +538,23 @@
 ;;   (inst-qualified "Foo" (actuals ...) "T") — Foo(W).T
 ;; In all cases, the base name is "Foo".
 
-;; Extract a string name from any name form:
-;;   "Foo"                              → "Foo"
-;;   (id Foo)                           → "Foo"
-;;   (member-access (id I) T)           → "I"  (base name)
-;;   Foo                                → "Foo" (bare symbol)
+;; Extract a symbol name from any name form:
+;;   Foo                                → Foo (bare symbol)
+;;   "Foo"                              → Foo (string → symbol)
+;;   (id Foo)                           → Foo
+;;   (member-access (id I) T)           → I   (base name)
+;;   (named-type Foo)                   → Foo
 ;; Names from the parser are always symbols.
-;; Returns a STRING.  Use sexp-symbol for symbol keys.
+;; Returns a SYMBOL.  Use (symbol->string (sexp-name x)) when a
+;; string is needed (e.g., error messages).
 (define (sexp-name x)
-  (cond
-   ((symbol? x) (symbol->string x))
-   ((string? x) x)
-   ((and (pair? x) (memq (car x) '(id ident)))
-    (symbol->string (cadr x)))
-   ((and (pair? x) (eq? (car x) 'member-access))
-    (sexp-name (cadr x)))
-   ((and (pair? x) (memq (car x) '(named-type qualified-type qualified instantiated inst-qualified)))
-    (symbol->string (cadr x)))
-   (else "")))
-
-;; Like sexp-name but returns a symbol instead of a string.
-;; Canonical for env keys, eq? comparisons, and hash table keys.
-(define (sexp-symbol x)
   (cond
    ((symbol? x) x)
    ((string? x) (string->symbol x))
    ((and (pair? x) (memq (car x) '(id ident)))
     (cadr x))
    ((and (pair? x) (eq? (car x) 'member-access))
-    (sexp-symbol (cadr x)))
+    (sexp-name (cadr x)))
    ((and (pair? x) (memq (car x)
      '(named-type qualified-type qualified instantiated inst-qualified)))
     (cadr x))
@@ -579,7 +567,7 @@
    ((and (pair? qname) (memq (car qname) '(id ident)))
     (symbol->string (cadr qname)))
    ((and (pair? qname) (eq? (car qname) 'member-access))
-    (symbol->string (sexp-symbol (cadr qname))))
+    (symbol->string (sexp-name (cadr qname))))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
     (symbol->string (cadr qname)))
