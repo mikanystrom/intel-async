@@ -860,11 +860,40 @@
 ;;   (member-access (id T) value) — qualified enum access (T.value)
 ;;   (id sym) — bare enum name (legacy, pre-scoped-enum code)
 ;; The elaborator now enforces qualified access (T.value), but bare names
-;; may still appear in legacy designs.  Run AFTER type-defs are registered.
-;;
-;; The lookup uses cast3c-lookup-enum-constant which prefers the LAST
-;; registered enum (so represents-types win over the bare enum-type they
-;; reference, giving the explicit encoding rather than the ordinal one).
+;; may still appear in legacy designs.  Run AFTER symtab is loaded.
+
+;; Helper: look up a value-name in a named enum type via symtab.
+(define (symtab-enum-val-lookup type-name value-name)
+  (let* ((sym (if (string? type-name) (string->symbol type-name) type-name))
+         (info (symtab-enum-info sym 0)))
+    (if info
+        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+               (vsym (if (string? value-name) (string->symbol value-name) value-name))
+               (pair (or (assoc vstr info) (assoc vsym info))))
+          (if pair (cdr pair) #f))
+        #f)))
+
+;; Helper: search all symtab frames for a bare enum constant.
+(define (symtab-lookup-enum-constant value-name)
+  (if (not *symtab-frames*) #f
+      (let ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+            (vsym (if (string? value-name) (string->symbol value-name) value-name))
+            (n (vector-length *symtab-frames*)))
+        (let floop ((i 0))
+          (if (>= i n) #f
+              (let ((frame (vector-ref *symtab-frames* i)))
+                (if (not frame) (floop (+ i 1))
+                    (let bloop ((bs (frame-bindings frame)))
+                      (if (null? bs) (floop (+ i 1))
+                          (let* ((b (car bs))
+                                 (ei (and (pair? b) (eq? (cadr b) 'type-def)
+                                          (symtab-binding-slot b 'enum-info))))
+                            (if ei
+                                (let* ((info (cadr ei))
+                                       (pair (or (assoc vstr info) (assoc vsym info))))
+                                  (if pair (cdr pair) (bloop (cdr bs))))
+                                (bloop (cdr bs)))))))))))))
+
 (define (cast3c-substitute-enum-refs sexp)
   (cond
     ((not (pair? sexp)) sexp)
@@ -888,18 +917,16 @@
                                             "_repr")
                              #f)))
             (repr-val (and repr-name
-                           (cast3c-enum-lookup repr-name value-name)))
-            (val (or repr-val (cast3c-enum-lookup type-name value-name))))
+                           (symtab-enum-val-lookup repr-name value-name)))
+            (val (or repr-val (symtab-enum-val-lookup type-name value-name))))
        (if val
            val
            (map cast3c-substitute-enum-refs sexp))))
-    ;; (id sym) — bare enum name
+    ;; (id sym) — bare enum name: search all symtab frames
     ((and (eq? (car sexp) 'id)
           (cadr sexp))
-     (let ((hit (cast3c-lookup-enum-constant (cadr sexp))))
-       (if hit
-           (cdr hit)  ;; bare number in new format
-           sexp)))
+     (let ((hit (symtab-lookup-enum-constant (cadr sexp))))
+       (if hit hit sexp)))
     (else (map cast3c-substitute-enum-refs sexp))))
 
 
