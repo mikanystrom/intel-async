@@ -191,6 +191,28 @@
   (let ((e (symtab-lookup name scope-id)))
     (and e (eq? (cadr e) 'const-def) (caddr e))))
 
+;; Collect all record types from all frames.
+;; Returns ((name . ((field-name offset width type) ...)) ...) —
+;; same format as *cast3c-record-types* used to provide.
+(define (symtab-all-record-types)
+  (if (not *symtab-frames*) '()
+      (let ((n (vector-length *symtab-frames*)))
+        (let floop ((i 0) (acc '()))
+          (if (>= i n) (reverse acc)
+              (let ((frame (vector-ref *symtab-frames* i)))
+                (if (not frame) (floop (+ i 1) acc)
+                    (let bloop ((bindings (frame-bindings frame)) (acc acc))
+                      (cond
+                        ((null? bindings) (floop (+ i 1) acc))
+                        ((let ((b (car bindings)))
+                           (and (pair? b) (eq? (cadr b) 'type-def)
+                                (symtab-binding-slot b 'record-fields)))
+                         => (lambda (rf)
+                              (bloop (cdr bindings)
+                                     (cons (cons (car (car bindings)) (cadr rf))
+                                           acc))))
+                        (else (bloop (cdr bindings) acc)))))))))))
+
 ;; Find an enum type (non-ordinal) whose value names match the given list.
 ;; Searches all frames.  Returns the enum type name (symbol) or #f.
 (define (symtab-find-enum-by-values value-names)
