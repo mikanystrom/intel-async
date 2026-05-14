@@ -147,12 +147,10 @@
          (any-explicit? (exists (lambda (p) p) positions))
          (all-explicit? (forall (lambda (p) p) positions)))
     (cond
-      ;; Some fields have explicit positions but not all — error
+      ;; Some fields have explicit positions but not all — fatal
       ((and any-explicit? (not all-explicit?))
-       (display "cast3c-records: ERROR — partial explicit positions;")
-       (display " either all fields must have (position N) or none")
-       (newline)
-       (cast3c-default-msb-layout fields widths types))
+       (compiler-error "records" "partial explicit positions; either all fields must have (position N) or none"
+         `((fields . ,(map cadr fields)))))
 
       ;; All fields have explicit positions — use them
       (all-explicit?
@@ -630,11 +628,8 @@
          (en-str (if (symbol? en) (symbol->string en) en)))
     (if val
         (number->string val)
-        (begin
-          (display (string-append "cast3c-records: warning — unknown enum value '"
-                                  vn-str "' in enum '" en-str "'"))
-          (newline)
-          (string-append "(*?enum:" vn-str "*)")))))
+        (compiler-error "records" "unknown enum value"
+          `((enum . ,en-str) (value . ,vn-str))))))
 
 
 ;; ===================================================================

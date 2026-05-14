@@ -669,8 +669,10 @@
      (cons (car expr) (map lower (cdr expr))))
 
     ;; --- Default: error on unknown expression type ---
-    (else (error "chp3-lower-expr: unknown expression type"
-                 (if (pair? expr) (car expr) expr))))))
+    (else (compiler-error "lower" "unknown expression type"
+            `((tag . ,(if (pair? expr) (car expr) expr))
+              (module . ,*the-prog-name*)
+              (expr . ,expr)))))))
 
 
 ;; ===================================================================
@@ -986,8 +988,10 @@
                            (cdr stmt))))
 
     ;; Default: error on unknown statement type
-    (else (error "chp3-lower-stmt: unknown statement type"
-                 (if (pair? stmt) (car stmt) stmt))))))
+    (else (compiler-error "lower" "unknown statement type"
+            `((tag . ,(if (pair? stmt) (car stmt) stmt))
+              (module . ,*the-prog-name*)
+              (stmt . ,stmt)))))))
 
 ;; ===================================================================
 ;; Alpha-renaming for nested block scopes (#65)

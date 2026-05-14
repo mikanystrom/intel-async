@@ -44,12 +44,10 @@
                 (elab-error (string-append
                  "Semantic error: '" name
                  "' is an interface, not a value. "
-                 "Cannot use an interface parameter as a value."))
-                0)
+                 "Cannot use an interface parameter as a value.")))
                ((module-node? v)
                 (elab-error (string-append
-                 "Type error: '" name "' is a module, not a value."))
-                0)
+                 "Type error: '" name "' is a module, not a value.")))
                (else v))
               expr)))
 
