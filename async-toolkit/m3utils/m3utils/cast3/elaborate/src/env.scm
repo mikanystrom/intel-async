@@ -19,8 +19,8 @@
 ;;   - A generic template (s-expression)
 ;;
 ;; Import bindings follow M3 qualified-import discipline:
-;;   (import "Foo")         — binds "Foo" to the interface record
-;;   (from-import "Foo" "T") — binds "T" to Foo.T's value
+;;   (import Foo)            — binds Foo to the interface record
+;;   (from-import Foo T)     — binds T to Foo.T's value
 ;;
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
@@ -86,32 +86,35 @@
 ;; (env-bind! env name value) — add or replace a binding in the
 ;; innermost scope.  Does NOT propagate to parent.
 (define (env-bind! env name value)
-  (let ((existing (assoc name (env-bindings env))))
+  (let* ((key (if (string? name) (string->symbol name) name))
+         (existing (assoc key (env-bindings env))))
     (if existing
         ;; Replace in place
         (set-cdr! existing value)
         ;; Add new
         (env-set-bindings! env
-                           (cons (cons name value)
+                           (cons (cons key value)
                                  (env-bindings env))))))
 
 ;; (env-lookup env name) — look up a name, following the scope chain.
 ;; Returns the value, or #f if not found.
 (define (env-lookup env name)
   (if (not env) #f
-      (let ((found (assoc name (env-bindings env))))
+      (let* ((key (if (string? name) (string->symbol name) name))
+             (found (assoc key (env-bindings env))))
         (if found
             (cdr found)
-            (env-lookup (env-parent env) name)))))
+            (env-lookup (env-parent env) key)))))
 
 ;; (env-lookup-local env name) — look up only in the innermost scope.
 (define (env-lookup-local env name)
-  (let ((found (assoc name (env-bindings env))))
+  (let ((found (assoc (if (string? name) (string->symbol name) name)
+                      (env-bindings env))))
     (if found (cdr found) #f)))
 
 ;; (env-bound? env name) — is name bound anywhere in the chain?
 (define (env-bound? env name)
-  (not (eq? #f (env-lookup env name))))
+  (not (eq? #f (env-lookup env (if (string? name) (string->symbol name) name)))))
 
 ;; (env-names env) — list all names in the innermost scope.
 (define (env-names env)
@@ -132,9 +135,16 @@
 ;; values (types, constants, functions, process types).
 ;;
 ;; Representation: (interface-record Name ((name . value) ...))
+;; Name and binding keys are symbols.
 
 (define (make-interface-record name bindings)
-  `(interface-record ,name ,bindings))
+  (let ((sym-name (if (string? name) (string->symbol name) name))
+        (sym-bindings (map (lambda (b)
+                             (if (string? (car b))
+                                 (cons (string->symbol (car b)) (cdr b))
+                                 b))
+                           bindings)))
+    `(interface-record ,sym-name ,sym-bindings)))
 
 (define (interface-record? x)
   (and (pair? x) (eq? (car x) 'interface-record)))
@@ -144,7 +154,8 @@
 
 ;; Look up a name within an interface record.
 (define (interface-record-lookup ir name)
-  (let ((found (assoc name (interface-record-bindings ir))))
+  (let ((found (assoc (if (string? name) (string->symbol name) name)
+                      (interface-record-bindings ir))))
     (if found (cdr found) #f)))
 
 
@@ -157,14 +168,15 @@
 ;; to intf-name).  The interface-record must already exist in the
 ;; environment chain or be passed explicitly.
 ;;
-;; After import, qualified access "Foo.T" is resolved by looking
-;; up "Foo" in the imports, then looking up "T" in the interface
+;; After import, qualified access Foo.T is resolved by looking
+;; up Foo in the imports, then looking up T in the interface
 ;; record.
 
 (define (env-import! env intf-record . opt-local-name)
-  (let ((local-name (if (null? opt-local-name)
-                        (interface-record-name intf-record)
-                        (car opt-local-name))))
+  (let ((local-name (let ((n (if (null? opt-local-name)
+                                 (interface-record-name intf-record)
+                                 (car opt-local-name))))
+                      (if (string? n) (string->symbol n) n))))
     (env-set-imports! env
                       (cons (cons local-name intf-record)
                             (env-imports env)))))
@@ -181,10 +193,11 @@
 ;; Find the interface record for a given local import name.
 (define (env-lookup-import env local-name)
   (if (not env) #f
-      (let ((found (assoc local-name (env-imports env))))
+      (let* ((key (if (string? local-name) (string->symbol local-name) local-name))
+             (found (assoc key (env-imports env))))
         (if found
             (cdr found)
-            (env-lookup-import (env-parent env) local-name)))))
+            (env-lookup-import (env-parent env) key)))))
 
 
 ;; ===================================================================
@@ -196,19 +209,19 @@
 ;; unqualified.  This is "from Foo import T" or
 ;; "from Foo import T as MyT".
 (define (env-from-import! env intf-record orig-name . opt-local-name)
-  (let ((local-name (if (null? opt-local-name) orig-name (car opt-local-name)))
-        (value (interface-record-lookup intf-record orig-name)))
+  (let* ((orig-name (if (string? orig-name) (string->symbol orig-name) orig-name))
+         (local-name (if (null? opt-local-name) orig-name
+                         (let ((n (car opt-local-name)))
+                           (if (string? n) (string->symbol n) n))))
+         (value (interface-record-lookup intf-record orig-name)))
     (if value
         (env-bind! env local-name value)
-        ;; Name not exported by the interface — report error gracefully
-        ;; instead of crashing.  elab-error is not available here
-        ;; (env.scm loads before elab-typecheck.scm), so we display
-        ;; the error message directly and skip the binding.
         (begin
           (display (string-append
-                    "ERROR: Semantic error: name '" orig-name
+                    "ERROR: Semantic error: name '"
+                    (symbol->string orig-name)
                     "' not found in interface '"
-                    (interface-record-name intf-record) "'."))
+                    (symbol->string (interface-record-name intf-record)) "'."))
           (newline)))))
 
 
@@ -223,7 +236,7 @@
 ;; module exports an interface — the interface's names become
 ;; available unqualified in the module body.
 ;;
-;; intf-sexp is: (interface "Name" import ... decl ...)
+;; intf-sexp is: (interface Name import ... decl ...)
 ;; Each decl is one of: (type-def ...), (type-opaque ...), (const-def ...),
 ;; (func-def ...), (func-external ...), etc.
 
@@ -277,9 +290,9 @@
 ;; For value parameters (nat, int, bool), the actual is a constant
 ;; and is bound directly.
 ;;
-;; formals: list of (param-interface "Name") | (param-nat "Name") |
-;;          (param-int "Name") | (param-bool "Name") |
-;;          (param-function "Name" ...)
+;; formals: list of (param-interface Name) | (param-nat Name) |
+;;          (param-int Name) | (param-bool Name) |
+;;          (param-function Name ...)
 ;; actuals: list of corresponding values/interface-records
 
 (define (env-substitute env formals actuals)

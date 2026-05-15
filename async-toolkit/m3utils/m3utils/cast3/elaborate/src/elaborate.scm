@@ -764,7 +764,7 @@
                      (if (null? items) acc
                          (let ((item (car items)))
                            (if (and (pair? item) (eq? (sexp-tag item) 'reveal))
-                               (loop (cdr items) (cons (symbol->string (sexp-name (cadr item))) acc))
+                               (loop (cdr items) (cons (sexp-name (cadr item)) acc))
                                (loop (cdr items) acc)))))))
              (for-each
               (lambda (intf-name)
