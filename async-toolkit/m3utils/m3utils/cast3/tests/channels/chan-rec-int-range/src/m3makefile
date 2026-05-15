@@ -4,6 +4,8 @@ import("libm3")
 import("cit_util")
 import("cspsimlib")
 
+cast3_search_path(path_of(""))
+cast3_interface("ChanRecIntRangeTypes")
 cast3_process("ChanRecIntRangeSender")
 cast3_process("ChanRecIntRangeReceiver")
 cast3_topology("ChanRecIntRangeTest")

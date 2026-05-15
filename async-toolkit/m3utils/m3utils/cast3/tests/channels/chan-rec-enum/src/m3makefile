@@ -4,6 +4,8 @@ import("libm3")
 import("cit_util")
 import("cspsimlib")
 
+cast3_search_path(path_of(""))
+cast3_interface("ChanRecEnumTypes")
 cast3_process("ChanRecEnumSender")
 cast3_process("ChanRecEnumReceiver")
 cast3_topology("ChanRecEnumTest")
