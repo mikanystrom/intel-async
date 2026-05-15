@@ -263,6 +263,12 @@ the unexpected value, and the full context.  The fix is obvious.
 \item If a function receives input it does not expect, that is a
   bug in the caller.  Crashing is the correct behavior---it tells
   you exactly where the contract was violated.
+\item \textbf{Never use a legal value as a sentinel.}  If a width
+  is unknown, do NOT return 0 or 32---those are valid widths.
+  Return \fn{\#f}, or \fn{LAST(CARDINAL)}, or call \fn{error}.
+  A sentinel must be distinguishable from every legal value.
+  The value 0 means ``zero-width.''  The value 32 means
+  ``thirty-two bits.''  Neither means ``I don't know.''
 \end{itemize}
 
 %% ============================================================
