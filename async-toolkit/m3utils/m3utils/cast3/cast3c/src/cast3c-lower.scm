@@ -58,6 +58,65 @@
      (caddr ty-expr))
     (else #f)))
 
+;; Compute bit-width directly from a type expression (#124).
+;; Handles both cspc-format and raw CHP-3 type expressions.
+(define (lower-bitsize-of-type ty)
+  (cond
+    ((not (pair? ty)) #f)
+    ;; cspc format: (integer CONST? SIGNED? WIDTH INTERVAL)
+    ((eq? (car ty) 'integer)
+     (let ((w (cadddr ty))) (if (number? w) w #f)))
+    ;; cspc format: (boolean _)
+    ((eq? (car ty) 'boolean) 1)
+    ;; cspc format: (string _)
+    ((eq? (car ty) 'string) #f)
+    ;; bits[N] / sbits[N]
+    ((memq (car ty) '(bits-type sbits-type))
+     (let ((w (cadr ty))) (if (number? w) w #f)))
+    ;; bool
+    ((eq? (car ty) 'bool-type) 1)
+    ;; nil (sync-only)
+    ((eq? (car ty) 'nil-type) 0)
+    ;; nat[N] / int[N] sugar
+    ((memq (car ty) '(nat-sugar-type int-sugar-type))
+     (let ((w (cadr ty))) (if (number? w) w #f)))
+    ;; nat[lo..hi]
+    ((eq? (car ty) 'nat-type)
+     (let ((hi (caddr ty)))
+       (if (number? hi) (cast3c-ceiling-log2 (+ hi 1)) #f)))
+    ;; int[lo..hi]
+    ((eq? (car ty) 'int-type)
+     (let ((lo (cadr ty)) (hi (caddr ty)))
+       (if (and (number? lo) (number? hi))
+           (cast3c-signed-width lo hi) #f)))
+    ;; enum-type: ceil(log2(count))
+    ((eq? (car ty) 'enum-type)
+     (cast3c-ceiling-log2 (length (cdr ty))))
+    ;; record-type: sum of field bitsizes
+    ((eq? (car ty) 'record-type)
+     (let loop ((fs (cdr ty)) (total 0))
+       (cond ((null? fs) total)
+             ((and (pair? (car fs)) (eq? (caar fs) 'field))
+              (let ((fw (lower-bitsize-of-type (caddar fs))))
+                (if (number? fw) (loop (cdr fs) (+ total fw)) #f)))
+             (else (loop (cdr fs) total)))))
+    ;; array-type: (hi-lo+1) * elem_bitsize
+    ((eq? (car ty) 'array-type)
+     (let* ((bounds (array-type-bounds ty))
+            (lo (car bounds)) (hi (cadr bounds))
+            (ew (lower-bitsize-of-type (caddr bounds))))
+       (if (and (number? lo) (number? hi) (number? ew))
+           (* (+ 1 (- hi lo)) ew) #f)))
+    ;; named-type / id: resolve through symtab
+    ((memq (car ty) '(named-type id))
+     (let* ((name (cadr ty))
+            (w (lower-type-width name)))
+       (or w (let ((td (lower-type-def name)))
+               (if td (lower-bitsize-of-type td) #f)))))
+    ;; unbounded
+    ((memq (car ty) '(nat-unbounded int-unbounded)) #f)
+    (else #f)))
+
 ;; Width extraction for sized-integer types.
 (define (lower-type-width-of ty)
   (cond
@@ -439,11 +498,11 @@
     ((eq? (car expr) 'bitsize)
      (let ((tn (lower-resolve-type-name (cadr expr))))
        (or (and tn (lower-type-width tn))
-           (cast3c-type-bit-width (cadr expr)))))
+           (lower-bitsize-of-type (cadr expr)))))
     ((eq? (car expr) 'bytesize)
      (let* ((tn (lower-resolve-type-name (cadr expr)))
             (bits (or (and tn (lower-type-width tn))
-                      (cast3c-type-bit-width (cadr expr)))))
+                      (lower-bitsize-of-type (cadr expr)))))
        (if (number? bits) (quotient (+ bits 7) 8) bits)))
     ((eq? (car expr) 'first)  (lower-type-first (cadr expr)))
     ((eq? (car expr) 'last)   (lower-type-last (cadr expr)))
