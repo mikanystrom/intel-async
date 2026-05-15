@@ -22,25 +22,21 @@
          ((eq? tag 'member-access)
           (let* ((base (cadr texpr))
                  (intf-key (sexp-name base))
-                 (intf-name (symbol->string intf-key))
-                 (member (caddr texpr))
-                 (member-str (if (symbol? member) (symbol->string member) member)))
+                 (member (caddr texpr)))
             (let ((direct (env-lookup env intf-key)))
-              (if (not (or direct (env-lookup-import env intf-name)))
+              (if (not (or direct (env-lookup-import env intf-key)))
                   (elab-error (string-append
-                   "Semantic error: interface '" intf-name
+                   "Semantic error: interface '" (symbol->string intf-key)
                    "' not imported. Cannot access '"
-                   intf-name "." member-str "'."))))))
+                   (symbol->string intf-key) "." (symbol->string member) "'."))))))
          ((eq? tag 'qualified-type)
           (let* ((intf-name (sexp-name (cadr texpr)))
-                 (intf-str (if (symbol? intf-name) (symbol->string intf-name) intf-name))
-                 (member (sexp-name (caddr texpr)))
-                 (member-str (if (symbol? member) (symbol->string member) member)))
-            (if (not (env-lookup-import env intf-str))
+                 (member (sexp-name (caddr texpr))))
+            (if (not (env-lookup-import env intf-name))
                 (elab-error (string-append
-                 "Semantic error: interface '" intf-str
+                 "Semantic error: interface '" (symbol->string intf-name)
                  "' not imported. Cannot access '"
-                 intf-str "." member-str "'.")))))
+                 (symbol->string intf-name) "." (symbol->string member) "'.")))))
          ;; Recurse into compound types
          ((memq tag '(array-type channel-type set-type))
           (for-each (lambda (child)
@@ -181,23 +177,21 @@
         ((qualified-type)
          (let* ((intf-name (sexp-name (cadr texpr)))
                 (member (sexp-name (caddr texpr)))
-                (intf-str (if (symbol? intf-name) (symbol->string intf-name) intf-name))
-                (member-str (if (symbol? member) (symbol->string member) member))
-                (v (env-lookup-qualified env intf-str member-str)))
+                (v (env-lookup-qualified env intf-name member)))
            (cond
             ((not v)
              ;; Check whether the interface is imported at all
-             (let ((ir (env-lookup-import env intf-str)))
+             (let ((ir (env-lookup-import env intf-name)))
                (cond
                 ((not ir)
                  (elab-error (string-append
-                  "Semantic error: interface '" intf-str
-                  "' not imported. Cannot access '" intf-str "." member-str "'.")))
+                  "Semantic error: interface '" (symbol->string intf-name)
+                  "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'.")))
                 ((and (interface-record? ir)
-                      (not (interface-record-lookup ir member-str)))
+                      (not (interface-record-lookup ir member)))
                  (elab-error (string-append
-                  "Semantic error: '" member-str "' is not exported by interface '"
-                  intf-str "'.")))
+                  "Semantic error: '" (symbol->string member) "' is not exported by interface '"
+                  (symbol->string intf-name) "'.")))
                 (else texpr))))
             ((and (pair? v) (eq? (sexp-tag v) 'type-def))
              (resolve-type (get-def-body v) env))
@@ -210,7 +204,6 @@
         ((id)
          (let* ((raw-name (cadr texpr))
                 (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
-                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
                 (v (env-lookup env key)))
            (cond
             ((not v) texpr)
@@ -221,14 +214,14 @@
             ;; Module used as type — error
             ((and (pair? v) (eq? (sexp-tag v) 'module))
              (elab-error (string-append
-              "Type error: '" name "' is a module, not a type."))
+              "Type error: '" (symbol->string key) "' is a module, not a type."))
              texpr)
             ;; Interface-record bare (without .T) — error
             ((interface-record? v)
              (elab-error (string-append
-              "Type error: '" name
+              "Type error: '" (symbol->string key)
               "' is an interface, not a type. "
-              "Use '" name ".T' to refer to a type."))
+              "Use '" (symbol->string key) ".T' to refer to a type."))
              texpr)
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
@@ -239,16 +232,16 @@
         ((member-access)
          (let* ((base (cadr texpr))
                 (raw-member (caddr texpr))
-                (member (if (symbol? raw-member) (symbol->string raw-member) raw-member))
+                (member (if (string? raw-member) (string->symbol raw-member) raw-member))
                 (intf-key (sexp-name base))
-                (intf-name (symbol->string (sexp-name base))))
+                (intf-name (sexp-name base)))
            ;; Check if base names an enum type (not valid in type context)
            (let ((direct (env-lookup env intf-key)))
              (if (and direct (pair? direct) (eq? (car direct) 'type-def)
                       (pair? (caddr direct)) (eq? (car (caddr direct)) 'enum-type))
                  (begin
                    (elab-error (string-append
-                    "Type error: '" intf-name "." member
+                    "Type error: '" (symbol->string intf-name) "." (symbol->string member)
                     "' is an enum value, not a type."))
                    texpr)
                  ;; Not an enum — try qualified interface lookup
@@ -261,14 +254,14 @@
                        (cond
                         ((not ir)
                          (elab-error (string-append
-                          "Semantic error: interface '" intf-name
-                          "' not imported. Cannot access '" intf-name "." member "'."))
+                          "Semantic error: interface '" (symbol->string intf-name)
+                          "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'."))
                          texpr)
                         ((and (interface-record? ir)
                               (not (interface-record-lookup ir member)))
                          (elab-error (string-append
-                          "Semantic error: '" member "' is not exported by interface '"
-                          intf-name "'."))
+                          "Semantic error: '" (symbol->string member) "' is not exported by interface '"
+                          (symbol->string intf-name) "'."))
                          texpr)
                         (else texpr))))
                     ((and (pair? v) (eq? (sexp-tag v) 'type-def))
@@ -307,7 +300,7 @@
                          (for-each
                           (lambda (formal actual)
                             (let ((kind (car formal))
-                                  (name (symbol->string (cadr formal))))
+                                  (name (cadr formal)))
                               (case kind
                                 ((param-interface)
                                  (if (interface-record? actual)
@@ -315,8 +308,8 @@
                                      (let ((ir (env-lookup env (sexp-name actual))))
                                        (if (and ir (interface-record? ir))
                                            (env-import! subst-env ir name)
-                                           (env-bind! subst-env (string->symbol name) actual)))))
-                                (else (env-bind! subst-env (string->symbol name) actual)))))
+                                           (env-bind! subst-env name actual)))))
+                                (else (env-bind! subst-env name actual)))))
                           formals evaled-actuals)
                          ;; Resolve the generic body and look up the type
                          (let* ((body (cdddr generic))
@@ -400,7 +393,6 @@
         ((id)
          (let* ((raw-name (cadr expr))
                 (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
-                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
                 (v (env-lookup env key)))
            (cond
             ((not v) expr)
@@ -425,22 +417,20 @@
         ((qualified)
          (let* ((intf-name (sexp-name (cadr expr)))
                 (member (sexp-name (caddr expr)))
-                (intf-str (if (symbol? intf-name) (symbol->string intf-name) intf-name))
-                (member-str (if (symbol? member) (symbol->string member) member))
-                (v (env-lookup-qualified env intf-str member-str)))
+                (v (env-lookup-qualified env intf-name member)))
            (cond
             ((not v)
-             (let ((ir (env-lookup-import env intf-str)))
+             (let ((ir (env-lookup-import env intf-name)))
                (cond
                 ((not ir)
                  (elab-error (string-append
-                  "Semantic error: interface '" intf-str
-                  "' not imported. Cannot access '" intf-str "." member-str "'.")))
+                  "Semantic error: interface '" (symbol->string intf-name)
+                  "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'.")))
                 ((and (interface-record? ir)
-                      (not (interface-record-lookup ir member-str)))
+                      (not (interface-record-lookup ir member)))
                  (elab-error (string-append
-                  "Semantic error: '" member-str "' is not exported by interface '"
-                  intf-str "'.")))
+                  "Semantic error: '" (symbol->string member) "' is not exported by interface '"
+                  (symbol->string intf-name) "'.")))
                 (else expr))))
             ((number? v) v)
             ((boolean? v) v)
@@ -525,10 +515,9 @@
         ((const-def const)
          (let* ((raw-name (cadr expr))
                 (name (if (and (pair? raw-name) (eq? (sexp-tag raw-name) 'id))
-                          (let ((n (cadr raw-name)))
-                            (symbol->string n))
+                          (cadr raw-name)
                           raw-name))
-                (name-key (string->symbol name))
+                (name-key (if (symbol? name) name (string->symbol name)))
                 (val (eval-const (caddr expr) env)))
            (env-bind! env name-key `(const-def ,name ,val))
            `(const-def ,name ,val)))
@@ -547,12 +536,11 @@
            (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
                (let* ((raw-n (cadr lhs))
                       (nkey (if (symbol? raw-n) raw-n (string->symbol raw-n)))
-                      (n (if (symbol? raw-n) (symbol->string raw-n) raw-n))
                       (v (env-lookup env nkey)))
                  (if (and v (pair? v) (eq? (sexp-tag v) 'const-def))
                      (elab-error (string-append
                       "Semantic error: assignment to constant '"
-                      n "'."))))))
+                      (symbol->string nkey) "'."))))))
          `(,tag ,(resolve-expr (cadr expr) env)
                 ,(resolve-expr (caddr expr) env)))
 
@@ -701,8 +689,7 @@
 
         ;; Elab-par-loop: unroll to parallel
         ((elab-par-loop parallel-loop)
-         (let* ((var-name (symbol->string (sexp-name (cadr expr))))
-                (var-key  (sexp-name (cadr expr)))
+         (let* ((var-key  (sexp-name (cadr expr)))
                 (range-expr (caddr expr))
                 (body-exprs (cdddr expr))
                 (lo (eval-const (cadr range-expr) env))
@@ -721,7 +708,7 @@
                ;; Parallel replication requires constant bounds
                (elab-error (string-append
                 "Semantic error: parallel replication (, "
-                var-name " : N : ...) requires a compile-time constant bound, "
+                (symbol->string var-key) " : N : ...) requires a compile-time constant bound, "
                 "but the range is not constant.")))))
 
         ;; Binary ops — recurse on children, try constant folding
@@ -890,13 +877,6 @@
          ;; #13: check procedure arg count (with default parameter support)
          ;; Callee is now (id name) instead of a bare string
          (let* ((callee (cadr expr))
-                (proc-name (cond
-                            ((string? callee) callee)
-                            ((symbol? callee) (symbol->string callee))
-                            ((and (pair? callee) (eq? (sexp-tag callee) 'id))
-                             (let ((rn (cadr callee)))
-                               (if (symbol? rn) (symbol->string rn) rn)))
-                            (else #f)))
                 (proc-key (cond
                            ((symbol? callee) callee)
                            ((string? callee) (string->symbol callee))
@@ -920,7 +900,7 @@
                                    formals))))
                  (if (or (< n-actuals n-required) (> n-actuals n-formals))
                      (elab-error (string-append
-                      "Semantic error: procedure '" (or proc-name "<expr>")
+                      "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "<expr>")
                       "' expects "
                       (if (= n-required n-formals)
                           (number->string n-formals)
@@ -1096,8 +1076,7 @@
                                   (eq? (sexp-tag proc-type-expr) 'member-access)
                                   (pair? (cadr proc-type-expr))
                                   (eq? (sexp-tag (node-arg1 proc-type-expr)) 'id))
-                             (let ((n (get-id-name (node-arg1 proc-type-expr))))
-                               (symbol->string n)))
+                             (get-id-name (node-arg1 proc-type-expr)))
                             (else #f))))
                    (loop (cdr items)
                          (cons `(instance ,inst-name
@@ -1266,11 +1245,11 @@
                   ;; Recurse into seq/sequence children
                   (scan (append (cdr (car body)) (cdr body)) inner-acc))
                  ((memq (car (car body)) '(var-decl var-decl-init var-decl-infer))
-                  (scan (cdr body) (cons (symbol->string (sexp-name (cadr (car body)))) inner-acc)))
+                  (scan (cdr body) (cons (sexp-name (cadr (car body))) inner-acc)))
                  (else (scan (cdr body) inner-acc)))))
             ;; New format: var-decl directly in items list
             ((and (pair? item) (memq (car item) '(var-decl var-decl-init var-decl-infer)))
-             (loop (cdr rest) (cons (symbol->string (sexp-name (cadr item))) acc)))
+             (loop (cdr rest) (cons (sexp-name (cadr item)) acc)))
             ;; seq/sequence: recurse into children
             ((and (pair? item) (memq (car item) '(seq sequence)))
              (loop (cdr rest) (collect-chp-var-names (append (cdr item) acc))))
@@ -1284,12 +1263,12 @@
       (cond
         ((and (eq? (sexp-tag body) 'id)
               (let ((rn (cadr body)))
-                (member (if (symbol? rn) (symbol->string rn) rn) var-names)))
+                (memq (if (symbol? rn) rn (string->symbol rn)) var-names)))
          (let ((rn (cadr body)))
            (elab-error (string-append
             "Semantic error: task/procedure '" decl-name
             "' references runtime variable '"
-            (if (symbol? rn) (symbol->string rn) rn)
+            (symbol->string (if (symbol? rn) rn (string->symbol rn)))
             "'. Tasks and procedures declared at the top of a chp{} "
             "body cannot access variables declared below them."))))
         (else
@@ -1321,10 +1300,10 @@
                         (lambda (item)
                           (if (and (pair? item)
                                    (memq (car item) '(chp-task-def chp-proc-def)))
-                              (let ((name (let ((n (cadr item)))
-                                            (if (symbol? n) (symbol->string n) n)))
+                              (let ((name (cadr item))
                                     (body (car (cddddr item))))
-                                (check-no-var-refs! name body var-names))))
+                                (check-no-var-refs! (if (symbol? name) (symbol->string name) name)
+                                                    body var-names))))
                         resolved)))
                   `(chp ,@resolved)))
                ((subcells)
@@ -1441,10 +1420,9 @@
          ;; New format: (const (id name) value) — extract name from (id ...)
          (let* ((raw-name (cadr decl))
                 (name (if (and (pair? raw-name) (eq? (sexp-tag raw-name) 'id))
-                          (let ((n (cadr raw-name)))
-                            (symbol->string n))
+                          (cadr raw-name)
                           raw-name))
-                (name-key (string->symbol name))
+                (name-key (if (symbol? name) name (string->symbol name)))
                 (val (eval-const (caddr decl) env)))
            (env-bind! env name-key `(const-def ,name ,val))
            `(const-def ,name ,val)))
@@ -1479,12 +1457,15 @@
 
 ;; Try to resolve an import name: if not in env, try file resolution
 (define (resolve-import-name! name global-env)
-  (let ((name (if (string? name) name (symbol->string (sexp-name name)))))
-    (if (not (env-lookup global-env (string->symbol name)))
-        (if (member name *elab-loading-files*)
+  (let* ((name-sym (if (symbol? name) name
+                       (if (string? name) (string->symbol name)
+                           (sexp-name name))))
+         (name-str (symbol->string name-sym)))
+    (if (not (env-lookup global-env name-sym))
+        (if (member name-str *elab-loading-files*)
             (elab-error (string-append
-             "Semantic error: circular import dependency involving '" name "'."))
-            (resolve-file-import! name global-env)))))
+             "Semantic error: circular import dependency involving '" name-str "'."))
+            (resolve-file-import! name-str global-env)))))
 
 ;; ===================================================================
 ;; Multi-name from-import helper
@@ -1504,7 +1485,7 @@
       ((string? name-spec)
        (env-from-import! env ir name-spec))
       ((symbol? name-spec)
-       (env-from-import! env ir (symbol->string name-spec)))
+       (env-from-import! env ir name-spec))
       ((and (pair? name-spec) (eq? (sexp-tag name-spec) 'as))
        (env-from-import! env ir (sexp-name (cadr name-spec)) (sexp-name (caddr name-spec))))
       (else
