@@ -422,13 +422,10 @@
                            #f))
             (enum-val (if base-name (lower-enum-lookup base-name field-key) #f)))
        (if enum-val enum-val
-           (let* ((iface-entry (if base-name
-                                   (assoc base-name *cast3c-iface-constants*) #f))
-                  (const-val (or (if iface-entry
-                                    (let ((cv (assoc field-key (cdr iface-entry))))
-                                      (if cv (cdr cv) #f)) #f)
-                                 (let ((cv (assoc field-key *cast3c-constants*)))
-                                   (if cv (cdr cv) #f)))))
+           (let* ((const-val (or (if base-name
+                                     (symtab-qualified-const-value base-name field-key 0)
+                                     #f)
+                                 (symtab-const-value-strict field-key 0))))
              (if const-val
                  (if (number? const-val) const-val (lower const-val))
                  (list 'member-access (lower base-raw) field-sym))))))
@@ -628,9 +625,9 @@
              (if (and (pair? set-expr) (eq? (car set-expr) 'id))
                  (let ((name (let ((n (cadr set-expr)))
                                n)))
-                   (or (let ((c (assoc name *cast3c-constants*)))
-                         (if (and c (pair? (cdr c)) (eq? (car (cdr c)) 'set-literal))
-                             (cdr c) #f))
+                   (or (let ((c (symtab-const-value-strict name 0)))
+                         (if (and c (pair? c) (eq? (car c) 'set-literal))
+                             c #f))
                        (let ((td (lower-type-def name)))
                          (if (and td (pair? td) (eq? (car td) 'set-literal))
                              td #f))

@@ -1475,19 +1475,12 @@
   (if (not (and (pair? design) (eq? (sexp-tag design) 'flat-design)))
       (error "cast3c-compile-design!: expected (flat-design ...)"))
 
-  ;; Step 0: Register constants FIRST, substitute them in the design,
+  ;; Step 0: Register special constants, substitute them in the design,
   ;; THEN register functions.  This ensures func-def bodies have
   ;; constants resolved (e.g. MASK32 → 4294967295) before they go
-  ;; into the persisted func table.  Without this ordering, the
-  ;; inlined function bodies retain (ident "MASK32") references that
-  ;; the per-process compilation can't resolve (the per-process
-  ;; wrapper has no const-defs).
-  (set! *cast3c-constants* '())
-  (set! *cast3c-iface-constants* '())
+  ;; into the persisted func table.  All const-defs are in the symtab.
   (cast3c-register-constants! design)
-  (let ((design (if (null? *cast3c-constants*)
-                    design
-                    (cast3c-substitute-constants design))))
+  (let ((design (cast3c-substitute-constants design)))
     (cast3c-register-procs! design)
     ;; Check: does the design have subcells or a topology node (multi-process)?
     ;; If neither, fall through to single-process compilation.

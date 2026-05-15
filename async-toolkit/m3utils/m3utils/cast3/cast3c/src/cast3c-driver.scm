@@ -199,8 +199,8 @@
      (let* ((name (if (string? (cadr expr))
                       (string->symbol (cadr expr))
                       (cadr expr)))
-            (c (assoc name *cast3c-constants*)))
-       (if (and c (number? (cdr c))) (cdr c)
+            (c (symtab-const-value-strict name 0)))
+       (if (and c (number? c)) c
            ;; Fallback: look up type width in symtab
            (let ((w (symtab-type-width name 0)))
              (if w w #f)))))
@@ -441,37 +441,17 @@
 ;; Constant substitution
 ;; ===================================================================
 ;;
-;; STATUS ASSESSMENT (April 16, 2026):
+;; The const-def substitution pass is STILL NEEDED.  cspc's fold-constants
+;; operates on the compiled internal representation, not the raw S-expression.
+;; This pass converts (id X) → bare number N BEFORE the cspc pipeline starts.
 ;;
-;; The const-def substitution path IS STILL NEEDED.  After the MIPS
-;; enum refactor (commit e3db73dda), 5 MIPS scalar constants remain
-;; (REG_MASK, MASK32, SIGN32, EXC_VECTOR, HALT_SENTINEL) with 42
-;; body references in mips-seq.sexp.  Without this pass, cspc would
-;; see (id MASK32) as an undefined variable defaulting to 0,
-;; breaking all MIPS computation.
-;;
-;; Additionally, 96 FP design constants (BIAS, MAXEXP, MANT_MASK,
-;; etc.) and 18 cast3c test constants would be affected if those
-;; designs are compiled through cast3c.
-;;
-;; cspc's fold-constants pass does NOT replace this: it operates on
-;; the already-compiled internal representation, not on the raw
-;; S-expression input.  The cast3c substitution happens BEFORE the
-;; cspc pipeline starts, converting (id X) → bare number N.
-;;
-;; The companion enum-ref substitution pass handles enum member
-;; references (e.g., OP_SPECIAL → 0) and coexists with this pass.
-
-;; Extract const-def nodes from a sexp tree
-(define *cast3c-constants* '())
-
-;; Interface-qualified constants: alist of ("IntfName" . (("member" . value) ...))
-;; Populated by cast3c-register-constants! from (interface "Name" (const-def ...)).
-(define *cast3c-iface-constants* '())
+;; Constants are extracted from the sexp and stored in the symtab (frame 0)
+;; via symtab-set!.  Interface-qualified constants are stored in the
+;; interface's own frame.  The substitution reads them via
+;; symtab-const-value-strict and symtab-qualified-const-value.
 
 (define (cast3c-extract-const-value sexp)
   ;; Get the numeric value from a const-def value sexp.
-  ;; Handles both old format (int-lit N) and new format (bare numbers/booleans).
   (cond
     ((number? sexp) sexp)
     ((boolean? sexp) sexp)
@@ -485,50 +465,12 @@
      (let* ((raw-name (cadr sexp))
             (name (cond
                     ((and (pair? raw-name) (eq? (car raw-name) 'id))
-                     (let ((n (cadr raw-name)))
-                       n))
+                     (cadr raw-name))
                     ((string? raw-name) (string->symbol raw-name))
                     ((symbol? raw-name) raw-name)
                     (else raw-name))))
        (list (cons name (cast3c-extract-const-value (caddr sexp))))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
-
-;; Extract interface-level constants: for each (interface "Name" ...)
-;; collect its const-def children into the qualified lookup table.
-;; Handles computed constants (HALF = BYTE * 2) by iteratively
-;; substituting earlier consts from the same interface scope.
-(define (cast3c-extract-iface-constants sexp)
-  (cond
-    ((not (pair? sexp)) '())
-    ((eq? (car sexp) 'interface)
-     (let* ((name (let ((n (cadr sexp)))
-                    n))
-            (body (cddr sexp))
-            (consts (filter (lambda (item)
-                              (and (pair? item) (memq (car item) '(const-def const))))
-                            body))
-            ;; Build alist iteratively: each const can reference
-            ;; earlier ones from the same interface.
-            (alist (let loop ((remaining consts) (acc '()))
-                     (if (null? remaining)
-                         (reverse acc)
-                         (let* ((cd (car remaining))
-                                (raw-cname (cadr cd))
-                                (cname (if (and (pair? raw-cname) (eq? (car raw-cname) 'id))
-                                           (let ((n (cadr raw-cname)))
-                                             n)
-                                           (if (string? raw-cname)
-                                               (string->symbol raw-cname)
-                                               raw-cname)))
-                                (raw-val (caddr cd))
-                                ;; Substitute earlier consts into this value
-                                (subst-val (cast3c-fold-iface-const raw-val acc))
-                                (val (cast3c-extract-const-value subst-val)))
-                           (loop (cdr remaining)
-                                 (cons (cons cname val) acc)))))))
-       (if (null? alist) '()
-           (list (cons name alist)))))
-    (else (apply append (map cast3c-extract-iface-constants (cdr sexp))))))
 
 ;; Substitute known constants (from an alist of name→value) into an
 ;; expression sexp.  Also folds simple arithmetic if both sides are
@@ -537,15 +479,11 @@
   (cond
     ((number? expr) expr)
     ((not (pair? expr)) expr)
-    ;; (id sym) → value if sym is in scope
     ((and (eq? (car expr) 'id) (cadr expr))
-     (let ((hit (assoc (let ((n (cadr expr)))
-                         n) scope)))
+     (let ((hit (assoc (cadr expr) scope)))
        (if (and hit (number? (cdr hit)))
            (cdr hit)
            expr)))
-    ;; Arithmetic: fold if both sides are literal after recursion
-    ;; Handle both old (add, sub...) and new (+, -...) operators
     ((memq (car expr) '(add sub mul div mod exp lshift rshift + - * / % ** << >>))
      (let ((a (cast3c-fold-iface-const (cadr expr) scope))
            (b (cast3c-fold-iface-const (caddr expr) scope)))
@@ -562,118 +500,145 @@
                ((lshift <<) (* av (expt 2 bv)))
                ((rshift >>) (quotient av (expt 2 bv))))
              (list (car expr) a b)))))
-    ;; Recurse
     (else (map (lambda (x) (cast3c-fold-iface-const x scope)) expr))))
 
-(define (cast3c-register-constants! sexp)
-  (let ((consts (cast3c-extract-const-defs sexp))
-        (iface-consts (cast3c-extract-iface-constants sexp)))
-    (set! *cast3c-constants* (append consts *cast3c-constants*))
-    (set! *cast3c-iface-constants*
-          (append iface-consts *cast3c-iface-constants*))
-    ;; Also extract set-literal const-defs from parsed import files.
-    ;; These don't appear in the flat design because the elaborator
-    ;; doesn't include interface-level set constants in the flat output.
-    (if (and *elaborator-loaded*
-             (not (null? (*elab-parsed-files* 'keys))))
-        (for-each
-         (lambda (key)
-           (let ((fsexp (*elab-parsed-files* 'retrieve key)))
-             (if (and (pair? fsexp) (not (eq? fsexp '*hash-table-search-failed*)))
-                 (let walk ((items (cdr fsexp)))
-                   (if (pair? items)
-                       (let ((item (car items)))
-                         (if (and (pair? item)
-                                  (or (eq? (car item) 'interface)
-                                      (eq? (car item) 'module)))
-                             (for-each
-                              (lambda (decl)
-                                (if (and (pair? decl) (memq (car decl) '(const-def const)))
-                                    (let* ((raw-n (cadr decl))
-                                           (dn (cond
-                                                 ((and (pair? raw-n) (eq? (car raw-n) 'id))
-                                                  (let ((n (cadr raw-n)))
-                                                    n))
-                                                 ((string? raw-n) (string->symbol raw-n))
-                                                 ((symbol? raw-n) raw-n)
-                                                 (else raw-n))))
-                                      (if (and (symbol? dn)
-                                               (pair? (caddr decl))
-                                               (eq? (car (caddr decl)) 'set-literal))
-                                          (if (not (assoc dn *cast3c-constants*))
-                                              (set! *cast3c-constants*
-                                                    (cons (cons dn (caddr decl))
-                                                          *cast3c-constants*)))))))
-                              (cddr item)))
-                         (walk (cdr items))))))))
-         (*elab-parsed-files* 'keys)))
-    ;; Resolve generic parameter bindings.  When a generic like
-    ;; ArithOps(N : nat) is instantiated as ArithOps(32), the parameter
-    ;; N must be in the constants table so that MASK = 2**N - 1 can be
-    ;; evaluated.  Scan the constants table for unresolved references:
-    ;; if a constant depends on (id X) and "X" is not registered
-    ;; but a constant with the same value pattern exists, bind it.
-    ;; Specifically: if "wordsize" is defined and "N" is not, bind
-    ;; N = wordsize (common generic parameter pattern).
-    (let ((ws (assoc 'wordsize *cast3c-constants*)))
-      (if (and ws (number? (cdr ws))
-               (not (assoc 'N *cast3c-constants*)))
-          (set! *cast3c-constants*
-                (cons (cons 'N (cdr ws)) *cast3c-constants*))))
-    ;; Post-process: evaluate computed constants (e.g., jimmsize = wordsize - 6).
-    ;; Iteratively resolve until no more changes.
-    (let resolve-loop ((changed #t) (iters 0))
-      (if (and changed (< iters 10))
-          (let ((any-changed #f))
-            (set! *cast3c-constants*
-              (map (lambda (entry)
-                     (if (and (pair? (cdr entry)) (not (number? (cdr entry)))
-                              (not (eq? (car (cdr entry)) 'set-literal)))
-                         (let ((ev (cast3c-eval-const-expr (cdr entry))))
-                           (if (and (number? ev) (not (equal? ev (cdr entry))))
-                               (begin (set! any-changed #t)
-                                      (cons (car entry) ev))
-                               entry))
-                         entry))
-                   *cast3c-constants*))
-            (resolve-loop any-changed (+ iters 1)))))
-    (if (not (null? consts))
-        (begin
-          (display (string-append "cast3c: registered "
-                                  (number->string (length consts))
-                                  " constant(s)"))
-          (newline)
-          ))
-    (if (not (null? iface-consts))
-        (begin
-          (display (string-append "cast3c: registered "
-                                  (number->string (length iface-consts))
-                                  " interface constant scope(s)"))
-          (newline)))))
+;; Extract interface-level constants and store them in the symtab.
+;; For each (interface "Name" ...), collect const-def children,
+;; resolve computed values iteratively, and store via symtab-set!
+;; in the interface's own scope frame.
+(define (cast3c-register-iface-constants! sexp)
+  (cond
+    ((not (pair? sexp)) #f)
+    ((eq? (car sexp) 'interface)
+     (let* ((name (cadr sexp))
+            (body (cddr sexp))
+            (consts (filter (lambda (item)
+                              (and (pair? item) (memq (car item) '(const-def const))))
+                            body))
+            ;; Build alist iteratively: each const can reference earlier ones.
+            (alist (let loop ((remaining consts) (acc '()))
+                     (if (null? remaining)
+                         (reverse acc)
+                         (let* ((cd (car remaining))
+                                (raw-cname (cadr cd))
+                                (cname (if (and (pair? raw-cname) (eq? (car raw-cname) 'id))
+                                           (cadr raw-cname)
+                                           (if (string? raw-cname)
+                                               (string->symbol raw-cname)
+                                               raw-cname)))
+                                (raw-val (caddr cd))
+                                (subst-val (cast3c-fold-iface-const raw-val acc))
+                                (val (cast3c-extract-const-value subst-val)))
+                           (loop (cdr remaining)
+                                 (cons (cons cname val) acc))))))
+            ;; Find the interface's scope frame in the symtab
+            (frame-id (symtab-scope-for name)))
+       (if (and frame-id (not (null? alist)))
+           (for-each (lambda (entry)
+                       (symtab-set! (car entry) frame-id 'const-def (cdr entry)))
+                     alist))
+       (if (not (null? alist))
+           (length alist)
+           0)))
+    (else (let ((n 0))
+            (for-each (lambda (child)
+                        (let ((r (cast3c-register-iface-constants! child)))
+                          (if (number? r) (set! n (+ n r)))))
+                      (cdr sexp))
+            n))))
 
-;; Convert (bool-lit #t) → 1, (bool-lit #f) → 0 throughout an S-expression.
-;; Prevents Scheme booleans from leaking into cspc, where fold-constants
-;; treats #f as boolean and produces (if #f ...) forms from (& #f MASK).
-;; cast3c-convert-bool-lits: DELETED.
-;; Booleans are booleans.  The pipeline and codegen handle #t/#f natively.
-;; (bool-lit #t/#f) nodes are converted to #t/#f by the adapter.
+;; Extract const-def nodes from sexp, store in symtab frame 0,
+;; resolve computed constants, and handle special cases.
+(define (cast3c-register-constants! sexp)
+  (let ((consts (cast3c-extract-const-defs sexp)))
+    ;; Store flat constants in symtab frame 0
+    (for-each (lambda (entry)
+                (symtab-set! (car entry) 0 'const-def (cdr entry)))
+              consts)
+    ;; Store interface constants in their respective scope frames
+    (let ((n-iface (cast3c-register-iface-constants! sexp)))
+      ;; Extract set-literal const-defs from parsed import files.
+      (if (and *elaborator-loaded*
+               (not (null? (*elab-parsed-files* 'keys))))
+          (for-each
+           (lambda (key)
+             (let ((fsexp (*elab-parsed-files* 'retrieve key)))
+               (if (and (pair? fsexp) (not (eq? fsexp '*hash-table-search-failed*)))
+                   (let walk ((items (cdr fsexp)))
+                     (if (pair? items)
+                         (let ((item (car items)))
+                           (if (and (pair? item)
+                                    (or (eq? (car item) 'interface)
+                                        (eq? (car item) 'module)))
+                               (for-each
+                                (lambda (decl)
+                                  (if (and (pair? decl) (memq (car decl) '(const-def const)))
+                                      (let* ((raw-n (cadr decl))
+                                             (dn (cond
+                                                   ((and (pair? raw-n) (eq? (car raw-n) 'id))
+                                                    (cadr raw-n))
+                                                   ((string? raw-n) (string->symbol raw-n))
+                                                   ((symbol? raw-n) raw-n)
+                                                   (else raw-n))))
+                                        (if (and (symbol? dn)
+                                                 (pair? (caddr decl))
+                                                 (eq? (car (caddr decl)) 'set-literal)
+                                                 (not (symtab-const-value dn 0)))
+                                            (symtab-set! dn 0 'const-def (caddr decl))))))
+                                (cddr item)))
+                           (walk (cdr items))))))))
+           (*elab-parsed-files* 'keys)))
+      ;; N = wordsize alias for generic parameter resolution
+      (let ((ws (symtab-const-value 'wordsize 0)))
+        (if (and ws (number? ws)
+                 (not (symtab-const-value 'N 0)))
+            (symtab-set! 'N 0 'const-def ws)))
+      ;; Post-process: evaluate computed constants iteratively.
+      ;; Walk frame 0's const-def bindings, resolve non-numeric values.
+      (let resolve-loop ((changed #t) (iters 0))
+        (if (and changed (< iters 10))
+            (let ((any-changed #f))
+              (if *symtab-frames*
+                  (let ((frame (vector-ref *symtab-frames* 0)))
+                    (if frame
+                        (for-each
+                         (lambda (binding)
+                           (if (and (pair? binding) (eq? (cadr binding) 'const-def))
+                               (let ((val (caddr binding)))
+                                 (if (and (pair? val) (not (number? val))
+                                          (not (eq? (car val) 'set-literal)))
+                                     (let ((ev (cast3c-eval-const-expr val)))
+                                       (if (and (number? ev) (not (equal? ev val)))
+                                           (begin (set! any-changed #t)
+                                                  (set-car! (cddr binding) ev))))))))
+                         (frame-bindings frame)))))
+              (resolve-loop any-changed (+ iters 1)))))
+      (if (not (null? consts))
+          (begin
+            (display (string-append "cast3c: registered "
+                                    (number->string (length consts))
+                                    " constant(s)"))
+            (newline)))
+      (if (and (number? n-iface) (> n-iface 0))
+          (begin
+            (display (string-append "cast3c: registered "
+                                    (number->string n-iface)
+                                    " interface constant(s)"))
+            (newline))))))
 
 ;; Substitute (id sym) with constant value where sym is a known constant.
 ;; Also resolve (member-access (id Intf) field) for interface-qualified
 ;; constants: `Width.W` → bare number.
+;; Reads all constants from the symtab (populated by elaboration).
 (define (cast3c-substitute-constants sexp)
   (cond
     ((not (pair? sexp)) sexp)
     ;; (id sym) where sym is a constant → bare number
     ((and (eq? (car sexp) 'id)
-          (cadr sexp)
-          (let ((k (let ((n (cadr sexp)))
-                     n)))
-            (assoc k *cast3c-constants*)))
-     (let* ((k (let ((n (cadr sexp)))
-                 n))
-            (val (cdr (assoc k *cast3c-constants*))))
-       (if (number? val)
+          (cadr sexp))
+     (let* ((k (cadr sexp))
+            (val (symtab-const-value-strict k 0)))
+       (if (and val (number? val))
            val
            sexp)))
     ;; (member-access (id Intf) field) — qualified constant
@@ -682,16 +647,12 @@
           (eq? (car (cadr sexp)) 'id)
           (cadr (cadr sexp))
           (caddr sexp))
-     (let* ((intf-name (let ((n (cadr (cadr sexp))))
-                         n))
+     (let* ((intf-name (cadr (cadr sexp)))
             (member    (let ((m (caddr sexp)))
                          (if (string? m) (string->symbol m) m)))
-            (intf-entry (assoc intf-name *cast3c-iface-constants*)))
-       (if intf-entry
-           (let ((member-entry (assoc member (cdr intf-entry))))
-             (if (and member-entry (number? (cdr member-entry)))
-                 (cdr member-entry)
-                 (map cast3c-substitute-constants sexp)))
+            (val (symtab-qualified-const-value intf-name member 0)))
+       (if (and val (number? val))
+           val
            (map cast3c-substitute-constants sexp))))
     ;; Recurse
     (else (map cast3c-substitute-constants sexp))))
@@ -1406,11 +1367,9 @@
   ;; *the-func-tbl* for inlining by cspc's inline.scm.
   (let ((sexp sexp))
 
-  ;; Step 0a: Register constants (const-def) and substitute references.
+  ;; Step 0a: Register constants into the symtab and substitute references.
   (cast3c-register-constants! sexp)
-  (let ((sexp (if (null? *cast3c-constants*)
-                  sexp
-                  (cast3c-substitute-constants sexp))))
+  (let ((sexp (cast3c-substitute-constants sexp)))
   ;; Step 0a2: Register procedure skeletons in proc-tbl.
   ;; Task/function inlining is handled by cspc's inline.scm.
   (cast3c-register-procs! sexp)
@@ -2002,8 +1961,8 @@
                        (else (loop (cdr rest))))))
          ;; Include ALL interfaces (not just the matching one) so
          ;; that qualified constant references like `Width.W` can be
-         ;; resolved by cast3c-register-constants! even when they
-         ;; come from a DIFFERENT interface in the same file.
+         ;; resolved via the symtab even when they come from a
+         ;; DIFFERENT interface in the same file.
          (all-ifaces (filter
                       (lambda (d)
                         (and (pair? d) (eq? (car d) 'interface)))

@@ -86,6 +86,33 @@
                       ;; MipsSeq which inlines MipsExecute's procedures).
                       (symtab-lookup-all-frames name))))))))
 
+;; Strict parent-chain lookup: does NOT fall back to all-frames search.
+;; Use when you only want constants visible from the given scope's
+;; lexical chain (e.g., constant substitution, where matching a
+;; same-named binding from an unrelated scope would be wrong).
+(define (symtab-lookup-strict name scope-id)
+  (if (or (not scope-id) (not *symtab-frames*)) #f
+      (let ((frame (vector-ref *symtab-frames* scope-id)))
+        (if (not frame) #f
+            (let* ((str-name (cond ((string? name) name)
+                                    ((symbol? name) (symbol->string name))
+                                    (else #f)))
+                   (sym-name (cond ((symbol? name) name)
+                                    ((string? name) (string->symbol name))
+                                    (else #f)))
+                   (found (or (assoc name (frame-bindings frame))
+                              (if str-name (assoc str-name (frame-bindings frame)) #f)
+                              (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
+              (if found found
+                  (if (frame-parent-id frame)
+                      (symtab-lookup-strict name (frame-parent-id frame))
+                      #f)))))))
+
+;; Const value via strict lookup (parent chain only, no all-frames fallback).
+(define (symtab-const-value-strict name scope-id)
+  (let ((e (symtab-lookup-strict name scope-id)))
+    (and e (eq? (cadr e) 'const-def) (caddr e))))
+
 ;; Brute-force search through every frame in the symtab.
 ;; Used when the parent-chain walk fails (cross-module inlining).
 (define (symtab-lookup-all-frames name)
@@ -275,7 +302,42 @@
                                       (bloop (cdr bs))))
                                 (bloop (cdr bs)))))))))))))
 
-;; --- Mutation ---
+;; --- General mutation ---
+
+;; Set a binding in a specific frame.
+;; If a binding for NAME exists in scope-id's frame, replace it with
+;; (NAME key value).  If not, create a new binding at that frame.
+;; Does NOT walk the parent chain — writes to the specified frame only.
+(define (symtab-set! name scope-id key value)
+  (if (or (not *symtab-frames*) (not scope-id)) #f
+      (let ((frame (vector-ref *symtab-frames* scope-id)))
+        (if (not frame) #f
+            (let* ((str-name (cond ((string? name) name)
+                                    ((symbol? name) (symbol->string name))
+                                    (else #f)))
+                   (sym-name (cond ((symbol? name) name)
+                                    ((string? name) (string->symbol name))
+                                    (else #f)))
+                   (bindings (frame-bindings frame))
+                   (found (or (assoc name bindings)
+                              (if str-name (assoc str-name bindings) #f)
+                              (if sym-name (assoc sym-name bindings) #f))))
+              (if found
+                  ;; Replace binding in-place
+                  (begin (set-cdr! found (list key value)) found)
+                  ;; Add new binding to front of frame's binding list
+                  (let ((new-binding (list name key value)))
+                    (set-cdr! (cddr frame)
+                              (cons new-binding (cdddr frame)))
+                    new-binding)))))))
+
+;; Look up a qualified constant: Intf.Member where Intf is an import.
+;; Returns the constant value or #f.
+(define (symtab-qualified-const-value intf-name member-name scope-id)
+  (let ((e (symtab-lookup-qualified intf-name member-name scope-id)))
+    (and e (eq? (cadr e) 'const-def) (caddr e))))
+
+;; --- Type mutation ---
 
 ;; Set the cspc slot of a type-def binding.
 ;; Finds the binding in the frame where it's defined and replaces
