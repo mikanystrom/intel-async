@@ -89,17 +89,20 @@
          (fields (filter (lambda (f)
                            (and (pair? f) (eq? (car f) 'field)))
                          fields-sexp))
-         (layout (cast3c-compute-layout fields))
+         ;; CHP-3: records are M3 RECORDs, not packed bitfields.
+         ;; Entry: (field-name cspc-type).
+         (layout (map (lambda (f)
+                        (list (cadr f) (convert-type-to-csp (caddr f))))
+                      fields))
          (entry (cons name layout)))
     (set! *cast3c-record-types*
           (cons entry
                 (filter (lambda (e) (not (eq? (car e) name)))
                         *cast3c-record-types*)))
-    (let ((total (cast3c-record-total-width name)))
-      (display (string-append "cast3c-records: registered record '"
-                              (symbol->string name) "' (" (number->string (length layout))
-                              " fields, " (number->string total) " bits)"))
-      (newline))
+    (display (string-append "cast3c-records: registered record '"
+                            (symbol->string name) "' ("
+                            (number->string (length layout)) " fields)"))
+    (newline)
     entry))
 
 ;; Extract an explicit bit position from a field sexp if present.
@@ -704,10 +707,7 @@
                               (list 'field (cadr f) (convert-type-to-csp (caddr f)))
                               f))
                         (cdr ty))))
-              (cast3c-register-type-def! name (cons 'record-type lowered-fields)))
-            ;; Also register the total width for cross-references
-            (cast3c-register-type-width! name
-              (cast3c-record-total-width name)))
+              (cast3c-register-type-def! name (cons 'record-type lowered-fields))))
 
            ;; Plain enum type (no represents): ordinal encoding
            ((and (pair? ty) (eq? (car ty) 'enum-type))

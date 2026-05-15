@@ -151,12 +151,7 @@
               (cspc-fields
                (map (lambda (f)
                       (let* ((fname (car f))
-                             ;; Layout now includes cspc type as 4th element
-                             (ftype (if (> (length f) 3) (cadddr f)
-                                       (list 'integer #f #f (caddr f) '()))))
-                        ;; cspc decl1 format: (decl1 (id name) type dir init)
-                        ;; dir=none, init=() (empty list = no initializer)
-                        ;; get-decl1-init uses caddddr which needs 5 elements
+                             (ftype (cadr f)))
                         (list 'decl1
                               (list 'id (if (string? fname) (string->symbol fname) fname))
                               ftype
@@ -1644,8 +1639,7 @@
                               (cons sym-name
                                     (map (lambda (f)
                                            (let* ((fname (car f))
-                                                  (ftype (if (> (length f) 3) (cadddr f)
-                                                            (list 'integer #f #f (caddr f) '()))))
+                                                  (ftype (cadr f)))
                                              (list 'decl1
                                                    (list 'id (if (string? fname)
                                                                  (string->symbol fname) fname))
