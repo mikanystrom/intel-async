@@ -1,0 +1,20 @@
+(* Receive a record with an unbounded nat field from a channel *)
+interface ChanRecUnbReceiver;
+  import ChanRecUnbTypes;
+  type T <: process (-In : port ChanRecUnbTypes.tagged);
+end ChanRecUnbReceiver.
+
+module ChanRecUnbReceiver;
+  import ChanRecUnbTypes;
+  reveal T = process
+    chp {
+      var r : ChanRecUnbTypes.tagged;
+      begin
+        In ? r;
+        print(r.tag);
+        print(r.value)
+      end
+    }
+  end;
+begin
+end ChanRecUnbReceiver.
