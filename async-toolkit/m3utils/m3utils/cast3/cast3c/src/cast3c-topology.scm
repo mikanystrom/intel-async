@@ -1433,6 +1433,26 @@
 ;; 4. Write the top-level M3 module to disk
 ;; ===================================================================
 
+;; Convert a cspc channel type to .imports entries.
+;; Returns a list of (Kind . value) pairs for m3-make-intf.
+(define (cspc-type-to-imports ctype)
+  (cond
+    ((not (pair? ctype)) '())
+    ((eq? (car ctype) 'boolean)
+     (list (cons 'BoolChan 1)))
+    ((eq? (car ctype) 'structure)
+     (list (cons 'RecordChan (caddr ctype))))
+    ((eq? (car ctype) 'integer)
+     (let ((w (cadddr ctype))
+           (signed (caddr ctype)))
+       (cond ((and (or (number? w) (bigint? w)) (eq? signed #t))
+              (list (cons 'SInt w) (cons 'SIntChan w)))
+             ((or (number? w) (bigint? w))
+              (list (cons 'UInt w) (cons 'UIntChan w)))
+             (else
+              (list (cons 'DynamicInt -1) (cons 'DynamicIntChan -1))))))
+    (else '())))
+
 (define (cast3c-write-toplevel! topology proc-modules)
   (let* ((sys-name (topo-name topology))
          (escaped (let loop ((i 0) (result ""))
@@ -1453,6 +1473,28 @@
     (let ((port (open-output-file filename)))
       (display code port)
       (close-output-port port))
+
+    ;; Write .imports file for the topology's channel types.
+    ;; This ensures cast3c -gen-types generates generic instantiations
+    ;; (e.g. DynamicIntChan) that the topology module references.
+    (let* ((channels (topo-channels topology))
+           (imports (apply append
+                          (map (lambda (ch)
+                                 (let ((ct (tchan-cspc-type ch)))
+                                   (if ct (cspc-type-to-imports ct) '())))
+                               channels)))
+           (unique-imports
+            (let loop ((rest imports) (seen '()))
+              (cond ((null? rest) (reverse seen))
+                    ((member (car rest) seen) (loop (cdr rest) seen))
+                    (else (loop (cdr rest) (cons (car rest) seen))))))
+           (ipfn (string-append (build-dir) escaped ".imports")))
+      (if (pair? unique-imports)
+          (let ((ipport (open-output-file ipfn)))
+            (write unique-imports ipport)
+            (close-output-port ipport)
+            (display (string-append "cast3c-topology: wrote " ipfn))
+            (newline))))
 
     (display (string-append "cast3c-topology: wrote " filename))
     (newline)
@@ -1687,6 +1729,35 @@
 ;; (First copy of cast3c-topology-one! removed — second copy below
 ;;  has additional leaf-parsing logic and overrides it.)
 
+
+;; ===================================================================
+;; 9b. Override m3-make-intf for CHP-3 channel types
+;; ===================================================================
+;;
+;; The compiled m3-make-intf (from codegen-m3.scm in cspclib) handles
+;; UInt, SInt, RecordChan, and BoolChan.  CHP-3 adds DynamicIntChan
+;; for unbounded-integer channels.  Override here since codegen-m3.scm
+;; is scompiled into the binary and cannot be edited at runtime.
+
+(let ((original-m3-make-intf m3-make-intf))
+  (set! m3-make-intf
+    (lambda (mkfile-write intf)
+      (let ((intf-kind (car intf)))
+        (cond
+          ;; DynamicIntChan: Channel(DynamicInt) generic instantiation.
+          ;; DynamicInt is shipped from cspsimlib; just instantiate.
+          ((eq? intf-kind 'DynamicIntChan)
+           (mkfile-write
+            "build_generic_intf(\"DynamicIntChan\", \"Channel\", "
+            "[\"DynamicInt\"], VISIBLE)" *topo-nl*
+            "build_generic_impl(\"DynamicIntChan\", \"Channel\", "
+            "[\"DynamicInt\", \"CspDebug\"])" *topo-nl*))
+
+          ;; DynamicInt itself is shipped — no generation needed.
+          ((eq? intf-kind 'DynamicInt) 'skip)
+
+          ;; Everything else: delegate to the compiled original.
+          (else (original-m3-make-intf mkfile-write intf)))))))
 
 ;; ===================================================================
 ;; 10. cast3c -gen-types entry point

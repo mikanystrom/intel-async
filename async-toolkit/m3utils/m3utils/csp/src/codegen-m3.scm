@@ -3834,6 +3834,18 @@
             "build_generic_intf(\"BoolChan\", \"Channel\", [\"BoolType\"], VISIBLE)" dnl
             "build_generic_impl(\"BoolChan\", \"Channel\", [\"BoolType\", \"CspDebug\"])" dnl))
 
+          ;; CHP-3: DynamicIntChan — Channel(DynamicInt) for unbounded integers.
+          ;; DynamicInt is shipped from cspsimlib; just instantiate the generic.
+          ;; NOTE: also overridden at runtime in cast3c-topology.scm (§9b)
+          ;; since this file is scompiled into cspclib.
+          ((eq? intf-kind 'DynamicIntChan)
+           (mkfile-write
+            "build_generic_intf(\"DynamicIntChan\", \"Channel\", [\"DynamicInt\"], VISIBLE)" dnl
+            "build_generic_impl(\"DynamicIntChan\", \"Channel\", [\"DynamicInt\", \"CspDebug\"])" dnl))
+
+          ;; DynamicInt itself is already shipped — no generation needed.
+          ((eq? intf-kind 'DynamicInt) 'skip)
+
           (else 'skip)
           )
     )

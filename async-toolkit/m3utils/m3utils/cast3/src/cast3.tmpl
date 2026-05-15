@@ -239,6 +239,10 @@ readonly proc cast3_int_types() is
     foreach p in _CAST3_PROCESSES
       cmd += ["m3__" & p & ".imports"]
     end
+    % Include topology .imports if present (channel type instantiations)
+    if not equal(_CAST3_TOPOLOGY, "")
+      cmd += [_CAST3_TOPOLOGY & ".imports"]
+    end
     _cast3_exec(cmd)
     % Strip SchemeStubs and replace Module() with derived_interface +
     % derived_implementation so cm3 finds files in the build dir
