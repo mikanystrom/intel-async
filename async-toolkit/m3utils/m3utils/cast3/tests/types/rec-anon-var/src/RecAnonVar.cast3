@@ -1,0 +1,18 @@
+(* LRM Section 6.5: record types — inline anonymous *)
+(* Anonymous record type: var x : record ... end *)
+(* The compiler must generate a unique type name *)
+interface RecAnonVar;
+  type T <: process ();
+end RecAnonVar.
+
+module RecAnonVar;
+  reveal T = process
+    chp {
+      var x : record a : bits[8]; b : bool; end;
+      begin
+        x.a := 42; x.b := true;
+        print(x.a); print(b2i(x.b))
+      end
+    }
+  end;
+begin end RecAnonVar.

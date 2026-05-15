@@ -1,0 +1,26 @@
+(* LRM Section 6.5: record types *)
+(* LRM Section 7.5: import — imported and local types share a name *)
+(* LRM Section 10.3: type equivalence — no collision between scopes *)
+(* Interface RecImportDefs exports type R. This module also defines *)
+(* a local R with different fields. No collision. *)
+interface RecImportScope;
+  type R = record a : bits[16]; b : bits[16]; end;
+  type T <: process ();
+end RecImportScope.
+
+module RecImportScope;
+  import RecImportDefs;
+  reveal T = process
+    chp {
+      var imported : RecImportDefs.R;
+      var local : R;
+      begin
+        imported.x := 42;
+        local.a := 100; local.b := 200;
+        print(imported.x);
+        print(local.a);
+        print(local.b)
+      end
+    }
+  end;
+begin end RecImportScope.

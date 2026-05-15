@@ -1,0 +1,5 @@
+(* LRM Section 7.1: interfaces — type exported by interface *)
+(* LRM Section 6.5: record types *)
+interface RecImportDefs;
+  type R = record x : bits[8]; end;
+end RecImportDefs.

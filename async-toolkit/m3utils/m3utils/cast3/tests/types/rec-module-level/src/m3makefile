@@ -1,0 +1,8 @@
+% m3makefile -- rec-module-level
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("RecModuleLevel")
+cast3_topology("RecModuleLevelTest")
+cast3_simulation("test")

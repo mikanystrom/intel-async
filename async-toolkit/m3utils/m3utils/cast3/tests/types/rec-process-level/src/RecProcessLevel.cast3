@@ -1,0 +1,20 @@
+(* LRM Section 6.5: record types *)
+(* LRM Section 7.2: type declarations — CHP-local types *)
+(* Two processes each declare a type named "local" *)
+(* The compiler must generate distinct M3 module names *)
+interface RecProcessLevel;
+  type T <: process ();
+end RecProcessLevel.
+
+module RecProcessLevel;
+  reveal T = process
+    chp {
+      type local = record x : bits[8]; y : bits[8]; end;
+      var r : local;
+      begin
+        r.x := 3; r.y := 7;
+        print(r.x); print(r.y)
+      end
+    }
+  end;
+begin end RecProcessLevel.

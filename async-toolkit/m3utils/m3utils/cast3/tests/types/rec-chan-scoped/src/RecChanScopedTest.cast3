@@ -1,0 +1,9 @@
+interface RecChanScopedTest;
+  type T <: process ();
+end RecChanScopedTest.
+module RecChanScopedTest;
+  import RecChanScoped;
+  reveal T = process () =
+  subcells { var p := new(RecChanScoped.T); }
+  end;
+begin end RecChanScopedTest.

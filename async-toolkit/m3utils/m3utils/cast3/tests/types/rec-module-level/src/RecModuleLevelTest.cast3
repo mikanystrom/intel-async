@@ -1,0 +1,9 @@
+interface RecModuleLevelTest;
+  type T <: process ();
+end RecModuleLevelTest.
+module RecModuleLevelTest;
+  import RecModuleLevel;
+  reveal T = process () =
+  subcells { var p := new(RecModuleLevel.T); }
+  end;
+begin end RecModuleLevelTest.

@@ -1,0 +1,8 @@
+% m3makefile -- rec-anon-multi
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("RecAnonMulti")
+cast3_topology("RecAnonMultiTest")
+cast3_simulation("test")

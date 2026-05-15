@@ -1,0 +1,9 @@
+interface RecProcessLevelTest;
+  type T <: process ();
+end RecProcessLevelTest.
+module RecProcessLevelTest;
+  import RecProcessLevel;
+  reveal T = process () =
+  subcells { var p := new(RecProcessLevel.T); }
+  end;
+begin end RecProcessLevelTest.

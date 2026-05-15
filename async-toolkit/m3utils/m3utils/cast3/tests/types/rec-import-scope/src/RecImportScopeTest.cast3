@@ -1,0 +1,9 @@
+interface RecImportScopeTest;
+  type T <: process ();
+end RecImportScopeTest.
+module RecImportScopeTest;
+  import RecImportScope;
+  reveal T = process () =
+  subcells { var p := new(RecImportScope.T); }
+  end;
+begin end RecImportScopeTest.

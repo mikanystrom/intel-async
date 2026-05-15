@@ -1,0 +1,8 @@
+% m3makefile -- rec-anon-var
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("RecAnonVar")
+cast3_topology("RecAnonVarTest")
+cast3_simulation("test")

@@ -1,0 +1,19 @@
+(* LRM Section 6.5: record types — module-level declaration *)
+(* LRM Section 7.2: type declarations in interfaces *)
+(* Verify: compiles, M3 module generated for struct *)
+interface RecModuleLevel;
+  type R = record a : bits[8]; b : bits[8]; end;
+  type T <: process ();
+end RecModuleLevel.
+
+module RecModuleLevel;
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.a := 10; r.b := 20;
+        print(r.a); print(r.b)
+      end
+    }
+  end;
+begin end RecModuleLevel.

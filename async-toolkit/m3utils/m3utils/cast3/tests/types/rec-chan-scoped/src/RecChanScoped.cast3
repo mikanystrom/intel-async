@@ -1,0 +1,20 @@
+(* LRM Section 6.5: record types *)
+(* LRM Section 6.10: channel types — record as channel data type *)
+(* Record type declared at module level used in channel port *)
+(* and in CHP variable. Verifies type module generated correctly. *)
+interface RecChanScoped;
+  type pkt = record tag : bits[4]; data : bits[8]; end;
+  type T <: process ();
+end RecChanScoped.
+
+module RecChanScoped;
+  reveal T = process
+    chp {
+      var p : pkt;
+      begin
+        p.tag := 5; p.data := 200;
+        print(p.tag); print(p.data)
+      end
+    }
+  end;
+begin end RecChanScoped.

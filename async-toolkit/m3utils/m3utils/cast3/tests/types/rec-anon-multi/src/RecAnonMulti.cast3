@@ -1,0 +1,20 @@
+(* LRM Section 6.5: record types — multiple inline records *)
+(* Two vars with different inline record types in same block *)
+(* Each gets a unique generated name *)
+interface RecAnonMulti;
+  type T <: process ();
+end RecAnonMulti.
+
+module RecAnonMulti;
+  reveal T = process
+    chp {
+      var x : record a : bits[8]; b : bits[8]; end;
+      var y : record p : bits[16]; q : bool; end;
+      begin
+        x.a := 10; x.b := 20;
+        y.p := 300; y.q := false;
+        print(x.a); print(y.p)
+      end
+    }
+  end;
+begin end RecAnonMulti.

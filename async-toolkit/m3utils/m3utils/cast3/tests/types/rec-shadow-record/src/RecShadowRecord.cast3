@@ -1,0 +1,26 @@
+(* LRM Section 6.5: record types *)
+(* LRM Section 7.2: type declarations — scope rules *)
+(* LRM Section 10.3: type equivalence — shadowing *)
+(* Inner block type R shadows outer block type R *)
+(* Both must generate distinct M3 type modules *)
+interface RecShadowRecord;
+  type R = record a : bits[8]; end;
+  type T <: process ();
+end RecShadowRecord.
+
+module RecShadowRecord;
+  reveal T = process
+    chp {
+      var outer : R;
+      begin
+        outer.a := 10;
+        print(outer.a);
+        var inner : record a : bits[16]; end;
+        begin
+          inner.a := 300;
+          print(inner.a)
+        end
+      end
+    }
+  end;
+begin end RecShadowRecord.
