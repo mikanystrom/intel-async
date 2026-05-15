@@ -1,0 +1,9 @@
+interface BytesizeBits12Test;
+  type T <: process ();
+end BytesizeBits12Test.
+module BytesizeBits12Test;
+  import BytesizeBits12;
+  reveal T = process () =
+  subcells { var p := new(BytesizeBits12.P); }
+  end;
+begin end BytesizeBits12Test.

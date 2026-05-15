@@ -1,0 +1,15 @@
+(* LRM Section 10.4.6: bitsize(T) — number of bits in type T *)
+(* LRM Section 6.8: record types — fixed-width if all fields are *)
+interface BitsizeRecord;
+  type R = record a : bits[8]; b : bits[8] end;
+  type P <: process ();
+end BitsizeRecord.
+
+module BitsizeRecord;
+  reveal P = process
+    chp {
+      var x : nat[0..255];
+      begin x := bitsize(R); print(x) end
+    }
+  end;
+begin end BitsizeRecord.

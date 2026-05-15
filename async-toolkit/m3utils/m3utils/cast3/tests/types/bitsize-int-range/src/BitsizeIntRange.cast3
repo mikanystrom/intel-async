@@ -1,0 +1,15 @@
+(* LRM Section 10.4.6: bitsize(T) — number of bits in type T *)
+(* LRM Section 6.1: int[lo..hi] — integer subrange type *)
+interface BitsizeIntRange;
+  type T = int[-128..127];
+  type P <: process ();
+end BitsizeIntRange.
+
+module BitsizeIntRange;
+  reveal P = process
+    chp {
+      var x : nat[0..255];
+      begin x := bitsize(T); print(x) end
+    }
+  end;
+begin end BitsizeIntRange.

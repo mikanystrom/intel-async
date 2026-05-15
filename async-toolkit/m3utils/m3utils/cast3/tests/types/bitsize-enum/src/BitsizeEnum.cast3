@@ -1,0 +1,15 @@
+(* LRM Section 10.4.6: bitsize(T) — number of bits in type T *)
+(* LRM Section 6.6: enumeration types *)
+interface BitsizeEnum;
+  type Color = { R, G, B };
+  type P <: process ();
+end BitsizeEnum.
+
+module BitsizeEnum;
+  reveal P = process
+    chp {
+      var x : nat[0..255];
+      begin x := bitsize(Color); print(x) end
+    }
+  end;
+begin end BitsizeEnum.

@@ -1,0 +1,8 @@
+% m3makefile -- bytesize-bits12
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("BytesizeBits12")
+cast3_topology("BytesizeBits12Test")
+cast3_simulation("test")

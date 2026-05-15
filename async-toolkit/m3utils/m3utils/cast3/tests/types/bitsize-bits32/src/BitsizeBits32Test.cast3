@@ -1,0 +1,9 @@
+interface BitsizeBits32Test;
+  type T <: process ();
+end BitsizeBits32Test.
+module BitsizeBits32Test;
+  import BitsizeBits32;
+  reveal T = process () =
+  subcells { var p := new(BitsizeBits32.P); }
+  end;
+begin end BitsizeBits32Test.

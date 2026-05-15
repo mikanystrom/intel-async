@@ -1,0 +1,9 @@
+interface BitsizeSbits16Test;
+  type T <: process ();
+end BitsizeSbits16Test.
+module BitsizeSbits16Test;
+  import BitsizeSbits16;
+  reveal T = process () =
+  subcells { var p := new(BitsizeSbits16.P); }
+  end;
+begin end BitsizeSbits16Test.

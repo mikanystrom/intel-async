@@ -1,0 +1,8 @@
+% m3makefile -- bitsize-bits32
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("BitsizeBits32")
+cast3_topology("BitsizeBits32Test")
+cast3_simulation("test")

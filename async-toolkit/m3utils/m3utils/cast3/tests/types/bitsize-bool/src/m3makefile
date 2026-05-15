@@ -1,0 +1,8 @@
+% m3makefile -- bitsize-bool
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("BitsizeBool")
+cast3_topology("BitsizeBoolTest")
+cast3_simulation("test")

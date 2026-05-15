@@ -1,0 +1,9 @@
+interface BitsizeNatRangeTest;
+  type T <: process ();
+end BitsizeNatRangeTest.
+module BitsizeNatRangeTest;
+  import BitsizeNatRange;
+  reveal T = process () =
+  subcells { var p := new(BitsizeNatRange.P); }
+  end;
+begin end BitsizeNatRangeTest.

@@ -1,0 +1,15 @@
+(* LRM Section 10.4.6: bytesize(T) = ceil(bitsize(T)/8) *)
+(* LRM Section 6.3: bits[W] — unsigned bit-vector of width W *)
+interface BytesizeBits8;
+  type T = bits[8];
+  type P <: process ();
+end BytesizeBits8.
+
+module BytesizeBits8;
+  reveal P = process
+    chp {
+      var x : nat[0..255];
+      begin x := bytesize(T); print(x) end
+    }
+  end;
+begin end BytesizeBits8.
