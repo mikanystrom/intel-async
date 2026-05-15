@@ -4141,10 +4141,10 @@
        (if signed (string-append "SInt" w)
            (string-append "UInt" w))))
 
-    ;; --- Unbounded integer — not supported in this mode ---
+    ;; --- Unbounded integer — DynamicInt (Mpz.T) at runtime ---
     ((and (pair? type-expr) (eq? (car type-expr) 'integer)
           (m3-unbounded-int? type-expr))
-     (error "m3-gen-type-module: unbounded integer type not supported" type-expr))
+     "DynamicInt")
 
     ;; --- Nil type ---
     ((and (pair? type-expr) (eq? (car type-expr) 'nil-type))

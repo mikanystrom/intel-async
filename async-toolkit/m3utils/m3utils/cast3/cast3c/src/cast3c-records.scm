@@ -383,13 +383,13 @@
      (let ((count (length (cdr ty))))
        (cast3c-ceiling-log2 count)))
 
-    ;; Record type: sum of field widths
+    ;; Record type: sum of field widths (#f if any field is unbounded)
     ((eq? (car ty) 'record-type)
-     (let ((fields (filter (lambda (f)
-                             (and (pair? f) (eq? (car f) 'field)))
-                           (cdr ty))))
-       (apply + (map (lambda (f) (cast3c-resolve-type-width (caddr f)))
-                     fields))))
+     (let* ((fields (filter (lambda (f)
+                              (and (pair? f) (eq? (car f) 'field)))
+                            (cdr ty)))
+            (widths (map (lambda (f) (cast3c-resolve-type-width (caddr f))) fields)))
+       (if (memq #f widths) #f (apply + widths))))
 
     ;; Represents type: width from encoding
     ((eq? (car ty) 'represents-type)

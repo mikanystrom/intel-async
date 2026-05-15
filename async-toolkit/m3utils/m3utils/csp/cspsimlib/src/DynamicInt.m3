@@ -66,6 +66,15 @@ PROCEDURE FlooredRemainder (f0 : T; f1 : T; f2 : T) =
     Mpz.fdiv_r(f0, f1, f2)
   END FlooredRemainder;
 
+PROCEDURE Copy(VAR dst : T; READONLY src : T) =
+  BEGIN
+    IF dst = NIL THEN dst := Mpz.New() END;
+    Mpz.set(dst, src)
+  END Copy;
+
+PROCEDURE Init(VAR x : T) =
+  BEGIN x := Mpz.New() END Init;
+
 VAR
   Zero := Mpz.NewInt(0);
 BEGIN

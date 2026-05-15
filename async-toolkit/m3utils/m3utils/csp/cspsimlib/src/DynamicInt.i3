@@ -7,7 +7,11 @@ IMPORT Word;
 
 TYPE T = Mpz.T;
 
+CONST Width = LAST(CARDINAL);
 CONST Brand = "DynamicInt";
+
+PROCEDURE Copy(VAR dst : T; READONLY src : T);
+PROCEDURE Init(VAR x : T);
 
 CONST Format = Mpz.Format;
 CONST FormatHexadecimal = Mpz.FormatHexadecimal;
