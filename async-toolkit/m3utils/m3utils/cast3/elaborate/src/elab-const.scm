@@ -31,9 +31,7 @@
        ;; Identifier lookup: try env, unwrap const-def
        ((eq? tag 'id)
         (let* ((raw-name (get-id-name expr))
-               (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
-               (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
-               (v (env-lookup env key)))
+               (v (env-lookup env raw-name)))
           (if v
               (cond
                ((const-def? v)
@@ -95,10 +93,6 @@
        ;; apply: check arity, fold actuals, don't execute
        ((eq? tag 'apply)
         (let* ((proc-expr (get-apply-proc expr))
-               (proc-name (if (id? proc-expr)
-                              (let ((n (get-id-name proc-expr)))
-                                (symbol->string n))
-                              (if (string? proc-expr) proc-expr "")))
                (proc-key (if (id? proc-expr)
                              (get-id-name proc-expr)
                              (if (string? proc-expr) (string->symbol proc-expr) #f)))
@@ -114,7 +108,7 @@
                      (n-formals (length formals)))
                 (if (not (= n-actuals n-formals))
                     (elab-error (string-append
-                     "Semantic error: procedure '" proc-name
+                     "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "?")
                      "' expects " (number->string n-formals)
                      " arguments, got " (number->string n-actuals) ".")))))
           `(apply ,proc-expr ,@(map (lambda (a) (eval-const a env)) actuals))))
@@ -250,7 +244,7 @@
 (define (eval-const-member-access expr env)
   (let* ((base (get-member-access-base expr))
          (raw-field (get-member-access-field expr))
-         (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
+         (field (if (string? raw-field) (string->symbol raw-field) raw-field))
          (base-key (and (id? base) (get-id-name base)))
          (base-name (and base-key (symbol->string base-key)))
          (ir (and base-key (env-lookup env base-key))))
