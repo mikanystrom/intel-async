@@ -82,8 +82,12 @@
                  (channel-designator (cadr x))
                  (id        (get-designator-id channel-designator))
                  (chan-decl (port-tbl 'retrieve id))
-                 (width     (get-channel-type-bit-width (cadddr chan-decl))))
-            (make-integer-type #f width)
+                 (chan-type (cadddr chan-decl)))
+            ;; CAST3-GENERIC: the cspc type IS the declared type
+            (if (and (pair? chan-type) (eq? (car chan-type) 'channel)
+                     (eq? (cadr chan-type) 'CAST3-GENERIC))
+                (caddr chan-type)
+                (make-integer-type #f (get-channel-type-bit-width chan-type)))
             )
           )
          

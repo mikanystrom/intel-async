@@ -148,13 +148,30 @@
   (define (channel-value-range channel-designator)
     (let* ((id        (get-designator-id channel-designator))
            (chan-decl (port-tbl 'retrieve id))
-           (width     (get-channel-type-bit-width (cadddr chan-decl))))
+           (chan-type (cadddr chan-decl)))
 
       (interval-dbg "cvr : id : " id dnl)
       (interval-dbg "cvr : cd : " chan-decl dnl)
 
-      (make-uint-range width)
-      
+      ;; CAST3-GENERIC: derive range from the declared cspc type
+      (if (and (pair? chan-type) (eq? (car chan-type) 'channel)
+               (eq? (cadr chan-type) 'CAST3-GENERIC))
+          (let ((cspc-type (caddr chan-type)))
+            (cond ((and (pair? cspc-type) (eq? (car cspc-type) 'integer))
+                   (let ((signed (caddr cspc-type))
+                         (w (cadddr cspc-type))
+                         (bounds (car (cddddr cspc-type))))
+                     ;; Use explicit bounds if available, else derive from type
+                     (if (and (pair? bounds) (= (length bounds) 2))
+                         (make-range (car bounds) (cadr bounds))
+                         (if (eq? signed #t)
+                             (make-sint-range w)
+                             (make-uint-range w)))))
+                  ((and (pair? cspc-type) (eq? (car cspc-type) 'boolean))
+                   (make-uint-range 1))
+                  (else *maximum-uint-range*)))
+          ;; FCSP: width-based range
+          (make-uint-range (get-channel-type-bit-width chan-type)))
       )
     )
 

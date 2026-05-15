@@ -47,6 +47,7 @@ template ("channel")
 
 % CHP-3 typed channel Type modules
 Module ("BoolType")
+Module ("StringType")
 
 Generic_interface ("Node")
 template ("node")

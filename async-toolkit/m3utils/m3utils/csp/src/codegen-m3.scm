@@ -4130,6 +4130,10 @@
     ((and (pair? type-expr) (eq? (car type-expr) 'record-type))
      (m3-gen-record-type-module type-expr 'anon dir))
 
+    ;; --- String type (TEXT in Modula-3) ---
+    ((and (pair? type-expr) (eq? (car type-expr) 'string))
+     "StringType")
+
     ;; --- Array type ---
     ((or (and (pair? type-expr) (eq? (car type-expr) 'array))
          (and (pair? type-expr) (eq? (car type-expr) 'array-type)))

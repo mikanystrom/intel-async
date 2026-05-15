@@ -188,6 +188,12 @@
          (data-bits (max neg-need pos-need)))
     (max 1 (+ data-bits 1))))
 
+;; Extract a numeric literal value, with basic arithmetic support.
+;; Returns default if the expression is not a compile-time constant.
+(define (cast3c-lit-value x default)
+  (let ((v (cast3c-eval-const-expr x)))
+    (if (number? v) v default)))
+
 ;; Evaluate a constant expression (for type widths).
 ;; Handles bare numbers, (id sym), and arithmetic operators.
 (define (cast3c-eval-const-expr expr)
