@@ -86,11 +86,11 @@
                                     params)))
                       (let dup-loop ((ps params) (seen '()))
                         (if (pair? ps)
-                            (let ((pname (symbol->string (cadr (car ps)))))
-                              (if (member pname seen)
+                            (let ((pname (cadr (car ps))))
+                              (if (memq pname seen)
                                   (elab-error (string-append
                                    "Semantic error: duplicate parameter name '"
-                                   pname "' in generic '" (symbol->string (sexp-name (cadr decl))) "'.")))
+                                   (symbol->string pname) "' in generic '" (symbol->string (sexp-name (cadr decl))) "'.")))
                               (dup-loop (cdr ps) (cons pname seen)))))
                       ;; Check: const-def using interface param as value
                       (for-each
@@ -98,11 +98,11 @@
                          (if (and (pair? item) (eq? (sexp-tag item) 'const-def))
                              (let ((val-expr (caddr item)))
                                (if (and (pair? val-expr) (memq (sexp-tag val-expr) '(ident id)))
-                                   (let ((ref-name (let ((n (cadr val-expr))) (symbol->string n))))
-                                     (if (find (lambda (ip) (string=? (symbol->string (cadr ip)) ref-name))
+                                   (let ((ref-name (cadr val-expr)))
+                                     (if (find (lambda (ip) (eq? (cadr ip) ref-name))
                                                intf-params)
                                          (elab-error (string-append
-                                          "Semantic error: '" ref-name
+                                          "Semantic error: '" (symbol->string ref-name)
                                           "' is an interface parameter, not a value. "
                                           "Cannot use interface parameter as value in const '"
                                           (symbol->string (sexp-name (cadr item))) "'."))))))))
@@ -143,8 +143,8 @@
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (sexp-tag decl) 'interface-inst))
-           (let* ((inst-name (symbol->string (sexp-name (cadr decl))))
-                  (inst-key  (sexp-name (cadr decl)))
+           (let* ((inst-name (sexp-name (cadr decl)))
+                  (inst-key  inst-name)
                   ;; Parser may produce either:
                   ;;   (interface-inst "Name" "GenName" (actuals ...))    — old format
                   ;;   (interface-inst "Name" (instantiated-type (ident "GenName") (actuals ...)))
@@ -155,11 +155,10 @@
                                 ;; or (instantiated-type (id X) (actuals ...))
                                 (let ((id-node (cadr raw-third)))
                                   (cond ((and (pair? id-node) (memq (sexp-tag id-node) '(ident id)))
-                                         (let ((n (cadr id-node)))
-                                           (symbol->string n)))
-                                        (else id-node)))
-                                ;; Old format: gen-name is a string
-                                raw-third))
+                                         (sexp-name (cadr id-node)))
+                                        (else (sexp-name id-node))))
+                                ;; Old format: gen-name may be a string; normalize to symbol
+                                (sexp-name raw-third)))
                   (actuals-clause (if (and (pair? raw-third)
                                            (eq? (sexp-tag raw-third) 'instantiated-type))
                                      ;; New format: actuals from instantiated-type
@@ -170,8 +169,8 @@
                   ;; Try to resolve the generic name from another file
                   (dummy (resolve-import-name! gen-name global-env))
                   ;; Prefer generic-interface over generic-module for interface-inst
-                  (gen-key (string->symbol gen-name))
-                  (gen-intf-key (string->symbol (string-append "generic-interface:" gen-name)))
+                  (gen-key gen-name)
+                  (gen-intf-key (string->symbol (string-append "generic-interface:" (symbol->string gen-name))))
                   (generic (or (env-lookup global-env gen-intf-key)
                                (env-lookup global-env gen-key))))
              (if (not generic)
@@ -196,18 +195,18 @@
                ;; Check: duplicate parameter names in generic definition
                (let dup-loop ((fs formals) (seen '()))
                  (if (pair? fs)
-                     (let ((pname (symbol->string (cadr (car fs)))))
-                       (if (member pname seen)
+                     (let ((pname (cadr (car fs))))
+                       (if (memq pname seen)
                            (elab-error (string-append
                             "Semantic error: duplicate parameter name '"
-                            pname "' in generic '" gen-name "'.")))
+                            (symbol->string pname) "' in generic '" gen-name "'.")))
                        (dup-loop (cdr fs) (cons pname seen)))))
 
                ;; Bind each formal to its actual value
                (for-each
                 (lambda (formal actual)
                   (let ((kind (car formal))
-                        (name (symbol->string (cadr formal))))
+                        (name (cadr formal)))
                     (case kind
                       ((param-interface)
                        ;; Check: value where interface expected
@@ -256,7 +255,7 @@
                  ;; Register for generic module instantiation (Pass 4.3)
                  ;; so the module body gets processed with E=8, M=23 etc.
                  (let ((param-alist
-                        (map (lambda (f a) (cons (symbol->string (cadr f)) a))
+                        (map (lambda (f a) (cons (cadr f) a))
                              formals evaled-actuals)))
                    (set! *elab-generic-instances*
                          (cons (list gen-name inst-name param-alist)
@@ -267,12 +266,12 @@
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (sexp-tag decl) 'derived-interface))
-           (let* ((inst-name (symbol->string (sexp-name (cadr decl))))
+           (let* ((inst-name (sexp-name (cadr decl)))
                   (parent (caddr decl)))
              (if (and (pair? parent)
                       (eq? (sexp-tag parent) 'instantiated-type))
                  ;; Has actuals: convert to interface-inst and process
-                 (let* ((gen-name (symbol->string (sexp-name (cadr parent))))
+                 (let* ((gen-name (sexp-name (cadr parent)))
                         (actuals-clause (caddr parent))
                         (inst-decl `(interface-inst ,inst-name ,gen-name
                                                     ,actuals-clause)))
@@ -280,14 +279,13 @@
                    (resolve-import-name! gen-name global-env)
                    (process-interface-inst! inst-decl global-env))
                  ;; No actuals: just an alias
-                 (let* ((parent-name (symbol->string (sexp-name parent)))
-                        (parent-key (sexp-name parent)))
+                 (let* ((parent-name (sexp-name parent)))
                    (resolve-import-name! parent-name global-env)
-                   (let ((ir (or (env-lookup global-env parent-key)
+                   (let ((ir (or (env-lookup global-env parent-name)
                                  (env-lookup-import global-env parent-name))))
                      (if ir
                          (begin
-                           (env-bind! global-env (sexp-name inst-name) ir)
+                           (env-bind! global-env inst-name ir)
                            (env-import! global-env ir)))))))))
      decls)
 
@@ -295,11 +293,11 @@
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (sexp-tag decl) 'module))
-           (let* ((mod-name (symbol->string (sexp-name (cadr decl))))
+           (let* ((mod-name (sexp-name (cadr decl)))
                   ;; Skip generic modules — Pass 4.3 handles them
                   ;; with proper parameter substitution
                   (is-generic (not (null? (filter
-                    (lambda (gi) (string=? (car gi) mod-name))
+                    (lambda (gi) (eq? (car gi) mod-name))
                     *elab-generic-instances*)))))
              (if (not is-generic)
            (let* ((mod-env (make-env global-env)))
@@ -310,23 +308,22 @@
                     (case (car item)
                       ((import)
                        (let* ((raw-name (cadr item))
-                              (name (symbol->string (sexp-name raw-name)))
-                              (key (sexp-name raw-name)))
+                              (name (sexp-name raw-name)))
                          (resolve-import-name! name global-env)
                          ;; Look up the interface record: first try
                          ;; bindings, then imports.  register-file-decls!
                          ;; may have bound the name in global-env via
                          ;; env-bind! + env-import!.
-                         (let ((ir (or (env-lookup global-env key)
+                         (let ((ir (or (env-lookup global-env name)
                                        (env-lookup-import global-env name)
                                        ;; Fall back: re-run registration
                                        ;; if the file was cached but the
                                        ;; name isn't in THIS global-env.
-                                       (let ((cached (*elab-parsed-files* 'retrieve name)))
+                                       (let ((cached (*elab-parsed-files* 'retrieve (symbol->string name))))
                                          (if (not (eq? cached '*hash-table-search-failed*))
                                              (begin
                                                (register-file-decls! cached global-env)
-                                               (or (env-lookup global-env key)
+                                               (or (env-lookup global-env name)
                                                    (env-lookup-import global-env name)))
                                              ;; Not a cached file — try re-registering
                                              ;; ALL cached files (the name might be an
@@ -338,22 +335,21 @@
                                                     (if (not (eq? fsexp '*hash-table-search-failed*))
                                                         (register-file-decls! fsexp global-env))))
                                                 (*elab-parsed-files* 'keys))
-                                               (or (env-lookup global-env key)
+                                               (or (env-lookup global-env name)
                                                    (env-lookup-import global-env name))))))))
                            (if ir (env-import! mod-env ir)
                                (elab-error (string-append
-                                "Import error: interface '" name
+                                "Import error: interface '" (symbol->string name)
                                 "' not found."))))))
                       ((import-as)
                        (let* ((raw-name (cadr item))
-                              (name (symbol->string (sexp-name raw-name)))
-                              (key (sexp-name raw-name)))
+                              (name (sexp-name raw-name)))
                          (resolve-import-name! name global-env)
-                         (let ((ir (or (env-lookup global-env key)
+                         (let ((ir (or (env-lookup global-env name)
                                        (env-lookup-import global-env name))))
                            (if ir (env-import! mod-env ir (caddr item))
                                (elab-error (string-append
-                                "Import error: interface '" name
+                                "Import error: interface '" (symbol->string name)
                                 "' not found."))))))
                       ((from-import)
                        ;; Multi-name from-import:
@@ -419,7 +415,7 @@
                       ((reveal)
                        ;; (reveal "T" (process block ...))
                        ;; New parser may emit (reveal (ident "T") ...); use sexp-name.
-                       (let* ((type-name (symbol->string (sexp-name (cadr item))))
+                       (let* ((type-name (sexp-name (cadr item)))
                               (body (caddr item)))
                          ;; Check: type-name must be declared in an exported interface
                          (check-reveal-in-exports! type-name mod-name
@@ -436,7 +432,8 @@
                                (check-reveal-ports! mod-name type-name
                                                     port-info blocks global-env)
                                (set! processes
-                                     (cons `(process ,mod-name ,type-name
+                                     (cons `(process ,(symbol->string mod-name)
+                                                     ,(symbol->string type-name)
                                                      ,port-info
                                                      ,@resolved-blocks)
                                            processes))))))
@@ -449,7 +446,7 @@
                       ;; Records subtype relationship for CDB-3 / proof chain.
                       ;; No code generation — it's a refinement claim.
                       ((reveal-partial)
-                       (let* ((type-name (symbol->string (sexp-name (cadr item))))
+                       (let* ((type-name (sexp-name (cadr item)))
                               (super-type-raw (caddr item))
                               ;; Resolve the super-type so inst-type gets
                               ;; expanded if the generic is available.
@@ -457,15 +454,14 @@
                               (port-map (if (> (length item) 3) (cadddr item) '())))
                          ;; Store the refinement claim in the module env
                          (env-bind! mod-env
-                                    (string-append "__subtype__" type-name)
+                                    (string-append "__subtype__" (symbol->string type-name))
                                     `(subtype-claim ,type-name ,super-type
                                                     ,port-map))))
 
                       ((const-def)
-                       (let* ((ckey (sexp-name (cadr item)))
-                              (cname (symbol->string (sexp-name (cadr item))))
+                       (let* ((cname (cadr item))
                               (val (eval-const (caddr item) mod-env)))
-                         (env-bind! mod-env ckey
+                         (env-bind! mod-env (sexp-name cname)
                                     `(const-def ,cname ,val))
                          (set! const-defs
                                (cons `(const-def ,cname ,val)
@@ -483,8 +479,7 @@
                       ;; (func-def "name" (formals ...) return-type body)
                       ;; Resolve types in formals, return type, and body.
                       ((func-def)
-                       (let* ((fkey (sexp-name (cadr item)))
-                              (fname (symbol->string (sexp-name (cadr item))))
+                       (let* ((fname (cadr item))
                               (formals (caddr item))
                               (ret-type (cadddr item))
                               (body (if (> (length item) 4) (car (cddddr item)) '()))
@@ -512,7 +507,7 @@
                                                           ,resolved-ret ,resolved-body)))
                            ;; Bind in mod-env so call sites can find formals
                            ;; (needed for default parameter insertion)
-                           (env-bind! mod-env fkey resolved-def)
+                           (env-bind! mod-env (sexp-name fname) resolved-def)
                            (set! externals (cons resolved-def externals)))))
 
                       ;; Abstraction declaration (module level, with bodies)
@@ -620,7 +615,7 @@
                         (eq? (sexp-tag mod-decl) 'module))
                    ;; Check if this module has generic instantiations
                    (let ((instances
-                          (filter (lambda (gi) (string=? (car gi) mod-name))
+                          (filter (lambda (gi) (eq? (car gi) (string->symbol mod-name)))
                                   *elab-generic-instances*)))
                      (if (null? instances)
                          ;; Non-generic module: process as before
@@ -687,8 +682,7 @@
                                                   ;; (ident name) or (id name) — direct AST node
                                                   (if (and (pair? proc-type)
                                                            (memq (sexp-tag proc-type) '(ident id)))
-                                                      (let ((n (cadr proc-type)))
-                                                        (symbol->string n))
+                                                      (cadr proc-type)
                                                       #f)
                                                   (let ((si (find-clause 'source-intf (cdddr item))))
                                                     (if si (cadr si) #f)))))
@@ -768,7 +762,7 @@
                                (loop (cdr items) acc)))))))
              (for-each
               (lambda (intf-name)
-                (let ((ir (env-lookup global-env (string->symbol intf-name))))
+                (let ((ir (env-lookup global-env intf-name)))
                   (if (and ir (interface-record? ir))
                       (for-each
                        (lambda (binding)
@@ -832,10 +826,9 @@
                                          (lambda (mi)
                                            (if (and (pair? mi)
                                                     (eq? (sexp-tag mi) 'const-def))
-                                               (let* ((ckey (sexp-name (cadr mi)))
-                                                      (cname (symbol->string (sexp-name (cadr mi))))
+                                               (let* ((cname (cadr mi))
                                                       (cval (eval-const (caddr mi) mod-env)))
-                                                 (env-bind! mod-env ckey
+                                                 (env-bind! mod-env (sexp-name cname)
                                                             `(const-def ,cname ,cval))
                                                  (set! const-defs
                                                        (cons `(const-def ,cname ,cval)
@@ -918,7 +911,7 @@
       ;; Interface records have already-evaluated constant values from Pass 1-2.
       (for-each
        (lambda (filename)
-         (let ((ir (env-lookup global-env (string->symbol filename))))
+         (let ((ir (env-lookup global-env filename)))
            (if (and ir (interface-record? ir))
                (for-each
                 (lambda (binding)
@@ -1014,10 +1007,9 @@
     (for-each
      (lambda (item)
        (if (and (pair? item) (eq? (car item) 'import))
-           (let* ((name (symbol->string (sexp-name (cadr item))))
-                  (ikey (sexp-name (cadr item))))
+           (let* ((name (sexp-name (cadr item))))
              (resolve-import-name! name global-env)
-             (let ((ir (or (env-lookup global-env ikey)
+             (let ((ir (or (env-lookup global-env name)
                            (env-lookup-import global-env name))))
                (if ir (env-import! mod-env ir))))))
      mod-body)
@@ -1038,7 +1030,7 @@
     (for-each
      (lambda (item)
        (if (and (pair? item) (eq? (sexp-tag item) 'reveal))
-           (let* ((type-name (symbol->string (sexp-name (cadr item))))
+           (let* ((type-name (sexp-name (cadr item)))
                   (body (caddr item)))
              (if (and (pair? body) (eq? (sexp-tag body) 'process))
                  (let* ((blocks (cdr body))
@@ -1047,7 +1039,7 @@
                         (port-info
                          (get-port-info mod-name type-name
                                         global-env mod-decl)))
-                   (emit-proc `(process ,mod-name ,type-name
+                   (emit-proc `(process ,mod-name ,(symbol->string type-name)
                                         ,port-info
                                         ,@resolved-blocks)))))))
      mod-body)))
@@ -1067,10 +1059,9 @@
          (_imports (for-each
                     (lambda (item)
                       (if (and (pair? item) (eq? (car item) 'import))
-                          (let* ((name (symbol->string (sexp-name (cadr item))))
-                                 (ikey (sexp-name (cadr item))))
+                          (let* ((name (sexp-name (cadr item))))
                             (resolve-import-name! name global-env)
-                            (let ((ir (or (env-lookup global-env ikey)
+                            (let ((ir (or (env-lookup global-env name)
                                           (env-lookup-import global-env name))))
                               (if ir (env-import! mod-env ir))))))
                     mod-body))
@@ -1130,7 +1121,7 @@
     (for-each
      (lambda (item)
        (if (and (pair? item) (eq? (sexp-tag item) 'reveal))
-           (let* ((type-name (symbol->string (sexp-name (cadr item))))
+           (let* ((type-name (sexp-name (cadr item)))
                   (body (caddr item)))
              (if (and (pair? body) (eq? (sexp-tag body) 'process))
                  (let* ((blocks (cdr body))
@@ -1147,7 +1138,8 @@
                                                   global-env mod-decl)))
                              (get-port-info inst-name type-name
                                             global-env mod-decl))))
-                   (let ((proc `(process ,inst-name ,type-name
+                   (let ((proc `(process ,(symbol->string (sexp-name inst-name))
+                                         ,(symbol->string type-name)
                                          ,port-info
                                          ,@resolved-blocks)))
                      (emit-proc (subst-generic-params proc mod-env))))))))
@@ -1214,9 +1206,8 @@
             (lambda (entry)
               (cond
                 ((and (pair? entry) (eq? (car entry) 'process))
-                 (let* ((mod-name (symbol->string (sexp-name (cadr entry))))
-                        (type-name (symbol->string (sexp-name (caddr entry))))
-                        (key (string-append mod-name "." type-name)))
+                 (let* ((key (string-append (sexp-name (cadr entry)) "."
+                                           (sexp-name (caddr entry)))))
                    (if (member key seen-procs)
                        #f  ;; skip duplicate
                        (begin
