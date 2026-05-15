@@ -443,13 +443,11 @@
 ;; Returns a string name or #f.
 (define (csp-resolve-type-name ty-expr)
   (cond
-    ((string? ty-expr) ty-expr)
-    ((symbol? ty-expr) (symbol->string ty-expr))
+    ((string? ty-expr) (string->symbol ty-expr))
+    ((symbol? ty-expr) ty-expr)
     ((not (pair? ty-expr)) #f)
     ((eq? (car ty-expr) 'named-type) (cadr ty-expr))
-    ((eq? (car ty-expr) 'id)
-     (let ((n (cadr ty-expr)))
-       (symbol->string n)))
+    ((eq? (car ty-expr) 'id) (cadr ty-expr))
     (else #f)))
 
 ;; Evaluate a constant expression from a type range.
@@ -663,8 +661,7 @@
           ((field-access member-access)
            (let ((member (caddr ty)))
              (convert-type-to-csp
-              (list 'named-type
-                    (if (symbol? member) (symbol->string member) member)))))
+              (list 'named-type member))))
 
           ;; Ghost types: option, map, seq
           ((option-type map-type seq-type) '(integer #f #f () ()))
@@ -672,8 +669,7 @@
           ;; Set type: bits[N] where N = enum member count
           ((set-type)
            (let* ((base-ty (cadr ty))
-                  (raw-name (csp-resolve-type-name base-ty))
-                  (type-name (if (string? raw-name) (string->symbol raw-name) raw-name))
+                  (type-name (csp-resolve-type-name base-ty))
                   (enum-info (if type-name (symtab-enum-info type-name 0) #f))
                   (count (if enum-info (length enum-info) 0)))
              (if (> count 0)
@@ -746,7 +742,7 @@
                                           (else 'none))))
                           ;; Ports in cspc init are channel-typed declarations
                           `(var ((decl (id ,pname)
-                                       (channeltype ,(symbol->string pname)
+                                       (channeltype ,pname
                                                     ,csp-dir ,ty)
                                        ,csp-dir ()))))
                         `(sequence)))
