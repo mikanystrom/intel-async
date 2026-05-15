@@ -1248,6 +1248,17 @@
       "")
   )
 
+;; Derive Channel module name from a cspc type expression.
+;; Calls m3-gen-type-module to get the Type module name, then
+;; strips trailing "Type" if present and appends "Chan".
+(define (m3-cspc-type-to-chan-name cspc-type)
+  (let* ((tmod (m3-gen-type-module cspc-type "."))
+         (len  (string-length tmod)))
+    (if (and (> len 4)
+             (string=? (substring tmod (- len 4) len) "Type"))
+        (string-append (substring tmod 0 (- len 4)) "Chan")
+        (string-append tmod "Chan"))))
+
 (define (m3-convert-port-type-scalar ptype)
   ;; return string name of interface that defines the channel type
   ;; requested by the CSP code
@@ -1268,6 +1279,8 @@
              (string-append "struct_" (m3-safe-name
                                        (if (symbol? rn) (symbol->string rn) rn))
                             "_Chan")))
+          ((CAST3-GENERIC)
+           (m3-cspc-type-to-chan-name (cadr stype)))
           (else (error))
           )
         )
@@ -1279,6 +1292,8 @@
 
 (define cptbt #f)
 
+;; Returns (Kind . param) for FCSP channels, #f for CAST3-GENERIC.
+;; CAST3 channel type modules are generated from the struct table.
 (define (m3-convert-port-type-build ptype)
   (set! cptbt ptype)
   (dis "m3-convert-port-type-build : " ptype dnl)
@@ -1291,6 +1306,20 @@
           ((bool)  (cons 'BoolChan 0))   ;; CHP-3: BoolChan (no width suffix)
           ;; CHP-3: record-typed channel
           ((record) (cons 'RecordChan (cadr stype)))
+          ((CAST3-GENERIC)
+           (let ((cspc-type (cadr stype)))
+             (cond ((and (pair? cspc-type) (eq? (car cspc-type) 'boolean))
+                    (cons 'BoolChan 1))
+                   ((and (pair? cspc-type) (eq? (car cspc-type) 'integer))
+                    (let ((w (cadddr cspc-type)))
+                      (cond ((and (number? w) (eq? (caddr cspc-type) #t))
+                             (cons 'SInt w))
+                            ((number? w)
+                             (cons 'UInt w))
+                            (else (cons 'DynamicInt -1)))))
+                   ((and (pair? cspc-type) (eq? (car cspc-type) 'structure))
+                    (cons 'RecordChan (caddr cspc-type)))
+                   (else #f))))
           (else (error))
           )
         )
@@ -1316,6 +1345,7 @@
              (string-append "struct_" (m3-safe-name
                                        (if (symbol? rn) (symbol->string rn) rn))
                             "_Type")))
+          ((CAST3-GENERIC) (m3-gen-type-module (cadr stype) "."))
           (else (error))
           )
         )
@@ -1327,16 +1357,19 @@
   (if (array? ptype)
       (m3-convert-port-ass-bits (caddr ptype))
       (let ((stype (port-type-short ptype)))
-        (if (not (pair? stype))
-            (error "m3-convert-port-ass-bits : bad type " ptype))
-        (dis "m3-convert-port-ass-bits stype " stype dnl)
-        (cadr stype)))
+        (cond ((eq? 'CAST3-GENERIC (car stype)) '*cast3-unused*)
+              (else
+               (if (not (pair? stype))
+                   (error "m3-convert-port-ass-bits : bad type " ptype))
+               (dis "m3-convert-port-ass-bits stype " stype dnl)
+               (cadr stype)))))
   )
 
 (define (m3-convert-port-ass-category ptype)
   (let* ((base  (if (array? ptype) (caddr ptype) ptype))
          (stype (port-type-short base)))
-    (cond ((eq? 'ref    (car stype)) 'dynamic) ;; CHP-3: ref is always dynamic
+    (cond ((eq? 'CAST3-GENERIC (car stype)) '*cast3-unused*)
+          ((eq? 'ref    (car stype)) 'dynamic) ;; CHP-3: ref is always dynamic
           ((eq? 'bool   (car stype)) 'native)  ;; CHP-3: bool is native
           ((eq? 'record (car stype)) 'native)  ;; CHP-3: record is native (typed channel)
           (else
@@ -5186,10 +5219,11 @@
          (the-scopes (m3-make-scope-map the-blocks the-decls cell-info))
 
          (m3-port-data-intfs
-          (uniq equal?
-                (map m3-convert-port-type-build
-                     (map get-port-def-type
-                          (port-tbl 'values)))))
+          (filter (lambda (x) x)
+                  (uniq equal?
+                        (map m3-convert-port-type-build
+                             (map get-port-def-type
+                                  (port-tbl 'values))))))
 
          (m3-port-chan-intfs
           (set-union

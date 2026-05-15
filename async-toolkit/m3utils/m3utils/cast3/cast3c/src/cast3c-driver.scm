@@ -313,52 +313,12 @@
     (else (error "cast3c-type-bit-width: unhandled type expression" ty))))
 
 
-;; Build a single port-definition entry for cellinfo.
-(define (cast3c-make-port-def name dir width)
-  (cond
-    ((eq? width 'bool)
-     ;; Boolean channel: typed BoolChan, width 1.
-     ;; Uses standard.channel.bool marker (CHP-3 only).
-     (list 'port-definition name dir
-           (list 'channel 'standard.channel.bool '(1)
-                 1 2 'f
-                 (list
-                  (list 'port-definition 'C 'out
-                        (list 'structure 'standard.channel.bdc
-                              (list (list 'port-definition 'q 'out '(node #f 1))
-                                    (list 'port-definition 'a 'in '(node #f 1)))))
-                  (list 'port-definition 'D 'out
-                        (list 'node #t 1))))))
-    ((and (pair? width) (eq? (car width) 'record))
-     ;; Record channel: typed struct_Name_Chan (CHP-3 only).
-     ;; width = (record <name-symbol> <total-bits> <type-expr>)
-     ;; Channel marker: (channel standard.channel.record (<total-bits> <name>)
-     ;;                   ...)  — name rides in the width-list.
-     (let ((rec-name (cadr width))
-           (total-bits (caddr width)))
-       (list 'port-definition name dir
-             (list 'channel 'standard.channel.record
-                   (list total-bits rec-name)
-                   1 0 'f
-                   (list
-                    (list 'port-definition 'C 'out
-                          (list 'structure 'standard.channel.bdc
-                                (list (list 'port-definition 'q 'out '(node #f 1))
-                                      (list 'port-definition 'a 'in '(node #f 1)))))
-                    (list 'port-definition 'D 'out
-                          (list 'node #t total-bits)))))))
-    (else
-     ;; Bounded channel: existing width-based path.
-     (list 'port-definition name dir
-           (list 'channel 'standard.channel.bd (list width)
-                 1 (expt 2 width) 'f
-                 (list
-                  (list 'port-definition 'C 'out
-                        (list 'structure 'standard.channel.bdc
-                              (list (list 'port-definition 'q 'out '(node #f 1))
-                                    (list 'port-definition 'a 'in '(node #f 1)))))
-                  (list 'port-definition 'D 'out
-                        (list 'node #t width))))))))
+;; Build a port-definition entry for cellinfo.
+;; CHP-3: channels are generic.  The cspc type expression is stored
+;; in the width-list position so codegen can derive the Type module.
+(define (cast3c-make-port-def name dir cspc-type)
+  (list 'port-definition name dir
+        (list 'channel 'CAST3-GENERIC cspc-type 1 -1 'f '())))
 
 (define (cast3c-build-cellinfo proc-name ports)
   ;; Build cellinfo matching cspc's expected format.
@@ -382,35 +342,13 @@
                               (lo   (cast3c-lit-value (car bounds) 0))
                               (hi   (cast3c-lit-value (cadr bounds) 0))
                               (elem (caddr bounds))
-                              (width (if (and (chp3-mode?)
-                                            (pair? elem)
-                                            (eq? (car elem) 'boolean))
-                                       'bool
-                                       (cast3c-type-bit-width elem)))
                               (scalar-def (cast3c-make-port-def
-                                           name-sym dir width))
-                              ;; Extract the channel type from the scalar def
-                              ;; (port-definition NAME DIR CHANNEL-TYPE)
+                                           name-sym dir (convert-type-to-csp elem)))
                               (chan-type (cadddr scalar-def)))
                          (list 'port-definition name-sym dir
                                (list 'array (list 'range lo hi) chan-type)))
                        ;; Scalar port
-                       (let ((width (cond
-                                     ((and (chp3-mode?)
-                                           (pair? ty)
-                                           (eq? (car ty) 'boolean))
-                                      'bool)
-                                     ;; Record-typed port: pass record marker
-                                     ;; with name, total width, and type expression.
-                                     ((and (chp3-mode?)
-                                           (pair? ty)
-                                           (eq? (car ty) 'record-type))
-                                      (let* ((rec-name (cast3c-record-type-name ty))
-                                             (total-bits (cast3c-type-bit-width ty)))
-                                        (list 'record rec-name total-bits ty)))
-                                     (else
-                                      (cast3c-type-bit-width ty)))))
-                         (cast3c-make-port-def name-sym dir width)))))
+                       (cast3c-make-port-def name-sym dir (convert-type-to-csp ty)))))
                ports))
          ;; Standard system ports that cspc expects on every process
          (sys-ports

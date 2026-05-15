@@ -34,17 +34,10 @@
               (eq? 'standard.channel.bd (cadr ptype)))
          `(bd ,(caaddr ptype)))
 
-        ;; CHP-3: boolean channel (BoolChan)
-        ((and (eq? 'channel               (car  ptype))
-              (eq? 'standard.channel.bool (cadr ptype)))
-         '(bool 1))
-
-        ;; CHP-3: record-typed channel
-        ;; Width list is (total-bits rec-name).
-        ((and (eq? 'channel                 (car  ptype))
-              (eq? 'standard.channel.record (cadr ptype)))
-         (let ((wlist (caddr ptype)))
-           `(record ,(cadr wlist))))
+        ;; CHP-3: generic channel — cspc type is in the width-list position
+        ((and (eq? 'channel     (car  ptype))
+              (eq? 'CAST3-GENERIC (cadr ptype)))
+         (list 'CAST3-GENERIC (caddr ptype)))
 
         (else '*unknown-port-type*))
   )
