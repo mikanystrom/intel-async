@@ -1,0 +1,14 @@
+interface ChpTypeDefInlineTest;
+  type T <: process ();
+end ChpTypeDefInlineTest.
+
+module ChpTypeDefInlineTest;
+  import ChpTypeDefInline;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ChpTypeDefInline.T);
+  }
+  end;
+begin
+end ChpTypeDefInlineTest.

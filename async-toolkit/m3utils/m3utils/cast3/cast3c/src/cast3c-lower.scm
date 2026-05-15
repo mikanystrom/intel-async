@@ -991,8 +991,9 @@
                         type-def const-def task-def))
      'skip)
 
-    ;; CHP block: unwrap
-    ((eq? (car stmt) 'chp) (chp3-lower-stmt (cadr stmt) repr-env))
+    ;; CHP block: unwrap (wrap multiple children in a sequence)
+    ((eq? (car stmt) 'chp)
+     (chp3-lower-stmt (if (null? (cddr stmt)) (cadr stmt) (cons 'sequence (cdr stmt))) repr-env))
 
     ;; Block (M3-style): flatten to sequence
     ((eq? (car stmt) 'block)
