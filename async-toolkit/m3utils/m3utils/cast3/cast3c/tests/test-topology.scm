@@ -9,7 +9,6 @@
 ;; April 15, 2026 -- Agent D
 
 ;; Load only the topology module (not full cspc, to keep tests fast).
-;; The topology module needs cast3c-type-bit-width from cast3c.scm.
 ;; Define stubs for standalone testing.
 
 ;; Minimal stub for type width computation

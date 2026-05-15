@@ -11,7 +11,6 @@
 ;;
 ;;   - cast3c-init-globals!       Initialize cspc global state
 ;;   - cast3c-build-cellinfo      Build cspc cellinfo from CHP-3 ports
-;;   - cast3c-type-bit-width      Extract bit width from a CHP-3 type
 ;;   - cast3c-extract-process     Extract process info from S-expression
 ;;   - cast3c-compile-sexp!       Main compilation flow (steps 0-9)
 ;;   - cast3c-compile-file!       Compile from pre-parsed S-expression file
@@ -204,108 +203,6 @@
 ;; ===================================================================
 ;; 2. Build cspc cellinfo from CHP-3 port declarations
 ;; ===================================================================
-
-;; Extract bit-width from a CHP-3 type expression (best effort).
-;; Operates on the RAW CHP-3 type (before convert-type-to-csp).
-(define (cast3c-type-bit-width ty)
-  (cond
-    ((not (pair? ty))
-     (error "cast3c-type-bit-width: not a type expression" ty))
-    ;; New format: (integer CONST? SIGNED? WIDTH INTERVAL)
-    ((eq? (car ty) 'integer)
-     (let ((width (cadddr ty)))
-       (cond ((number? width) width)
-             ((null? width) #f)  ;; unbounded — no fixed width
-             (else
-              (error "cast3c-type-bit-width: cannot evaluate integer width expression" width ty)))))
-    ;; New format: (boolean #f) → 1 bit
-    ((eq? (car ty) 'boolean) 1)
-    ;; New format: (string #f) → unbounded
-    ((eq? (car ty) 'string)
-     (error "cast3c-type-bit-width: string type has no fixed width" ty))
-    ;; Old format types
-    ;; Unbounded types: no fixed width (DynamicInt at runtime)
-    ((memq (car ty) '(nat-unbounded int-unbounded)) 'unbounded)
-    ((eq? (car ty) 'nat-sugar-type)
-     (if (number? (cadr ty)) (cadr ty)
-         (error "cast3c-type-bit-width: nat-sugar-type width is not a number" (cadr ty) ty)))
-    ((eq? (car ty) 'int-sugar-type)
-     (if (number? (cadr ty)) (cadr ty)
-         (error "cast3c-type-bit-width: int-sugar-type width is not a number" (cadr ty) ty)))
-    ((eq? (car ty) 'bits-type)
-     (if (number? (cadr ty)) (cadr ty)
-         (error "cast3c-type-bit-width: bits-type width is not a number" (cadr ty) ty)))
-    ((eq? (car ty) 'sbits-type)
-     (if (number? (cadr ty)) (cadr ty)
-         (error "cast3c-type-bit-width: sbits-type width is not a number" (cadr ty) ty)))
-    ((eq? (car ty) 'bool-type) 1)
-    ;; nat[lo..hi]: width from range
-    ((eq? (car ty) 'nat-type)
-     (let ((lo (if (number? (cadr ty)) (cadr ty) #f))
-           (hi (if (number? (caddr ty)) (caddr ty) #f)))
-       (if (and lo hi)
-           (cast3c-ceiling-log2 (+ hi 1))
-           (error "cast3c-type-bit-width: nat-type range bounds are not numbers" (cadr ty) (caddr ty) ty))))
-    ;; int[lo..hi]: signed width from range
-    ((eq? (car ty) 'int-type)
-     (let ((lo (if (number? (cadr ty)) (cadr ty) #f))
-           (hi (if (number? (caddr ty)) (caddr ty) #f)))
-       (if (and lo hi)
-           (cast3c-signed-width lo hi)
-           (error "cast3c-type-bit-width: int-type range bounds are not numbers" (cadr ty) (caddr ty) ty))))
-    ;; Named type: look up in the Phase E type-width table
-    ;; Handle (named-type "X") and (id sym)
-    ((memq (car ty) '(named-type id))
-     (let* ((raw (cadr ty))
-            (name (if (string? raw) (string->symbol raw) raw))
-            (w (symtab-type-width name 0)))
-       (or w
-           (let ((st (symtab-source-type name 0)))
-             (if st (cast3c-type-bit-width st)
-                 (error "cast3c: unresolved named type width in cast3c-type-bit-width: " ty))))))
-    ;; Enum type: width from value count
-    ((eq? (car ty) 'enum-type)
-     (let ((count (length (cdr ty))))
-       (cast3c-ceiling-log2 count)))
-    ;; Represents type: width from encoding of the underlying enum
-    ((eq? (car ty) 'represents-type)
-     (let* ((inner (cadr ty))
-            (encoding (caddr ty))
-            ;; Resolve inner type name to enum entry
-            (inner-name (cond
-                         ((string? inner) (string->symbol inner))
-                         ((symbol? inner) inner)
-                         ((and (pair? inner) (memq (car inner) '(id named-type)))
-                          (let ((n (cadr inner)))
-                            n))
-                         (else #f)))
-            ;; Look up enum in symtab
-            (enum-info (if inner-name (symtab-enum-info inner-name 0) #f)))
-       (if (not enum-info)
-           ;; Enum not in symtab — try resolving inner type width
-           (if (pair? inner)
-               (cast3c-type-bit-width inner)
-               (error "cast3c: unresolved represents-type in cast3c-type-bit-width: " ty))
-           ;; Compute width from encoding
-           (let* ((count  (length enum-info))
-                  (enc-name (if (and (pair? encoding)
-                                     (eq? (car encoding) 'encoding-named))
-                                (cadr encoding) #f)))
-             (cond
-              ((equal? enc-name "onehot") count)
-              ((or (equal? enc-name "ord") (equal? enc-name "gray"))
-               (cast3c-ceiling-log2 count))
-              ;; Explicit encoding: max bit width of all encoded values
-              (else
-               (let ((max-val (apply max (map cdr enum-info))))
-                 (cast3c-ceiling-log2 (+ max-val 1)))))))))
-    ;; Record type: sum of field widths
-    ((eq? (car ty) 'record-type)
-     (let ((fields (filter (lambda (f)
-                             (and (pair? f) (eq? (car f) 'field)))
-                           (cdr ty))))
-       (apply + (map (lambda (f) (cast3c-type-bit-width (caddr f))) fields))))
-    (else (error "cast3c-type-bit-width: unhandled type expression" ty))))
 
 
 ;; Build a port-definition entry for cellinfo.

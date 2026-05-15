@@ -268,6 +268,26 @@
 (define (get-array-type-index x) (cadr x))
 (define (get-array-type-elem x) (caddr x))
 
+;; Type constructors with one parameter:
+;;   (nat-sugar-type expr), (bits-type expr), etc.
+;; (get-type-param ty) = (cadr ty) for (tag PARAM)
+(define (get-type-param ty) (cadr ty))
+
+;; Range types: (nat-type lo hi), (int-type lo hi)
+(define (get-range-type-lo ty) (cadr ty))
+(define (get-range-type-hi ty) (caddr ty))
+
+;; Named/ident/id value: (named-type name), (ident "name"), (id sym)
+(define (get-named-value node) (cadr node))
+
+;; Aliases used by cast3c-topology.scm
+(define (get-record-type-items ty) (cdr ty))
+(define (get-field-type-expr f) (caddr f))
+(define (get-enum-values ty) (cdr ty))
+
+;; represents-type: (represents-type INNER ENCODING)
+(define (get-represents-inner ty) (cadr ty))
+
 
 ;; ===================================================================
 ;; Statement accessors (shared with interpreter)

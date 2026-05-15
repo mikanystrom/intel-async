@@ -179,7 +179,6 @@ fi
 total=$((total + 1))
 magic32=0
 for src in "$CAST3/cast3c/src/cast3c-records.scm" \
-           "$CAST3/cast3c/src/cast3c.scm" \
            "$CAST3/cast3c/src/cast3c-driver.scm" \
            "$CAST3/cast3c/src/cast3c-topology.scm"; do
     [ -f "$src" ] || continue

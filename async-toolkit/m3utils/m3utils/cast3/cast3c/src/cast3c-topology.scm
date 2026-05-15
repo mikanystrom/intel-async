@@ -259,37 +259,7 @@
 ;; (get-slack-expr s) = (cadr s) for (slack EXPR)
 (define (get-slack-expr s) (cadr s))
 
-;; Type node accessors — needed for structural type comparison.
-;; These may also be defined in cast3c.scm but must be available here
-;; since cast3c-topology.scm can be loaded independently via setup.scm.
-
-;; Type constructors with one parameter:
-;;   (nat-sugar-type expr), (bits-type expr), etc.
-;; (get-type-param ty) = (cadr ty) for (tag PARAM)
-(define (get-type-param ty) (cadr ty))
-
-;; Range types: (nat-type lo hi), (int-type lo hi)
-(define (get-range-type-lo ty) (cadr ty))
-(define (get-range-type-hi ty) (caddr ty))
-
-;; Named/ident/id value: (named-type name), (ident "name"), (id sym)
-(define (get-named-value node) (cadr node))
-
-;; Record type: (record-type field1 field2 ...)
-;; (get-record-type-items ty) = (cdr ty) for (record-type F1 F2 ...)
-(define (get-record-type-items ty) (cdr ty))
-
-;; Field node: (field name type)
-;; (get-field-type-expr f) = (caddr f) for (field name TYPE)
-(define (get-field-type-expr f) (caddr f))
-
-;; Enum type: (enum-type val1 val2 ...)
-;; (get-enum-values ty) = (cdr ty) for (enum-type V1 V2 ...)
-(define (get-enum-values ty) (cdr ty))
-
-;; Represents type: (represents-type inner encoding)
-(define (get-represents-inner ty) (cadr ty))
-(define (get-represents-encoding ty) (caddr ty))
+;; Type node accessors are defined in cast3-accessors.scm (loaded by setup.scm).
 
 ;; ===================================================================
 ;; 1c. Structural type comparison for port type checking
