@@ -293,9 +293,7 @@
 (define (chp3-is-set-expr? expr)
   ;; Returns #t if expr is a set-typed variable reference.
   (and (pair? expr) (eq? (car expr) 'id)
-       (let ((name (cadr expr)))
-         (memq (if (string? name) (string->symbol name) name)
-               *chp3-set-typed-vars*))))
+       (memq (cadr expr) *chp3-set-typed-vars*)))
 
 ;; Look up a variable's represents-type in the local repr-env.
 ;; repr-env is an alist of (var-name . enum-type-name) built from
@@ -347,8 +345,7 @@
              (if hit (cdr hit) 0)))))
     ((eq? (car ty) 'represents-type) (lower-type-first (cadr ty)))
     ((memq (car ty) '(named-type id))
-     (let* ((raw (cadr ty))
-            (name (if (string? raw) (string->symbol raw) raw)))
+     (let ((name (cadr ty)))
        (let ((ud (lower-type-def name)))
          (if ud (lower-type-first ud)
              (let ((info (lower-enum-info name)))
@@ -381,8 +378,7 @@
              (if hit (cdr hit) (- (length vals) 1))))))
     ((eq? (car ty) 'represents-type) (lower-type-last (cadr ty)))
     ((memq (car ty) '(named-type id))
-     (let* ((raw (cadr ty))
-            (name (if (string? raw) (string->symbol raw) raw)))
+     (let ((name (cadr ty)))
        (let ((ud (lower-type-def name)))
          (if ud (lower-type-last ud)
              (let ((info (lower-enum-info name)))
@@ -806,13 +802,11 @@
     ;; Ghost variables exist only for verification but must be
     ;; materialized at runtime for simulation (e.g., set membership tests).
     ((eq? (car stmt) 'ghost-var-decl)
-     (let ((name (let ((n (cadr stmt)))
-                   (if (string? n) (string->symbol n) n))))
+     (let ((name (cadr stmt)))
        (chp3-lower-stmt
         (list 'var1 (list 'decl1 (list 'id name) (caddr stmt) 'none)))))
     ((eq? (car stmt) 'ghost-var-decl-init)
-     (let ((name (let ((n (cadr stmt)))
-                   (if (string? n) (string->symbol n) n)))
+     (let ((name (cadr stmt))
            (ty (caddr stmt)) (init (cadddr stmt)))
        (chp3-lower-stmt
         (list 'sequence
@@ -961,7 +955,7 @@
 
     ;; Sequential loop: idx string→symbol, recurse
     ((memq (car stmt) '(elab-loop sequential-loop))
-     (let ((idx (if (string? (cadr stmt)) (string->symbol (cadr stmt)) (cadr stmt)))
+     (let ((idx (cadr stmt))
            (rng (caddr stmt)))
        (list 'sequential-loop idx
              (list 'range (lower-e (cadr rng)) (lower-e (caddr rng)))
@@ -969,7 +963,7 @@
 
     ;; Parallel loop: same
     ((memq (car stmt) '(elab-par-loop parallel-loop))
-     (let ((idx (if (string? (cadr stmt)) (string->symbol (cadr stmt)) (cadr stmt)))
+     (let ((idx (cadr stmt))
            (rng (caddr stmt)))
        (list 'parallel-loop idx
              (list 'range (lower-e (cadr rng)) (lower-e (caddr rng)))
@@ -1128,9 +1122,7 @@
                ;; var-decl-init with same pattern
                ((and (pair? item)
                      (eq? (car item) 'var-decl-init))
-                (let* ((vname (cadr item))
-                       (old-sym (if (string? vname)
-                                    (string->symbol vname) vname))
+                (let* ((old-sym (cadr item))
                        (shadows? (memq old-sym outer-names)))
                   (if shadows?
                       (let* ((sfx (alpha-rename-fresh-suffix))
