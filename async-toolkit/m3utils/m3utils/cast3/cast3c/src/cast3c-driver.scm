@@ -135,9 +135,11 @@
 
   'ok)
 
-;; Transfer cast3c record types to cspc's *the-struct-decls*.
+;; Transfer record types from the symtab to cspc's *the-struct-decls*.
 ;; cspc format: ((index . (name (decl1 (id field) type none) ...)) ...)
-;; cast3c format: (name . ((field-name offset width) ...))
+;; symtab format: ((name . ((fname offset width type) ...)) ...)
+;; Field types in the symtab are raw (elaborator format); convert to
+;; cspc format via convert-type-to-csp.
 ;; Can be called multiple times (idempotent — resets *the-struct-decls*).
 (define (cast3c-register-structs-with-cspc!)
   (set! *the-struct-decls* '())
@@ -150,7 +152,7 @@
               (cspc-fields
                (map (lambda (f)
                       (let* ((fname (car f))
-                             (ftype (cadr f)))
+                             (ftype (convert-type-to-csp (cadddr f))))
                         (list 'decl1
                               (list 'id (if (string? fname) (string->symbol fname) fname))
                               ftype
@@ -167,22 +169,8 @@
          (if *the-struct-tbl*
              (*the-struct-tbl* 'add-entry! sym-name structdecl))
          (set! idx (+ idx 1))))
-     *cast3c-record-types*)))
+     (symtab-all-record-types))))
 
-
-;; Extract the name of a record type from its field list.
-;; Looks up *cast3c-record-types* by matching field names.
-;; Falls back to "anon" if no match.
-(define (cast3c-record-type-name rec-type-expr)
-  (let ((field-names (map cadr
-                          (filter (lambda (f)
-                                    (and (pair? f) (eq? (car f) 'field)))
-                                  (cdr rec-type-expr)))))
-    (let loop ((recs *cast3c-record-types*))
-      (cond ((null? recs) 'anon)
-            ((equal? (map car (cdr (car recs))) field-names)
-             (car (car recs)))
-            (else (loop (cdr recs)))))))
 
 ;; --- Shared width helpers (used by type-bit-width, records, cspc) ---
 
@@ -199,6 +187,47 @@
          (pos-need (if (> hi 0) (cast3c-ceiling-log2 (+ hi 1)) 0))
          (data-bits (max neg-need pos-need)))
     (max 1 (+ data-bits 1))))
+
+;; Evaluate a constant expression (for type widths).
+;; Handles bare numbers, (id sym), and arithmetic operators.
+(define (cast3c-eval-const-expr expr)
+  (cond
+    ((number? expr) expr)
+    ((not (pair? expr)) #f)
+    ;; (id sym) — identifier reference
+    ((eq? (car expr) 'id)
+     (let* ((name (if (string? (cadr expr))
+                      (string->symbol (cadr expr))
+                      (cadr expr)))
+            (c (assoc name *cast3c-constants*)))
+       (if (and c (number? (cdr c))) (cdr c)
+           ;; Fallback: look up type width in symtab
+           (let ((w (symtab-type-width name 0)))
+             (if w w #f)))))
+    ;; Arithmetic operators
+    ((memq (car expr) '(div add sub mul exp / + - * ** %))
+     (let ((a (cast3c-eval-const-expr (cadr expr)))
+           (b (cast3c-eval-const-expr (caddr expr))))
+       (if (and (number? a) (number? b))
+           (case (car expr)
+             ((div /) (quotient a b))
+             ((add +) (+ a b))
+             ((sub -) (- a b))
+             ((mul *) (* a b))
+             ((exp **) (expt a b))
+             ((%) (remainder a b))
+             (else #f))
+           #f)))
+    (else #f)))
+
+;; Walk a cast3-file S-expression and extract all type-def nodes.
+(define (cast3c-extract-type-defs sexp)
+  (cond
+    ((not (pair? sexp)) '())
+    ((eq? (car sexp) 'type-def)
+     (list sexp))
+    (else
+     (apply append (map cast3c-extract-type-defs (cdr sexp))))))
 
 ;; ===================================================================
 ;; 2. Build cspc cellinfo from CHP-3 port declarations
@@ -675,36 +704,8 @@
 ;; may still appear in legacy designs.  Run AFTER symtab is loaded.
 
 ;; Helper: look up a value-name in a named enum type via symtab.
-(define (symtab-enum-val-lookup type-name value-name)
-  (let* ((sym (if (string? type-name) (string->symbol type-name) type-name))
-         (info (symtab-enum-info sym 0)))
-    (if info
-        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
-               (vsym (if (string? value-name) (string->symbol value-name) value-name))
-               (pair (or (assoc vstr info) (assoc vsym info))))
-          (if pair (cdr pair) #f))
-        #f)))
-
-;; Helper: search all symtab frames for a bare enum constant.
-(define (symtab-lookup-enum-constant value-name)
-  (if (not *symtab-frames*) #f
-      (let ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
-            (vsym (if (string? value-name) (string->symbol value-name) value-name))
-            (n (vector-length *symtab-frames*)))
-        (let floop ((i 0))
-          (if (>= i n) #f
-              (let ((frame (vector-ref *symtab-frames* i)))
-                (if (not frame) (floop (+ i 1))
-                    (let bloop ((bs (frame-bindings frame)))
-                      (if (null? bs) (floop (+ i 1))
-                          (let* ((b (car bs))
-                                 (ei (and (pair? b) (eq? (cadr b) 'type-def)
-                                          (symtab-binding-slot b 'enum-info))))
-                            (if ei
-                                (let* ((info (cadr ei))
-                                       (pair (or (assoc vstr info) (assoc vsym info))))
-                                  (if pair (cdr pair) (bloop (cdr bs))))
-                                (bloop (cdr bs)))))))))))))
+;; symtab-enum-val-lookup and symtab-lookup-enum-constant are now
+;; in cast3c-symtab.scm (available to all downstream modules).
 
 (define (cast3c-substitute-enum-refs sexp)
   (cond
@@ -738,7 +739,7 @@
     ((and (eq? (car sexp) 'id)
           (cadr sexp))
      (let ((hit (symtab-lookup-enum-constant (cadr sexp))))
-       (if hit hit sexp)))
+       (if hit (cdr hit) sexp)))
     (else (map cast3c-substitute-enum-refs sexp))))
 
 
@@ -1415,23 +1416,18 @@
   (cast3c-register-procs! sexp)
   (let ((sexp sexp)) ;; preserve let-chain for downstream scope
 
-  ;; Step 0b: Process type definitions (Phase E).
-  ;; Don't reset if design-level types are already registered
-  ;; (topology driver pre-registers them).
-  (cast3c-process-type-defs! sexp)
-
-  ;; Step 0b2: Register record types with cspc.
-  ;; Must happen after cast3c-process-type-defs! (which populates
-  ;; *cast3c-record-types*) and before the pipeline runs (which needs
-  ;; *the-struct-tbl* for derive-type on member-access expressions).
-  (if (not (null? *cast3c-record-types*))
+  ;; Step 0b2: Register record types with cspc from the symtab.
+  ;; The symtab (populated by the elaborator) is the authority on
+  ;; record type layouts.  Register before the pipeline runs (which
+  ;; needs *the-struct-tbl* for derive-type on member-access expressions).
+  (if (not (null? (symtab-all-record-types)))
       (cast3c-register-structs-with-cspc!))
 
-  ;; Step 0c: Substitute enum-value references.  After type-defs are
-  ;; processed, *cast3c-enum-types* knows every enum member's encoded
-  ;; integer value.  Replace bare (id OP_SPECIAL) refs in the body
-  ;; with bare numbers so cspc sees concrete numeric constants.
-  ;; This is what allows MIPS specs to use enum representations rather
+  ;; Step 0c: Substitute enum-value references.  The symtab knows
+  ;; every enum member's encoded integer value.  Replace bare
+  ;; (id OP_SPECIAL) refs in the body with bare numbers so cspc sees
+  ;; concrete numeric constants.  This is what allows MIPS specs to
+  ;; use enum representations rather
   ;; than 85 const declarations.
   (let ((sexp (cast3c-substitute-enum-refs sexp)))
 
@@ -1536,7 +1532,7 @@
                               (cons sym-name
                                     (map (lambda (f)
                                            (let* ((fname (car f))
-                                                  (ftype (cadr f)))
+                                                  (ftype (convert-type-to-csp (cadddr f))))
                                              (list 'decl1
                                                    (list 'id (if (string? fname)
                                                                  (string->symbol fname) fname))
@@ -1544,7 +1540,7 @@
                                                    'none
                                                    '())))
                                          fields)))))
-                    *cast3c-record-types*)))
+                    (symtab-all-record-types))))
           (set! cspc-body
                 (if (null? struct-decls)
                     cspc-body

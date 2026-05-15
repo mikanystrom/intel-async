@@ -58,6 +58,16 @@
      (caddr ty-expr))
     (else #f)))
 
+;; Normalize array type bounds.  The parser emits two formats:
+;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
+;;   OLD: (array-type lo hi elem-type) — 3 children (elaborated output)
+;; Returns (lo hi elem) regardless of format.
+(define (array-type-bounds ty)
+  (let ((first-child (cadr ty)))
+    (if (and (pair? first-child) (eq? (car first-child) 'subrange-type))
+        (list (cadr first-child) (caddr first-child) (caddr ty))
+        (list (cadr ty) (caddr ty) (cadddr ty)))))
+
 ;; Compute bit-width directly from a type expression (#124).
 ;; Handles both cspc-format and raw CHP-3 type expressions.
 (define (lower-bitsize-of-type ty)
@@ -333,7 +343,7 @@
     ((eq? (car ty) 'enum-type)
      (let ((vals (cdr ty)))
        (if (null? vals) 0
-           (let ((hit (cast3c-lookup-enum-constant (car vals))))
+           (let ((hit (symtab-lookup-enum-constant (car vals))))
              (if hit (cdr hit) 0)))))
     ((eq? (car ty) 'represents-type) (lower-type-first (cadr ty)))
     ((memq (car ty) '(named-type id))
@@ -367,7 +377,7 @@
     ((eq? (car ty) 'enum-type)
      (let ((vals (cdr ty)))
        (if (null? vals) 0
-           (let ((hit (cast3c-lookup-enum-constant (car (reverse vals)))))
+           (let ((hit (symtab-lookup-enum-constant (car (reverse vals)))))
              (if hit (cdr hit) (- (length vals) 1))))))
     ((eq? (car ty) 'represents-type) (lower-type-last (cadr ty)))
     ((memq (car ty) '(named-type id))

@@ -4,6 +4,5 @@
 % development impossible.  Runtime-only loading avoids this.
 %
 % scheme("cast3c-adapter")
-% scheme("cast3c-records")
 % scheme("cast3c-topology")
 % scheme("cast3c-rangecheck")

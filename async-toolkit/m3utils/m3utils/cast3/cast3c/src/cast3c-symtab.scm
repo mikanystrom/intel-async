@@ -192,8 +192,7 @@
     (and e (eq? (cadr e) 'const-def) (caddr e))))
 
 ;; Collect all record types from all frames.
-;; Returns ((name . ((field-name offset width type) ...)) ...) —
-;; same format as *cast3c-record-types* used to provide.
+;; Returns ((name . ((field-name offset width type) ...)) ...).
 (define (symtab-all-record-types)
   (if (not *symtab-frames*) '()
       (let ((n (vector-length *symtab-frames*)))
@@ -208,9 +207,13 @@
                            (and (pair? b) (eq? (cadr b) 'type-def)
                                 (symtab-binding-slot b 'record-fields)))
                          => (lambda (rf)
-                              (bloop (cdr bindings)
-                                     (cons (cons (car (car bindings)) (cadr rf))
-                                           acc))))
+                              (let ((name (car (car bindings))))
+                                ;; Deduplicate: skip if already seen
+                                (if (assoc name acc)
+                                    (bloop (cdr bindings) acc)
+                                    (bloop (cdr bindings)
+                                           (cons (cons name (cadr rf))
+                                                 acc))))))
                         (else (bloop (cdr bindings) acc)))))))))))
 
 ;; Find an enum type (non-ordinal) whose value names match the given list.
@@ -233,6 +236,44 @@
                                        (car b)))))
                          => (lambda (name) name))
                         (else (bloop (cdr bindings))))))))))))
+
+;; --- Enum helpers ---
+
+;; Lookup a specific enum value by type name and value name.
+;; Returns the integer encoding or #f.
+(define (symtab-enum-val-lookup type-name value-name)
+  (let* ((sym (if (string? type-name) (string->symbol type-name) type-name))
+         (info (symtab-enum-info sym 0)))
+    (if info
+        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+               (vsym (if (string? value-name) (string->symbol value-name) value-name))
+               (pair (or (assoc vstr info) (assoc vsym info))))
+          (if pair (cdr pair) #f))
+        #f)))
+
+;; Search all symtab frames for a bare enum constant.
+;; Returns (enum-name . integer-value) or #f.
+(define (symtab-lookup-enum-constant value-name)
+  (if (not *symtab-frames*) #f
+      (let ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+            (vsym (if (string? value-name) (string->symbol value-name) value-name))
+            (n (vector-length *symtab-frames*)))
+        (let floop ((i 0))
+          (if (>= i n) #f
+              (let ((frame (vector-ref *symtab-frames* i)))
+                (if (not frame) (floop (+ i 1))
+                    (let bloop ((bs (frame-bindings frame)))
+                      (if (null? bs) (floop (+ i 1))
+                          (let* ((b (car bs))
+                                 (ei (and (pair? b) (eq? (cadr b) 'type-def)
+                                          (symtab-binding-slot b 'enum-info))))
+                            (if ei
+                                (let* ((info (cadr ei))
+                                       (pair (or (assoc vstr info) (assoc vsym info))))
+                                  (if pair
+                                      (cons (car b) (cdr pair))
+                                      (bloop (cdr bs))))
+                                (bloop (cdr bs)))))))))))))
 
 ;; --- Mutation ---
 

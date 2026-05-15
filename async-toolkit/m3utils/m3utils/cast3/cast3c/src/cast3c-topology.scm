@@ -1489,9 +1489,6 @@
                     design
                     (cast3c-substitute-constants design))))
     (cast3c-register-procs! design)
-    (cast3c-reset-records!)
-    (cast3c-process-type-defs! design)
-
     ;; Check: does the design have subcells or a topology node (multi-process)?
     ;; If neither, fall through to single-process compilation.
     (let ((top (cast3c-find-top-process design))
@@ -1792,10 +1789,6 @@
 
       (display "cast3c -topology: elaborating...") (newline)
       (let* ((flat (elaborate parsed)))
-
-        ;; Register type-defs from the design for struct table
-        (cast3c-reset-records!)
-        (cast3c-process-type-defs! flat)
 
         ;; Parse leaf process files to populate the parsed-files cache.
         ;; The elaborator doesn't include imported process definitions

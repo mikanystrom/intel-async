@@ -472,8 +472,7 @@
 
 ;; Convert a CHP-3 / CAST-3 type expression to cspc's internal format.
 ;; Handles all type formats from the parser and elaborator.
-;; Uses the driver's global tables (*cast3c-record-types*, *cast3c-type-widths*,
-;; *cast3c-type-defs-table*, *cast3c-enum-types*) for named type resolution.
+;; Uses the symtab for named type resolution.
 (define (convert-type-to-csp ty)
   (if (not (pair? ty)) ty
       (let ((tag (car ty)))
@@ -541,24 +540,24 @@
              (convert-type-to-csp
               (list 'named-type (if (string? n) (string->symbol n) n)))))
 
-          ;; Named type: look up in global tables
+          ;; Named type: look up in symtab
           ((named-type)
            (let* ((raw-name (cadr ty))
                   (name (if (string? raw-name) (string->symbol raw-name) raw-name)))
              (cond
               ;; Record type
-              ((and (assoc name *cast3c-record-types*))
+              ((symtab-record-fields name 0)
                (list 'structure #f name))
               ;; Type-def that resolves to array or other compound type
-              ((and (let ((td (assoc name *cast3c-type-defs-table*)))
-                      (and td (pair? (cdr td))
-                           (eq? (car (cdr td)) 'array-type)
-                           (cdr td))))
+              ((let ((st (symtab-source-type name 0)))
+                 (and st (pair? st)
+                      (eq? (car st) 'array-type)
+                      st))
                => convert-type-to-csp)
-              ;; Known type alias (width table)
-              ((and (assoc name *cast3c-type-widths*))
-               => (lambda (entry)
-                    (list 'integer #f #f (cdr entry) '())))
+              ;; Known type alias (width from symtab)
+              ((symtab-type-width name 0)
+               => (lambda (w)
+                    (list 'integer #f #f w '())))
               (else '(integer #f #f () ())))))
 
           ;; Qualified type: resolve by unqualified name
@@ -566,11 +565,11 @@
            (let ((name (let ((n (caddr ty)))
                          (if (string? n) (string->symbol n) n))))
              (cond
-              ((and (assoc name *cast3c-record-types*))
+              ((symtab-record-fields name 0)
                (list 'structure #f name))
-              ((and (assoc name *cast3c-type-widths*))
-               => (lambda (entry)
-                    (list 'integer #f #f (cdr entry) '())))
+              ((symtab-type-width name 0)
+               => (lambda (w)
+                    (list 'integer #f #f w '())))
               (else '(integer #f #f () ())))))
 
           ;; Instantiated/inst types (should be resolved by elaborator)
@@ -582,7 +581,7 @@
                                      (if (and (pair? f) (eq? (car f) 'field))
                                          (cadr f) ""))
                                    (cdr ty)))
-                  (match (let loop ((recs *cast3c-record-types*))
+                  (match (let loop ((recs (symtab-all-record-types)))
                            (cond ((null? recs) #f)
                                  ((equal? (map car (cdr (car recs)))
                                           field-names)
@@ -675,10 +674,8 @@
            (let* ((base-ty (cadr ty))
                   (raw-name (csp-resolve-type-name base-ty))
                   (type-name (if (string? raw-name) (string->symbol raw-name) raw-name))
-                  (count (if (and type-name
-                                  (assoc type-name *cast3c-enum-types*))
-                             (length (cdr (assoc type-name *cast3c-enum-types*)))
-                             0)))
+                  (enum-info (if type-name (symtab-enum-info type-name 0) #f))
+                  (count (if enum-info (length enum-info) 0)))
              (if (> count 0)
                  (list 'integer #f #f count '())
                  '(integer #f #f () ()))))
