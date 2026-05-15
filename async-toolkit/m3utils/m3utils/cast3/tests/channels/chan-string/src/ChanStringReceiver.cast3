@@ -1,0 +1,15 @@
+
+(* LRM §4.1: string channel receiver. *)
+interface ChanStringReceiver;
+  type T <: process (-X : port string);
+end ChanStringReceiver.
+
+module ChanStringReceiver;
+  reveal T = process
+    chp {
+      var s : string;
+      begin X ? s; print(s) end
+    }
+  end;
+begin
+end ChanStringReceiver.

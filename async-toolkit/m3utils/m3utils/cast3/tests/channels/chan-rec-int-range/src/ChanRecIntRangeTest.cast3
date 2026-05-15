@@ -1,0 +1,16 @@
+interface ChanRecIntRangeTest;
+  type T <: process ();
+end ChanRecIntRangeTest.
+
+module ChanRecIntRangeTest;
+  import ChanRecIntRangeSender;
+  import ChanRecIntRangeReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanRecIntRangeSender.T(c));
+    var r := new(ChanRecIntRangeReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecIntRangeTest.

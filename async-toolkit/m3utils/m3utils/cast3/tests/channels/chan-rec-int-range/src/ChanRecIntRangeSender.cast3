@@ -1,0 +1,19 @@
+interface ChanRecIntRangeSender;
+  from ChanRecIntRangeTypes import R;
+  type T <: process (+X : port R);
+end ChanRecIntRangeSender.
+
+module ChanRecIntRangeSender;
+  from ChanRecIntRangeTypes import R;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.x := -42;
+        X ! r
+      end
+    }
+  end;
+begin
+end ChanRecIntRangeSender.

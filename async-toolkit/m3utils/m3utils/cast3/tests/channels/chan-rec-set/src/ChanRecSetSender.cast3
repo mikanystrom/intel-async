@@ -1,0 +1,19 @@
+interface ChanRecSetSender;
+  from ChanRecSetTypes import R;
+  type T <: process (+X : port R);
+end ChanRecSetSender.
+
+module ChanRecSetSender;
+  from ChanRecSetTypes import R, color, colorset;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.flags := colorset{ color.red, color.blue };
+        X ! r
+      end
+    }
+  end;
+begin
+end ChanRecSetSender.

@@ -1,0 +1,18 @@
+
+(* Test: unbounded int channel. Expected: -999 100000 *)
+interface ChanIntUnbTest;
+  type T <: process ();
+end ChanIntUnbTest.
+
+module ChanIntUnbTest;
+  import ChanIntUnbSender;
+  import ChanIntUnbReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanIntUnbSender.T(c));
+    var r := new(ChanIntUnbReceiver.T(c));
+  }
+  end;
+begin
+end ChanIntUnbTest.

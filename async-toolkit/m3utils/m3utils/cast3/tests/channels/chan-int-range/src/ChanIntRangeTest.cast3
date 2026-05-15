@@ -1,0 +1,17 @@
+(* Test: signed bounded integer channel. Expected: -42 127 *)
+interface ChanIntRangeTest;
+  type T <: process ();
+end ChanIntRangeTest.
+
+module ChanIntRangeTest;
+  import ChanIntRangeSender;
+  import ChanIntRangeReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanIntRangeSender.T(c));
+    var r := new(ChanIntRangeReceiver.T(c));
+  }
+  end;
+begin
+end ChanIntRangeTest.

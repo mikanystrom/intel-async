@@ -1,0 +1,19 @@
+interface ChanRecNatUnbSender;
+  from ChanRecNatUnbTypes import R;
+  type T <: process (+X : port R);
+end ChanRecNatUnbSender.
+
+module ChanRecNatUnbSender;
+  from ChanRecNatUnbTypes import R;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.v := 100000;
+        X ! r
+      end
+    }
+  end;
+begin
+end ChanRecNatUnbSender.

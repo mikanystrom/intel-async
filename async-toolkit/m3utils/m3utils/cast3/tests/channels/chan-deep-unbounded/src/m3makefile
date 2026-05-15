@@ -1,0 +1,10 @@
+% m3makefile — chan-deep-unbounded channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanDeepUnbSender")
+cast3_process("ChanDeepUnbReceiver")
+cast3_topology("ChanDeepUnbTest")
+cast3_simulation("test")

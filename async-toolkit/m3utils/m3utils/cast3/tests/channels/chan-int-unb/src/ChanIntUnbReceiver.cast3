@@ -1,0 +1,15 @@
+
+(* LRM §4.1: unbounded int channel receiver. *)
+interface ChanIntUnbReceiver;
+  type T <: process (-X : port int);
+end ChanIntUnbReceiver.
+
+module ChanIntUnbReceiver;
+  reveal T = process
+    chp {
+      var v : int;
+      begin X ? v; print(v); X ? v; print(v) end
+    }
+  end;
+begin
+end ChanIntUnbReceiver.

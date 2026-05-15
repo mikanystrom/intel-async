@@ -1,0 +1,19 @@
+interface ChanRecSbitsReceiver;
+  from ChanRecSbitsTypes import R;
+  type T <: process (-X : port R);
+end ChanRecSbitsReceiver.
+
+module ChanRecSbitsReceiver;
+  from ChanRecSbitsTypes import R;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        X ? r;
+        print(r.x)
+      end
+    }
+  end;
+begin
+end ChanRecSbitsReceiver.

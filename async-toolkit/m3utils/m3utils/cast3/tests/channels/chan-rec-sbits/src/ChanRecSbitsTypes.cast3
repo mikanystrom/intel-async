@@ -1,0 +1,4 @@
+(* LRM §4.5, §4.1: record with sbits[8] field. *)
+interface ChanRecSbitsTypes;
+  type R = record x : sbits[8] end;
+end ChanRecSbitsTypes.

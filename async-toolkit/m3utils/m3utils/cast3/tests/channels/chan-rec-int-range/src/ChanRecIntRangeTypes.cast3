@@ -1,0 +1,4 @@
+(* LRM §4.5, §4.1: record with signed bounded int field. *)
+interface ChanRecIntRangeTypes;
+  type R = record x : int[-128..127] end;
+end ChanRecIntRangeTypes.

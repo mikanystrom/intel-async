@@ -1,0 +1,16 @@
+interface ChanRecIntUnbTest;
+  type T <: process ();
+end ChanRecIntUnbTest.
+
+module ChanRecIntUnbTest;
+  import ChanRecIntUnbSender;
+  import ChanRecIntUnbReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanRecIntUnbSender.T(c));
+    var r := new(ChanRecIntUnbReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecIntUnbTest.

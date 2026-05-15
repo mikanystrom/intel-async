@@ -1,0 +1,16 @@
+interface ChanDeepUnbTest;
+  type T <: process ();
+end ChanDeepUnbTest.
+
+module ChanDeepUnbTest;
+  import ChanDeepUnbSender;
+  import ChanDeepUnbReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanDeepUnbSender.T(c));
+    var r := new(ChanDeepUnbReceiver.T(c));
+  }
+  end;
+begin
+end ChanDeepUnbTest.

@@ -1,0 +1,18 @@
+
+(* Test: string channel. Expected: hello *)
+interface ChanStringTest;
+  type T <: process ();
+end ChanStringTest.
+
+module ChanStringTest;
+  import ChanStringSender;
+  import ChanStringReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanStringSender.T(c));
+    var r := new(ChanStringReceiver.T(c));
+  }
+  end;
+begin
+end ChanStringTest.

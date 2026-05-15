@@ -1,0 +1,16 @@
+interface ChanRecSbitsTest;
+  type T <: process ();
+end ChanRecSbitsTest.
+
+module ChanRecSbitsTest;
+  import ChanRecSbitsSender;
+  import ChanRecSbitsReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanRecSbitsSender.T(c));
+    var r := new(ChanRecSbitsReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecSbitsTest.

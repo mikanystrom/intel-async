@@ -1,0 +1,19 @@
+interface ChanRecStringSender;
+  from ChanRecStringTypes import R;
+  type T <: process (+X : port R);
+end ChanRecStringSender.
+
+module ChanRecStringSender;
+  from ChanRecStringTypes import R;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        r.name := "world";
+        X ! r
+      end
+    }
+  end;
+begin
+end ChanRecStringSender.

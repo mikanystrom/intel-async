@@ -1,0 +1,20 @@
+interface ChanDeepUnbReceiver;
+  from ChanDeepUnbTypes import outer;
+  type T <: process (-X : port outer);
+end ChanDeepUnbReceiver.
+
+module ChanDeepUnbReceiver;
+  from ChanDeepUnbTypes import outer, inner;
+
+  reveal T = process
+    chp {
+      var r : outer;
+      begin
+        X ? r;
+        print(r.tag);
+        print(r.sub.data)
+      end
+    }
+  end;
+begin
+end ChanDeepUnbReceiver.

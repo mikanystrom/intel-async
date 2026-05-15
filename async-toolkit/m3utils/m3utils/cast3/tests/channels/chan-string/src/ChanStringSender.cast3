@@ -1,0 +1,12 @@
+
+(* LRM §4.1: string channel sender. *)
+interface ChanStringSender;
+  type T <: process (+X : port string);
+end ChanStringSender.
+
+module ChanStringSender;
+  reveal T = process
+    chp { begin X ! "hello" end }
+  end;
+begin
+end ChanStringSender.

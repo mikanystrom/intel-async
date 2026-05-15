@@ -1,0 +1,10 @@
+% m3makefile — chan-rec-enum channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanRecEnumSender")
+cast3_process("ChanRecEnumReceiver")
+cast3_topology("ChanRecEnumTest")
+cast3_simulation("test")

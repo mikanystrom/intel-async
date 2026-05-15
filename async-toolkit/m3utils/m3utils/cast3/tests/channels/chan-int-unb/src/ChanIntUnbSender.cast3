@@ -1,0 +1,12 @@
+
+(* LRM §4.1: unbounded int channel sender. *)
+interface ChanIntUnbSender;
+  type T <: process (+X : port int);
+end ChanIntUnbSender.
+
+module ChanIntUnbSender;
+  reveal T = process
+    chp { begin X ! -999; X ! 100000 end }
+  end;
+begin
+end ChanIntUnbSender.

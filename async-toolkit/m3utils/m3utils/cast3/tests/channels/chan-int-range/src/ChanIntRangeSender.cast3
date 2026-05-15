@@ -1,0 +1,11 @@
+(* LRM §4.1: int[-128..127] channel sender. *)
+interface ChanIntRangeSender;
+  type T <: process (+X : port int[-128..127]);
+end ChanIntRangeSender.
+
+module ChanIntRangeSender;
+  reveal T = process
+    chp { begin X ! -42; X ! 127 end }
+  end;
+begin
+end ChanIntRangeSender.

@@ -1,0 +1,6 @@
+(* LRM §4.5, §4.9: record with set field. *)
+interface ChanRecSetTypes;
+  type color = { red, green, blue };
+  type colorset = set of color;
+  type R = record flags : colorset end;
+end ChanRecSetTypes.

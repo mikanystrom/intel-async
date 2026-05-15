@@ -1,0 +1,5 @@
+(* LRM §4.5, §4.6: record with enum field. *)
+interface ChanRecEnumTypes;
+  type color = { red, green, blue };
+  type R = record c : color end;
+end ChanRecEnumTypes.

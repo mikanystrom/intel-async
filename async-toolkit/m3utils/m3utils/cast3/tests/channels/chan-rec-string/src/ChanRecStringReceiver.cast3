@@ -1,0 +1,19 @@
+interface ChanRecStringReceiver;
+  from ChanRecStringTypes import R;
+  type T <: process (-X : port R);
+end ChanRecStringReceiver.
+
+module ChanRecStringReceiver;
+  from ChanRecStringTypes import R;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        X ? r;
+        print(r.name)
+      end
+    }
+  end;
+begin
+end ChanRecStringReceiver.

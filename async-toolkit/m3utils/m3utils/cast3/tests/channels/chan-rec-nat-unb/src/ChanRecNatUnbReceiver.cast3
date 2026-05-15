@@ -1,0 +1,19 @@
+interface ChanRecNatUnbReceiver;
+  from ChanRecNatUnbTypes import R;
+  type T <: process (-X : port R);
+end ChanRecNatUnbReceiver.
+
+module ChanRecNatUnbReceiver;
+  from ChanRecNatUnbTypes import R;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        X ? r;
+        print(r.v)
+      end
+    }
+  end;
+begin
+end ChanRecNatUnbReceiver.

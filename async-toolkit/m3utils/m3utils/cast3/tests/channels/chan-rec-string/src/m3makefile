@@ -1,0 +1,10 @@
+% m3makefile — chan-rec-string channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanRecStringSender")
+cast3_process("ChanRecStringReceiver")
+cast3_topology("ChanRecStringTest")
+cast3_simulation("test")

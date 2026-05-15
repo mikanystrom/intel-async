@@ -1,0 +1,16 @@
+interface ChanRecSetTest;
+  type T <: process ();
+end ChanRecSetTest.
+
+module ChanRecSetTest;
+  import ChanRecSetSender;
+  import ChanRecSetReceiver;
+  reveal T = process () =
+  subcells {
+    var c := new(channel(1));
+    var s := new(ChanRecSetSender.T(c));
+    var r := new(ChanRecSetReceiver.T(c));
+  }
+  end;
+begin
+end ChanRecSetTest.

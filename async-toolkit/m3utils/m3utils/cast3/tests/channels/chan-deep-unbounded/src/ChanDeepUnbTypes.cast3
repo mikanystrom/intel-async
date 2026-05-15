@@ -1,0 +1,5 @@
+(* LRM §4.5, §4.8: deeply nested record with unbounded types. *)
+interface ChanDeepUnbTypes;
+  type inner = record data : nat end;
+  type outer = record tag : bits[4]; sub : inner end;
+end ChanDeepUnbTypes.

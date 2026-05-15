@@ -1,0 +1,19 @@
+interface ChanRecEnumReceiver;
+  from ChanRecEnumTypes import R;
+  type T <: process (-X : port R);
+end ChanRecEnumReceiver.
+
+module ChanRecEnumReceiver;
+  from ChanRecEnumTypes import R, color;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        X ? r;
+        print(ord(r.c))
+      end
+    }
+  end;
+begin
+end ChanRecEnumReceiver.

@@ -1,0 +1,10 @@
+% m3makefile — chan-rec-int-unb channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanRecIntUnbSender")
+cast3_process("ChanRecIntUnbReceiver")
+cast3_topology("ChanRecIntUnbTest")
+cast3_simulation("test")

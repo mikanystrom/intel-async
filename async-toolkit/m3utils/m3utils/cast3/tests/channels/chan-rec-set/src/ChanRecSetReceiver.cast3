@@ -1,0 +1,21 @@
+interface ChanRecSetReceiver;
+  from ChanRecSetTypes import R;
+  type T <: process (-X : port R);
+end ChanRecSetReceiver.
+
+module ChanRecSetReceiver;
+  from ChanRecSetTypes import R, color, colorset;
+
+  reveal T = process
+    chp {
+      var r : R;
+      begin
+        X ? r;
+        print(b2i(color.red in r.flags));
+        print(b2i(color.green in r.flags));
+        print(b2i(color.blue in r.flags))
+      end
+    }
+  end;
+begin
+end ChanRecSetReceiver.
