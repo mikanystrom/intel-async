@@ -312,49 +312,22 @@
   )
 
 (define (m3-convert-pack-unpack w m3nm sd)
-  ;; generate the routines for packing/unpacking structs
-  
-    (w "PROCEDURE " m3nm "_unpack_dynamic(VAR s : " m3nm "; x, scratch : DynamicInt.T) : DynamicInt.T =" dnl
-       "  BEGIN" dnl)
-    (map (yrruc w ";" dnl)
-         (m3-make-unpack-body 'dynamic "s" "x" sd))
-    (w
-     "    RETURN x" dnl
-     "  END " m3nm "_unpack_dynamic;" dnl
-     dnl
-     "CONST " m3nm "_unpack_wide = " m3nm "_unpack_dynamic;" dnl
-     dnl
-       )
-    
+  ;; generate native pack/unpack for fixed-width structs only
+
     (w "PROCEDURE " m3nm "_unpack_native(VAR s : " m3nm "; x : NativeInt.T) : NativeInt.T =" dnl
        "  BEGIN" dnl)
     (map (yrruc w ";" dnl)
-         (m3-make-unpack-body 'native "s" "x" sd))
+         (m3-make-unpack-body "s" "x" sd))
     (w
      "    RETURN x" dnl
      "  END " m3nm "_unpack_native;" dnl
        dnl
        )
 
-    
-    (w "PROCEDURE " m3nm "_pack_dynamic(x, scratch : DynamicInt.T; READONLY s : " m3nm ") : DynamicInt.T =" dnl
-       "  BEGIN" dnl)
-
-    (map (yrruc w ";" dnl)
-         (m3-make-pack-body 'dynamic "x" "s" sd))
-
-    (w
-     "    RETURN x" dnl
-     "  END " m3nm "_pack_dynamic;" dnl
-     dnl
-     "CONST " m3nm "_pack_wide = " m3nm "_pack_dynamic;" dnl
-     dnl
-       )
-
     (w "PROCEDURE " m3nm "_pack_native(x : NativeInt.T; READONLY s : " m3nm ") : NativeInt.T =" dnl
        "  BEGIN" dnl)
        (map (yrruc w ";" dnl)
-            (m3-make-pack-body 'native "x" "s" sd))
+            (m3-make-pack-body "x" "s" sd))
        (w
      "    RETURN x" dnl
      "  END " m3nm "_pack_native;" dnl
@@ -436,7 +409,7 @@
 
 (define *sd* #f)
 
-(define (m3-make-pack-field class m3tgt m3src fd)
+(define (m3-make-pack-field m3tgt m3src fd)
   (let* ((ty     (get-decl1-type fd))
 
          (aty    (array-base-type ty))
@@ -444,15 +417,11 @@
 
          (id     (get-decl1-id fd))
          (m3id   (m3-ident id))
-         (packer (m3-type-packer "pack" class (if aty aty ty)))
-         (scrtch (if (eq? 'dynamic class) "scratch , " ""))
+         (packer (m3-type-packer "pack" (if aty aty ty)))
          )
-    ;; If it is an array, we need to build the array calls
-    ;; using the code from m3-initialize-array
-
     (m3-initialize-array
      (lambda(txt)
-       (sa m3tgt " := " packer "(" m3tgt " , " scrtch txt  ")"))
+       (sa m3tgt " := " packer "(" m3tgt " , " txt  ")"))
      (sa m3src "." m3id)
      adims
      'pack_field
@@ -460,7 +429,7 @@
     )
   )
 
-(define (m3-make-unpack-field class m3tgt m3src fd)
+(define (m3-make-unpack-field m3tgt m3src fd)
   (let* ((ty     (get-decl1-type fd))
 
          (aty    (array-base-type ty))
@@ -468,15 +437,11 @@
 
          (id     (get-decl1-id fd))
          (m3id   (m3-ident id))
-         (packer (m3-type-packer "unpack" class (if aty aty ty)))
-         (scrtch (if (eq? 'dynamic class) ", scratch " ""))
+         (packer (m3-type-packer "unpack" (if aty aty ty)))
          )
-    ;; If it is an array, we need to build the array calls
-    ;; using the code from m3-initialize-array
-
     (m3-initialize-array
      (lambda(txt)
-       (sa m3src " := " packer "(" txt" , x " scrtch ")"))
+       (sa m3src " := " packer "(" txt" , x " ")"))
      (sa m3tgt "." m3id)
      (- adims)
      'unpack_field
@@ -484,42 +449,35 @@
     )
   )
 
-(define (m3-type-packer whch class type)
-  (let ((sfx (symbol->string class)))
-    (cond ((integer-type? type)
-           (sa (m3-map-decltype type) "Ops." whch "_" sfx))
-          
-          ((boolean-type? type)
-           (sa (m3-map-decltype type) "." whch "_" sfx))
-          
-          ((struct-type? type)
-           (sa (m3-struct (caddr type)) "_" whch "_" sfx))
+(define (m3-type-packer whch type)
+  (cond ((integer-type? type)
+         (sa (m3-map-decltype type) "Ops." whch "_native"))
 
-          (else (error "m3-type-packer : no proc for packing " type))
-          
-          );;dnoc
+        ((boolean-type? type)
+         (sa (m3-map-decltype type) "." whch "_native"))
+
+        ((struct-type? type)
+         (sa (m3-struct (caddr type)) "_" whch "_native"))
+
+        (else (error "m3-type-packer : no proc for packing " type))
+
+        );;dnoc
     );;tel
   )
 
-(define (m3-make-pack-body class m3tgt m3src sd)
+(define (m3-make-pack-body m3tgt m3src sd)
   (set! *sd* sd)
   (dis "m3-make-pack-body : sd : " (stringify sd) dnl)
   (let ((fields (cddr sd)))
-    ;; here we want to walk the fields, calling the type packer for
-    ;; each field. (m3-make-pack-field)
-    
-    (map (curry m3-make-pack-field class m3tgt m3src) fields)
+    (map (curry m3-make-pack-field m3tgt m3src) fields)
     )
   )
 
-(define (m3-make-unpack-body class m3tgt m3src sd)
+(define (m3-make-unpack-body m3tgt m3src sd)
   (set! *sd* sd)
   (dis "m3-make-unpack-body : sd : " (stringify sd) dnl)
   (let ((fields (cddr sd)))
-    ;; here we want to walk the fields, calling the type packer for
-    ;; each field. (m3-make-pack-field)
-    
-    (map (curry m3-make-unpack-field class m3tgt m3src) (reverse fields))
+    (map (curry m3-make-unpack-field m3tgt m3src) (reverse fields))
     )
   )
 
@@ -2708,32 +2666,20 @@
   (set! *lhs* lhs)
   (set! *lty* lty)
   (dis "m3-compile-pack-assign " lhs " := " rhs dnl)
-  (let*((class (classify-expr-type pc lhs))
-        (s     (caddr rhs))
+  (let*((s     (caddr rhs))
         (sty   (declared-type pc s))
         (snm   (struct-type-name sty))
         (m3snm (m3-struct snm))
         (m3lhs (m3-format-designator pc lhs))
         (m3rhs (m3-format-designator pc s))
-        (zero-stmt
-         (if (eq? 'native class)
-             (sa m3lhs " := 0")
-             (sa "Mpz.set_ui(" m3lhs ",0)")
-             )
-         )
 
-        (scratch ;; Mpz scratchpad
-         (if (eq? 'native class) "" "frame.a, ")
-         )
-        
         (res
-         (sa 
-          zero-stmt ";" dnl
+         (sa
+          m3lhs " := 0" ";" dnl
           "      " m3lhs
           " := "
-          m3snm "_pack_" (symbol->string class) "("
+          m3snm "_pack_native("
           m3lhs ", "
-          scratch
           m3rhs
           ")"
           )
@@ -2742,8 +2688,7 @@
 
     (dis "m3-compile-pack-assign : res : " res dnl)
     res
-;;    (error)
-    )  
+    )
   )
 
 (define (m3-compile-random-assign pc lhs lty rhs)
@@ -3332,24 +3277,12 @@
               (ty     (declared-type pc lhs))
               (snm    (struct-type-name ty))
               (m3snm  (m3-struct snm))
-              (sfx    (classify-expr-type pc rhs))
-              (scrtch (if (memq sfx '(dynamic wide)) (sa " , " (m3-scratch-prefix) "c ") ""))
-              (rhsstr
-
-               (cond ((and (eq? sfx 'dynamic)
-                           (bigint? rhs))
-                      (make-dynamic-constant! pc rhs))
-
-                     ((and (eq? sfx 'native)
-                           (bigint? rhs))
-                      (m3-format-literal rhs 16))
-
-                     (else
-                      (m3-format-designator pc rhs))))
+              (rhsstr (if (bigint? rhs)
+                          (m3-format-literal rhs 16)
+                          (m3-format-designator pc rhs)))
               )
 
-         (sa m3snm "_unpack_" (symbol->string sfx) "( " (m3-format-designator pc lhs)  " , " rhsstr scrtch " )(*m3-compile-intrinsic*)" )
-         
+         (sa m3snm "_unpack_native( " (m3-format-designator pc lhs) " , " rhsstr " )(*m3-compile-intrinsic*)" )
          )
        )
 
