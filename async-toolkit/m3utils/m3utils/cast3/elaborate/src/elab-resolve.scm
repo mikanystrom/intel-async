@@ -11,6 +11,48 @@
 ;; get-range-lo, get-range-hi, and all type predicates.
 
 ;; ===================================================================
+;; Import validation for types in CHP var1 declarations.
+;; Walks a type expression and checks that any qualified name (I.T)
+;; references an imported interface.  Does NOT resolve the type.
+;; ===================================================================
+(define (check-type-imports! texpr env)
+  (if (not (pair? texpr)) #f
+      (let ((tag (car texpr)))
+        (cond
+         ((eq? tag 'member-access)
+          (let* ((base (cadr texpr))
+                 (intf-key (sexp-name base))
+                 (intf-name (symbol->string intf-key))
+                 (member (caddr texpr))
+                 (member-str (if (symbol? member) (symbol->string member) member)))
+            (let ((direct (env-lookup env intf-key)))
+              (if (not (or direct (env-lookup-import env intf-name)))
+                  (elab-error (string-append
+                   "Semantic error: interface '" intf-name
+                   "' not imported. Cannot access '"
+                   intf-name "." member-str "'."))))))
+         ((eq? tag 'qualified-type)
+          (let* ((intf-name (sexp-name (cadr texpr)))
+                 (intf-str (if (symbol? intf-name) (symbol->string intf-name) intf-name))
+                 (member (sexp-name (caddr texpr)))
+                 (member-str (if (symbol? member) (symbol->string member) member)))
+            (if (not (env-lookup-import env intf-str))
+                (elab-error (string-append
+                 "Semantic error: interface '" intf-str
+                 "' not imported. Cannot access '"
+                 intf-str "." member-str "'.")))))
+         ;; Recurse into compound types
+         ((memq tag '(array-type channel-type set-type))
+          (for-each (lambda (child)
+                      (if (pair? child) (check-type-imports! child env)))
+                    (cdr texpr)))
+         ((eq? tag 'record-type)
+          (for-each (lambda (f)
+                      (if (and (pair? f) (eq? (car f) 'field))
+                          (check-type-imports! (caddr f) env)))
+                    (cdr texpr)))))))
+
+;; ===================================================================
 ;; Type resolver — concretize type expressions
 ;; ===================================================================
 ;;
@@ -137,9 +179,26 @@
             (else texpr))))
 
         ((qualified-type)
-         (let ((v (env-lookup-qualified env (sexp-name (cadr texpr)) (sexp-name (caddr texpr)))))
+         (let* ((intf-name (sexp-name (cadr texpr)))
+                (member (sexp-name (caddr texpr)))
+                (intf-str (if (symbol? intf-name) (symbol->string intf-name) intf-name))
+                (member-str (if (symbol? member) (symbol->string member) member))
+                (v (env-lookup-qualified env intf-str member-str)))
            (cond
-            ((not v) texpr)
+            ((not v)
+             ;; Check whether the interface is imported at all
+             (let ((ir (env-lookup-import env intf-str)))
+               (cond
+                ((not ir)
+                 (elab-error (string-append
+                  "Semantic error: interface '" intf-str
+                  "' not imported. Cannot access '" intf-str "." member-str "'.")))
+                ((and (interface-record? ir)
+                      (not (interface-record-lookup ir member-str)))
+                 (elab-error (string-append
+                  "Semantic error: '" member-str "' is not exported by interface '"
+                  intf-str "'.")))
+                (else texpr))))
             ((and (pair? v) (eq? (sexp-tag v) 'type-def))
              (resolve-type (get-def-body v) env))
             ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
@@ -364,9 +423,25 @@
 
         ;; Qualified — resolve const
         ((qualified)
-         (let ((v (env-lookup-qualified env (sexp-name (cadr expr)) (sexp-name (caddr expr)))))
+         (let* ((intf-name (sexp-name (cadr expr)))
+                (member (sexp-name (caddr expr)))
+                (intf-str (if (symbol? intf-name) (symbol->string intf-name) intf-name))
+                (member-str (if (symbol? member) (symbol->string member) member))
+                (v (env-lookup-qualified env intf-str member-str)))
            (cond
-            ((not v) expr)
+            ((not v)
+             (let ((ir (env-lookup-import env intf-str)))
+               (cond
+                ((not ir)
+                 (elab-error (string-append
+                  "Semantic error: interface '" intf-str
+                  "' not imported. Cannot access '" intf-str "." member-str "'.")))
+                ((and (interface-record? ir)
+                      (not (interface-record-lookup ir member-str)))
+                 (elab-error (string-append
+                  "Semantic error: '" member-str "' is not exported by interface '"
+                  intf-str "'.")))
+                (else expr))))
             ((number? v) v)
             ((boolean? v) v)
             ((and (pair? v) (eq? (sexp-tag v) 'const-def))
@@ -433,6 +508,17 @@
            `(var-decl-init ,vname
                            ,resolved-ty
                            ,(resolve-expr (cadddr expr) env))))
+
+        ;; var1: parser-emitted variable declaration.
+        ;; (var1 (decl1 (id name) type-expr init))
+        ;; Check that any qualified name in the type references an
+        ;; imported interface.  Do NOT resolve the type — that's
+        ;; done by cast3-to-csp and the lowering pass.
+        ((var1)
+         (let* ((decl (cadr expr))
+                (decl-type (caddr decl)))
+           (check-type-imports! decl-type env)
+           expr))
 
         ;; const-def inside CHP: evaluate at elaboration time, bind read-only
         ;; New format: (const (id name) value) — extract name from (id ...)
