@@ -1,0 +1,24 @@
+(* LRM Section 7.1: inner block shadows outer variable *)
+(* Outer x = 10, inner block declares x = 20. *)
+(* Inner print -> 20, outer print -> 10 (outer is unchanged). *)
+interface ScopeShadowVarInBlock;
+  type P <: process ();
+end ScopeShadowVarInBlock.
+
+module ScopeShadowVarInBlock;
+  reveal P = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 10;
+        var
+          x : bits[8];
+        begin
+          x := 20;
+          print(x)
+        end;
+        print(x)
+      end
+    }
+  end;
+begin end ScopeShadowVarInBlock.

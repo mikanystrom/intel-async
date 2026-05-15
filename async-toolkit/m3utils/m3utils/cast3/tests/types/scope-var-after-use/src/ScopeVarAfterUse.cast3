@@ -1,0 +1,19 @@
+(* LRM Section 7.1: declarations visible throughout enclosing block *)
+(* Const C is used in the body but declared after var x in the *)
+(* same var-block. Two-pass scoping must resolve C before checking. *)
+interface ScopeVarAfterUse;
+  type P <: process ();
+end ScopeVarAfterUse.
+
+module ScopeVarAfterUse;
+  reveal P = process
+    chp {
+      var x : bits[8];
+      const C = 42;
+      begin
+        x := C;
+        print(x)
+      end
+    }
+  end;
+begin end ScopeVarAfterUse.

@@ -1,0 +1,9 @@
+interface ScopeMutualReferenceTest;
+  type T <: process ();
+end ScopeMutualReferenceTest.
+module ScopeMutualReferenceTest;
+  import ScopeMutualReference;
+  reveal T = process () =
+  subcells { var p := new(ScopeMutualReference.P); }
+  end;
+begin end ScopeMutualReferenceTest.

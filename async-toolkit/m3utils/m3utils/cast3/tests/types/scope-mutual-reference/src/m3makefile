@@ -1,0 +1,8 @@
+% m3makefile -- scope-mutual-reference
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("ScopeMutualReference")
+cast3_topology("ScopeMutualReferenceTest")
+cast3_simulation("test")

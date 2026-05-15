@@ -1,0 +1,26 @@
+(* LRM Section 7.2: inner block type shadows outer type *)
+(* Outer W = bits[32], inner block W = bits[8]. *)
+(* Inner var uses 8-bit W, outer var uses 32-bit W. *)
+interface ScopeShadowTypeInBlock;
+  type W = bits[32];
+  type P <: process ();
+end ScopeShadowTypeInBlock.
+
+module ScopeShadowTypeInBlock;
+  reveal P = process
+    chp {
+      var outer : W;
+      begin
+        outer := 100000;
+        var
+          type W = bits[8];
+          inner : W;
+        begin
+          inner := 200;
+          print(inner)
+        end;
+        print(outer)
+      end
+    }
+  end;
+begin end ScopeShadowTypeInBlock.

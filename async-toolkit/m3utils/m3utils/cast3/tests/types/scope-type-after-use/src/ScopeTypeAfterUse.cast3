@@ -1,0 +1,20 @@
+(* LRM Section 7.2: type definitions visible throughout block *)
+(* var x uses type counter before it is defined in the same block. *)
+(* Two-pass scoping must pre-bind counter before resolving var x. *)
+interface ScopeTypeAfterUse;
+  type P <: process ();
+end ScopeTypeAfterUse.
+
+module ScopeTypeAfterUse;
+  reveal P = process
+    chp {
+      var x : counter;
+      type counter = bits[16];
+      begin
+        x := 1000;
+        x := x + 1;
+        print(x)
+      end
+    }
+  end;
+begin end ScopeTypeAfterUse.

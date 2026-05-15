@@ -1,0 +1,9 @@
+interface ScopeShadowVarInBlockTest;
+  type T <: process ();
+end ScopeShadowVarInBlockTest.
+module ScopeShadowVarInBlockTest;
+  import ScopeShadowVarInBlock;
+  reveal T = process () =
+  subcells { var p := new(ScopeShadowVarInBlock.P); }
+  end;
+begin end ScopeShadowVarInBlockTest.

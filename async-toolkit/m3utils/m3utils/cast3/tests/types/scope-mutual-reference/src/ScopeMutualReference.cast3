@@ -1,0 +1,22 @@
+(* LRM Section 7.1, 7.2: declarations visible throughout block *)
+(* Two variables a and b both use type T, which is defined in the *)
+(* same block. All three declarations are mutually visible. *)
+interface ScopeMutualReference;
+  type P <: process ();
+end ScopeMutualReference.
+
+module ScopeMutualReference;
+  reveal P = process
+    chp {
+      var a : T;
+      var b : T;
+      type T = bits[16];
+      begin
+        a := 1000;
+        b := a + 1;
+        print(a);
+        print(b)
+      end
+    }
+  end;
+begin end ScopeMutualReference.

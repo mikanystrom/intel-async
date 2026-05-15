@@ -1,0 +1,9 @@
+interface ScopeTypeAfterUseTest;
+  type T <: process ();
+end ScopeTypeAfterUseTest.
+module ScopeTypeAfterUseTest;
+  import ScopeTypeAfterUse;
+  reveal T = process () =
+  subcells { var p := new(ScopeTypeAfterUse.P); }
+  end;
+begin end ScopeTypeAfterUseTest.

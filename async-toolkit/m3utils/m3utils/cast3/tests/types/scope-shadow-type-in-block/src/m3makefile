@@ -1,0 +1,8 @@
+% m3makefile -- scope-shadow-type-in-block
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("ScopeShadowTypeInBlock")
+cast3_topology("ScopeShadowTypeInBlockTest")
+cast3_simulation("test")
