@@ -780,7 +780,7 @@
         ((member-access)
          (let* ((base (cadr expr))
                 (raw-field (caddr expr))
-                (field (if (symbol? raw-field) (symbol->string raw-field) raw-field))
+                (field (if (string? raw-field) (string->symbol raw-field) raw-field))
                 (base-key (and (pair? base) (eq? (sexp-tag base) 'id)
                                (cadr base)))
                 (base-name (and base-key (symbol->string base-key)))

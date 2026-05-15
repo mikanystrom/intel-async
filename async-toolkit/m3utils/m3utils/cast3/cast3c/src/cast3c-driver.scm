@@ -30,6 +30,37 @@
 
 
 ;; ===================================================================
+;; Diagnostic: find unexpected strings in S-expressions
+;; ===================================================================
+;; Walks an sexp tree and prints every string found with its path.
+;; Helps identify where string names survive that should be symbols.
+
+(define (cast3c-find-strings sexp label)
+  (define count 0)
+  (define (walk node parent-tag pos)
+    (cond
+      ((string? node)
+       (set! count (+ count 1))
+       (display (string-append
+                  "  STRING: \"" node
+                  "\" in (" (if parent-tag (symbol->string parent-tag) "?")
+                  " pos=" (number->string pos) ")"))
+       (newline))
+      ((pair? node)
+       (let ((tag (if (symbol? (car node)) (car node) #f)))
+         (let loop ((items (cdr node)) (i 1))
+           (if (pair? items)
+               (begin
+                 (walk (car items) tag i)
+                 (loop (cdr items) (+ i 1)))))))
+      (else #f)))
+  (display (string-append "=== " label " ==="))
+  (newline)
+  (walk sexp #f 0)
+  (display (string-append "=== " (number->string count) " string(s) ==="))
+  (newline))
+
+;; ===================================================================
 ;; Procedure skeleton table: separate from *the-func-tbl*
 ;; ===================================================================
 ;; Stores procedure skeleton entries (name → function entry) so the
@@ -1368,6 +1399,9 @@
 (define (cast3c-compile-sexp! sexp)
   ;; sexp is a (cast3-file ...) from cast3fe
 
+  ;; --- DIAGNOSTIC: dump strings at entry ---
+  (cast3c-find-strings sexp "A: raw sexp (input to cast3c-compile-sexp!)")
+
   ;; Step 0: Task inlining is handled at Step 1a by
   ;; cast3c-register-and-strip-tasks! which registers tasks in
   ;; *the-func-tbl* for inlining by cspc's inline.scm.
@@ -1405,6 +1439,29 @@
 
     (display (string-append "cast3c: compiling " proc-name))
     (newline)
+
+    ;; --- DIAGNOSTIC: dump strings in chp-body ---
+    (if chp-body
+        (begin
+          (cast3c-find-strings chp-body "B: chp-body (after extraction)")
+          ;; Dump subtrees containing "MASK"
+          (define (find-mask node)
+            (cond
+              ((string? node) (string=? node "MASK"))
+              ((pair? node) (or (find-mask (car node)) (find-mask (cdr node))))
+              (else #f)))
+          (define (dump-mask-parents node)
+            (if (pair? node)
+                (begin
+                  (if (find-mask node)
+                      (if (and (pair? node) (symbol? (car node))
+                               (memq (car node) '(member-access field-access qualified)))
+                          (begin
+                            (display "  MASK-PARENT: ")
+                            (write node)
+                            (newline))))
+                  (for-each dump-mask-parents (if (pair? (cdr node)) (cdr node) '())))))
+          (dump-mask-parents chp-body)))
 
     ;; Library module (procedures only, no CHP body):
     ;; Compile procedures and emit M3 module with just PROCEDUREs.
@@ -1482,6 +1539,8 @@
 
       ;; Step 4: Lower CHP body to cspc format.
       (let ((cspc-body (chp3-lower chp-body proc-name)))
+        ;; --- DIAGNOSTIC: dump strings in lowered body ---
+        (cast3c-find-strings cspc-body "C: cspc-body (after lowering)")
         (display "cast3c: lowering complete")
         (newline)
 
@@ -2079,6 +2138,8 @@
                            (cdr flat))))        ;; original flat-design contents
 
         ;; 6. Compile
+        ;; --- DIAGNOSTIC: dump strings in flat-design ---
+        (cast3c-find-strings flat "D: flat-design (elaborated)")
         (display "cast3c -c: compiling...") (newline)
         (cast3c-compile-design! flat)
 

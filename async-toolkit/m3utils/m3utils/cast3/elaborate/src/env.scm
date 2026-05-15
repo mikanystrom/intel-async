@@ -10,7 +10,7 @@
 ;; CHP block scope.  Each environment has an optional parent;
 ;; lookup follows the chain.
 ;;
-;; An environment binds names (strings) to values.  Values are
+;; An environment binds names (symbols) to values.  Values are
 ;; typically one of:
 ;;   - A type (from types.scm)
 ;;   - A constant (number, boolean, string)
@@ -131,7 +131,7 @@
 ;; interface.  It maps the interface's declared names to their
 ;; values (types, constants, functions, process types).
 ;;
-;; Representation: (interface-record "Name" ((name . value) ...))
+;; Representation: (interface-record Name ((name . value) ...))
 
 (define (make-interface-record name bindings)
   `(interface-record ,name ,bindings))
