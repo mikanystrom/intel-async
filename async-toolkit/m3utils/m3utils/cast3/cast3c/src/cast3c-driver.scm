@@ -2290,17 +2290,6 @@
 
         ;; 6. Compile
         (display "cast3c -c: compiling...") (newline)
-        ;; DEBUG: dump last 5 items
-        (let ((items (cdr flat)))
-          (let loop ((i (- (length items) 5)) (rest items))
-            (if (> i 0) (loop (- i 1) (cdr rest))
-                (for-each (lambda (item)
-                  (if (pair? item)
-                      (begin (display "  ITEM-TAG: ") (display (car item))
-                             (display " sym?=") (display (symbol? (car item)))
-                             (if (> (length item) 1) (begin (display " ") (display (cadr item))))
-                             (newline))))
-                  rest))))
         (cast3c-compile-design! flat)
 
         (display (string-append "cast3c -c: output in " *build-dir*))

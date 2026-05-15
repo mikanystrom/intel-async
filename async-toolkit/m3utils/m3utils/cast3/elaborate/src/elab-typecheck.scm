@@ -754,9 +754,9 @@
     (chk-field (get-assign-lhs stmt))
     (chk-field (get-assign-rhs stmt)))
   (let* ((lhs-name (expr->simple-name (get-assign-lhs stmt)))
-         (lhs-key (expr->simple-symbol (get-assign-lhs stmt)))
+         (lhs-key (if lhs-name (string->symbol lhs-name) #f))
          (rhs-name (expr->simple-name (get-assign-rhs stmt)))
-         (rhs-key (expr->simple-symbol (get-assign-rhs stmt)))
+         (rhs-key (if rhs-name (string->symbol rhs-name) #f))
          (rhs-expr (get-assign-rhs stmt)))
     (if lhs-name
         (let ((lhs-info (env-lookup type-env lhs-key)))
@@ -1072,6 +1072,18 @@
            (type-check-chp! (list branch) par-env mod-name))))
    (cdr stmt)))
 
+;; Bind procedure/task formal parameters into the type environment.
+;; formals is (formals (formal NAME DIR TYPE [DEFAULT]) ...)
+(define (tc-bind-formals! env formals-node)
+  (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
+      (for-each
+       (lambda (f)
+         (if (and (pair? f) (eq? (car f) 'formal) (> (length f) 3))
+             (let ((fkey  (sexp-name (cadr f)))  ;; string key
+                   (ftype (cadddr f)))
+               (env-bind! env fkey ftype))))
+       (cdr formals-node))))
+
 (define (tc-chp-proc-def! stmt type-env mod-name)
   (let* ((name     (symbol->string (sexp-name (cadr stmt))))
          (name-key (sexp-name (cadr stmt)))
@@ -1079,6 +1091,7 @@
          (ret-type (cadddr stmt)) (body (car (cddddr stmt)))
          (proc-env (make-env type-env)))
     (env-bind! type-env name-key `(proc-def ,name ,formals ,ret-type ,body))
+    (tc-bind-formals! proc-env formals)
     (tc-check-formal-initializers! formals name mod-name)
     (check-proc-body-blocking! body name mod-name type-env)
     (type-check-chp! (list body) proc-env mod-name)))
@@ -1090,6 +1103,7 @@
          (ret-type (cadddr stmt)) (body (car (cddddr stmt)))
          (task-env (make-env type-env)))
     (env-bind! type-env name-key `(task-def ,name ,formals ,ret-type ,body))
+    (tc-bind-formals! task-env formals)
     (tc-check-formal-initializers! formals name mod-name)
     (type-check-chp! (list body) task-env mod-name)))
 
@@ -1120,6 +1134,7 @@
                      (fm (caddr d)) (rt (cadddr d))
                      (bd (car (cddddr d))) (pe (make-env block-env)))
                 (env-bind! block-env nk `(proc-def ,nm ,fm ,rt ,bd))
+                (tc-bind-formals! pe fm)
                 (check-proc-body-blocking! bd nm mod-name block-env)
                 (type-check-chp! (list bd) pe mod-name)))
              ((chp-task-def)
@@ -1128,6 +1143,7 @@
                      (fm (caddr d)) (rt (cadddr d))
                      (bd (car (cddddr d))) (te (make-env block-env)))
                 (env-bind! block-env nk `(task-def ,nm ,fm ,rt ,bd))
+                (tc-bind-formals! te fm)
                 (type-check-chp! (list bd) te mod-name)))
              (else #f))))
      decls)
@@ -1144,6 +1160,14 @@
          (case (car stmt)
            ;; var-decl: register type + duplicate check
            ((var-decl) (tc-var-decl! stmt type-env mod-name))
+           ;; var1: same as var-decl (elaborator uses var1 format)
+           ((var1)
+            (let* ((decl (cadr stmt))
+                   (id-node (cadr decl))
+                   (var-key (sexp-name id-node))
+                   (ty (caddr decl))
+                   (resolved (resolve-type-fully ty type-env)))
+              (env-bind! type-env var-key resolved)))
            ;; var-decl-init: register type + init checks
            ((var-decl-init) (tc-var-decl-init! stmt type-env mod-name))
            ;; assign: delegate to tc-assign! for full checking
@@ -1207,27 +1231,9 @@
            ;; chp-proc-def: nested procedure declaration in CHP scope.
            ;; Register in env and check body with blocking restriction.
            ((chp-proc-def)
-            (let* ((name     (symbol->string (sexp-name (cadr stmt))))
-                   (name-key (sexp-name (cadr stmt)))
-                   (formals (caddr stmt))
-                   (ret-type (cadddr stmt))
-                   (body (car (cddddr stmt)))
-                   (proc-env (make-env type-env)))
-              (env-bind! type-env name-key
-                         `(proc-def ,name ,formals ,ret-type ,body))
-              (check-proc-body-blocking! body name mod-name type-env)
-              (type-check-chp! (list body) proc-env mod-name)))
-           ;; chp-task-def: nested task — can block, no restriction
+            (tc-chp-proc-def! stmt type-env mod-name))
            ((chp-task-def)
-            (let* ((name     (symbol->string (sexp-name (cadr stmt))))
-                   (name-key (sexp-name (cadr stmt)))
-                   (formals (caddr stmt))
-                   (ret-type (cadddr stmt))
-                   (body (car (cddddr stmt)))
-                   (task-env (make-env type-env)))
-              (env-bind! type-env name-key
-                         `(task-def ,name ,formals ,ret-type ,body))
-              (type-check-chp! (list body) task-env mod-name)))
+            (tc-chp-task-def! stmt type-env mod-name))
            ;; Inner-scope type-def: register type in local scope
            ((type-def)
             (let ((name     (symbol->string (sexp-name (get-type-def-name stmt))))
