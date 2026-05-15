@@ -472,7 +472,6 @@
                 (if (null? (cdr tail))
                     (set-cdr! tail (list (list tag value)))
                     (loop (cdr tail)))))))))
-
 ;; --- Type mutation ---
 
 ;; Set the cspc slot of a type-def binding.
