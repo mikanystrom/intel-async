@@ -1,0 +1,10 @@
+% m3makefile — err-chan-array-range channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrChanArrayRangeReceiver")
+cast3_process("ErrChanArrayRangeSender")
+cast3_topology("ErrChanArrayRangeTest")
+cast3_simulation("test")

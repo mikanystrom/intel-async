@@ -1,0 +1,10 @@
+% m3makefile — chan-nat-range channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanNatRangeReceiver")
+cast3_process("ChanNatRangeSender")
+cast3_topology("ChanNatRangeTest")
+cast3_simulation("test")

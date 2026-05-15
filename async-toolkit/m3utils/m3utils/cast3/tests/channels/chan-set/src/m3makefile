@@ -1,0 +1,12 @@
+% m3makefile — chan-set channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_interface("ChanSetTypes")
+cast3_process("ChanSetReceiver")
+cast3_process("ChanSetSender")
+cast3_topology("ChanSetTest")
+cast3_simulation("test")

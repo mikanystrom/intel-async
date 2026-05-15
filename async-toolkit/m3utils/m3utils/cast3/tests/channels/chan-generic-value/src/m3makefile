@@ -1,0 +1,12 @@
+% m3makefile — chan-generic-value channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanGenValBuf")
+cast3_process("ChanGenValReceiver")
+cast3_process("ChanGenValSender")
+cast3_process("GenWidth")
+cast3_topology("ChanGenValTest")
+cast3_simulation("test")

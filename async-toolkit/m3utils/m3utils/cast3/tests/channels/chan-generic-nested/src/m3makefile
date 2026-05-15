@@ -1,0 +1,14 @@
+% m3makefile — chan-generic-nested channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanGenNested")
+cast3_process("ChanGenNestedReceiver")
+cast3_process("ChanGenNestedSender")
+cast3_process("Pipe")
+cast3_process("WrapBits32")
+cast3_process("Wrapper")
+cast3_topology("ChanGenNestedTest")
+cast3_simulation("test")

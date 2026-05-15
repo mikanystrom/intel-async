@@ -1,0 +1,12 @@
+% m3makefile — chan-array channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_interface("ChanArrayTypes")
+cast3_process("ChanArrayReceiver")
+cast3_process("ChanArraySender")
+cast3_topology("ChanArrayTest")
+cast3_simulation("test")

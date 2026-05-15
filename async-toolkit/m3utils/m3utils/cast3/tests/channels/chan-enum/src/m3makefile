@@ -1,0 +1,12 @@
+% m3makefile — chan-enum channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_interface("ChanEnumTypes")
+cast3_process("ChanEnumReceiver")
+cast3_process("ChanEnumSender")
+cast3_topology("ChanEnumTest")
+cast3_simulation("test")

@@ -1,0 +1,13 @@
+% m3makefile — chan-generic-type channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanGenTypeBuf")
+cast3_process("ChanGenTypeReceiver")
+cast3_process("ChanGenTypeSender")
+cast3_process("ElemBits8")
+cast3_process("GenBuffer")
+cast3_topology("ChanGenTypeTest")
+cast3_simulation("test")

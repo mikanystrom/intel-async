@@ -1,0 +1,10 @@
+% m3makefile — err-chan-bounded-unbounded channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrChanBoundedReceiver")
+cast3_process("ErrChanBoundedSender")
+cast3_topology("ErrChanBoundedTest")
+cast3_simulation("test")

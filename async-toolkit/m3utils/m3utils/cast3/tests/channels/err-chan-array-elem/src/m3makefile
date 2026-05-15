@@ -1,0 +1,10 @@
+% m3makefile — err-chan-array-elem channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrChanArrayElemReceiver")
+cast3_process("ErrChanArrayElemSender")
+cast3_topology("ErrChanArrayElemTest")
+cast3_simulation("test")

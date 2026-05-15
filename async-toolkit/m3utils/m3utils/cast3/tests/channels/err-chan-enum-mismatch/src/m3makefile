@@ -1,0 +1,10 @@
+% m3makefile — err-chan-enum-mismatch channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrChanEnumMismatchReceiver")
+cast3_process("ErrChanEnumMismatchSender")
+cast3_topology("ErrChanEnumMismatchTest")
+cast3_simulation("test")

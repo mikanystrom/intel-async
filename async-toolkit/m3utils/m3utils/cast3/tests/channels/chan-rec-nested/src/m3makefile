@@ -1,0 +1,12 @@
+% m3makefile — chan-rec-nested channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_interface("ChanRecNestedTypes")
+cast3_process("ChanRecNestedReceiver")
+cast3_process("ChanRecNestedSender")
+cast3_topology("ChanRecNestedTest")
+cast3_simulation("test")

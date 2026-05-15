@@ -1,0 +1,12 @@
+% m3makefile — chan-array-unbounded channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_interface("ChanArrayUnbTypes")
+cast3_process("ChanArrayUnbReceiver")
+cast3_process("ChanArrayUnbSender")
+cast3_topology("ChanArrayUnbTest")
+cast3_simulation("test")

@@ -1,0 +1,13 @@
+% m3makefile — chan-generic-combined channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanGenComb")
+cast3_process("ChanGenCombReceiver")
+cast3_process("ChanGenCombSender")
+cast3_process("ElemBits8")
+cast3_process("GenBuf")
+cast3_topology("ChanGenCombTest")
+cast3_simulation("test")

@@ -1,0 +1,10 @@
+% m3makefile — chan-bits64 channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ChanBits64Receiver")
+cast3_process("ChanBits64Sender")
+cast3_topology("ChanBits64Test")
+cast3_simulation("test")

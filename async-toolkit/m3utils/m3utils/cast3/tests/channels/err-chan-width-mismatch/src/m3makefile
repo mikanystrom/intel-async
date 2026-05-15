@@ -1,0 +1,10 @@
+% m3makefile — err-chan-width-mismatch channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrChanWidthReceiver")
+cast3_process("ErrChanWidthSender")
+cast3_topology("ErrChanWidthTest")
+cast3_simulation("test")

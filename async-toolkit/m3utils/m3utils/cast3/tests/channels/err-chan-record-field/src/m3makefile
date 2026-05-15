@@ -1,0 +1,10 @@
+% m3makefile — err-chan-record-field channel test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ErrChanRecordFieldReceiver")
+cast3_process("ErrChanRecordFieldSender")
+cast3_topology("ErrChanRecordFieldTest")
+cast3_simulation("test")
