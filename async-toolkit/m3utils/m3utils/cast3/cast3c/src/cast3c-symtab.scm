@@ -218,30 +218,147 @@
   (let ((e (symtab-lookup name scope-id)))
     (and e (eq? (cadr e) 'const-def) (caddr e))))
 
+;; --- Name mangling ---
+
+;; Reverse-lookup the scope-map: given a frame-id, return the scope
+;; name (string) or #f if the frame has no named scope.
+(define (symtab-scope-name-for-frame fid)
+  (let loop ((entries *symtab-scope-map*))
+    (cond ((null? entries) #f)
+          ((equal? (cdr (car entries)) fid) (car (car entries)))
+          (else (loop (cdr entries))))))
+
+;; Build a mangled type name by walking the scope chain.
+;; Module-level types keep their declared name.
+;; Process/procedure-level types prefix with scope names.
+(define (mangle-type-name name frame-id)
+  (let* ((name-str (cond ((string? name) name)
+                         ((symbol? name) (symbol->string name))
+                         (else (stringify name))))
+         (frame (and *symtab-frames* (vector-ref *symtab-frames* frame-id)))
+         (parent-id (and frame (frame-parent-id frame))))
+    ;; If this is the root frame (no parent), it's module-level — no prefix.
+    (if (not parent-id)
+        name-str
+        ;; Walk up collecting scope names for the prefix.
+        (let collect ((fid frame-id) (parts '()))
+          (let* ((f (vector-ref *symtab-frames* fid))
+                 (pid (frame-parent-id f))
+                 (scope-name (symtab-scope-name-for-frame fid)))
+            (if (not pid)
+                ;; Reached root — build the mangled name.
+                (if (null? parts) name-str
+                    (string-append (apply string-append
+                      (map (lambda (p) (string-append p "_"))
+                           (reverse parts)))
+                      name-str))
+                (collect pid
+                         (if scope-name (cons scope-name parts) parts))))))))
+
+;; Look up a record type's mangled name given its raw name and scope.
+;; Walks the parent chain to find the record binding and returns
+;; the mangled name, or the raw name if no mangling needed.
+(define (symtab-record-mangled-name name scope-id)
+  (if (not *symtab-frames*) #f
+      (let* ((str-name (cond ((string? name) name)
+                              ((symbol? name) (symbol->string name))
+                              (else #f)))
+             (sym-name (cond ((symbol? name) name)
+                              ((string? name) (string->symbol name))
+                              (else #f)))
+             (n (vector-length *symtab-frames*)))
+        ;; Find which frame has this record binding
+        (let search ((sid scope-id))
+          (if (not sid) #f
+              (let ((frame (vector-ref *symtab-frames* sid)))
+                (if (not frame) #f
+                    (let ((found (or (assoc name (frame-bindings frame))
+                                     (if str-name (assoc str-name (frame-bindings frame)) #f)
+                                     (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
+                      (if (and found (eq? (cadr found) 'type-def)
+                               (symtab-binding-slot found 'record-fields))
+                          ;; Found the record — check if it needs mangling
+                          ;; by seeing if the same name exists in other frames
+                          (let ((others
+                                 (let floop ((i 0))
+                                   (if (>= i n) #f
+                                       (if (= i sid) (floop (+ i 1))
+                                           (let ((f (vector-ref *symtab-frames* i)))
+                                             (if (not f) (floop (+ i 1))
+                                                 (let ((b (or (assoc name (frame-bindings f))
+                                                              (if str-name (assoc str-name (frame-bindings f)) #f)
+                                                              (if sym-name (assoc sym-name (frame-bindings f)) #f))))
+                                                   (if (and b (eq? (cadr b) 'type-def)
+                                                            (symtab-binding-slot b 'record-fields))
+                                                       #t
+                                                       (floop (+ i 1)))))))))))
+                            (if others
+                                (mangle-type-name name sid)
+                                (if (string? name) name (symbol->string name))))
+                          ;; Not found here — walk parent
+                          (search (frame-parent-id frame)))))))))))
+
 ;; Collect all record types from all frames.
 ;; Returns ((name . ((field-name offset width type) ...)) ...).
+;; When two records share the same raw name in different scopes,
+;; they get mangled names (scope-prefixed) to avoid collisions.
+;; Records with unique names across all scopes keep their raw name.
 (define (symtab-all-record-types)
   (if (not *symtab-frames*) '()
       (let ((n (vector-length *symtab-frames*)))
-        (let floop ((i 0) (acc '()))
-          (if (>= i n) (reverse acc)
-              (let ((frame (vector-ref *symtab-frames* i)))
-                (if (not frame) (floop (+ i 1) acc)
-                    (let bloop ((bindings (frame-bindings frame)) (acc acc))
-                      (cond
-                        ((null? bindings) (floop (+ i 1) acc))
-                        ((let ((b (car bindings)))
-                           (and (pair? b) (eq? (cadr b) 'type-def)
-                                (symtab-binding-slot b 'record-fields)))
-                         => (lambda (rf)
-                              (let ((name (car (car bindings))))
-                                ;; Deduplicate: skip if already seen
-                                (if (assoc name acc)
-                                    (bloop (cdr bindings) acc)
-                                    (bloop (cdr bindings)
-                                           (cons (cons name (cadr rf))
-                                                 acc))))))
-                        (else (bloop (cdr bindings) acc)))))))))))
+        ;; First pass: collect all records with raw name and frame-id.
+        (let ((raw-entries
+               (let floop ((i 0) (acc '()))
+                 (if (>= i n) (reverse acc)
+                     (let ((frame (vector-ref *symtab-frames* i)))
+                       (if (not frame) (floop (+ i 1) acc)
+                           (let bloop ((bindings (frame-bindings frame)) (acc acc))
+                             (cond
+                               ((null? bindings) (floop (+ i 1) acc))
+                               ((let ((b (car bindings)))
+                                  (and (pair? b) (eq? (cadr b) 'type-def)
+                                       (symtab-binding-slot b 'record-fields)))
+                                => (lambda (rf)
+                                     (let ((raw-name (car (car bindings))))
+                                       (bloop (cdr bindings)
+                                              (cons (list raw-name i (cadr rf))
+                                                    acc)))))
+                               (else (bloop (cdr bindings) acc))))))))))
+          ;; Find raw names that appear more than once (need mangling).
+          (let* ((name-counts
+                  (let loop ((es raw-entries) (counts '()))
+                    (if (null? es) counts
+                        (let* ((raw (car (car es)))
+                               (key (if (symbol? raw) (symbol->string raw)
+                                        (if (string? raw) raw (stringify raw))))
+                               (entry (assoc key counts)))
+                          (if entry
+                              (begin (set-cdr! entry (+ (cdr entry) 1))
+                                     (loop (cdr es) counts))
+                              (loop (cdr es) (cons (cons key 1) counts)))))))
+                 (needs-mangle? (lambda (raw)
+                   (let* ((key (if (symbol? raw) (symbol->string raw)
+                                   (if (string? raw) raw (stringify raw))))
+                          (entry (assoc key name-counts)))
+                     (and entry (> (cdr entry) 1))))))
+            ;; Second pass: build result with mangled names where needed.
+            (let loop ((es raw-entries) (acc '()))
+              (if (null? es) (reverse acc)
+                  (let* ((e (car es))
+                         (raw-name (car e))
+                         (fid (cadr e))
+                         (fields (caddr e))
+                         (name (if (needs-mangle? raw-name)
+                                   (mangle-type-name raw-name fid)
+                                   (let ((s (if (symbol? raw-name)
+                                                (symbol->string raw-name)
+                                                raw-name)))
+                                     s))))
+                    ;; Deduplicate by final name
+                    (if (assoc name acc)
+                        (loop (cdr es) acc)
+                        (loop (cdr es)
+                              (cons (cons name fields) acc)))))))))))
 
 ;; Find an enum type (non-ordinal) whose value names match the given list.
 ;; Searches all frames.  Returns the enum type name (symbol) or #f.

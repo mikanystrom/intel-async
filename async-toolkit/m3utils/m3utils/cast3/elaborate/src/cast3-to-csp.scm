@@ -543,9 +543,10 @@
            (let* ((raw-name (cadr ty))
                   (name (if (string? raw-name) (string->symbol raw-name) raw-name)))
              (cond
-              ;; Record type
+              ;; Record type — use mangled name for scope-unique M3 modules
               ((symtab-record-fields name 0)
-               (list 'structure #f name))
+               (let ((mn (symtab-record-mangled-name name 0)))
+                 (list 'structure #f (if mn (string->symbol mn) name))))
               ;; Type-def that resolves to array or other compound type
               ((let ((st (symtab-source-type name 0)))
                  (and st (pair? st)
@@ -564,7 +565,8 @@
                          (if (string? n) (string->symbol n) n))))
              (cond
               ((symtab-record-fields name 0)
-               (list 'structure #f name))
+               (let ((mn (symtab-record-mangled-name name 0)))
+                 (list 'structure #f (if mn (string->symbol mn) name))))
               ((symtab-type-width name 0)
                => (lambda (w)
                     (list 'integer #f #f w '())))
