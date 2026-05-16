@@ -1,0 +1,19 @@
+interface ChanEnumOnehotReceiver;
+  type T <: process (-In : port ChanEnumOnehotTypes.dir);
+end ChanEnumOnehotReceiver.
+
+module ChanEnumOnehotReceiver;
+  import ChanEnumOnehotTypes;
+  reveal T = process
+    chp {
+      var v : ChanEnumOnehotTypes.dir;
+      begin
+        In ? v;
+        print(v);
+        In ? v;
+        print(v)
+      end
+    }
+  end;
+begin
+end ChanEnumOnehotReceiver.

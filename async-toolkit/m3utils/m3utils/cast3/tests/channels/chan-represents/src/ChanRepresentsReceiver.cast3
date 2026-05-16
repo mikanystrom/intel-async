@@ -1,0 +1,19 @@
+interface ChanRepresentsReceiver;
+  type T <: process (-In : port ChanRepresentsTypes.op);
+end ChanRepresentsReceiver.
+
+module ChanRepresentsReceiver;
+  import ChanRepresentsTypes;
+  reveal T = process
+    chp {
+      var v : ChanRepresentsTypes.op;
+      begin
+        In ? v;
+        print(v);
+        In ? v;
+        print(v)
+      end
+    }
+  end;
+begin
+end ChanRepresentsReceiver.

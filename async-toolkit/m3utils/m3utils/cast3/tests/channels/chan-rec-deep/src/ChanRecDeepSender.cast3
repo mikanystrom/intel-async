@@ -17,20 +17,3 @@ module ChanRecDeepSender;
 begin
 end ChanRecDeepSender.
 
-interface ChanRecDeepReceiver;
-  type T <: process (-In : port ChanRecDeepTypes.a);
-end ChanRecDeepReceiver.
-
-module ChanRecDeepReceiver;
-  import ChanRecDeepTypes;
-  reveal T = process
-    chp {
-      var r : ChanRecDeepTypes.a;
-      begin
-        In ? r;
-        print(r.x.y.z)
-      end
-    }
-  end;
-begin
-end ChanRecDeepReceiver.

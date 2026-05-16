@@ -17,20 +17,3 @@ module ChanDeep4Sender;
 begin
 end ChanDeep4Sender.
 
-interface ChanDeep4Receiver;
-  type T <: process (-In : port ChanDeep4Types.a);
-end ChanDeep4Receiver.
-
-module ChanDeep4Receiver;
-  import ChanDeep4Types;
-  reveal T = process
-    chp {
-      var r : ChanDeep4Types.a;
-      begin
-        In ? r;
-        print(r.x.y.z.w)
-      end
-    }
-  end;
-begin
-end ChanDeep4Receiver.

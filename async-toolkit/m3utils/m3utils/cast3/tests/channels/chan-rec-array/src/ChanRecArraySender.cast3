@@ -21,21 +21,3 @@ module ChanRecArraySender;
 begin
 end ChanRecArraySender.
 
-interface ChanRecArrayReceiver;
-  type T <: process (-In : port ChanRecArrayTypes.packet);
-end ChanRecArrayReceiver.
-
-module ChanRecArrayReceiver;
-  import ChanRecArrayTypes;
-  reveal T = process
-    chp {
-      var p : ChanRecArrayTypes.packet;
-      begin
-        In ? p;
-        print(p.data[0]);
-        print(p.len)
-      end
-    }
-  end;
-begin
-end ChanRecArrayReceiver.
