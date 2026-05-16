@@ -24,19 +24,19 @@
                  (intf-key (sexp-name base))
                  (member (caddr texpr)))
             (let ((direct (env-lookup env intf-key)))
-              (if (not (or direct (env-lookup-import env intf-key)))
+              (if (not (or direct (env-unit-has-import? env intf-key)))
                   (elab-error (string-append
-                   "Semantic error: interface '" (symbol->string intf-key)
+                   "Semantic error: interface '" (keep->string intf-key)
                    "' not imported. Cannot access '"
-                   (symbol->string intf-key) "." (symbol->string member) "'."))))))
+                   (keep->string intf-key) "." (keep->string member) "'."))))))
          ((eq? tag 'qualified-type)
           (let* ((intf-name (sexp-name (cadr texpr)))
                  (member (sexp-name (caddr texpr))))
-            (if (not (env-lookup-import env intf-name))
+            (if (not (env-unit-has-import? env intf-name))
                 (elab-error (string-append
-                 "Semantic error: interface '" (symbol->string intf-name)
+                 "Semantic error: interface '" (keep->string intf-name)
                  "' not imported. Cannot access '"
-                 (symbol->string intf-name) "." (symbol->string member) "'.")))))
+                 (keep->string intf-name) "." (keep->string member) "'.")))))
          ;; Recurse into compound types
          ((memq tag '(array-type channel-type set-type))
           (for-each (lambda (child)
@@ -47,6 +47,20 @@
                       (if (and (pair? f) (eq? (car f) 'field))
                           (check-type-imports! (caddr f) env)))
                     (cdr texpr)))))))
+
+;; ===================================================================
+;; Import guard for qualified names
+;; ===================================================================
+;;
+;; Every qualified name A.B requires that A is explicitly imported
+;; in the current compilation unit.  No implicit imports.
+
+(define (check-qualified-import! env intf-name member-name)
+  (if (not (env-unit-has-import? env intf-name))
+      (elab-error (string-append
+       "Semantic error: interface '" (keep->string intf-name)
+       "' not imported. Cannot access '"
+       (keep->string intf-name) "." (keep->string member-name) "'."))))
 
 ;; ===================================================================
 ;; Type resolver — concretize type expressions
@@ -176,8 +190,9 @@
 
         ((qualified-type)
          (let* ((intf-name (sexp-name (cadr texpr)))
-                (member (sexp-name (caddr texpr)))
-                (v (env-lookup-qualified env intf-name member)))
+                (member (sexp-name (caddr texpr))))
+           (check-qualified-import! env intf-name member)
+           (let ((v (env-lookup-qualified env intf-name member)))
            (cond
             ((not v)
              ;; Check whether the interface is imported at all
@@ -185,20 +200,20 @@
                (cond
                 ((not ir)
                  (elab-error (string-append
-                  "Semantic error: interface '" (symbol->string intf-name)
-                  "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'.")))
+                  "Semantic error: interface '" (keep->string intf-name)
+                  "' not imported. Cannot access '" (keep->string intf-name) "." (keep->string member) "'.")))
                 ((and (interface-record? ir)
                       (not (interface-record-lookup ir member)))
                  (elab-error (string-append
-                  "Semantic error: '" (symbol->string member) "' is not exported by interface '"
-                  (symbol->string intf-name) "'.")))
+                  "Semantic error: '" (keep->string member) "' is not exported by interface '"
+                  (keep->string intf-name) "'.")))
                 (else texpr))))
             ((and (pair? v) (eq? (sexp-tag v) 'type-def))
              (resolve-type (get-def-body v) env))
             ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
              (resolve-type (get-def-body v) env))
             ((and (pair? v) (concrete-type? v)) v)
-            (else texpr))))
+            (else texpr)))))
 
         ;; New: (id name) — same as old (named-type "T")
         ((id)
@@ -214,14 +229,14 @@
             ;; Module used as type — error
             ((and (pair? v) (eq? (sexp-tag v) 'module))
              (elab-error (string-append
-              "Type error: '" (symbol->string key) "' is a module, not a type."))
+              "Type error: '" (keep->string key) "' is a module, not a type."))
              texpr)
             ;; Interface-record bare (without .T) — error
             ((interface-record? v)
              (elab-error (string-append
-              "Type error: '" (symbol->string key)
+              "Type error: '" (keep->string key)
               "' is an interface, not a type. "
-              "Use '" (symbol->string key) ".T' to refer to a type."))
+              "Use '" (keep->string key) ".T' to refer to a type."))
              texpr)
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
@@ -241,34 +256,37 @@
                       (pair? (caddr direct)) (eq? (car (caddr direct)) 'enum-type))
                  (begin
                    (elab-error (string-append
-                    "Type error: '" (symbol->string intf-name) "." (symbol->string member)
+                    "Type error: '" (keep->string intf-name) "." (keep->string member)
                     "' is an enum value, not a type."))
                    texpr)
-                 ;; Not an enum — try qualified interface lookup
-                 (let ((v (env-lookup-qualified env intf-name member)))
-                   (cond
-                    ((not v)
-                     ;; Check if the interface exists but the member isn't found
-                     (let ((ir (or direct
-                                   (env-lookup-import env intf-name))))
-                       (cond
-                        ((not ir)
-                         (elab-error (string-append
-                          "Semantic error: interface '" (symbol->string intf-name)
-                          "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'."))
-                         texpr)
-                        ((and (interface-record? ir)
-                              (not (interface-record-lookup ir member)))
-                         (elab-error (string-append
-                          "Semantic error: '" (symbol->string member) "' is not exported by interface '"
-                          (symbol->string intf-name) "'."))
-                         texpr)
-                        (else texpr))))
-                    ((and (pair? v) (eq? (sexp-tag v) 'type-def))
-                     (resolve-type (get-def-body v) env))
-                    ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
-                     (resolve-type (get-def-body v) env))
-                    (else texpr)))))))
+                 ;; Not an enum — qualified interface lookup
+                 (begin
+                   (if (not direct)
+                       (check-qualified-import! env intf-name member))
+                   (let ((v (env-lookup-qualified env intf-name member)))
+                     (cond
+                      ((not v)
+                       ;; Check if the interface exists but the member isn't found
+                       (let ((ir (or direct
+                                     (env-lookup-import env intf-name))))
+                         (cond
+                          ((not ir)
+                           (elab-error (string-append
+                            "Semantic error: interface '" (keep->string intf-name)
+                            "' not imported. Cannot access '" (keep->string intf-name) "." (keep->string member) "'."))
+                           texpr)
+                          ((and (interface-record? ir)
+                                (not (interface-record-lookup ir member)))
+                           (elab-error (string-append
+                            "Semantic error: '" (keep->string member) "' is not exported by interface '"
+                            (keep->string intf-name) "'."))
+                           texpr)
+                          (else texpr))))
+                      ((and (pair? v) (eq? (sexp-tag v) 'type-def))
+                       (resolve-type (get-def-body v) env))
+                      ((and (pair? v) (eq? (sexp-tag v) 'type-opaque))
+                       (resolve-type (get-def-body v) env))
+                      (else texpr))))))))
 
         ;; inst-qualified-type / inst-type: Interface(params).T
         ;; Parser emits (inst-type "Intf" (actuals ...) "TypeName")
@@ -279,6 +297,7 @@
          (let* ((intf-name (sexp-name (cadr texpr)))
                 (actuals-sexp (caddr texpr))
                 (type-name (sexp-name (cadddr texpr))))
+           (check-qualified-import! env intf-name type-name)
            ;; First try direct qualified lookup (works if already instantiated)
            (let ((v (env-lookup-qualified env intf-name type-name)))
              (if v (resolve-type v env)
@@ -416,8 +435,9 @@
         ;; Qualified — resolve const
         ((qualified)
          (let* ((intf-name (sexp-name (cadr expr)))
-                (member (sexp-name (caddr expr)))
-                (v (env-lookup-qualified env intf-name member)))
+                (member (sexp-name (caddr expr))))
+           (check-qualified-import! env intf-name member)
+           (let ((v (env-lookup-qualified env intf-name member)))
            (cond
             ((not v)
              (let ((ir (env-lookup-import env intf-name)))
@@ -439,7 +459,7 @@
                (cond ((number? cv) cv)
                      ((boolean? cv) cv)
                      (else expr))))
-            (else expr))))
+            (else expr)))))
 
         ;; Set-member: resolve both the test expression and the set reference
         ((set-member)
@@ -930,9 +950,12 @@
                        ,@(map (lambda (a) (resolve-expr a env)) actuals)))))
 
         ((call-qualified)
-         `(call-qualified ,(cadr expr) ,(caddr expr)
-                          ,@(map (lambda (a) (resolve-expr a env))
-                                 (cdddr expr))))
+         (let* ((mod-q (cadr expr))
+                (proc-name (caddr expr)))
+           (check-qualified-import! env mod-q proc-name)
+           `(call-qualified ,mod-q ,proc-name
+                            ,@(map (lambda (a) (resolve-expr a env))
+                                   (cdddr expr)))))
 
         ((succ pred ord)
          `(,tag ,(resolve-expr (cadr expr) env)))

@@ -200,6 +200,19 @@
             (env-lookup-import (env-parent env) key)))))
 
 
+;; (env-unit-has-import? env local-name)
+;; Check that an interface is imported in the current compilation unit.
+;; Walks the scope chain but stops before the root (global) env,
+;; which imports ALL interfaces.  This enforces the rule that
+;; qualified access requires an explicit import in the unit.
+(define (env-unit-has-import? env local-name)
+  (if (not env) #f
+      (if (not (env-parent env)) #f   ;; root/global env — stop
+          (let* ((key (if (string? local-name) (string->symbol local-name) local-name))
+                 (found (assoc key (env-imports env))))
+            (if found #t
+                (env-unit-has-import? (env-parent env) key))))))
+
 ;; ===================================================================
 ;; FROM import (unqualified)
 ;; ===================================================================

@@ -1,0 +1,9 @@
+(* ERROR: qualified name from unimported interface *)
+interface Defs;
+  type T = nat[8];
+end Defs.
+
+interface User;
+  (* Defs is NOT imported *)
+  type U = Defs.T;
+end User.

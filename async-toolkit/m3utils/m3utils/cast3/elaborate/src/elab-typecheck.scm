@@ -614,7 +614,7 @@
          "' may only be used in ghost declarations, not for variable '"
          var-name "' in module " mod-name ".")))
     (let ((existing (env-lookup-local type-env var-key)))
-      (if existing
+      (if (and existing (not (pre-bound? existing)))
           (elab-error (string-append
            "Semantic error: duplicate declaration of '" var-name
            "' in same scope in module " mod-name "."))))
@@ -626,7 +626,7 @@
          (var-type (resolve-type-fully (get-var-decl-type stmt) type-env))
          (init-val (get-var-decl-init-expr stmt)))
     (let ((existing (env-lookup-local type-env var-key)))
-      (if existing
+      (if (and existing (not (pre-bound? existing)))
           (elab-error (string-append
            "Semantic error: duplicate declaration of '" var-name
            "' in same scope in module " mod-name "."))))
@@ -677,7 +677,7 @@
         (begin
           (check-expr-names! init-expr type-env mod-name)
           (let ((existing (env-lookup-local type-env var-key)))
-            (if existing
+            (if (and existing (not (pre-bound? existing)))
                 (elab-error (string-append
                  "Semantic error: duplicate declaration of '" var-name
                  "' in same scope in module " mod-name "."))))
@@ -754,7 +754,9 @@
     (if lhs-name
         (let ((lhs-info (env-lookup type-env lhs-key)))
           (if (not lhs-info)
-              #f  ;; Variable not in type-env; may be a parameter — no warning
+              (elab-error (string-append
+               "Semantic error: undeclared identifier '" lhs-name
+               "' in assignment in module " mod-name "."))
               (begin
                 ;; Ghost-to-real check
                 (if rhs-key
@@ -1142,7 +1144,71 @@
 ;;; type-check-chp! — dispatch to per-statement helpers
 ;;; ================================================================
 
+;; Pre-bound sentinel: marks names bound by pass 1 so that
+;; the duplicate-declaration check in pass 2 can distinguish
+;; "already seen in this scope" from "pre-bound by pass 1".
+(define *pre-bound-tag* '(pre-bound))
+
+(define (pre-bound? x) (eq? x *pre-bound-tag*))
+
+;; Pass 1: walk all statements and bind declaration names.
+;; Only binds — no expression checking, no body recursion.
+(define (tc-prebind-declarations! stmts type-env)
+  (for-each
+   (lambda (stmt)
+     (if (pair? stmt)
+         (case (car stmt)
+           ((var-decl)
+            (let ((k (sexp-name (get-var-decl-name stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((var1)
+            (let* ((decl (cadr stmt))
+                   (k (sexp-name (cadr decl))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((var-decl-init)
+            (let ((k (sexp-name (get-var-decl-name stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((var-decl-infer)
+            (let ((k (sexp-name (get-var-decl-name stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((type-def)
+            (let ((k (sexp-name (get-type-def-name stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((const-def)
+            (let ((k (sexp-name (get-const-def-name stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((const)
+            (let ((k (sexp-name (cadr stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((ghost-var-decl ghost-var-decl-init)
+            (let ((k (sexp-name (get-var-decl-name stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((chp-proc-def func-def)
+            (let ((k (sexp-name (cadr stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ((chp-task-def task-def)
+            (let ((k (sexp-name (cadr stmt))))
+              (if (not (env-lookup-local type-env k))
+                  (env-bind! type-env k *pre-bound-tag*))))
+           ;; seq/sequence: scan nested declarations too
+           ((seq sequence)
+            (tc-prebind-declarations! (cdr stmt) type-env))
+           (else #f))))
+   stmts))
+
 (define (type-check-chp! stmts type-env mod-name)
+  ;; Pass 1: pre-bind all declarations visible in this scope
+  (tc-prebind-declarations! stmts type-env)
+  ;; Pass 2: full type checking with all names in scope
   (for-each
    (lambda (stmt)
      (if (pair? stmt)
@@ -1234,6 +1300,12 @@
             (let* ((name     (sexp-name (get-const-def-name stmt)))
                    (name-key (sexp-name (get-const-def-name stmt)))
                    (val (eval-const (get-const-def-expr stmt) type-env)))
+              (env-bind! type-env name-key `(const-def ,name ,val))))
+           ;; Parser-format const: (const (id NAME) EXPR) — inside var-blocks
+           ((const)
+            (let* ((name-key (sexp-name (cadr stmt)))
+                   (name     (symbol->string name-key))
+                   (val (eval-const (caddr stmt) type-env)))
               (env-bind! type-env name-key `(const-def ,name ,val))))
            ;; func-def in var-block: same as chp-proc-def
            ((func-def)
@@ -1498,14 +1570,34 @@
        ((concrete-type? v) v)
        (else ty))))
    ((qualified-type? ty)
-    (let ((v (env-lookup-qualified env
-               (qualified-type-intf ty) (qualified-type-name ty))))
-      (cond
-       ((not v) ty)
-       ((and (pair? v) (memq (car v) '(type-def type-opaque)))
-        (resolve-type-fully (caddr v) env))
-       ((concrete-type? v) v)
-       (else ty))))
+    (let* ((intf (qualified-type-intf ty))
+           (member (qualified-type-name ty)))
+      (check-qualified-import! env intf member)
+      (let ((v (env-lookup-qualified env intf member)))
+        (cond
+         ((not v)
+          (let ((ir (or (env-lookup env intf)
+                        (env-lookup-import env intf))))
+            (cond
+             ((not ir)
+              (elab-error (string-append
+               "Semantic error: interface '" (if (symbol? intf) (symbol->string intf) intf)
+               "' not imported. Cannot access '"
+               (if (symbol? intf) (symbol->string intf) intf) "."
+               (if (symbol? member) (symbol->string member) member) "'."))
+              ty)
+             ((and (interface-record? ir)
+                   (not (interface-record-lookup ir member)))
+              (elab-error (string-append
+               "Semantic error: '" (if (symbol? member) (symbol->string member) member)
+               "' is not exported by interface '"
+               (if (symbol? intf) (symbol->string intf) intf) "'."))
+              ty)
+             (else ty))))
+         ((and (pair? v) (memq (car v) '(type-def type-opaque)))
+          (resolve-type-fully (caddr v) env))
+         ((concrete-type? v) v)
+         (else ty)))))
    ;; (id name) — same as named-type (new AST format, symbol names)
    ((and (pair? ty) (eq? (car ty) 'id))
     (let* ((raw-name (get-id-name ty))
@@ -1554,8 +1646,9 @@
    ((and (pair? ty) (eq? (car ty) 'member-access))
     (let* ((intf-name (sexp-name (get-member-access-base ty)))
            (member-raw (get-member-access-field ty))
-           (member member-raw)
-           (v (env-lookup-qualified env intf-name member)))
+           (member member-raw))
+      (check-qualified-import! env intf-name member)
+      (let ((v (env-lookup-qualified env intf-name member)))
       (cond
        ((not v)
         (let ((ir (or (env-lookup env intf-name)
@@ -1576,12 +1669,13 @@
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
        ((concrete-type? v) v)
-       (else ty))))
+       (else ty)))))
    ;; Legacy: (field-access (ident "I") "T") — same as qualified-type
    ((and (pair? ty) (eq? (car ty) 'field-access))
     (let* ((intf-name (sexp-name (cadr ty)))
-           (member (caddr ty))
-           (v (env-lookup-qualified env intf-name member)))
+           (member (caddr ty)))
+      (check-qualified-import! env intf-name member)
+      (let ((v (env-lookup-qualified env intf-name member)))
       (cond
        ((not v)
         ;; Check if the interface exists but the member isn't found
@@ -1603,7 +1697,7 @@
        ((and (pair? v) (memq (car v) '(type-def type-opaque)))
         (resolve-type-fully (caddr v) env))
        ((concrete-type? v) v)
-       (else ty))))
+       (else ty)))))
    ;; inst-type / inst-qualified-type: G(args).T — delegate to resolve-type
    ;; which handles generic instantiation
    ((and (pair? ty) (memq (car ty) '(inst-type inst-qualified-type)))
@@ -1835,14 +1929,28 @@
         ;; --- Qualified call: Mod.f(args) → return type of Mod.f ---
         ((call-qualified)
          (let* ((mod-name-q (cadr expr))
-                (proc-name (caddr expr))
-                (info (env-lookup-qualified type-env mod-name-q proc-name)))
-           (if (not info) #f
+                (proc-name (caddr expr)))
+           (check-qualified-import! type-env mod-name-q proc-name)
+           (let ((info (env-lookup-qualified type-env mod-name-q proc-name)))
+           (if (not info)
+               (let ((ir (env-lookup-import type-env mod-name-q)))
+                 (if (not ir)
+                     (elab-error (string-append
+                      "Semantic error: interface '"
+                      (if (symbol? mod-name-q) (symbol->string mod-name-q)
+                          (if (string? mod-name-q) mod-name-q "?"))
+                      "' not imported. Cannot call '"
+                      (if (symbol? mod-name-q) (symbol->string mod-name-q)
+                          (if (string? mod-name-q) mod-name-q "?"))
+                      "." (if (symbol? proc-name) (symbol->string proc-name)
+                              (if (string? proc-name) proc-name "?"))
+                      "'.")))
+                 #f)
                (cond
                 ((and (pair? info)
                       (memq (car info) '(func-def func-external)))
                  (resolve-type-fully (cadddr info) type-env))
-                (else #f)))))
+                (else #f))))))
 
         ;; --- Type builtins ---
         ((unpack)
@@ -1913,13 +2021,26 @@
    (else
     (let ((tag (car expr)))
       (case tag
-        ;; New: (id name) with symbol name — no warning here;
-        ;; the check cannot distinguish truly undeclared names from
-        ;; procedure parameters, VAR formals, and other valid scopes.
-        ((id) #f)
-        ;; Legacy: (ident "name") — same as (id): cannot reliably
-        ;; detect undeclared names without false positives on parameters.
-        ((ident) #f)
+        ;; New: (id name) with symbol name
+        ((id)
+         (let* ((raw-name (get-id-name expr))
+                (key raw-name)
+                (name raw-name))
+           (if (not (or (env-lookup type-env key)
+                        (env-find-in-any-import type-env name)))
+               (elab-error (string-append
+                "Semantic error: undeclared identifier '" name
+                "' in expression in module " mod-name ".")))))
+        ;; Legacy: (ident "name")
+        ((ident)
+         (let* ((raw (cadr expr))
+                (key (sexp-name raw))
+                (name raw))
+           (if (not (or (env-lookup type-env key)
+                        (env-find-in-any-import type-env name)))
+               (elab-error (string-append
+                "Semantic error: undeclared identifier '" name
+                "' in expression in module " mod-name ".")))))
         ;; Binary operators: check both operands
         ;; New tags: + * / % ** << >> & | ^ == != < > <= >=
         ;; Legacy tags: add sub mul div mod exp bit-and bit-or bit-xor
@@ -2080,8 +2201,15 @@
            (if pn (tc-intrinsic-args! pn (cddr expr) type-env mod-name))
            (for-each (lambda (a) (check-expr-names! a type-env mod-name))
                      (cddr expr))))
-        ;; Qualified call: check arguments (mod+proc names are strings)
+        ;; Qualified call: check module is imported + check arguments
         ((call-qualified)
+         (let ((mod-q (cadr expr)))
+           (if (not (env-unit-has-import? type-env mod-q))
+               (elab-error (string-append
+                "Semantic error: interface '"
+                (if (symbol? mod-q) (symbol->string mod-q)
+                    (if (string? mod-q) mod-q "?"))
+                "' not imported in module " mod-name "."))))
          (for-each (lambda (a) (check-expr-names! a type-env mod-name))
                    (cdddr expr)))
         ;; val/unpack/decode/rep: first arg is expr, rest are types

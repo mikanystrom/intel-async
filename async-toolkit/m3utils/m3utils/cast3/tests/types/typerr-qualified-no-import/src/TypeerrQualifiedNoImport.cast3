@@ -1,0 +1,21 @@
+(* ERROR: qualified name from unimported interface (#121) *)
+interface Helpers;
+  const K = 42;
+end Helpers.
+
+interface TypeerrQualifiedNoImport;
+  type T <: process ();
+end TypeerrQualifiedNoImport.
+
+module TypeerrQualifiedNoImport;
+  (* Helpers is NOT imported — Helpers.K must be rejected *)
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := Helpers.K
+      end
+    }
+  end;
+begin
+end TypeerrQualifiedNoImport.
