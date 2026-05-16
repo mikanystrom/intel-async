@@ -1,0 +1,39 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix spurious "Undeclared identifier" warnings (#126)
+
+## Problem
+
+The elaborator emits false-positive "Undeclared identifier" warnings
+for variables that ARE declared:
+
+- MiniMIPS: 'pc', 'branch_pending' — local vars in scope
+- Channel tests: 'r' — VAR parameter in scope
+
+The check fires before the variable is bound in type-env, or
+searches the wrong scope.
+
+## Rules
+
+1. If it's a real semantic error → must be FATAL (per CLAUDE.md rule 10)
+2. If it's a false positive → fix or remove the check
+3. There is no third option. No warnings for semantic violations.
+
+## Fix
+
+Find the check that emits "Undeclared identifier ... (may be a parameter)"
+in the elaborator. Determine why it doesn't find variables that are
+clearly in scope. Fix the scope lookup so it finds them. If after
+fixing the check still produces false positives, REMOVE the check
+entirely — a wrong check is worse than no check.
+
+Also remove any "ITEM-TAG:" debug prints from normal output.
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh   (must produce NO warnings on stderr)
+bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: fix spurious undeclared-identifier warnings (#126)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

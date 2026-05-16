@@ -465,9 +465,9 @@
             (let* ((recv-port (cadr has-recv))
                    (recv-var (caddr has-recv))
                    (port-name (if (and (pair? recv-port) (memq (car recv-port) '(ident id)))
-                                  (let ((n (cadr recv-port))) (symbol->string n)) "??"))
+                                  (let ((n (cadr recv-port))) (keep->string n)) "??"))
                    (var-name (if (and (pair? recv-var) (memq (car recv-var) '(ident id)))
-                                 (let ((n (cadr recv-var))) (symbol->string n)) "??")))
+                                 (let ((n (cadr recv-var))) (keep->string n)) "??")))
               ;; The guard condition becomes: original-cond && port_valid
               ;; The body adds: var := port_data; port_ready := 1
               `(guard-arm
@@ -506,7 +506,7 @@
 ;; Extract identifier name from an (id x) or (ident "x") expression
 (define (expr->name expr)
   (cond ((and (pair? expr) (memq (car expr) '(ident id)))
-         (let ((n (cadr expr))) (symbol->string n)))
+         (let ((n (cadr expr))) (keep->string n)))
         (else (stringify expr))))
 
 
@@ -535,7 +535,7 @@
                         (name-node (cadr decl))
                         (name (if (and (pair? name-node) (eq? (car name-node) 'id))
                                   (let ((n (cadr name-node)))
-                                    (symbol->string n))
+                                    (keep->string n))
                                   name-node))
                         (ty (caddr decl))
                         (init-tag (cadddr decl))
@@ -567,7 +567,7 @@
 
    (else
     (case (car expr)
-      ((ident id) (let ((n (cadr expr))) (sv-ident (symbol->string n))))
+      ((ident id) (let ((n (cadr expr))) (sv-ident (keep->string n))))
       ((int-lit) (number->string (cadr expr)))
       ((hex-lit)
        ;; Emit as decimal — safer than trying to reconstruct hex
@@ -619,7 +619,7 @@
 
 ;; Sanitize identifier for SV (replace . with _)
 (define (sv-ident name)
-  (let* ((name (symbol->string name)))
+  (let* ((name (keep->string name)))
   (let loop ((chars (string->list name)) (acc '()))
     (if (null? chars) (list->string (reverse acc))
         (loop (cdr chars)
@@ -634,7 +634,7 @@
    (else
     (case (car expr)
       ((ident id)
-       (let ((name (let ((n (cadr expr))) (symbol->string n))))
+       (let ((name (let ((n (cadr expr))) (keep->string n))))
          (if (member name var-names)
              (string-append (sv-ident name) "_r")
              (sv-ident name))))
@@ -1564,7 +1564,7 @@
           (let* ((port (car ps))
                  (binding (car bs))
                  (bind-name (if (and (pair? binding) (memq (car binding) '(ident id)))
-                                (let ((n (cadr binding))) (symbol->string n)) ""))
+                                (let ((n (cadr binding))) (keep->string n)) ""))
                  (port-name (if (and (pair? port) (eq? (car port) 'port))
                                 (cadr port) ""))
                  (port-dir (if (and (pair? port) (eq? (car port) 'port))
@@ -1837,7 +1837,7 @@
                   ((recv) (loop (cdr stmts) acc))  ;; handled by substitution
                   ((send)
                    (let* ((pn (if (and (pair? (cadr s)) (memq (car (cadr s)) '(ident id)))
-                                 (sv-ident (let ((n (cadr (cadr s)))) (symbol->string n))) "?"))
+                                 (sv-ident (let ((n (cadr (cadr s)))) (keep->string n))) "?"))
                           (val (caddr s))
                           (val-subst (mg-subst-expr val subst-map)))
                      (loop (cdr stmts)
@@ -1845,7 +1845,7 @@
                                           (emit-sv-expr val-subst) ";" NL))))
                   ((assign)
                    (let* ((lhs-name (if (and (pair? (cadr s)) (memq (car (cadr s)) '(ident id)))
-                                        (let ((n (cadr (cadr s)))) (symbol->string n)) "?"))
+                                        (let ((n (cadr (cadr s)))) (keep->string n)) "?"))
                           (rhs (caddr s))
                           (rhs-subst (mg-subst-expr rhs subst-map)))
                      ;; Register the assignment result as a substitution too
@@ -1863,9 +1863,9 @@
               (case (car s)
                 ((recv)
                  (let ((pn (if (and (pair? (cadr s)) (memq (car (cadr s)) '(ident id)))
-                               (let ((n (cadr (cadr s)))) (symbol->string n)) "?"))
+                               (let ((n (cadr (cadr s)))) (keep->string n)) "?"))
                        (vn (if (and (pair? (caddr s)) (memq (car (caddr s)) '(ident id)))
-                               (let ((n (cadr (caddr s)))) (symbol->string n)) "?")))
+                               (let ((n (cadr (caddr s)))) (keep->string n)) "?")))
                    (loop (cdr ss)
                          (cons (cons vn (list 'id (string-append pn "_data")))
                                acc))))
@@ -1878,7 +1878,7 @@
     ((not (pair? expr)) expr)
     ((memq (car expr) '(ident id))
      (let ((n (cadr expr)))
-       (let ((name (symbol->string n)))
+       (let ((name (keep->string n)))
          (let ((entry (assoc name subst-map)))
            (if entry (cdr entry) expr)))))
     (else (cons (car expr) (map (lambda (e) (mg-subst-expr e subst-map))
@@ -2033,9 +2033,9 @@
               (case (car s)
                 ((recv)
                  (let ((pn (if (and (pair? (cadr s)) (memq (car (cadr s)) '(ident id)))
-                               (let ((n (cadr (cadr s)))) (symbol->string n)) "?"))
+                               (let ((n (cadr (cadr s)))) (keep->string n)) "?"))
                        (vn (if (and (pair? (caddr s)) (memq (car (caddr s)) '(ident id)))
-                               (let ((n (cadr (caddr s)))) (symbol->string n)) "?")))
+                               (let ((n (cadr (caddr s)))) (keep->string n)) "?")))
                    (loop (cdr ss) (cons (cons vn pn) acc))))
                 ((seq sequence) (loop (append (cdr s) (cdr ss)) acc))
                 (else (loop (cdr ss) acc))))))))
@@ -2061,7 +2061,7 @@
     ((not (pair? expr)) "0")
     ((memq (car expr) '(ident id))
      (let* ((n (cadr expr))
-            (name (symbol->string n))
+            (name (keep->string n))
             (sub (assoc name substs)))
        (if sub (string-append (lean-id (cdr sub)) "_data")
            (lean-id name))))

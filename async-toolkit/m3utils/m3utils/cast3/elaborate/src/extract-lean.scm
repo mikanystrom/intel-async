@@ -58,7 +58,7 @@
     ;; Atoms
     ((and (pair? sexp) (memq (car sexp) '(ident id)))
      (let ((n (cadr sexp)))
-       (string-append "Expr.ident " (lean-string (symbol->string n)))))
+       (string-append "Expr.ident " (lean-string (keep->string n)))))
 
     ((and (pair? sexp) (eq? (car sexp) 'qualified))
      (string-append "Expr.qualified " (lean-string (cadr sexp))
@@ -77,7 +77,7 @@
              and or xor lshift rshift
              bit-and bit-or bit-xor
              && ||)))
-     (let ((op (symbol->string (car sexp)))
+     (let ((op (keep->string (car sexp)))
            ;; Map sexp names to Lean constructor names
            (lean-name (case (car sexp)
                         ((add) "add") ((sub) "sub") ((mul) "mul")
@@ -350,7 +350,7 @@
     ((and (pair? sexp) (eq? (car sexp) 'var1))
      (let* ((decl1 (cadr sexp))
             (id-node (cadr decl1))
-            (name (let ((n (cadr id-node))) (symbol->string n)))
+            (name (let ((n (cadr id-node))) (keep->string n)))
             (type-expr (caddr decl1))
             (has-init (> (length sexp) 2)))
        (if has-init
@@ -1225,7 +1225,7 @@
                  (port-name (if (and (pair? port) (eq? (car port) 'port))
                                 (cadr port) "?"))
                  (bind-name (cond ((and (pair? binding) (memq (car binding) '(ident id)))
-                                   (let ((n (cadr binding))) (symbol->string n)))
+                                   (let ((n (cadr binding))) (keep->string n)))
                                   (else "?"))))
             (loop (cdr ps) (cdr bs)
                   (cons (string-append
@@ -1265,9 +1265,9 @@
   (let ((pm (sexp-type-mod par-ty)) (rm (sexp-type-mod ret-ty)))
     (if (and (pair? body) (eq? (car body) 'assign)
              (pair? (cadr body)) (memq (car (cadr body)) '(ident id))
-             (let ((n (cadr (cadr body)))) (string=? (symbol->string n) fn))
+             (let ((n (cadr (cadr body)))) (string=? (keep->string n) fn))
              (pair? (caddr body)) (memq (car (caddr body)) '(ident id))
-             (let ((n (cadr (caddr body)))) (string=? (symbol->string n) par)))
+             (let ((n (cadr (caddr body)))) (string=? (keep->string n) par)))
         (cond
           ((and (> pm 0) (= rm 0)) (string-append par ".val"))
           ((and (= pm 0) (> rm 0))
@@ -1347,12 +1347,12 @@
     ((boolean? sexp) (if sexp "true" "false"))
     ((string? sexp) (string-append "\"" sexp "\""))
 
-    ((not (pair? sexp)) (symbol->string sexp))
+    ((not (pair? sexp)) (keep->string sexp))
 
     ((eq? (car sexp) 'bool-lit) (if (cadr sexp) "true" "false"))
 
     ((memq (car sexp) '(ident id))
-     (let ((name (let ((n (cadr sexp))) (symbol->string n))))
+     (let ((name (let ((n (cadr sexp))) (keep->string n))))
        ;; Check if it's a state var or an input port
        (if (member name vars)
            (string-append "s." (lean-ident name))
@@ -1443,7 +1443,7 @@
                       ")")))
 
     ;; Fallback
-    (else (string-append "sorry /- " (symbol->string (car sexp)) " -/"))))
+    (else (string-append "sorry /- " (keep->string (car sexp)) " -/"))))
 
 ;; Convert a CHP name to a valid Lean identifier
 (define (lean-ident name)
@@ -1471,7 +1471,7 @@
                    (pair? (cadr s))         ;; decl1
                    (pair? (cadr (cadr s)))) ;; (id NAME)
               (let ((n (cadr (cadr (cadr s)))))
-                (loop (cdr ss) (cons (symbol->string n) vars)))
+                (loop (cdr ss) (cons (keep->string n) vars)))
               (loop (cdr ss) vars))))))
 
 ;; Extract the loop body from a CHP body
@@ -1602,10 +1602,10 @@
              (rhs (caddr sexp)))
          (if (and (pair? lhs) (memq (car lhs) '(ident id)))
              (let ((n (cadr lhs)))
-               (string-append indent "let " (lean-ident (symbol->string n))
+               (string-append indent "let " (lean-ident (keep->string n))
                               " := " (lean-exec-expr rhs vars) nl))
              ;; Array assignment or complex lvalue
-             (string-append indent "-- complex assign: " (symbol->string (car lhs)) nl))))
+             (string-append indent "-- complex assign: " (keep->string (car lhs)) nl))))
 
       ;; Selection: if-then-else
       ((memq (car sexp) '(sel det-sel nondet-if if))
@@ -1635,7 +1635,7 @@
        "")
 
       ;; Default
-      (else (string-append indent "-- " (symbol->string (car sexp)) " (unhandled)" nl)))))
+      (else (string-append indent "-- " (keep->string (car sexp)) " (unhandled)" nl)))))
 
 ;; Emit if-then-else chain from guards
 (define (emit-step-guards guards vars in-names out-names indent)

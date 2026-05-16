@@ -1,0 +1,26 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Eliminate ALL symbol->string — redo on current HEAD (#118)
+
+There are ~225 `symbol->string` calls remaining. Your previous s2s-final
+work couldn't be cherry-picked due to conflicts with #121.
+
+Redo the same work on this HEAD. For EVERY `symbol->string` in
+cast3/elaborate/src/ and cast3c/src/ (excluding Attic/):
+
+1. If it's for display/output (error messages, Lean output, SV output,
+   debug printing) → rename to `keep->string`
+2. If it's string surgery (building composite keys, dot-scanning,
+   concatenating symbols) → FIX the code to not need it
+3. If it's a comment mentioning symbol->string → leave it
+
+After this commit, `grep -r "symbol->string" cast3/elaborate/src/ cast3c/src/ | grep -v Attic/ | grep -v "keep->string"` must return ONLY comments (lines starting with ;;).
+
+The `keep->string` alias is already defined in elab-util.scm. If not,
+add: `(define keep->string symbol->string)`
+
+Verify: bash cast3/scripts/verify-minimips.sh && bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: eliminate all symbol->string calls — redo on current HEAD (#118)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

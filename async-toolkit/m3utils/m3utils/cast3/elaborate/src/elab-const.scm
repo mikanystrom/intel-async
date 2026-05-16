@@ -108,7 +108,7 @@
                      (n-formals (length formals)))
                 (if (not (= n-actuals n-formals))
                     (elab-error (string-append
-                     "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "?")
+                     "Semantic error: procedure '" (if proc-key (keep->string proc-key) "?")
                      "' expects " (number->string n-formals)
                      " arguments, got " (number->string n-actuals) ".")))))
           `(apply ,proc-expr ,@(map (lambda (a) (eval-const a env)) actuals))))
@@ -249,7 +249,7 @@
          (raw-field (get-member-access-field expr))
          (field (if (string? raw-field) (string->symbol raw-field) raw-field))
          (base-key (and (id? base) (get-id-name base)))
-         (base-name (and base-key (symbol->string base-key)))
+         (base-name (and base-key (keep->string base-key)))
          (ir (and base-key (env-lookup env base-key))))
     (cond
      ;; Interface-record: qualified constant/type access
@@ -296,7 +296,7 @@
                   (cond ((null? vs) 0)
                         ((eq? (sexp-name (car vs)) (sexp-name field)) idx)
                         (else (find (cdr vs) (+ idx 1))))))
-               ((eq? (let ((k (symbol->string (sexp-name (car (car pairs))))))
+               ((eq? (let ((k (keep->string (sexp-name (car (car pairs))))))
                        (let ((dot (let scan ((i (- (string-length k) 1)))
                                    (cond ((< i 0) #f)
                                          ((char=? (string-ref k i) #\.) i)

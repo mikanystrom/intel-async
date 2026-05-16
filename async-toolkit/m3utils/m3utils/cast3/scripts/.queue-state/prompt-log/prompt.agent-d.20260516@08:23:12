@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix type checker — structural assignability for value params (#117)
+
+## Problem
+
+Passing nat[8] to a bits[8] value parameter fails. Both are 8-bit
+unsigned. A value parameter COPIES — no coercion. The type checker
+must use structural assignability (value fits in formal's range),
+not nominal type equality.
+
+Test: tests/types/covar-value-param
+
+## Fix
+
+In the type checker (elab-typecheck.scm), when checking value
+parameter assignment compatibility:
+- Same signedness + actual width <= formal width → accept
+- Both unsigned and value ranges overlap → accept
+- This is NOT a coercion — same value, compatible type
+
+Find where value parameters are checked and relax the check from
+nominal equality to structural assignability for integer-like types
+(nat, bits, sbits, int with matching ranges).
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+bash cast3/scripts/verify-types.sh | tail -5
+
+The test covar-value-param must PASS after this fix.
+
+Commit with "cast3: structural assignability for value parameters (#117)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

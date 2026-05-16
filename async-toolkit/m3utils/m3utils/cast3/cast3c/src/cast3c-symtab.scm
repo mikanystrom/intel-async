@@ -69,7 +69,7 @@
         (if (not frame) #f
             ;; Binding names may be strings or symbols; normalize to try both.
             (let* ((str-name (cond ((string? name) name)
-                                   ((symbol? name) (symbol->string name))
+                                   ((symbol? name) (keep->string name))
                                    (else #f)))
                    (sym-name (cond ((symbol? name) name)
                                    ((string? name) (string->symbol name))
@@ -95,7 +95,7 @@
       (let ((frame (vector-ref *symtab-frames* scope-id)))
         (if (not frame) #f
             (let* ((str-name (cond ((string? name) name)
-                                    ((symbol? name) (symbol->string name))
+                                    ((symbol? name) (keep->string name))
                                     (else #f)))
                    (sym-name (cond ((symbol? name) name)
                                     ((string? name) (string->symbol name))
@@ -118,7 +118,7 @@
 (define (symtab-lookup-all-frames name)
   (if (not *symtab-frames*) #f
       (let* ((str-name (cond ((string? name) name)
-                              ((symbol? name) (symbol->string name))
+                              ((symbol? name) (keep->string name))
                               (else #f)))
              (sym-name (cond ((symbol? name) name)
                               ((string? name) (string->symbol name))
@@ -233,7 +233,7 @@
 ;; Process/procedure-level types prefix with scope names.
 (define (mangle-type-name name frame-id)
   (let* ((name-str (cond ((string? name) name)
-                         ((symbol? name) (symbol->string name))
+                         ((symbol? name) (keep->string name))
                          (else (stringify name))))
          (frame (and *symtab-frames* (vector-ref *symtab-frames* frame-id)))
          (parent-id (and frame (frame-parent-id frame))))
@@ -261,7 +261,7 @@
 (define (symtab-record-mangled-name name scope-id)
   (if (not *symtab-frames*) #f
       (let* ((str-name (cond ((string? name) name)
-                              ((symbol? name) (symbol->string name))
+                              ((symbol? name) (keep->string name))
                               (else #f)))
              (sym-name (cond ((symbol? name) name)
                               ((string? name) (string->symbol name))
@@ -294,7 +294,7 @@
                                                        (floop (+ i 1)))))))))))
                             (if others
                                 (mangle-type-name name sid)
-                                (if (string? name) name (symbol->string name))))
+                                (if (string? name) name (keep->string name))))
                           ;; Not found here — walk parent
                           (search (frame-parent-id frame)))))))))))
 
@@ -329,7 +329,7 @@
                   (let loop ((es raw-entries) (counts '()))
                     (if (null? es) counts
                         (let* ((raw (car (car es)))
-                               (key (if (symbol? raw) (symbol->string raw)
+                               (key (if (symbol? raw) (keep->string raw)
                                         (if (string? raw) raw (stringify raw))))
                                (entry (assoc key counts)))
                           (if entry
@@ -337,7 +337,7 @@
                                      (loop (cdr es) counts))
                               (loop (cdr es) (cons (cons key 1) counts)))))))
                  (needs-mangle? (lambda (raw)
-                   (let* ((key (if (symbol? raw) (symbol->string raw)
+                   (let* ((key (if (symbol? raw) (keep->string raw)
                                    (if (string? raw) raw (stringify raw))))
                           (entry (assoc key name-counts)))
                      (and entry (> (cdr entry) 1))))))
@@ -351,7 +351,7 @@
                          (name (if (needs-mangle? raw-name)
                                    (mangle-type-name raw-name fid)
                                    (let ((s (if (symbol? raw-name)
-                                                (symbol->string raw-name)
+                                                (keep->string raw-name)
                                                 raw-name)))
                                      s))))
                     ;; Deduplicate by final name
@@ -389,7 +389,7 @@
   (let* ((sym (if (string? type-name) (string->symbol type-name) type-name))
          (info (symtab-enum-info sym 0)))
     (if info
-        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+        (let* ((vstr (if (symbol? value-name) (keep->string value-name) value-name))
                (vsym (if (string? value-name) (string->symbol value-name) value-name))
                (pair (or (assoc vstr info) (assoc vsym info))))
           (if pair (cdr pair) #f))
@@ -399,7 +399,7 @@
 ;; Returns (enum-name . integer-value) or #f.
 (define (symtab-lookup-enum-constant value-name)
   (if (not *symtab-frames*) #f
-      (let ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+      (let ((vstr (if (symbol? value-name) (keep->string value-name) value-name))
             (vsym (if (string? value-name) (string->symbol value-name) value-name))
             (n (vector-length *symtab-frames*)))
         (let floop ((i 0))
@@ -430,7 +430,7 @@
       (let ((frame (vector-ref *symtab-frames* scope-id)))
         (if (not frame) #f
             (let* ((str-name (cond ((string? name) name)
-                                    ((symbol? name) (symbol->string name))
+                                    ((symbol? name) (keep->string name))
                                     (else #f)))
                    (sym-name (cond ((symbol? name) name)
                                     ((string? name) (string->symbol name))

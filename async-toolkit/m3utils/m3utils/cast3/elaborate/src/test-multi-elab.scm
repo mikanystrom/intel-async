@@ -122,7 +122,7 @@
           (newline) (display "=== Final state ===") (newline)
           (for-each (lambda (sp)
                       (display (string-append "  [" (sproc-name sp) "] "
-                                              (symbol->string (sproc-status sp))))
+                                              (keep->string (sproc-status sp))))
                       (newline))
                     sprocs)))))
 

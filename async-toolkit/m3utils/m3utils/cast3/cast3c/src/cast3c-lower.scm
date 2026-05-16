@@ -157,6 +157,7 @@
           (else (loop (+ i 1))))))
 
 ;; Substitute (id sym) matching name with value in an sexp tree.
+;; name may be a symbol or string; compare via eq? on symbols.
 (define (lower-subst-ident sexp name value)
   (let ((name-sym (if (string? name) (string->symbol name) name)))
     (cond
@@ -207,7 +208,7 @@
     (if info
         ;; enum-info keys may be strings (from symtab/serialize-env) or
         ;; symbols (from flat registry). Try both forms.
-        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+        (let* ((vstr (if (symbol? value-name) (keep->string value-name) value-name))
                (vsym (if (string? value-name) (string->symbol value-name) value-name))
                (pair (or (assoc vstr info) (assoc vsym info))))
           (if pair (cdr pair) #f))
@@ -434,10 +435,10 @@
     ((eq? (car expr) 'call)
      (let* ((callee (cadr expr))
             (name (cond ((string? callee) callee)
-                        ((symbol? callee) (symbol->string callee))
+                        ((symbol? callee) (keep->string callee))
                         ((and (pair? callee) (eq? (car callee) 'id))
                          (let ((n (cadr callee)))
-                           (symbol->string n)))
+                           (keep->string n)))
                         (else #f))))
        (cond
          ((and name (string=? name "b2i"))
@@ -596,7 +597,7 @@
                             (cond
                               ((number? m) m)
                               ((or (string? m) (symbol? m))
-                               (let ((ms (if (symbol? m) (symbol->string m) m)))
+                               (let ((ms (if (symbol? m) (keep->string m) m)))
                                  (let ((dot (lower-string-index-of ms #\.)))
                                    (if dot
                                        (or (lower-enum-lookup
@@ -894,7 +895,7 @@
                  (symtab-annotate! name-sym 0 'range-type ty))))
        (let ((cspc-ty (convert-type-to-csp ty)))
          (validate-cspc-type cspc-ty
-           (string-append "var1 " (symbol->string name-sym)))
+           (string-append "var1 " (keep->string name-sym)))
          (list 'var1 (list 'decl1 id-node cspc-ty init)))))
 
     ;; --- Replicated selections ---
@@ -1092,7 +1093,7 @@
                       (let* ((sfx (alpha-rename-fresh-suffix))
                              (new-sym (string->symbol
                                        (string-append
-                                        (symbol->string old-sym)
+                                        (keep->string old-sym)
                                         sfx)))
                              ;; Rename the declaration
                              (new-decl
@@ -1123,10 +1124,10 @@
                       (let* ((sfx (alpha-rename-fresh-suffix))
                              (new-sym (string->symbol
                                        (string-append
-                                        (symbol->string old-sym) sfx)))
+                                        (keep->string old-sym) sfx)))
                              (new-decl
                               (cons 'var-decl-init
-                                    (cons (symbol->string new-sym)
+                                    (cons (keep->string new-sym)
                                           (cddr item))))
                              (rest-renamed
                               (map (lambda (s)
@@ -1206,7 +1207,7 @@
   ;; Set up symtab scope for this process.
   (let ((pname (if (null? opt-process-name) #f (car opt-process-name))))
     (let ((str-name (cond ((not pname) #f)
-                          ((symbol? pname) (symbol->string pname))
+                          ((symbol? pname) (keep->string pname))
                           (else pname))))
       (set! *lower-scope-id*
             (if str-name

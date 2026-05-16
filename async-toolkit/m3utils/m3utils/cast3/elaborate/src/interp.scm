@@ -50,14 +50,14 @@
     ((number? v) (number->string v))
     ((string? v) v)
     ((boolean? v) (if v "true" "false"))
-    ((symbol? v) (symbol->string v))
+    ((symbol? v) (keep->string v))
     ((and (pair? v) (pair? (car v))
           (or (string? (caar v)) (symbol? (caar v))))
      (string-append "{"
        (let loop ((ps v) (acc ""))
          (if (null? ps) acc
              (let* ((key (if (symbol? (caar ps))
-                             (symbol->string (caar ps))
+                             (keep->string (caar ps))
                              (caar ps)))
                     (entry (string-append key "=" (value->string (cdar ps)))))
                (loop (cdr ps)
@@ -131,7 +131,7 @@
 (define (make-symbol-hash-table size)
   (make-hash-table size
     (lambda (sym) (accumulate + 0 (map char->integer
-                    (string->list (symbol->string sym)))))))
+                    (string->list (keep->string sym)))))))
 
 (define (ht-env-empty) (list (make-symbol-hash-table 64)))
 
@@ -236,7 +236,7 @@
                                      (string-append acc
                                        (cond
                                         ((string? s) s)
-                                        ((symbol? s) (symbol->string s))
+                                        ((symbol? s) (keep->string s))
                                         (else "")))))))))
             (if (> (string-length proc) 0)
                 (register-foreign! name lang proc))))))
@@ -1250,7 +1250,7 @@
     ((string? expr) expr)
 
     ;; S-expression nodes
-    ((not (pair? expr)) (error (string-append "Unknown expr: " (symbol->string expr))))
+    ((not (pair? expr)) (error (string-append "Unknown expr: " (keep->string expr))))
 
     ((eq? (car expr) 'id)
      (let ((name (cadr expr)))
@@ -1259,7 +1259,7 @@
              ;; Fall back to imported constants (O(1) hash table)
              (let ((cval (interp-constant-lookup name)))
                (if (eq? cval *env-not-found*)
-                   (error (string-append "Undefined variable: " (if (symbol? name) (symbol->string name) name)))
+                   (error (string-append "Undefined variable: " (if (symbol? name) (keep->string name) name)))
                    cval))
              ;; Unwrap const-binding or const-def to get the value
              (cond
@@ -1783,7 +1783,7 @@
                           (else
                            (error (string-append
                             "Runtime error: actual for '"
-                            (symbol->string pmode)
+                            (keep->string pmode)
                             "' parameter '" pname
                             "' must be a variable, not an expression.")))))
                        ;; Unknown mode: treat as input
@@ -1827,8 +1827,7 @@
        ;; Check for qualified constant: Module.CONST
        (if (and (pair? base-expr) (eq? (car base-expr) 'id))
            (let* ((mod-name (cadr base-expr))
-                  (qual-sym (string->symbol (string-append (symbol->string mod-name) "." (symbol->string field))))
-                  (cval (interp-constant-lookup qual-sym)))
+                  (cval (interp-qualified-lookup mod-name field)))
              (if (not (eq? cval *env-not-found*)) cval
                  ;; Try unqualified
                  (let ((fval (interp-constant-lookup field)))
@@ -1838,14 +1837,14 @@
                          (if (pair? base)
                              (let ((entry (assoc field base)))
                                (if entry (cdr entry)
-                                   (error (string-append "No field '" (if (symbol? field) (symbol->string field) field) "' in record"))))
+                                   (error (string-append "No field '" (if (symbol? field) (keep->string field) field) "' in record"))))
                              (error "Field access on non-record value")))))))
            ;; Base is not a simple id — evaluate as record field access
            (let ((base (eval-expr base-expr env channels)))
              (if (pair? base)
                  (let ((entry (assoc field base)))
                    (if entry (cdr entry)
-                       (error (string-append "No field '" (if (symbol? field) (symbol->string field) field) "' in record"))))
+                       (error (string-append "No field '" (if (symbol? field) (keep->string field) field) "' in record"))))
                  (error "Field access on non-record value"))))))
 
     ;; Record constructor (named):
@@ -2335,7 +2334,7 @@
 
     (else
      (error (string-append "Unknown expression node: "
-                           (symbol->string (car expr)))))))
+                           (keep->string (car expr)))))))
 
 ;; ====================================================================
 ;; 6. Statement interpreter (returns updated env or 'blocked)
@@ -2530,7 +2529,7 @@
                  (cur (env-lookup env name)))
             (if (and (pair? cur) (eq? (car cur) 'const-binding))
                 (error (string-append "Semantic error: assignment to constant '"
-                                      (if (symbol? name) (symbol->string name) name) "'."))))
+                                      (if (symbol? name) (keep->string name) name) "'."))))
           ;; Apply type-check (truncation for bits, range check for nat)
           (let* ((name (cadr lhs))
                  (ty (var-type-lookup name))
@@ -2552,7 +2551,7 @@
               ((sparse-array? arr) (sparse-array-set! arr idx val))
               ((array-slice-view? arr) (array-slice-view-set! arr idx val))
               ((and (pair? arr) (list? arr)) (list-set! arr idx val))
-              (else (error (string-append "Assignment to non-array: " (if (symbol? arr-name) (symbol->string arr-name) arr-name)))))
+              (else (error (string-append "Assignment to non-array: " (if (symbol? arr-name) (keep->string arr-name) arr-name)))))
             (list 'done env trace)))
          ;; Field access on record: (member-access (id name) field)
          ((eq? (car lhs) 'member-access)
@@ -2567,9 +2566,9 @@
                 (let ((entry (assoc field-name rec)))
                   (if entry
                       (set-cdr! entry val)
-                      (error (string-append "No field '" (if (symbol? field-name) (symbol->string field-name) field-name)
-                                            "' in record '" (if (symbol? rec-name) (symbol->string rec-name) rec-name) "'"))))
-                (error (string-append "Field assign on non-record: " (if (symbol? rec-name) (symbol->string rec-name) rec-name))))
+                      (error (string-append "No field '" (if (symbol? field-name) (keep->string field-name) field-name)
+                                            "' in record '" (if (symbol? rec-name) (keep->string rec-name) rec-name) "'"))))
+                (error (string-append "Field assign on non-record: " (if (symbol? rec-name) (keep->string rec-name) rec-name))))
             (list 'done env trace)))
          (else (error "Complex lvalue not yet supported")))))
 
@@ -3118,7 +3117,7 @@
 
     (else
      (error (string-append "Unknown statement: "
-                           (symbol->string (car stmt)))))))
+                           (keep->string (car stmt)))))))
 
 ;; Default value for a type: 0 if type includes 0, otherwise first(T).
 (define (type-default ty)
@@ -3656,7 +3655,7 @@
                       (interp-sel-nd (cdr body) env channels trace))))
              (if (and *interp-trace-loops* (= (modulo iters 1000) 0) (> iters 0))
                  (begin (display (string-append "[loop step " (number->string iters)
-                                                " result=" (symbol->string (car result))
+                                                " result=" (keep->string (car result))
                                                 "]")) (newline)))
              (cond
                ;; A guard fired — continue looping
@@ -3837,7 +3836,7 @@
                                       (equal? (cadr (sproc-pending q)) chan))
                                  ;; Match! Resume both processes.
                                  (begin
-                                   (let ((chan-s (if (symbol? chan) (symbol->string chan) chan)))
+                                   (let ((chan-s (if (symbol? chan) (keep->string chan) chan)))
                                      (display (string-append "  ["
                                                (sproc-name p) "] " chan-s "!"
                                                (value->string val)
@@ -3872,7 +3871,7 @@
                                       (equal? (cadr (sproc-pending q)) chan))
                                  (begin
                                    (let ((val (caddr (sproc-pending q)))
-                                         (chan-s (if (symbol? chan) (symbol->string chan) chan)))
+                                         (chan-s (if (symbol? chan) (keep->string chan) chan)))
                                      (display (string-append "  ["
                                                (sproc-name q) "] " chan-s "!"
                                                (value->string val)
@@ -3962,12 +3961,12 @@
                  (let ((s (sproc-status p))
                        (pend (sproc-pending p)))
                    (display (string-append "  [" (sproc-name p) "] "
-                            (symbol->string s)))
+                            (keep->string s)))
                    (if pend
                        (let ((pn (cadr pend)))
                          (display (string-append " on "
-                                  (symbol->string (car pend)) " "
-                                  (if (symbol? pn) (symbol->string pn) pn)))))
+                                  (keep->string (car pend)) " "
+                                  (if (symbol? pn) (keep->string pn) pn)))))
                    (newline)))
                processes)
               processes))))))))
@@ -4205,12 +4204,12 @@
                      (if (not (eq? (sproc-status p) 'done))
                          (begin
                            (display (string-append "  [" (sproc-name p) "] "
-                                    (symbol->string (sproc-status p))))
+                                    (keep->string (sproc-status p))))
                            (if (sproc-pending p)
                                (let ((pn (cadr (sproc-pending p))))
                                  (display (string-append " on "
-                                          (symbol->string (car (sproc-pending p)))
-                                          " " (if (symbol? pn) (symbol->string pn) pn)))))
+                                          (keep->string (car (sproc-pending p)))
+                                          " " (if (symbol? pn) (keep->string pn) pn)))))
                            (newline))))
                    sprocs)
                   sprocs))))))))))
@@ -4411,7 +4410,7 @@
                     (benv (caddr result))
                     (k (cadddr result))
                     (port-name (cadr action))
-                    (port-s (if (symbol? port-name) (symbol->string port-name) port-name))
+                    (port-s (if (symbol? port-name) (keep->string port-name) port-name))
                     (val (caddr action)))
                (display (string-append "  " port-s "!"
                                        (value->string val) "")) (newline)
@@ -4425,7 +4424,7 @@
                     (benv (caddr result))
                     (k (cadddr result))
                     (port-name (cadr action))
-                    (port-s (if (symbol? port-name) (symbol->string port-name) port-name))
+                    (port-s (if (symbol? port-name) (keep->string port-name) port-name))
                     (ch (channel-find channels port-name)))
                (if (and ch (pair? (channel-state ch))
                         (eq? (car (channel-state ch)) 'input-queue)
@@ -4453,7 +4452,7 @@
             (else
              (error (string-append "Unexpected result status '"
                                    (if (pair? result)
-                                       (symbol->string (car result))
+                                       (keep->string (car result))
                                        "#<not-pair>")
                                    "' at step " (number->string steps)))))))
 
@@ -4519,6 +4518,17 @@
 (define (interp-constant-set! name val)
   (*interp-constants-ht* 'update-entry! name val)
   (set! *interp-constants* (cons (cons name val) *interp-constants*)))
+
+;; Structured qualified constant API — avoids symbol->string surgery.
+;; Internally builds a dotted symbol for the symbol hash table.
+(define (make-qualified-key type-sym member-sym)
+  (string->symbol (string-append (keep->string type-sym) "." (keep->string member-sym))))
+
+(define (interp-qualified-set! type-sym member-sym val)
+  (interp-constant-set! (make-qualified-key type-sym member-sym) val))
+
+(define (interp-qualified-lookup type-sym member-sym)
+  (interp-constant-lookup (make-qualified-key type-sym member-sym)))
 
 ;; Extract a string name from an import target, which may be:
 ;;   "Name"  or  (id Name)
@@ -4757,8 +4767,7 @@
                  (if (not (null? names))
                      (let ((msym (sexp-name (car names))))
                        (if msym
-                           (interp-constant-set!
-                            (string->symbol (string-append (symbol->string type-sym) "." (symbol->string msym))) idx))
+                           (interp-qualified-set! type-sym msym idx))
                        (eloop (cdr names) (+ idx 1)))))))
             (else #f))
           ;; Recurse into children
@@ -4798,8 +4807,7 @@
                                 (if (not (null? names))
                                     (let ((msym (sexp-name (car names))))
                                       (if msym
-                                          (interp-constant-set!
-                                           (string->symbol (string-append (symbol->string tsym) "." (symbol->string msym))) idx))
+                                          (interp-qualified-set! tsym msym idx))
                                       (eloop (cdr names) (+ idx 1)))))))
                         ;; represents-type with encoding-explicit
                         (if (and (pair? texpr)

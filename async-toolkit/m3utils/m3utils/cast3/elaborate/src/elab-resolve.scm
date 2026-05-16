@@ -304,7 +304,7 @@
                  ;; Not found: try to instantiate the generic on-the-fly.
                  ;; Look up the generic interface and its formals.
                  (let ((generic (or (env-lookup env
-                                      (string->symbol (string-append "generic-interface:" (symbol->string intf-name))))
+                                      (string->symbol (string-append "generic-interface:" (keep->string intf-name))))
                                     (env-lookup env intf-name))))
                    (if (and generic (pair? generic)
                             (eq? (sexp-tag generic) 'generic-interface))
@@ -387,8 +387,8 @@
                            (elab-error (string-append
                             "Semantic error: default parameter values are only "
                             "allowed on input (-) formals, not on '"
-                            (symbol->string name) "' (direction "
-                            (symbol->string dir) ").")))
+                            (keep->string name) "' (direction "
+                            (keep->string dir) ").")))
                        (if has-default
                            `(formal ,name ,dir ,resolved-ty
                                     ,(resolve-expr (car (cddddr f)) env))
@@ -444,13 +444,13 @@
                (cond
                 ((not ir)
                  (elab-error (string-append
-                  "Semantic error: interface '" (symbol->string intf-name)
-                  "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'.")))
+                  "Semantic error: interface '" (keep->string intf-name)
+                  "' not imported. Cannot access '" (keep->string intf-name) "." (keep->string member) "'.")))
                 ((and (interface-record? ir)
                       (not (interface-record-lookup ir member)))
                  (elab-error (string-append
-                  "Semantic error: '" (symbol->string member) "' is not exported by interface '"
-                  (symbol->string intf-name) "'.")))
+                  "Semantic error: '" (keep->string member) "' is not exported by interface '"
+                  (keep->string intf-name) "'.")))
                 (else expr))))
             ((number? v) v)
             ((boolean? v) v)
@@ -502,7 +502,7 @@
                (elab-error (string-append
                 "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
                 " of ...' may only be used in ghost declarations, not for variable '"
-                (symbol->string vname) "'.")))
+                (keep->string vname) "'.")))
            `(var-decl ,vname ,resolved-ty)))
 
         ((var-decl-init)
@@ -514,7 +514,7 @@
                (elab-error (string-append
                 "Semantic error: type 'seq"
                 " of ...' may only be used in ghost declarations, not for variable '"
-                (symbol->string vname) "'.")))
+                (keep->string vname) "'.")))
            `(var-decl-init ,vname
                            ,resolved-ty
                            ,(resolve-expr (cadddr expr) env))))
@@ -560,7 +560,7 @@
                  (if (and v (pair? v) (eq? (sexp-tag v) 'const-def))
                      (elab-error (string-append
                       "Semantic error: assignment to constant '"
-                      (symbol->string nkey) "'."))))))
+                      (keep->string nkey) "'."))))))
          `(,tag ,(resolve-expr (cadr expr) env)
                 ,(resolve-expr (caddr expr) env)))
 
@@ -728,7 +728,7 @@
                ;; Parallel replication requires constant bounds
                (elab-error (string-append
                 "Semantic error: parallel replication (, "
-                (symbol->string var-key) " : N : ...) requires a compile-time constant bound, "
+                (keep->string var-key) " : N : ...) requires a compile-time constant bound, "
                 "but the range is not constant.")))))
 
         ;; Binary ops — recurse on children, try constant folding
@@ -790,7 +790,7 @@
                 (field (if (string? raw-field) (string->symbol raw-field) raw-field))
                 (base-key (and (pair? base) (eq? (sexp-tag base) 'id)
                                (cadr base)))
-                (base-name (and base-key (symbol->string base-key)))
+                (base-name (and base-key (keep->string base-key)))
                 (ir (and base-key (env-lookup env base-key))))
            (cond
             ;; Interface-record: qualified access
@@ -842,7 +842,7 @@
                          (cond ((null? vs) `(enum-val ,enum-ty 0))
                                ((eq? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
                                (else (find (cdr vs) (+ idx 1))))))
-                      ((eq? (let ((k (symbol->string (sexp-name (car (car pairs))))))
+                      ((eq? (let ((k (keep->string (sexp-name (car (car pairs))))))
                               (let ((dot (let scan ((i (- (string-length k) 1)))
                                           (cond ((< i 0) #f)
                                                 ((char=? (string-ref k i) #\.) i)
@@ -855,7 +855,7 @@
                      (cond
                       ((null? vs)
                        (elab-error (string-append
-                        "Semantic error: '" (symbol->string (sexp-name field)) "' is not a value of enum type '"
+                        "Semantic error: '" (keep->string (sexp-name field)) "' is not a value of enum type '"
                         base-name "'."))
                        `(enum-val ,enum-ty 0))
                       ((eq? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
@@ -920,7 +920,7 @@
                                    formals))))
                  (if (or (< n-actuals n-required) (> n-actuals n-formals))
                      (elab-error (string-append
-                      "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "<expr>")
+                      "Semantic error: procedure '" (if proc-key (keep->string proc-key) "<expr>")
                       "' expects "
                       (if (= n-required n-formals)
                           (number->string n-formals)
@@ -1291,7 +1291,7 @@
            (elab-error (string-append
             "Semantic error: task/procedure '" decl-name
             "' references runtime variable '"
-            (symbol->string (if (symbol? rn) rn (string->symbol rn)))
+            (keep->string (if (symbol? rn) rn (string->symbol rn)))
             "'. Tasks and procedures declared at the top of a chp{} "
             "body cannot access variables declared below them."))))
         (else
@@ -1483,7 +1483,7 @@
   (let* ((name-sym (if (symbol? name) name
                        (if (string? name) (string->symbol name)
                            (sexp-name name))))
-         (name-str (symbol->string name-sym)))
+         (name-str (keep->string name-sym)))
     (if (not (env-lookup global-env name-sym))
         (if (member name-str *elab-loading-files*)
             (elab-error (string-append

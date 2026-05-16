@@ -47,7 +47,7 @@
                      (name raw-name)
                      (width (extract-port-width p)))
                 (loop (cdr ps)
-                      (cons (list name (symbol->string dir) width) acc))))))))
+                      (cons (list name (keep->string dir) width) acc))))))))
 
 ;; Extract width from port declaration
 ;; (port input logic [7:0] (id L_data))  → 8
@@ -59,7 +59,7 @@
      ((and (pair? (car items)) (eq? (car (car items)) 'id)) 1)
      ((symbol? (car items))
       ;; might be 'logic' or '[7:0]' encoded as symbol
-      (let ((s (symbol->string (car items))))
+      (let ((s (keep->string (car items))))
         (if (and (> (string-length s) 0)
                  (char=? (string-ref s 0) #\[))
             ;; Parse [N:0] → N+1
@@ -111,7 +111,7 @@
             (let ((states (let sloop ((es (cddr enum-clause)) (acc '()))
                             (if (null? es) (reverse acc)
                                 (if (symbol? (car es))
-                                    (sloop (cdr es) (cons (symbol->string (car es)) acc))
+                                    (sloop (cdr es) (cons (keep->string (car es)) acc))
                                     (sloop (cdr es) acc))))))
               (list type-name
                     states))
@@ -139,7 +139,7 @@
                                  (lambda (name)
                                    (and (string-suffix? name "_r")
                                         (not (string=? name "state_r"))))
-                                 (map (lambda (id) (symbol->string (cadr id))) ids))))
+                                 (map (lambda (id) (keep->string (cadr id))) ids))))
                 (loop (cdr items)
                       (append acc
                               (map (lambda (n) (list n width)) reg-names))))
@@ -156,7 +156,7 @@
       (cond
        ((null? items) 1)
        ((symbol? (car items))
-        (let ((s (symbol->string (car items))))
+        (let ((s (keep->string (car items))))
           (if (and (> (string-length s) 0)
                    (char=? (string-ref s 0) #\[))
               (let ((colon (string-index s #\:)))
@@ -196,7 +196,7 @@
                                 (let* ((lhs (cadr s))
                                        (rhs (caddr s))
                                        (name (if (and (pair? lhs) (eq? (car lhs) 'id))
-                                                 (symbol->string (cadr lhs))
+                                                 (keep->string (cadr lhs))
                                                  "?"))
                                        (val (sv-literal-to-nat rhs)))
                                   (loop (cdr stmts)
@@ -210,7 +210,7 @@
   (cond
    ((number? lit) lit)
    ((symbol? lit)
-    (let ((s (symbol->string lit)))
+    (let ((s (keep->string lit)))
       (cond
        ;; :0 → 0
        ((string=? s ":0") 0)
@@ -227,7 +227,7 @@
        (else 0))))
    ((and (pair? lit) (eq? (car lit) 'id))
     ;; State name reference — return as string
-    (symbol->string (cadr lit)))
+    (keep->string (cadr lit)))
    (else 0)))
 
 ;; string->number with optional radix (mscheme may not have this)
@@ -363,7 +363,7 @@
 ;; ===================================================================
 
 (define (extract-sv-to-lean sexp output-path)
-  (let* ((mod-name (symbol->string (sv-module-name sexp)))
+  (let* ((mod-name (keep->string (sv-module-name sexp)))
          (ports (sv-extract-ports sexp))
          (elastic (group-elastic-ports ports))
          (state-enum (sv-extract-state-enum sexp))
@@ -416,10 +416,10 @@
           (if (and (pair? item) (eq? (car item) 'instance))
               ;; (instance ModuleName InstName (conns ...))
               (let* ((mod-type (if (symbol? (cadr item))
-                                   (symbol->string (cadr item))
+                                   (keep->string (cadr item))
                                    (stringify-val (cadr item))))
                      (inst-name (if (symbol? (caddr item))
-                                    (symbol->string (caddr item))
+                                    (keep->string (caddr item))
                                     (stringify-val (caddr item))))
                      (conns-clause (if (> (length item) 3) (cadddr item) '()))
                      (bindings (if (and (pair? conns-clause)
@@ -435,7 +435,7 @@
 
 (define (stringify-val x)
   (cond ((string? x) x)
-        ((symbol? x) (symbol->string x))
+        ((symbol? x) (keep->string x))
         ((number? x) (number->string x))
         ((and (pair? x) (eq? (car x) 'id))
          (stringify-val (cadr x)))
@@ -452,7 +452,7 @@
                      (width (extract-decl-width type-spec))
                      (ids (filter (lambda (x) (and (pair? x) (eq? (car x) 'id)))
                                   (cddr item)))
-                     (names (map (lambda (id) (symbol->string (cadr id))) ids))
+                     (names (map (lambda (id) (keep->string (cadr id))) ids))
                      ;; Keep only non-port names
                      (wire-names (filter (lambda (n) (not (member n port-names))) names)))
                 (loop (cdr items)
@@ -561,7 +561,7 @@
 (define (extract-sv-to-lean-auto sexp output-dir design-name)
   (if (sv-is-hierarchical? sexp)
       ;; Hierarchical module
-      (let* ((mod-name (symbol->string (sv-module-name sexp)))
+      (let* ((mod-name (keep->string (sv-module-name sexp)))
              (ports (sv-extract-ports sexp))
              (elastic (group-elastic-ports ports))
              (port-names (map car ports))

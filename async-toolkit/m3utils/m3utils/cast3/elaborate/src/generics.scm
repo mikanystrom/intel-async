@@ -193,7 +193,7 @@
                                    actual))))))
                ;; A symbol — convert to string and look up
                ((symbol? actual)
-                (let ((name-str (symbol->string actual)))
+                (let ((name-str actual))
                   (let ((ir (env-lookup env name-str)))
                     (if (and ir (interface-record? ir))
                         ir

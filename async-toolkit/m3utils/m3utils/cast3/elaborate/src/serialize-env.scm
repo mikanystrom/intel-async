@@ -72,7 +72,7 @@
 (define (represents-explicit-alist enum-vals enc-pairs)
   (map (lambda (ep)
          (let* ((qname (car ep))
-                (qstr (symbol->string qname))
+                (qstr (keep->string qname))
                 ;; Strip "EnumName." prefix if present
                 (dot (let scan ((i (- (string-length qstr) 1)))
                        (cond ((< i 0) #f)

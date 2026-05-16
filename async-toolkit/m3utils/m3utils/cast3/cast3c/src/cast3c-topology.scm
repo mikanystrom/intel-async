@@ -101,7 +101,7 @@
     ((eq? (car ctype) 'boolean)  "Bool")
     ((eq? (car ctype) 'structure)
      (let* ((sname (caddr ctype))
-            (ns (if (symbol? sname) (symbol->string sname) sname)))
+            (ns (if (symbol? sname) (keep->string sname) sname)))
        (string-append "struct_" (m3-safe-name ns) "_")))
     ((eq? (car ctype) 'integer)
      (let ((w (cadddr ctype)))
@@ -162,7 +162,7 @@
 ;; port node: (port name dir type) — name is symbol (parser) or string (elaborator)
 (define (get-port-name p)
   (let ((n (cadr p)))
-    (if (symbol? n) (symbol->string n) n)))
+    (if (symbol? n) (keep->string n) n)))
 ;; (get-port-type p) = (cadddr p) for (port name dir TYPE)
 (define (get-port-type p) (cadddr p))
 
@@ -174,7 +174,7 @@
 ;; name is symbol (parser) or string (after elaboration via sexp-name)
 (define (get-chan-decl-name cd)
   (let ((n (cadr cd)))
-    (if (symbol? n) (symbol->string n) n)))
+    (if (symbol? n) (keep->string n) n)))
 ;; (get-chan-decl-type cd) = (caddr cd) for (chan-decl name TYPE ...)
 (define (get-chan-decl-type cd) (caddr cd))
 ;; (get-chan-decl-rest cd) = (cdddr cd) for slack clause
@@ -184,7 +184,7 @@
 ;; name is symbol (parser) or string (after elaboration via sexp-name)
 (define (get-instance-name i)
   (let ((n (cadr i)))
-    (if (symbol? n) (symbol->string n) n)))
+    (if (symbol? n) (keep->string n) n)))
 ;; (get-instance-type-expr i) = (caddr i) for (instance name TYPE ...)
 (define (get-instance-type-expr i) (caddr i))
 
@@ -705,14 +705,14 @@
      (let ((base (get-field-access-base type-expr)))
        (if (and (pair? base) (eq? (sexp-tag base) 'id))
            (let ((n (get-id-name base)))
-             (symbol->string n))
+             (keep->string n))
            (stringify base))))
     ;; New format: (member-access (id Fetch) T)
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'member-access))
      (let ((base (get-member-access-base type-expr)))
        (if (and (pair? base) (eq? (sexp-tag base) 'id))
            (let ((n (get-id-name base)))
-             (symbol->string n))
+             (keep->string n))
            (stringify base))))
     ;; (instantiated-type type-expr (actuals ...))
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'instantiated-type))
@@ -720,7 +720,7 @@
     ;; (id sym) — bare identifier reference
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'id))
      (let ((n (get-id-name type-expr)))
-       (symbol->string n)))
+       (keep->string n)))
     ((string? type-expr) type-expr)
     (else (error (string-append "cast3c-topology: cannot extract process name from: "
                                 (stringify type-expr))))))
@@ -743,7 +743,7 @@
   (cond
     ((and (pair? expr) (eq? (sexp-tag expr) 'id))
      (let ((n (get-id-name expr)))
-       (symbol->string n)))
+       (keep->string n)))
     ((and (pair? expr) (eq? (sexp-tag expr) 'qualified))
      (string-append (get-qualified-first expr) "." (get-qualified-second expr)))
     ((and (pair? expr) (eq? (sexp-tag expr) 'member-access))
@@ -751,10 +751,10 @@
            (field (get-member-access-field expr)))
        (string-append (if (and (pair? base) (eq? (sexp-tag base) 'id))
                           (let ((n (get-id-name base)))
-                            (symbol->string n))
+                            (keep->string n))
                           (stringify base))
                       "."
-                      (if (symbol? field) (symbol->string field) field))))
+                      (if (symbol? field) (keep->string field) field))))
     (else #f)))  ;; literal value = strap
 
 ;; Extract a literal value for strap ports.
@@ -1489,13 +1489,11 @@
                     ((member (car rest) seen) (loop (cdr rest) seen))
                     (else (loop (cdr rest) (cons (car rest) seen))))))
            (ipfn (string-append (build-dir) escaped ".imports")))
+      ;; Always write .imports (even if empty) so cast3.tmpl can
+      ;; unconditionally include it in cast3c -gen-types.
       (let ((ipport (open-output-file ipfn)))
-        (write unique-imports ipport)
-        (close-output-port ipport)
-        (if (pair? unique-imports)
-            (begin
-              (display (string-append "cast3c-topology: wrote " ipfn))
-              (newline)))))
+        (write (if (pair? unique-imports) unique-imports '()) ipport)
+        (close-output-port ipport)))
 
     (display (string-append "cast3c-topology: wrote " filename))
     (newline)
@@ -1784,10 +1782,10 @@
           (lambda (entry)
             (if (pair? entry)
                 (let ((key (string-append
-                            (symbol->string (car entry)) "."
+                            (keep->string (car entry)) "."
                             (let ((v (cdr entry)))
                               (cond ((number? v) (number->string v))
-                                    ((symbol? v) (symbol->string v))
+                                    ((symbol? v) (keep->string v))
                                     ((string? v) v)
                                     (else (stringify v)))))))
                   (if (not (member key seen))

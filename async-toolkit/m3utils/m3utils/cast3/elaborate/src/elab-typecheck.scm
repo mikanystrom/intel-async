@@ -1304,7 +1304,7 @@
            ;; Parser-format const: (const (id NAME) EXPR) — inside var-blocks
            ((const)
             (let* ((name-key (sexp-name (cadr stmt)))
-                   (name     (symbol->string name-key))
+                   (name     (keep->string name-key))
                    (val (eval-const (caddr stmt) type-env)))
               (env-bind! type-env name-key `(const-def ,name ,val))))
            ;; func-def in var-block: same as chp-proc-def
@@ -1581,17 +1581,17 @@
             (cond
              ((not ir)
               (elab-error (string-append
-               "Semantic error: interface '" (if (symbol? intf) (symbol->string intf) intf)
+               "Semantic error: interface '" (if (symbol? intf) (keep->string intf) intf)
                "' not imported. Cannot access '"
-               (if (symbol? intf) (symbol->string intf) intf) "."
-               (if (symbol? member) (symbol->string member) member) "'."))
+               (if (symbol? intf) (keep->string intf) intf) "."
+               (if (symbol? member) (keep->string member) member) "'."))
               ty)
              ((and (interface-record? ir)
                    (not (interface-record-lookup ir member)))
               (elab-error (string-append
-               "Semantic error: '" (if (symbol? member) (symbol->string member) member)
+               "Semantic error: '" (if (symbol? member) (keep->string member) member)
                "' is not exported by interface '"
-               (if (symbol? intf) (symbol->string intf) intf) "'."))
+               (if (symbol? intf) (keep->string intf) intf) "'."))
               ty)
              (else ty))))
          ((and (pair? v) (memq (car v) '(type-def type-opaque)))
@@ -1937,12 +1937,12 @@
                  (if (not ir)
                      (elab-error (string-append
                       "Semantic error: interface '"
-                      (if (symbol? mod-name-q) (symbol->string mod-name-q)
+                      (if (symbol? mod-name-q) (keep->string mod-name-q)
                           (if (string? mod-name-q) mod-name-q "?"))
                       "' not imported. Cannot call '"
-                      (if (symbol? mod-name-q) (symbol->string mod-name-q)
+                      (if (symbol? mod-name-q) (keep->string mod-name-q)
                           (if (string? mod-name-q) mod-name-q "?"))
-                      "." (if (symbol? proc-name) (symbol->string proc-name)
+                      "." (if (symbol? proc-name) (keep->string proc-name)
                               (if (string? proc-name) proc-name "?"))
                       "'.")))
                  #f)
@@ -2207,7 +2207,7 @@
            (if (not (env-unit-has-import? type-env mod-q))
                (elab-error (string-append
                 "Semantic error: interface '"
-                (if (symbol? mod-q) (symbol->string mod-q)
+                (if (symbol? mod-q) (keep->string mod-q)
                     (if (string? mod-q) mod-q "?"))
                 "' not imported in module " mod-name "."))))
          (for-each (lambda (a) (check-expr-names! a type-env mod-name))

@@ -296,7 +296,7 @@
   (if (and *debug-trace-on* (pair? stmt) (eq? (car stmt) 'assign))
       (let* ((lhs (assign-lhs stmt))
              (name (cond ((and (pair? lhs) (memq (car lhs) '(ident id)))
-                          (let ((n (cadr lhs))) (symbol->string n)))
+                          (let ((n (cadr lhs))) (keep->string n)))
                          (else #f))))
         (if name
             (let ((val (env-lookup-or-not-found env name)))
@@ -437,7 +437,7 @@
      (and (pair? stmt) (eq? (car stmt) 'assign)
           (pair? (assign-lhs stmt)) (memq (car (assign-lhs stmt)) '(ident id))
           (let ((n (cadr (assign-lhs stmt))))
-            (equal? (symbol->string n) varname))))
+            (equal? (keep->string n) varname))))
    (string-append "write " varname)))
 
 (define (debug-break-at-step n)
@@ -458,7 +458,7 @@
      (and (pair? stmt) (eq? (car stmt) 'send)
           (pair? (send-chan stmt)) (memq (car (send-chan stmt)) '(ident id))
           (let ((n (cadr (send-chan stmt))))
-            (equal? (symbol->string n) chan))))
+            (equal? (keep->string n) chan))))
    (string-append "send " chan)))
 
 (define (debug-break-on-recv chan)
@@ -467,7 +467,7 @@
      (and (pair? stmt) (eq? (car stmt) 'recv)
           (pair? (recv-chan stmt)) (memq (car (recv-chan stmt)) '(ident id))
           (let ((n (cadr (recv-chan stmt))))
-            (equal? (symbol->string n) chan))))
+            (equal? (keep->string n) chan))))
    (string-append "recv " chan)))
 
 (define (debug-check-breakpoints stmt env)
@@ -729,7 +729,7 @@
 (define (debug-trace-filter mode)
   ;; mode: 'all, 'calls, 'assigns, 'channels
   (set! *debug-trace-mode* mode)
-  (display (string-append "Trace filter: " (symbol->string mode)))
+  (display (string-append "Trace filter: " (keep->string mode)))
   (newline))
 
 (define (debug-reset!)
@@ -872,7 +872,7 @@
           (let ((chan-name (if (and (pair? (send-chan stmt))
                                    (memq (car (send-chan stmt)) '(ident id)))
                               (let ((n (cadr (send-chan stmt))))
-                                (symbol->string n)) #f)))
+                                (keep->string n)) #f)))
             (if (and chan-name (member chan-name *debug-channel-watches*))
                 (let ((val (*original-eval-expr-debug* (send-val stmt) env channels))
                       (step-s (let ((s (number->string *debug-step-counter*)))
@@ -883,7 +883,7 @@
           (let ((chan-name (if (and (pair? (recv-chan stmt))
                                    (memq (car (recv-chan stmt)) '(ident id)))
                               (let ((n (cadr (recv-chan stmt))))
-                                (symbol->string n)) #f)))
+                                (keep->string n)) #f)))
             (if (and chan-name (member chan-name *debug-channel-watches*))
                 (let ((step-s (let ((s (number->string *debug-step-counter*)))
                                 (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
@@ -1059,7 +1059,7 @@
   (set! *debug-trace-mode* mode)
   ;; Enable/disable expression tracing
   (set! *debug-expr-trace-on* (or (eq? mode 'exprs) (eq? mode 'all-deep)))
-  (display (string-append "Trace filter: " (symbol->string mode)))
+  (display (string-append "Trace filter: " (keep->string mode)))
   (newline))
 
 ;; Also update debug-should-trace? for new modes

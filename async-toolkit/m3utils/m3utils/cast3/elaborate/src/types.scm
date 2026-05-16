@@ -852,7 +852,7 @@
             (cons (let ((v (car args)))
                     (cond ((string? v) v)
                           ((number? v) (number->string v))
-                          ((symbol? v) (symbol->string v))
+                          ((symbol? v) (keep->string v))
                           (else (stringify v))))
                   acc)))
      (else

@@ -134,7 +134,7 @@
 (define (cast3c-maybe-range-check lhs-sexp indent)
   (if (and (pair? lhs-sexp) (eq? (car lhs-sexp) 'id))
       (let* ((var-name (let ((n (cadr lhs-sexp)))
-                         (symbol->string n)))
+                         (keep->string n)))
              (ty (cast3c-lookup-proc-var-type var-name)))
         (if (and ty (cast3c-checked-type? ty))
             (let ((range (cast3c-type-range ty)))

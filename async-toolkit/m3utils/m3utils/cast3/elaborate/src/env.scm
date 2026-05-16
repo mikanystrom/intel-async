@@ -232,9 +232,9 @@
         (begin
           (display (string-append
                     "ERROR: Semantic error: name '"
-                    (symbol->string orig-name)
+                    (keep->string orig-name)
                     "' not found in interface '"
-                    (symbol->string (interface-record-name intf-record)) "'."))
+                    (keep->string (interface-record-name intf-record)) "'."))
           (newline)))))
 
 

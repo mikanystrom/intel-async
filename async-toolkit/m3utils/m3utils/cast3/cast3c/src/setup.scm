@@ -65,6 +65,10 @@
 (define (range-== a b) *range-bit*)
 (define (range-!= a b) *range-bit*)
 
+;; keep->string: alias for symbol->string marking legitimate display uses.
+;; Must be defined before cast3c-symtab.scm and other modules that use it.
+(define keep->string symbol->string)
+
 ;; Type predicates: use the originals from type.scm.
 ;; After #118 (sexp-name fix), all type tags are interned symbols,
 ;; so eq? works correctly across compiled/interpreted boundaries.
