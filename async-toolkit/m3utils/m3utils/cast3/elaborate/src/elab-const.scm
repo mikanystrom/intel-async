@@ -193,9 +193,12 @@
         (let ((v (eval-const (get-unop-arg expr) env)))
           (if (number? v) (- v 1) `(pred ,v))))
 
-       ;; ord/val/rep/abstract/decode — identity at elaboration time
-       ((memq tag '(ord rep abstract decode))
+       ;; ord — identity at elaboration time (ordinal of enum value = the value)
+       ((eq? tag 'ord)
         (eval-const (get-unop-arg expr) env))
+       ;; rep/abstract/decode — NOT identity; encoding tables matter.
+       ;; Leave for the lowering pass which has access to the symtab.
+       ((memq tag '(rep abstract decode)) expr)
 
        ((eq? tag 'val)
         (let ((n (eval-const (get-val-n expr) env)))

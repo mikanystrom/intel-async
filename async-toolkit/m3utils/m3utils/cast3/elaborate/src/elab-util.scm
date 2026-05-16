@@ -88,7 +88,8 @@
 ;;   4. One level of subdirectory: dir/*/snake_case.cast3
 ;; Returns the first match, or #f.
 (define (find-source-file name)
-  (let* ((snake-file (interface-name->filename name))
+  (let* ((name (if (symbol? name) (symbol->string name) name))
+         (snake-file (interface-name->filename name))
          (exact-file (string-append name ".cast3"))
          (lower-file (string-append (string-downcase name) ".cast3")))
     ;; Try snake_case first (most common)

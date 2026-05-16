@@ -117,6 +117,24 @@
               (append base
                       (list (list 'enum-info
                                   (enum-ordinal-alist vals) 'ord)))))
+           ;; Represents type with onehot encoding: add enum-info
+           ((and (pair? ty) (eq? (car ty) 'represents-type)
+                 (>= (length ty) 3)
+                 (pair? (cadr ty)) (eq? (car (cadr ty)) 'enum-type)
+                 (pair? (caddr ty)) (eq? (car (caddr ty)) 'encoding-named)
+                 (eq? (cadr (caddr ty)) 'onehot))
+            (let* ((inner-enum (cadr ty))
+                   (vals (cdr inner-enum))
+                   (alist (let loop ((vs vals) (i 0) (acc '()))
+                            (if (null? vs) (reverse acc)
+                                (loop (cdr vs) (+ i 1)
+                                      (cons (cons (car vs) (expt 2 i)) acc)))))
+                   (enc-width (length vals)))
+              (append (list name 'type-def
+                            (list 'source ty)
+                            (list 'cspc #f)
+                            (list 'width enc-width))
+                      (list (list 'enum-info alist 'onehot)))))
            ;; Represents type with explicit encoding: add enum-info
            ((and (pair? ty) (eq? (car ty) 'represents-type)
                  (>= (length ty) 3)
