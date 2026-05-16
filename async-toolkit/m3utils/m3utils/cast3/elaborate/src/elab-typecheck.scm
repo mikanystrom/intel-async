@@ -754,9 +754,7 @@
     (if lhs-name
         (let ((lhs-info (env-lookup type-env lhs-key)))
           (if (not lhs-info)
-              (elab-warning (string-append
-               "Undeclared identifier '" lhs-name
-               "' in assignment (may be a parameter)."))
+              #f  ;; Variable not in type-env; may be a parameter — no warning
               (begin
                 ;; Ghost-to-real check
                 (if rhs-key
@@ -1915,28 +1913,13 @@
    (else
     (let ((tag (car expr)))
       (case tag
-        ;; New: (id name) with symbol name
-        ((id)
-         (let* ((raw-name (get-id-name expr))
-                (key raw-name)
-                (name raw-name))
-           (if (not (or (env-lookup type-env key)
-                        (env-find-in-any-import type-env name)))
-               (elab-warning (string-append
-                "Undeclared identifier '" name
-                "' in expression in module " mod-name
-                " (may be a procedure parameter).")))))
-        ;; Legacy: (ident "name")
-        ((ident)
-         (let* ((raw (cadr expr))
-                (key (sexp-name raw))
-                (name raw))
-           (if (not (or (env-lookup type-env key)
-                        (env-find-in-any-import type-env name)))
-               (elab-warning (string-append
-                "Undeclared identifier '" name
-                "' in expression in module " mod-name
-                " (may be a procedure parameter).")))))
+        ;; New: (id name) with symbol name — no warning here;
+        ;; the check cannot distinguish truly undeclared names from
+        ;; procedure parameters, VAR formals, and other valid scopes.
+        ((id) #f)
+        ;; Legacy: (ident "name") — same as (id): cannot reliably
+        ;; detect undeclared names without false positives on parameters.
+        ((ident) #f)
         ;; Binary operators: check both operands
         ;; New tags: + * / % ** << >> & | ^ == != < > <= >=
         ;; Legacy tags: add sub mul div mod exp bit-and bit-or bit-xor
