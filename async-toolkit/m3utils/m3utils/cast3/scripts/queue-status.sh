@@ -7,7 +7,8 @@
 
 set -euo pipefail
 
-TMP="${TMPDIR:-/tmp}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+STATE_DIR="$SCRIPT_DIR/.queue-state"
 AGENTS="a b c d"
 TMUX_SOCK="${TMUX_SOCK:-/private/tmp/tmux-501/manager}"
 TMUX_CMD="tmux -S $TMUX_SOCK"
@@ -35,15 +36,15 @@ else
 fi
 echo ""
 
-if [[ -f "$TMP/cast3-queue-mode" ]]; then
-    mode=$(cat "$TMP/cast3-queue-mode")
+if [[ -f "$STATE_DIR/mode" ]]; then
+    mode=$(cat "$STATE_DIR/mode")
     echo "mode: $mode (max $mode concurrent)"
 else
     echo "mode: unknown"
 fi
 
-if [[ -f "$TMP/cast3-queue-last-dispatch" ]]; then
-    last=$(cat "$TMP/cast3-queue-last-dispatch")
+if [[ -f "$STATE_DIR/last-dispatch" ]]; then
+    last=$(cat "$STATE_DIR/last-dispatch")
     now=$(date +%s)
     elapsed=$(( now - last ))
     echo "last dispatch: ${elapsed}s ago"
@@ -57,7 +58,7 @@ printf '%-7s  %-10s  %-6s  %s\n' "-----" "-----" "-----" "-----------"
 
 for agent in $AGENTS; do
     state=$(agent_state "$agent")
-    queue_file="$TMP/cast3-queue-$agent"
+    queue_file="$STATE_DIR/queue-$agent"
     if [[ -f "$queue_file" && -s "$queue_file" ]]; then
         depth=$(wc -l < "$queue_file" | tr -d ' ')
         next=$(basename "$(head -1 "$queue_file")")

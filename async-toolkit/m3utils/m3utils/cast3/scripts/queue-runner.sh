@@ -21,7 +21,7 @@
 #
 # Logs to /tmp/cast3-queue-runner.log
 #
-# Per-agent queue files live at $TMPDIR/cast3-queue-{a,b,c,d}.
+# Per-agent queue files live at scripts/.queue-state/queue-{a,b,c,d}.
 # Edit them directly with $EDITOR to reorder, remove, or insert tasks.
 #
 # Dependencies: a prompt file may declare dependencies via a header:
@@ -40,11 +40,12 @@ POLL_INTERVAL="${POLL_INTERVAL:-5}"   # seconds between polls
 COOLDOWN="${COOLDOWN:-30}"            # min seconds between any two dispatches
 MODE="${MODE:-1}"                     # max concurrent agents (default: serial)
 
-TMP="${TMPDIR:-/tmp}"
-LAST_DISPATCH_FILE="$TMP/cast3-queue-last-dispatch"
-MODE_FILE="$TMP/cast3-queue-mode"
-LOG_FILE="$TMP/cast3-queue-runner.log"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+STATE_DIR="$SCRIPT_DIR/.queue-state"
+mkdir -p "$STATE_DIR"
+LAST_DISPATCH_FILE="$STATE_DIR/last-dispatch"
+MODE_FILE="$STATE_DIR/mode"
+LOG_FILE="$STATE_DIR/runner.log"
 
 AGENTS="a b c d"
 
@@ -101,7 +102,7 @@ cooldown_ok() {
 # Track dispatched tasks: when a prompt is dispatched, record
 # (prompt-file, agent) so we can check completion later.
 # File format: one line per active dispatch: "prompt_path agent_letter"
-ACTIVE_DISPATCHES_FILE="$TMP/cast3-queue-active-dispatches"
+ACTIVE_DISPATCHES_FILE="$STATE_DIR/queue-active-dispatches"
 touch "$ACTIVE_DISPATCHES_FILE" 2>/dev/null || true
 
 # Record that a prompt was dispatched to an agent.
@@ -142,7 +143,7 @@ needs_review_satisfied() {
     if ! grep -qE '^#[[:space:]]*NEEDS-REVIEW' "$prompt_file" 2>/dev/null; then
         return 0   # no review required
     fi
-    local marker="$TMP/cast3-reviewed-$(echo "$prompt_file" | md5 -q 2>/dev/null \
+    local marker="$STATE_DIR/reviewed-$(echo "$prompt_file" | md5 -q 2>/dev/null \
                    || md5sum <<< "$prompt_file" | cut -d' ' -f1)"
     [[ -f "$marker" ]]
 }
@@ -164,8 +165,8 @@ deps_satisfied() {
     fi
     for dep in $deps; do
         # Check 1: still in a queue?
-        for q in $TMP/cast3-queue-a $TMP/cast3-queue-b \
-                 $TMP/cast3-queue-c $TMP/cast3-queue-d; do
+        for q in $STATE_DIR/queue-a $STATE_DIR/queue-b \
+                 $STATE_DIR/queue-c $STATE_DIR/queue-d; do
             if [[ -f "$q" ]] && grep -Fxq "$dep" "$q"; then
                 return 1   # dep still queued
             fi
@@ -184,7 +185,7 @@ deps_satisfied() {
 
 dispatch_one() {
     local agent="$1"
-    local queue="$TMP/cast3-queue-$agent"
+    local queue="$STATE_DIR/queue-$agent"
     if [[ ! -f "$queue" || ! -s "$queue" ]]; then
         return 1   # nothing queued
     fi
@@ -237,9 +238,9 @@ dispatch_one() {
 }
 
 NOTIFY_INTERVAL="${NOTIFY_INTERVAL:-3600}"  # seconds between supervisor pings
-PROMPT_LOG_DIR="$TMP/cast3-prompt-log"
+PROMPT_LOG_DIR="$STATE_DIR/prompt-log"
 mkdir -p "$PROMPT_LOG_DIR"
-LAST_NOTIFY_FILE="$TMP/cast3-queue-last-notify"
+LAST_NOTIFY_FILE="$STATE_DIR/queue-last-notify"
 
 notify_supervisor() {
     # Send a status ping to the supervisor tmux session
@@ -259,7 +260,7 @@ notify_supervisor() {
 
     local status=""
     for a in $AGENTS; do
-        local q="$TMP/cast3-queue-$a"
+        local q="$STATE_DIR/queue-$a"
         local depth=0
         [[ -f "$q" ]] && depth=$(wc -l < "$q" | tr -d ' ')
         if agent_is_busy "$a"; then

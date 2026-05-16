@@ -43,7 +43,10 @@ fi
 # Resolve to absolute path so the daemon can find it later
 PROMPT_FILE_ABS="$(cd "$(dirname "$PROMPT_FILE")" && pwd)/$(basename "$PROMPT_FILE")"
 
-QUEUE_FILE="${TMPDIR:-/tmp}/cast3-queue-$AGENT"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+STATE_DIR="$SCRIPT_DIR/.queue-state"
+mkdir -p "$STATE_DIR"
+QUEUE_FILE="$STATE_DIR/queue-$AGENT"
 echo "$PROMPT_FILE_ABS" >> "$QUEUE_FILE"
 
 LINE_COUNT=$(wc -l < "$QUEUE_FILE" | tr -d ' ')
