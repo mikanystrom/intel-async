@@ -462,7 +462,6 @@
         (else (error "m3-type-packer : no proc for packing " type))
 
         );;dnoc
-    );;tel
   )
 
 (define (m3-make-pack-body m3tgt m3src sd)
