@@ -868,7 +868,7 @@
 (define (register-record-from-type-def name type-expr)
   (if (and (pair? type-expr) (eq? (car type-expr) 'record-type))
       (let ((fields (cdr type-expr))
-            (sname (if (symbol? name) (symbol->string name) name)))
+            (sname (symbol->string name)))
         (let loop ((fs fields) (result '()))
           (if (null? fs)
               (record-type-register! sname (reverse result))

@@ -163,7 +163,7 @@
     ((and (memq (car sexp) '(ident id))
           (let ((n (cadr sexp))) (string? (symbol->string n))))
      (let* ((raw (cadr sexp))
-            (name (if (symbol? raw) (symbol->string raw) raw))
+            (name raw)
             (m (assoc name mapping)))
        (if m (list 'id (string->symbol (cdr m))) sexp)))
     ;; Recurse

@@ -1302,7 +1302,7 @@
                                    (memq (car item) '(chp-task-def chp-proc-def)))
                               (let ((name (cadr item))
                                     (body (car (cddddr item))))
-                                (check-no-var-refs! (if (symbol? name) (symbol->string name) name)
+                                (check-no-var-refs! name
                                                     body var-names))))
                         resolved)))
                   `(chp ,@resolved)))

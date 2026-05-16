@@ -110,7 +110,7 @@
   (cond
    ((not (pair? e)) (if (number? e) (number->string e)
                         (if (string? e) e
-                            (if (symbol? e) (symbol->string e)
+                            (if (symbol? e) e
                                 (stringify e)))))
    (else
     (let ((tag (car e)))

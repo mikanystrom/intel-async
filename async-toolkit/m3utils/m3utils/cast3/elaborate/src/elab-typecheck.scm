@@ -1527,7 +1527,7 @@
    ;; (id name) — same as named-type (new AST format, symbol names)
    ((and (pair? ty) (eq? (car ty) 'id))
     (let* ((raw-name (get-id-name ty))
-           (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
+           (name raw-name)
            (v (env-lookup env name)))
       (cond
        ((not v) ty)
@@ -1548,7 +1548,7 @@
    ;; Legacy: (ident "T") — same as named-type
    ((and (pair? ty) (memq (car ty) '(ident id)))
     (let* ((raw-name (cadr ty))
-           (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
+           (name raw-name)
            (v (env-lookup env name)))
       (cond
        ((not v) ty)
@@ -1572,7 +1572,7 @@
    ((and (pair? ty) (eq? (car ty) 'member-access))
     (let* ((intf-name (symbol->string (sexp-name (get-member-access-base ty))))
            (member-raw (get-member-access-field ty))
-           (member (if (symbol? member-raw) (symbol->string member-raw) member-raw))
+           (member member-raw)
            (v (env-lookup-qualified env intf-name member)))
       (cond
        ((not v)
@@ -1942,8 +1942,8 @@
         ;; New: (id name) with symbol name
         ((id)
          (let* ((raw-name (get-id-name expr))
-                (key (if (symbol? raw-name) raw-name (string->symbol raw-name)))
-                (name (if (symbol? raw-name) (symbol->string raw-name) raw-name)))
+                (key raw-name)
+                (name raw-name))
            (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
                (elab-warning (string-append
@@ -1954,7 +1954,7 @@
         ((ident)
          (let* ((raw (cadr expr))
                 (key (sexp-name raw))
-                (name (if (symbol? raw) (symbol->string raw) raw)))
+                (name raw))
            (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
                (elab-warning (string-append
@@ -3307,9 +3307,7 @@
    ;; member-access: (member-access (id Intf) T) — new AST
    ((and (pair? proc-type) (eq? (car proc-type) 'member-access))
     (let ((intf-name (symbol->string (sexp-name (cadr proc-type))))
-          (type-name-raw (caddr proc-type))
-          (type-name (let ((r (caddr proc-type)))
-                       (if (symbol? r) (symbol->string r) r))))
+          (type-name (caddr proc-type)))
       (lookup-ports intf-name type-name)))
    ;; field-access: (field-access (ident "Intf") "T") — legacy
    ((and (pair? proc-type) (eq? (car proc-type) 'field-access))

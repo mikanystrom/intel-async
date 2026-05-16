@@ -63,7 +63,7 @@
     (if (null? vs) (reverse acc)
         (let ((v (car vs)))
           (loop (cdr vs) (+ i 1)
-                (cons (cons (if (symbol? v) (symbol->string v) v) i)
+                (cons (cons v i)
                       acc))))))
 
 ;; Build enum-info for a represents-type with explicit encoding.
@@ -72,7 +72,7 @@
 (define (represents-explicit-alist enum-vals enc-pairs)
   (map (lambda (ep)
          (let* ((qname (car ep))
-                (qstr (if (symbol? qname) (symbol->string qname) qname))
+                (qstr (symbol->string qname))
                 ;; Strip "EnumName." prefix if present
                 (dot (let scan ((i (- (string-length qstr) 1)))
                        (cond ((< i 0) #f)
@@ -91,10 +91,9 @@
         (let* ((f (car fs))
                (fname (cadr f))
                (ftype (caddr f))
-               (fname-str (if (symbol? fname) (symbol->string fname) fname))
                (w (or (elab-type-width-simple ftype) 0)))
           (loop (cdr fs) (+ offset w)
-                (cons (list fname-str offset w ftype) acc))))))
+                (cons (list fname offset w ftype) acc))))))
 
 ;; Serialize one env binding (name . value) → binding sexp or #f.
 ;; Type-def bindings use dual source/cspc slots with optional

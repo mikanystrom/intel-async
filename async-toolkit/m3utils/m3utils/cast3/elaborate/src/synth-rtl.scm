@@ -536,7 +536,7 @@
                         (name (if (and (pair? name-node) (eq? (car name-node) 'id))
                                   (let ((n (cadr name-node)))
                                     (symbol->string n))
-                                  (if (symbol? name-node) (symbol->string name-node) name-node)))
+                                  name-node))
                         (ty (caddr decl))
                         (init-tag (cadddr decl))
                         (init (if (eq? init-tag 'none) #f init-tag)))
@@ -619,7 +619,7 @@
 
 ;; Sanitize identifier for SV (replace . with _)
 (define (sv-ident name)
-  (let* ((name (if (symbol? name) (symbol->string name) name)))
+  (let* ((name (symbol->string name)))
   (let loop ((chars (string->list name)) (acc '()))
     (if (null? chars) (list->string (reverse acc))
         (loop (cdr chars)

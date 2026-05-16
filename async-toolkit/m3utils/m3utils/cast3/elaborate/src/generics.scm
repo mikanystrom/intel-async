@@ -278,7 +278,7 @@
    ;; ident / id: might be a value param name
    ((memq (sexp-tag sexp) '(ident id))
     (let* ((raw-name (cadr sexp))
-           (name (if (symbol? raw-name) (symbol->string raw-name) raw-name))
+           (name raw-name)
            (resolved (env-lookup-local-formal name formals subst-env)))
       (if resolved resolved sexp)))
 

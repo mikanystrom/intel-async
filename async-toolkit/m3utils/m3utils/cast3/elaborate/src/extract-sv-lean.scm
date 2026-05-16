@@ -44,8 +44,7 @@
                      (dir (cadr p))
                      (name-id (find-id p))
                      (raw-name (if name-id (cadr name-id) "?"))
-                     (name (if (symbol? raw-name) (symbol->string raw-name)
-                               (if (string? raw-name) raw-name "?")))
+                     (name raw-name)
                      (width (extract-port-width p)))
                 (loop (cdr ps)
                       (cons (list name (symbol->string dir) width) acc))))))))
@@ -114,7 +113,7 @@
                                 (if (symbol? (car es))
                                     (sloop (cdr es) (cons (symbol->string (car es)) acc))
                                     (sloop (cdr es) acc))))))
-              (list (if (symbol? type-name) (symbol->string type-name) type-name)
+              (list type-name
                     states))
             (loop (cdr items)))))
      (else (loop (cdr items))))))
