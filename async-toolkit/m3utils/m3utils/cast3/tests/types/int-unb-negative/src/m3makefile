@@ -1,0 +1,8 @@
+% m3makefile -- int-unb-negative
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("IntUnbNegative")
+cast3_topology("IntUnbNegativeTest")
+cast3_simulation("test")

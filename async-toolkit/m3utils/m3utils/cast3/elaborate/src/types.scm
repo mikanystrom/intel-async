@@ -727,8 +727,18 @@
      ((bool-type? target-type) 'error)
      (else 'error)))
 
-   ;; Target is unbounded — always ok if source is numeric
-   ((or (int-unbounded? target-type) (nat-unbounded? target-type))
+   ;; Target is unbounded nat — reject signed sources
+   ((nat-unbounded? target-type)
+    (cond
+     ((or (nat-type? source-type) (nat-unbounded? source-type)
+          (bits-type? source-type)) 'ok)
+     ;; Signed → nat: error (per LRM §4.3: nat cannot hold negatives)
+     ((or (int-type? source-type) (int-unbounded? source-type)
+          (sbits-type? source-type)) 'error)
+     (else 'error)))
+
+   ;; Target is unbounded int — always ok if source is numeric
+   ((int-unbounded? target-type)
     (cond
      ((or (nat-type? source-type) (int-type? source-type)
           (nat-unbounded? source-type) (int-unbounded? source-type)

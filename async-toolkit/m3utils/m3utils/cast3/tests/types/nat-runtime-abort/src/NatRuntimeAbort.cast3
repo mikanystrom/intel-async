@@ -1,0 +1,21 @@
+(* LRM Section 6.1: nat cannot hold negative values *)
+(* Runtime range check: a - b where a < b produces negative → abort *)
+interface NatRuntimeAbort;
+  type P <: process ();
+end NatRuntimeAbort.
+
+module NatRuntimeAbort;
+  reveal P = process
+    chp {
+      var a : nat;
+      var b : nat;
+      var x : nat;
+      begin
+        a := 3;
+        b := 5;
+        x := a - b;
+        print(x)
+      end
+    }
+  end;
+begin end NatRuntimeAbort.

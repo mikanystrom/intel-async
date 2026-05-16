@@ -1,0 +1,19 @@
+(* LRM Section 4.3: int is not assignable to nat *)
+(* int variable assigned to nat variable is a type error — *)
+(* int can hold negative values that nat cannot represent. *)
+interface TypeerrNatFromInt;
+  type P <: process ();
+end TypeerrNatFromInt.
+
+module TypeerrNatFromInt;
+  reveal P = process
+    chp {
+      var x : nat;
+      var y : int;
+      begin
+        y := 42;
+        x := y
+      end
+    }
+  end;
+begin end TypeerrNatFromInt.

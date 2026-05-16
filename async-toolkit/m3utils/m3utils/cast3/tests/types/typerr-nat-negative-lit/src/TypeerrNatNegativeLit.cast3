@@ -1,0 +1,16 @@
+(* LRM Section 4.3: nat types cannot hold negative values *)
+(* Assigning -1 to nat variable is a compile-time error. *)
+interface TypeerrNatNegativeLit;
+  type P <: process ();
+end TypeerrNatNegativeLit.
+
+module TypeerrNatNegativeLit;
+  reveal P = process
+    chp {
+      var x : nat[8];
+      begin
+        x := -1
+      end
+    }
+  end;
+begin end TypeerrNatNegativeLit.

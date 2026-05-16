@@ -1,0 +1,16 @@
+(* LRM Section 6.1: unbounded nat holds any non-negative integer *)
+interface NatUnbPositive;
+  type P <: process ();
+end NatUnbPositive.
+
+module NatUnbPositive;
+  reveal P = process
+    chp {
+      var x : nat;
+      begin
+        x := 999;
+        print(x)
+      end
+    }
+  end;
+begin end NatUnbPositive.

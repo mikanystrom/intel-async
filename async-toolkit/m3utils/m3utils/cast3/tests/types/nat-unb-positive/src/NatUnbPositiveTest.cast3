@@ -1,0 +1,9 @@
+interface NatUnbPositiveTest;
+  type T <: process ();
+end NatUnbPositiveTest.
+module NatUnbPositiveTest;
+  import NatUnbPositive;
+  reveal T = process () =
+  subcells { var p := new(NatUnbPositive.P); }
+  end;
+begin end NatUnbPositiveTest.

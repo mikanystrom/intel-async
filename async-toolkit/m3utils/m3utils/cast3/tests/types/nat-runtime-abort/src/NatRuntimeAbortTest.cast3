@@ -1,0 +1,9 @@
+interface NatRuntimeAbortTest;
+  type T <: process ();
+end NatRuntimeAbortTest.
+module NatRuntimeAbortTest;
+  import NatRuntimeAbort;
+  reveal T = process () =
+  subcells { var p := new(NatRuntimeAbort.P); }
+  end;
+begin end NatRuntimeAbortTest.

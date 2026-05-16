@@ -1,0 +1,16 @@
+(* LRM Section 6.1: unbounded int holds any integer including negative *)
+interface IntUnbNegative;
+  type P <: process ();
+end IntUnbNegative.
+
+module IntUnbNegative;
+  reveal P = process
+    chp {
+      var x : int;
+      begin
+        x := -42;
+        print(x)
+      end
+    }
+  end;
+begin end IntUnbNegative.

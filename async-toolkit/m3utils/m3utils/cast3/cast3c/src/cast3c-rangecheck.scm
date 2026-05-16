@@ -14,12 +14,18 @@
 ;; 1. Type predicates
 ;; ===================================================================
 
-;; Returns #t for checked types: nat[lo..hi] and int[lo..hi].
-;; These are subrange types that require runtime range validation.
+;; Returns #t for checked types: nat[lo..hi], int[lo..hi], and
+;; unbounded nat (must be non-negative at runtime).
 (define (cast3c-checked-type? ty)
   (and (pair? ty)
        (or (eq? (car ty) 'nat-type)
-           (eq? (car ty) 'int-type))))
+           (eq? (car ty) 'int-type)
+           ;; Unbounded nat: (integer #f #f () ()) — non-negative check
+           (and (eq? (car ty) 'integer)
+                (>= (length ty) 5)
+                (not (caddr ty))       ;; unsigned
+                (null? (cadddr ty))    ;; no width
+                (null? (car (cddddr ty)))))))
 
 ;; Returns #t for unchecked types: bits[W], sbits[W], nat[N] (sugar).
 ;; These use wrapping arithmetic (mask to width), no runtime checks.
@@ -50,6 +56,14 @@
        (if (and (number? lo) (number? hi))
            (list lo hi)
            #f)))
+
+    ;; Unbounded nat: (integer #f #f () ()) — non-negative only
+    ((and (eq? (car ty) 'integer)
+          (>= (length ty) 5)
+          (not (caddr ty))
+          (null? (cadddr ty))
+          (null? (car (cddddr ty))))
+     (list 0 #f))  ;; #f upper bound = no upper limit
 
     (else #f)))
 
@@ -103,15 +117,26 @@
 ;; Returns: M3 text string for the range check
 (define (cast3c-emit-range-check var-name lo hi indent)
   (let ((pad (make-string (* indent 2) #\space)))
-    (string-append
-     pad "IF " var-name " < " (number->string lo)
-     " OR " var-name " > " (number->string hi) " THEN"
-     (string #\newline)
-     pad "  Process.Die(\"Range error: " var-name " = \" & Fmt.Int("
-     var-name ") & \" not in "
-     (number->string lo) ".." (number->string hi) "\");"
-     (string #\newline)
-     pad "END;")))
+    (if (not hi)
+        ;; Unbounded nat: only check lower bound (non-negative)
+        (string-append
+         pad "IF " var-name " < " (number->string lo) " THEN"
+         (string #\newline)
+         pad "  Process.Die(\"Range error: " var-name " = \" & Fmt.Int("
+         var-name ") & \" is negative (nat requires >= "
+         (number->string lo) ")\");"
+         (string #\newline)
+         pad "END;")
+        ;; Bounded: check both bounds
+        (string-append
+         pad "IF " var-name " < " (number->string lo)
+         " OR " var-name " > " (number->string hi) " THEN"
+         (string #\newline)
+         pad "  Process.Die(\"Range error: " var-name " = \" & Fmt.Int("
+         var-name ") & \" not in "
+         (number->string lo) ".." (number->string hi) "\");"
+         (string #\newline)
+         pad "END;"))))
 
 ;; Check if a variable assignment needs a range check.
 ;; lhs-sexp: the LHS expression S-expression (e.g., (ident "x"))
