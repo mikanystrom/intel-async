@@ -606,7 +606,7 @@
   (define (process-node? item)
     (and (pair? item) (> (length item) 4)
          (symbol? (sexp-tag item))
-         (string=? (symbol->string (sexp-tag item)) "process")))
+         (eq? (sexp-tag item) 'process)))
   ;; First pass: match by module name (cadr)
   (let loop ((items (get-design-items design)))
     (cond

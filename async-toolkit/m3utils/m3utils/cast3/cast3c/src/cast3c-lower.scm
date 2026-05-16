@@ -158,13 +158,13 @@
 
 ;; Substitute (id sym) matching name with value in an sexp tree.
 (define (lower-subst-ident sexp name value)
-  (cond
-   ((not (pair? sexp)) sexp)
-   ((and (eq? (car sexp) 'id) (pair? (cdr sexp))
-         (symbol? (cadr sexp))
-         (string=? (symbol->string (cadr sexp)) name))
-    value)
-   (else (map (lambda (c) (lower-subst-ident c name value)) sexp))))
+  (let ((name-sym (if (string? name) (string->symbol name) name)))
+    (cond
+     ((not (pair? sexp)) sexp)
+     ((and (eq? (car sexp) 'id) (pair? (cdr sexp))
+           (eq? (sexp-name (cadr sexp)) name-sym))
+      value)
+     (else (map (lambda (c) (lower-subst-ident c name-sym value)) sexp)))))
 
 
 ;; --- Symbol table scope for the current lowering pass ---

@@ -383,14 +383,14 @@
           (let ((a (car raws)))
             (if (and (pair? a) (eq? (car a) 'named-arg))
                 ;; Named: find the formal by name
-                (let ((arg-name (symbol->string (cadr a)))
+                (let ((arg-name (sexp-name (cadr a)))
                       (arg-val (eval-const (caddr a) env)))
                   (let find ((fs formals) (i 0))
                     (if (null? fs)
                         (elab-error (string-append
                          "named argument: no parameter named '"
-                         arg-name "'"))
-                        (if (string=? (symbol->string (cadr (car fs))) arg-name)
+                         (symbol->string arg-name) "'"))
+                        (if (eq? (sexp-name (cadr (car fs))) arg-name)
                             (vector-set! result i arg-val)
                             (find (cdr fs) (+ i 1)))))
                   (loop (cdr raws) pos))
@@ -450,11 +450,11 @@
           ;; Check: duplicate parameter names in generic definition
           (let dup-loop ((fs formals) (seen '()))
             (if (pair? fs)
-                (let ((pname (symbol->string (cadr (car fs)))))
-                  (if (member pname seen)
+                (let ((pname (sexp-name (cadr (car fs)))))
+                  (if (memq pname seen)
                       (elab-error (string-append
                        "Semantic error: duplicate parameter name '"
-                       pname "' in generic '" gen-name "'.")))
+                       (symbol->string pname) "' in generic '" gen-name "'.")))
                   (dup-loop (cdr fs) (cons pname seen)))))
 
           ;; Currying: if fewer actuals than formals, produce a new
@@ -466,7 +466,7 @@
                 (for-each
                  (lambda (formal actual)
                    (if actual
-                       (let ((name (symbol->string (cadr formal))))
+                       (let ((name (sexp-name (cadr formal))))
                          (env-bind! subst-env name actual))))
                  bound-formals evaled-actuals)
                 (let* ((body (cdddr generic))
@@ -483,13 +483,13 @@
                  (lambda (formal actual)
                    (if actual
                        (let ((kind (car formal))
-                             (name (symbol->string (cadr formal))))
+                             (name (sexp-name (cadr formal))))
                          (case kind
                            ((param-interface)
                             ;; Check: value where interface expected
                             (if (number? actual)
                                 (elab-error (string-append
-                                 "Semantic error: generic parameter '" name
+                                 "Semantic error: generic parameter '" (symbol->string name)
                                  "' expects an interface but got value "
                                  (number->string actual) ".")))
                             (if (interface-record? actual)
@@ -503,7 +503,7 @@
                             ;; Check: interface where value expected
                             (if (interface-record? actual)
                                 (elab-error (string-append
-                                 "Semantic error: generic parameter '" name
+                                 "Semantic error: generic parameter '" (symbol->string name)
                                  "' expects a value but got interface '"
                                  (interface-record-name actual) "'.")))
                             (env-bind! subst-env name actual))))))
