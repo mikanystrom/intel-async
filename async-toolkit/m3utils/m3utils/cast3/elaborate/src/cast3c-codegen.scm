@@ -118,7 +118,7 @@
             (lo (get-bounds-lo bounds))
             (hi (get-bounds-hi bounds))
             (var-name (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
-                         (keep->string (get-id-name lhs))
+                         (symbol->string (get-id-name lhs))
                          "?")))
        (m3-range-check-assign var-name lhs-m3 rhs-m3 lo hi)))
 

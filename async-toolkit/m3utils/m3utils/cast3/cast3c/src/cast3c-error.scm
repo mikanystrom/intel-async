@@ -19,7 +19,7 @@
 (define (compiler-error-stringify v)
   (cond
    ((string? v) v)
-   ((symbol? v) (keep->string v))
+   ((symbol? v) (symbol->string v))
    ((number? v) (number->string v))
    ((boolean? v) (if v "#t" "#f"))
    ((null? v) "()")
@@ -40,7 +40,7 @@
         (let loop ((items ctx) (acc ""))
           (if (null? items) acc
               (let* ((kv (car items))
-                     (k (keep->string (car kv)))
+                     (k (symbol->string (car kv)))
                      (v (compiler-error-stringify (cdr kv)))
                      (sep (if (string=? acc "") "" " ")))
                 (loop (cdr items)

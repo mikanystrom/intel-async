@@ -1,1 +1,1 @@
-FAIL sel-bitwise-mask build-error
+PASS sel-bitwise-mask

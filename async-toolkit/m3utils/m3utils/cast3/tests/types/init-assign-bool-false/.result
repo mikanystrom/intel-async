@@ -1,1 +1,1 @@
-FAIL init-assign-bool-false build-error
+PASS init-assign-bool-false

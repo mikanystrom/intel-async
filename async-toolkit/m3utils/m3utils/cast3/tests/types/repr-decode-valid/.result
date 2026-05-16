@@ -1,1 +1,1 @@
-FAIL repr-decode-valid wrong-output
+PASS repr-decode-valid

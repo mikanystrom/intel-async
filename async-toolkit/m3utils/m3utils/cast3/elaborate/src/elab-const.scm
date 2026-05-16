@@ -108,7 +108,7 @@
                      (n-formals (length formals)))
                 (if (not (= n-actuals n-formals))
                     (elab-error (string-append
-                     "Semantic error: procedure '" (if proc-key (keep->string proc-key) "?")
+                     "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "?")
                      "' expects " (number->string n-formals)
                      " arguments, got " (number->string n-actuals) ".")))))
           `(apply ,proc-expr ,@(map (lambda (a) (eval-const a env)) actuals))))

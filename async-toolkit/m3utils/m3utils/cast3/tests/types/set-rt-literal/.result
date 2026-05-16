@@ -1,1 +1,1 @@
-PASS set-rt-literal
+FAIL set-rt-literal build-error

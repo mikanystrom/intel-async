@@ -1,1 +1,1 @@
-PASS set-diff-e2e
+FAIL set-diff-e2e build-error

@@ -1,1 +1,1 @@
-PASS set-intersect-e2e
+FAIL set-intersect-e2e build-error

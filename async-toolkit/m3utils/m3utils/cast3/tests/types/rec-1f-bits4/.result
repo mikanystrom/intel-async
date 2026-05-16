@@ -1,1 +1,1 @@
-PASS rec-1f-bits4
+FAIL rec-1f-bits4 build-error

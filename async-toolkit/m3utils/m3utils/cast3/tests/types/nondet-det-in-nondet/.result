@@ -1,1 +1,1 @@
-PASS nondet-det-in-nondet
+FAIL nondet-det-in-nondet build-error

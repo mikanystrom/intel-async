@@ -1,1 +1,1 @@
-PASS set-rt-diff
+FAIL set-rt-diff build-error

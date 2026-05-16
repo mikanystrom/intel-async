@@ -1,1 +1,1 @@
-PASS set-empty
+FAIL set-empty build-error

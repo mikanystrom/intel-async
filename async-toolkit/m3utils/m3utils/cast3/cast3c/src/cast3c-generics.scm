@@ -118,7 +118,7 @@
    ((eq? (car actual) 'bool-lit) (cadr actual))
    ((eq? (car actual) 'id)
     (let ((n (cadr actual)))
-      (keep->string n)))
+      (symbol->string n)))
    (else actual)))
 
 ;; ===================================================================
@@ -182,7 +182,7 @@
    ;; (id sym)
    ((eq? (car sexp) 'id)
     (let* ((raw (cadr sexp))
-           (name (if (symbol? raw) (keep->string raw) raw))
+           (name (if (symbol? raw) (symbol->string raw) raw))
            (p (assoc name value-subst)))
       (if p (cdr p) sexp)))
 
@@ -326,7 +326,7 @@
           (else
            (error (string-append
                    "cast3c-generics: unknown formal kind: "
-                   (keep->string kind))))))))))
+                   (symbol->string kind))))))))))
 
 ;; ===================================================================
 ;; Top-level expansion
@@ -404,7 +404,7 @@
                                (pair? (cadr raw-gen))
                                (eq? (car (cadr raw-gen)) 'id))
                           (let ((n (cadr (cadr raw-gen))))
-                            (keep->string n)))
+                            (symbol->string n)))
                          (else (error "cast3c-expand-inst: unexpected generic format: " raw-gen))))
          (actuals-clause (cond
                           ;; Old format: 4th element is (actuals ...)

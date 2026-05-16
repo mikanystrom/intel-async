@@ -1,1 +1,1 @@
-PASS set-rt-intersect
+FAIL set-rt-intersect build-error

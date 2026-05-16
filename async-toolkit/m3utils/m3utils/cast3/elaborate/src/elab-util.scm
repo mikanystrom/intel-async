@@ -5,9 +5,9 @@
 ; Depends on: types.scm, env.scm
 
 
-;; keep->string: alias for symbol->string that marks legitimate
-;; string-conversion sites (file I/O, error messages, M3 text output).
-;; Used to distinguish "must be a string here" from "should use symbol".
+;; keep->string: temporary alias marking symbol->string calls that need
+;; structural fixes (string surgery, hash-key conversion, dot-scanning).
+;; These 19 call sites should be eliminated by fixing the underlying code.
 (define keep->string symbol->string)
 
 ;; ===================================================================
@@ -75,7 +75,7 @@
 ;; Map module name to filename: just append .cast3.
 ;; No case conversion. The file is named after the module.
 (define (interface-name->filename name)
-  (let ((s (if (symbol? name) (keep->string name) name)))
+  (let ((s (if (symbol? name) (symbol->string name) name)))
     (string-append s ".cast3")))
 
 ;; Find a file in the search path (exact filename)
@@ -94,7 +94,7 @@
 ;;   4. One level of subdirectory: dir/*/snake_case.cast3
 ;; Returns the first match, or #f.
 (define (find-source-file name)
-  (let* ((name (if (symbol? name) (keep->string name) name))
+  (let* ((name (if (symbol? name) (symbol->string name) name))
          (snake-file (interface-name->filename name))
          (exact-file (string-append name ".cast3"))
          (lower-file (string-append (string-downcase name) ".cast3")))
@@ -257,7 +257,7 @@
 ;; interfaces in the same file are silently skipped (#122).
 (define (decl-name-matches-import? decl-name import-name)
   (or (not import-name)  ;; no restriction (e.g., initial parse of root file)
-      (let ((ds (if (symbol? decl-name) (keep->string decl-name) decl-name)))
+      (let ((ds (if (symbol? decl-name) (symbol->string decl-name) decl-name)))
         (string=? ds import-name))))
 
 ;; Register all top-level declarations from a parsed file into env.
@@ -363,7 +363,7 @@
                         (if (and (pair? parent)
                                  (eq? (car parent) 'instantiated-type))
                             ;; Has actuals: convert to interface-inst
-                            (let* ((gen-name (keep->string (sexp-name (cadr parent))))
+                            (let* ((gen-name (symbol->string (sexp-name (cadr parent))))
                                    (actuals-clause (caddr parent))
                                    (inst-decl `(interface-inst ,inst-name ,gen-name ,actuals-clause)))
                               (process-interface-inst! inst-decl global-env))
@@ -392,7 +392,7 @@
                         (env-import! global-env ir))))
                  ((module)
                   (if (decl-name-matches-import? (cadr decl) import-name)
-                      (let ((mod-name (keep->string (sexp-name (cadr decl)))))
+                      (let ((mod-name (symbol->string (sexp-name (cadr decl)))))
                         (*elab-module-cache* 'add-entry! mod-name decl))))
                  (else #f))))
          (cdr file-sexp))))))
@@ -415,7 +415,7 @@
                     (if (null? fs)
                         (elab-error (string-append
                          "named argument: no parameter named '"
-                         (keep->string arg-name) "'"))
+                         (symbol->string arg-name) "'"))
                         (if (eq? (sexp-name (cadr (car fs))) arg-name)
                             (vector-set! result i arg-val)
                             (find (cdr fs) (+ i 1)))))
@@ -428,14 +428,14 @@
     (vector->list result)))
 
 (define (process-interface-inst! decl global-env)
-  (let* ((inst-name (keep->string (sexp-name (cadr decl))))
+  (let* ((inst-name (symbol->string (sexp-name (cadr decl))))
          ;; Handle both formats:
          ;;   (interface-inst "name" "gen" (actuals ...))  — 4 elements
          ;;   (interface-inst "name" (instantiated-type (ident "gen") (actuals ...))) — 3 elements
          (third (caddr decl))
          (gen-name (if (and (pair? third) (eq? (car third) 'instantiated-type))
-                       (keep->string (sexp-name (cadr third)))
-                       (keep->string (sexp-name third))))
+                       (symbol->string (sexp-name (cadr third)))
+                       (symbol->string (sexp-name third))))
          (actuals-clause (if (and (pair? third) (eq? (car third) 'instantiated-type))
                              (caddr third)
                              (cadddr decl)))
@@ -480,7 +480,7 @@
                   (if (memq pname seen)
                       (elab-error (string-append
                        "Semantic error: duplicate parameter name '"
-                       (keep->string pname) "' in generic '" gen-name "'.")))
+                       (symbol->string pname) "' in generic '" gen-name "'.")))
                   (dup-loop (cdr fs) (cons pname seen)))))
 
           ;; Currying: if fewer actuals than formals, produce a new
@@ -515,7 +515,7 @@
                             ;; Check: value where interface expected
                             (if (number? actual)
                                 (elab-error (string-append
-                                 "Semantic error: generic parameter '" (keep->string name)
+                                 "Semantic error: generic parameter '" (symbol->string name)
                                  "' expects an interface but got value "
                                  (number->string actual) ".")))
                             (if (interface-record? actual)
@@ -529,7 +529,7 @@
                             ;; Check: interface where value expected
                             (if (interface-record? actual)
                                 (elab-error (string-append
-                                 "Semantic error: generic parameter '" (keep->string name)
+                                 "Semantic error: generic parameter '" (symbol->string name)
                                  "' expects a value but got interface '"
                                  (interface-record-name actual) "'.")))
                             (env-bind! subst-env name actual))))))
@@ -546,7 +546,7 @@
                          (let loop ((fs formals) (as evaled-actuals) (acc '()))
                            (if (null? fs) (reverse acc)
                                (loop (cdr fs) (cdr as)
-                                     (cons (cons (keep->string (cadr (car fs))) (car as))
+                                     (cons (cons (symbol->string (cadr (car fs))) (car as))
                                            acc))))))
                     (set! *elab-generic-instances*
                           (cons (list gen-name inst-name param-alist)
@@ -572,7 +572,7 @@
 ;;   (member-access (id I) T)           → I   (base name)
 ;;   (named-type Foo)                   → Foo
 ;; Names from the parser are always symbols.
-;; Returns a SYMBOL.  Use (keep->string (sexp-name x)) when a
+;; Returns a SYMBOL.  Use (symbol->string (sexp-name x)) when a
 ;; string is needed (e.g., error messages).
 (define (sexp-name x)
   (cond
@@ -589,14 +589,14 @@
 
 (define (qname-base-name qname)
   (cond
-   ((symbol? qname) (keep->string qname))
+   ((symbol? qname) (symbol->string qname))
    ((string? qname) qname)
    ((and (pair? qname) (memq (car qname) '(id ident)))
-    (keep->string (cadr qname)))
+    (symbol->string (cadr qname)))
    ((and (pair? qname) (eq? (car qname) 'member-access))
-    (keep->string (sexp-name (cadr qname))))
+    (symbol->string (sexp-name (cadr qname))))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
-    (keep->string (cadr qname)))
+    (symbol->string (cadr qname)))
    (else "")))
 

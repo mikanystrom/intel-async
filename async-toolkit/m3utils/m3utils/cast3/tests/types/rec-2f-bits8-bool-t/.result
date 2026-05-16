@@ -1,1 +1,1 @@
-PASS rec-2f-bits8-bool-t
+FAIL rec-2f-bits8-bool-t build-error

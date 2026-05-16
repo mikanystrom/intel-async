@@ -26,17 +26,17 @@
             (let ((direct (env-lookup env intf-key)))
               (if (not (or direct (env-unit-has-import? env intf-key)))
                   (elab-error (string-append
-                   "Semantic error: interface '" (keep->string intf-key)
+                   "Semantic error: interface '" (symbol->string intf-key)
                    "' not imported. Cannot access '"
-                   (keep->string intf-key) "." (keep->string member) "'."))))))
+                   (symbol->string intf-key) "." (symbol->string member) "'."))))))
          ((eq? tag 'qualified-type)
           (let* ((intf-name (sexp-name (cadr texpr)))
                  (member (sexp-name (caddr texpr))))
             (if (not (env-unit-has-import? env intf-name))
                 (elab-error (string-append
-                 "Semantic error: interface '" (keep->string intf-name)
+                 "Semantic error: interface '" (symbol->string intf-name)
                  "' not imported. Cannot access '"
-                 (keep->string intf-name) "." (keep->string member) "'.")))))
+                 (symbol->string intf-name) "." (symbol->string member) "'.")))))
          ;; Recurse into compound types
          ((memq tag '(array-type channel-type set-type))
           (for-each (lambda (child)
@@ -58,9 +58,9 @@
 (define (check-qualified-import! env intf-name member-name)
   (if (not (env-unit-has-import? env intf-name))
       (elab-error (string-append
-       "Semantic error: interface '" (keep->string intf-name)
+       "Semantic error: interface '" (symbol->string intf-name)
        "' not imported. Cannot access '"
-       (keep->string intf-name) "." (keep->string member-name) "'."))))
+       (symbol->string intf-name) "." (symbol->string member-name) "'."))))
 
 ;; ===================================================================
 ;; Type resolver — concretize type expressions
@@ -200,13 +200,13 @@
                (cond
                 ((not ir)
                  (elab-error (string-append
-                  "Semantic error: interface '" (keep->string intf-name)
-                  "' not imported. Cannot access '" (keep->string intf-name) "." (keep->string member) "'.")))
+                  "Semantic error: interface '" (symbol->string intf-name)
+                  "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'.")))
                 ((and (interface-record? ir)
                       (not (interface-record-lookup ir member)))
                  (elab-error (string-append
-                  "Semantic error: '" (keep->string member) "' is not exported by interface '"
-                  (keep->string intf-name) "'.")))
+                  "Semantic error: '" (symbol->string member) "' is not exported by interface '"
+                  (symbol->string intf-name) "'.")))
                 (else texpr))))
             ((and (pair? v) (eq? (sexp-tag v) 'type-def))
              (resolve-type (get-def-body v) env))
@@ -229,14 +229,14 @@
             ;; Module used as type — error
             ((and (pair? v) (eq? (sexp-tag v) 'module))
              (elab-error (string-append
-              "Type error: '" (keep->string key) "' is a module, not a type."))
+              "Type error: '" (symbol->string key) "' is a module, not a type."))
              texpr)
             ;; Interface-record bare (without .T) — error
             ((interface-record? v)
              (elab-error (string-append
-              "Type error: '" (keep->string key)
+              "Type error: '" (symbol->string key)
               "' is an interface, not a type. "
-              "Use '" (keep->string key) ".T' to refer to a type."))
+              "Use '" (symbol->string key) ".T' to refer to a type."))
              texpr)
             ((and (pair? v) (concrete-type? v)) v)
             (else texpr))))
@@ -256,7 +256,7 @@
                       (pair? (caddr direct)) (eq? (car (caddr direct)) 'enum-type))
                  (begin
                    (elab-error (string-append
-                    "Type error: '" (keep->string intf-name) "." (keep->string member)
+                    "Type error: '" (symbol->string intf-name) "." (symbol->string member)
                     "' is an enum value, not a type."))
                    texpr)
                  ;; Not an enum — qualified interface lookup
@@ -272,14 +272,14 @@
                          (cond
                           ((not ir)
                            (elab-error (string-append
-                            "Semantic error: interface '" (keep->string intf-name)
-                            "' not imported. Cannot access '" (keep->string intf-name) "." (keep->string member) "'."))
+                            "Semantic error: interface '" (symbol->string intf-name)
+                            "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'."))
                            texpr)
                           ((and (interface-record? ir)
                                 (not (interface-record-lookup ir member)))
                            (elab-error (string-append
-                            "Semantic error: '" (keep->string member) "' is not exported by interface '"
-                            (keep->string intf-name) "'."))
+                            "Semantic error: '" (symbol->string member) "' is not exported by interface '"
+                            (symbol->string intf-name) "'."))
                            texpr)
                           (else texpr))))
                       ((and (pair? v) (eq? (sexp-tag v) 'type-def))
@@ -304,7 +304,7 @@
                  ;; Not found: try to instantiate the generic on-the-fly.
                  ;; Look up the generic interface and its formals.
                  (let ((generic (or (env-lookup env
-                                      (string->symbol (string-append "generic-interface:" (keep->string intf-name))))
+                                      (string->symbol (string-append "generic-interface:" (symbol->string intf-name))))
                                     (env-lookup env intf-name))))
                    (if (and generic (pair? generic)
                             (eq? (sexp-tag generic) 'generic-interface))
@@ -387,8 +387,8 @@
                            (elab-error (string-append
                             "Semantic error: default parameter values are only "
                             "allowed on input (-) formals, not on '"
-                            (keep->string name) "' (direction "
-                            (keep->string dir) ").")))
+                            (symbol->string name) "' (direction "
+                            (symbol->string dir) ").")))
                        (if has-default
                            `(formal ,name ,dir ,resolved-ty
                                     ,(resolve-expr (car (cddddr f)) env))
@@ -444,13 +444,13 @@
                (cond
                 ((not ir)
                  (elab-error (string-append
-                  "Semantic error: interface '" (keep->string intf-name)
-                  "' not imported. Cannot access '" (keep->string intf-name) "." (keep->string member) "'.")))
+                  "Semantic error: interface '" (symbol->string intf-name)
+                  "' not imported. Cannot access '" (symbol->string intf-name) "." (symbol->string member) "'.")))
                 ((and (interface-record? ir)
                       (not (interface-record-lookup ir member)))
                  (elab-error (string-append
-                  "Semantic error: '" (keep->string member) "' is not exported by interface '"
-                  (keep->string intf-name) "'.")))
+                  "Semantic error: '" (symbol->string member) "' is not exported by interface '"
+                  (symbol->string intf-name) "'.")))
                 (else expr))))
             ((number? v) v)
             ((boolean? v) v)
@@ -502,7 +502,7 @@
                (elab-error (string-append
                 "Semantic error: type '" (cond ((eq? (car resolved-ty) 'seq-type) "seq") ((eq? (car resolved-ty) 'map-type) "map") (else "option"))
                 " of ...' may only be used in ghost declarations, not for variable '"
-                (keep->string vname) "'.")))
+                (symbol->string vname) "'.")))
            `(var-decl ,vname ,resolved-ty)))
 
         ((var-decl-init)
@@ -514,7 +514,7 @@
                (elab-error (string-append
                 "Semantic error: type 'seq"
                 " of ...' may only be used in ghost declarations, not for variable '"
-                (keep->string vname) "'.")))
+                (symbol->string vname) "'.")))
            `(var-decl-init ,vname
                            ,resolved-ty
                            ,(resolve-expr (cadddr expr) env))))
@@ -560,7 +560,7 @@
                  (if (and v (pair? v) (eq? (sexp-tag v) 'const-def))
                      (elab-error (string-append
                       "Semantic error: assignment to constant '"
-                      (keep->string nkey) "'."))))))
+                      (symbol->string nkey) "'."))))))
          `(,tag ,(resolve-expr (cadr expr) env)
                 ,(resolve-expr (caddr expr) env)))
 
@@ -728,7 +728,7 @@
                ;; Parallel replication requires constant bounds
                (elab-error (string-append
                 "Semantic error: parallel replication (, "
-                (keep->string var-key) " : N : ...) requires a compile-time constant bound, "
+                (symbol->string var-key) " : N : ...) requires a compile-time constant bound, "
                 "but the range is not constant.")))))
 
         ;; Binary ops — recurse on children, try constant folding
@@ -855,7 +855,7 @@
                      (cond
                       ((null? vs)
                        (elab-error (string-append
-                        "Semantic error: '" (keep->string (sexp-name field)) "' is not a value of enum type '"
+                        "Semantic error: '" (symbol->string (sexp-name field)) "' is not a value of enum type '"
                         base-name "'."))
                        `(enum-val ,enum-ty 0))
                       ((eq? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
@@ -920,7 +920,7 @@
                                    formals))))
                  (if (or (< n-actuals n-required) (> n-actuals n-formals))
                      (elab-error (string-append
-                      "Semantic error: procedure '" (if proc-key (keep->string proc-key) "<expr>")
+                      "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "<expr>")
                       "' expects "
                       (if (= n-required n-formals)
                           (number->string n-formals)
@@ -1291,7 +1291,7 @@
            (elab-error (string-append
             "Semantic error: task/procedure '" decl-name
             "' references runtime variable '"
-            (keep->string (if (symbol? rn) rn (string->symbol rn)))
+            (symbol->string (if (symbol? rn) rn (string->symbol rn)))
             "'. Tasks and procedures declared at the top of a chp{} "
             "body cannot access variables declared below them."))))
         (else
@@ -1483,7 +1483,7 @@
   (let* ((name-sym (if (symbol? name) name
                        (if (string? name) (string->symbol name)
                            (sexp-name name))))
-         (name-str (keep->string name-sym)))
+         (name-str (symbol->string name-sym)))
     (if (not (env-lookup global-env name-sym))
         (if (member name-str *elab-loading-files*)
             (elab-error (string-append

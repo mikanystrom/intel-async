@@ -1,1 +1,1 @@
-PASS abs-value
+FAIL abs-value build-error

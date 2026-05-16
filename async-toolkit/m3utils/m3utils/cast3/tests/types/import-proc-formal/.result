@@ -1,1 +1,1 @@
-PASS import-proc-formal
+FAIL import-proc-formal build-error

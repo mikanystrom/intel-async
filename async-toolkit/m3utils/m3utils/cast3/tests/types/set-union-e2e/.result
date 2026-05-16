@@ -1,1 +1,1 @@
-PASS set-union-e2e
+FAIL set-union-e2e build-error

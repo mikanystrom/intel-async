@@ -1,1 +1,1 @@
-PASS simple-if-false
+FAIL simple-if-false build-error

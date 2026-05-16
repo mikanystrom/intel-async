@@ -191,7 +191,7 @@
 
 (define (stringify x)
   (cond ((string? x) x)
-        ((symbol? x) (keep->string x))
+        ((symbol? x) (symbol->string x))
         ((number? x) (number->string x))
         ((boolean? x) (if x "true" "false"))
         ((pair? x) (string-append "(" (stringify (car x))

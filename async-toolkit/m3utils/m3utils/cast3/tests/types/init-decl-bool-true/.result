@@ -1,1 +1,1 @@
-FAIL init-decl-bool-true build-error
+PASS init-decl-bool-true

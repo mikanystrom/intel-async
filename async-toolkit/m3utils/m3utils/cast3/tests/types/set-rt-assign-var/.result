@@ -1,1 +1,1 @@
-PASS set-rt-assign-var
+FAIL set-rt-assign-var build-error

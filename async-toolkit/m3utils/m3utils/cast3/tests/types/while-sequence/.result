@@ -1,1 +1,1 @@
-PASS while-sequence
+FAIL while-sequence build-error

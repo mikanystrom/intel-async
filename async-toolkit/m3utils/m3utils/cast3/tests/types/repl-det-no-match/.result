@@ -1,1 +1,1 @@
-FAIL repl-det-no-match should-abort
+PASS repl-det-no-match

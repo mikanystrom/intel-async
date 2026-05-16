@@ -1,1 +1,1 @@
-PASS repl-sel-det-n1-simple
+FAIL repl-sel-det-n1-simple build-error

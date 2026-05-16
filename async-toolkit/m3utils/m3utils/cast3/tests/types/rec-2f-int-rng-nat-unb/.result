@@ -1,1 +1,1 @@
-PASS rec-2f-int-rng-nat-unb
+FAIL rec-2f-int-rng-nat-unb build-error

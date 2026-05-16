@@ -1,1 +1,1 @@
-PASS set-rt-union
+FAIL set-rt-union build-error

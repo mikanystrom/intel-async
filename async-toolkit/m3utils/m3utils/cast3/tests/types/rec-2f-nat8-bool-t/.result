@@ -1,1 +1,1 @@
-PASS rec-2f-nat8-bool-t
+FAIL rec-2f-nat8-bool-t build-error

@@ -1,1 +1,1 @@
-PASS nondet-in-while
+FAIL nondet-in-while build-error

@@ -1,1 +1,1 @@
-PASS enum-comparison
+FAIL enum-comparison build-error

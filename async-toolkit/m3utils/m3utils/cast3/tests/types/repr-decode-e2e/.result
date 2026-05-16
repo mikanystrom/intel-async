@@ -1,1 +1,1 @@
-PASS repr-decode-e2e
+FAIL repr-decode-e2e build-error

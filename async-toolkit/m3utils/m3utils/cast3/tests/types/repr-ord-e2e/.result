@@ -1,1 +1,1 @@
-PASS repr-ord-e2e
+FAIL repr-ord-e2e build-error

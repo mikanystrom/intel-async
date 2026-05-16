@@ -1,1 +1,1 @@
-PASS while-immediate-exit
+FAIL while-immediate-exit build-error

@@ -1,1 +1,1 @@
-PASS rec-2f-bits16-nat-unb
+FAIL rec-2f-bits16-nat-unb build-error

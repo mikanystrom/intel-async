@@ -1,1 +1,1 @@
-PASS scope-block-type
+FAIL scope-block-type wrong-output

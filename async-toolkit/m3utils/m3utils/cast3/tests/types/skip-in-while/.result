@@ -1,1 +1,1 @@
-PASS skip-in-while
+FAIL skip-in-while build-error

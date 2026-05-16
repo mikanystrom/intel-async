@@ -1,1 +1,1 @@
-FAIL init-reassign-int build-error
+PASS init-reassign-int

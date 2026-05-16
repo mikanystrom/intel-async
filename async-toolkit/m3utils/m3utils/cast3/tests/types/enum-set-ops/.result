@@ -1,1 +1,1 @@
-PASS enum-set-ops
+FAIL enum-set-ops build-error

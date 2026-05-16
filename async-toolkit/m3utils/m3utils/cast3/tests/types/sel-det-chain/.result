@@ -1,1 +1,1 @@
-PASS sel-det-chain
+FAIL sel-det-chain build-error

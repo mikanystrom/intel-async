@@ -43,7 +43,7 @@
        (set! count (+ count 1))
        (display (string-append
                   "  STRING: \"" node
-                  "\" in (" (if parent-tag (keep->string parent-tag) "?")
+                  "\" in (" (if parent-tag (symbol->string parent-tag) "?")
                   " pos=" (number->string pos) ")"))
        (newline))
       ((pair? node)
@@ -719,7 +719,7 @@
             ;; If this is a T_enum type and there's a T_repr with
             ;; explicit encoding, use the repr's encoding value
             ;; (the hardware value) rather than the ordinal.
-            (type-str (if (symbol? type-name) (keep->string type-name) type-name))
+            (type-str (if (symbol? type-name) (symbol->string type-name) type-name))
             (repr-name (let ((len (string-length type-str)))
                          (if (and (> len 5)
                                   (string=? (substring type-str (- len 5) len)
@@ -1014,7 +1014,7 @@
 (define (cast3c-sort-symbols syms)
   (define (insert x sorted)
     (cond ((null? sorted) (list x))
-          ((string<? (keep->string x) (keep->string (car sorted)))
+          ((string<? (symbol->string x) (symbol->string (car sorted)))
            (cons x sorted))
           (else (cons (car sorted) (insert x (cdr sorted))))))
   (let loop ((rest syms) (acc '()))
@@ -1168,7 +1168,7 @@
          (extra-formals
           (map (lambda (cap)
                  (let ((ty (cdr (assq cap *procedure-capture-types*))))
-                   (list 'formal (keep->string cap) '+- ty)))
+                   (list 'formal (symbol->string cap) '+- ty)))
                captures))
          (new-formals
           (if (and (pair? formals-node) (eq? (car formals-node) 'formals))

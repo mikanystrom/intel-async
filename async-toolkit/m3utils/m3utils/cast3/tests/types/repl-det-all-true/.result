@@ -1,1 +1,1 @@
-PASS repl-det-all-true
+FAIL repl-det-all-true build-error

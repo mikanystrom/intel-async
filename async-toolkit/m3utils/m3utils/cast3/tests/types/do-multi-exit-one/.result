@@ -1,1 +1,1 @@
-PASS do-multi-exit-one
+FAIL do-multi-exit-one build-error

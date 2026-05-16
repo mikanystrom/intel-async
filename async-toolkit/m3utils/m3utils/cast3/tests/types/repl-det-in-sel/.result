@@ -1,1 +1,1 @@
-PASS repl-det-in-sel
+FAIL repl-det-in-sel build-error

@@ -156,7 +156,7 @@
           (pair? (caddr sexp))
           (eq? (car (caddr sexp)) 'record-type))
      (let ((name (if (symbol? (cadr sexp))
-                     (keep->string (cadr sexp))
+                     (symbol->string (cadr sexp))
                      (cadr sexp))))
        (register-record-from-type-def name (caddr sexp))))
     (else
@@ -178,7 +178,7 @@
           (not (eq? (car (caddr sexp)) 'represents-type))
           (not (eq? (car (caddr sexp)) 'set-type)))
      (let ((name (if (symbol? (cadr sexp))
-                     (keep->string (cadr sexp))
+                     (symbol->string (cadr sexp))
                      (cadr sexp))))
        (type-alias-register! name (caddr sexp))))
     (else
@@ -227,7 +227,7 @@
             ;; NAME may be a symbol or string depending on parser
             (map (lambda (mapping)
                    (let ((name (if (symbol? (car mapping))
-                                   (keep->string (car mapping))
+                                   (symbol->string (car mapping))
                                    (car mapping)))
                          (val (cadr mapping)))
                      (cons name val)))
@@ -243,7 +243,7 @@
          (if (null? ms) (reverse acc)
              (loop (cdr ms) (+ i 1)
                    (cons (cons (if (symbol? (car ms))
-                                   (keep->string (car ms))
+                                   (symbol->string (car ms))
                                    (car ms))
                                i) acc))))))
     (else

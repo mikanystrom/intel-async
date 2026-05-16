@@ -1,1 +1,1 @@
-FAIL repl-nondet-no-match should-abort
+PASS repl-nondet-no-match
