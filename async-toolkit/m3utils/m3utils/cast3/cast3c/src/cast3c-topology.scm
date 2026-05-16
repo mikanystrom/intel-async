@@ -768,8 +768,11 @@
 
 ;; Find a .cast3 source file by process name in the search path.
 ;; Returns the full path or #f.
-(define (find-source-file proc-name)
-  (let ((filename (string-append proc-name ".cast3")))
+(define (cast3c-find-source-file proc-name)
+  (let* ((name-str (cond ((string? proc-name) proc-name)
+                         ((symbol? proc-name) (symbol->string proc-name))
+                         (else (stringify proc-name))))
+         (filename (string-append name-str ".cast3")))
     (let try-dir ((dirs *elab-search-path*))
       (if (null? dirs)
           #f
@@ -860,7 +863,7 @@
                       (proc-def (cast3c-get-port-names proc-def))
                       ;; Fallback: re-parse the source file to get port names
                       (else
-                       (let ((path (find-source-file proc-name)))
+                       (let ((path (cast3c-find-source-file proc-name)))
                          (if path
                              (let ((fresh (parse-cast3-file path)))
                                (if fresh
@@ -1146,7 +1149,7 @@
                   (cond
                     (proc-def (cast3c-get-port-names proc-def))
                     (else
-                     (let ((path (find-source-file proc-name)))
+                     (let ((path (cast3c-find-source-file proc-name)))
                        (if path
                            (let ((fresh (parse-cast3-file path)))
                              (if fresh
@@ -1929,6 +1932,28 @@
 
             ;; Write the top-level module
             (cast3c-write-toplevel! topology proc-modules)
+
+            ;; Write .imports file (type module requirements for cast3_int_types).
+            ;; The topology module itself doesn't need channel types, but the
+            ;; build system expects this file to exist.
+            (let* ((base (let* ((rf root-file)
+                                (sl (let loop ((i (- (string-length rf) 1)))
+                                      (if (< i 0) -1
+                                          (if (char=? (string-ref rf i) #\/)
+                                              i (loop (- i 1))))))
+                                (fname (if (>= sl 0) (substring rf (+ sl 1)
+                                                                 (string-length rf))
+                                           rf)))
+                           (if (and (> (string-length fname) 6)
+                                    (string=? (substring fname
+                                               (- (string-length fname) 6)
+                                               (string-length fname)) ".cast3"))
+                               (substring fname 0 (- (string-length fname) 6))
+                               fname)))
+                   (imports-file (string-append *build-dir* base ".imports")))
+              (let ((p (open-output-file imports-file)))
+                (display "()" p) (newline p) (close-output-port p)))
+
             (display (string-append "cast3c -topology: output in " *build-dir*))
             (newline)))))))
 
