@@ -891,9 +891,7 @@
                 (pair? (car (cddddr ty))))
            (let ((ranges (car (cddddr ty))))
              (if (and (number? (car ranges)) (number? (cadr ranges)))
-                 (cast3c-register-proc-var-type!
-                  (symbol->string name-sym)
-                  ty))))
+                 (symtab-annotate! name-sym 0 'range-type ty))))
        (let ((cspc-ty (convert-type-to-csp ty)))
          (validate-cspc-type cspc-ty
            (string-append "var1 " (symbol->string name-sym)))

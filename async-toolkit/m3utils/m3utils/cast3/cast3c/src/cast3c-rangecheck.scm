@@ -81,28 +81,18 @@
 
 
 ;; ===================================================================
-;; 2. Variable type table for procedures
+;; 2. Variable type lookup (via symtab range-type annotation)
 ;; ===================================================================
 
-;; During procedure compilation, we track the CHP-3 type of each
-;; variable (locals from var-decl and formals).  This is separate
-;; from *cast3c-var-types* (which tracks record types for field access).
-;;
-;; Each entry: (var-name . chp3-type-sexp)
-(define *cast3c-proc-var-types* '())
-
-(define (cast3c-reset-proc-var-types!)
-  (set! *cast3c-proc-var-types* '()))
-
-(define (cast3c-register-proc-var-type! var-name type-sexp)
-  (set! *cast3c-proc-var-types*
-        (cons (cons var-name type-sexp)
-              (filter (lambda (e) (not (equal? (car e) var-name)))
-                      *cast3c-proc-var-types*))))
-
+;; Look up the CHP-3 range type of a variable via its symtab annotation.
+;; The lowering pass annotates checked-type variables with (range-type ty).
 (define (cast3c-lookup-proc-var-type var-name)
-  (let ((entry (assoc var-name *cast3c-proc-var-types*)))
-    (if entry (cdr entry) #f)))
+  (let* ((sym (if (string? var-name) (string->symbol var-name) var-name))
+         (e (symtab-lookup sym 0)))
+    (if e
+        (let ((slot (symtab-binding-slot e 'range-type)))
+          (if slot (cadr slot) #f))
+        #f)))
 
 
 ;; ===================================================================

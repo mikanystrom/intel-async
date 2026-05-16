@@ -337,6 +337,25 @@
   (let ((e (symtab-lookup-qualified intf-name member-name scope-id)))
     (and e (eq? (cadr e) 'const-def) (caddr e))))
 
+;; --- Annotation ---
+
+;; Add or update a tagged slot on an existing binding.
+;; Finds the binding for name (walking parent chain from scope-id),
+;; then adds (tag value) or updates existing (tag ...) slot.
+;; Does NOT create a new binding if not found.
+(define (symtab-annotate! name scope-id tag value)
+  (let ((e (symtab-lookup name scope-id)))
+    (if e
+        (let ((slot (symtab-binding-slot e tag)))
+          (if slot
+              ;; Update existing slot
+              (set-car! (cdr slot) value)
+              ;; Append new slot at the end of the binding
+              (let loop ((tail e))
+                (if (null? (cdr tail))
+                    (set-cdr! tail (list (list tag value)))
+                    (loop (cdr tail)))))))))
+
 ;; --- Type mutation ---
 
 ;; Set the cspc slot of a type-def binding.
