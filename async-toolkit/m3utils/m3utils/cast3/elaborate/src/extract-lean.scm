@@ -56,7 +56,7 @@
     ((string? sexp)
      (string-append "Expr.stringLit " (lean-string sexp)))
     ;; Atoms
-    ((and (pair? sexp) (memq (car sexp) '(ident id)))
+    ((and (pair? sexp) (eq? (car sexp) 'id))
      (let ((n (cadr sexp)))
        (string-append "Expr.ident " (lean-string (symbol->string n)))))
 
@@ -1230,7 +1230,7 @@
                  (binding (car bs))
                  (port-name (if (and (pair? port) (eq? (car port) 'port))
                                 (cadr port) "?"))
-                 (bind-name (cond ((and (pair? binding) (memq (car binding) '(ident id)))
+                 (bind-name (cond ((and (pair? binding) (eq? (car binding) 'id))
                                    (let ((n (cadr binding))) (symbol->string n)))
                                   (else "?"))))
             (loop (cdr ps) (cdr bs)
@@ -1270,9 +1270,9 @@
 (define (emit-abs-body fn par par-ty ret-ty body)
   (let ((pm (sexp-type-mod par-ty)) (rm (sexp-type-mod ret-ty)))
     (if (and (pair? body) (eq? (car body) 'assign)
-             (pair? (cadr body)) (memq (car (cadr body)) '(ident id))
+             (pair? (cadr body)) (eq? (car (cadr body)) 'id)
              (let ((n (cadr (cadr body)))) (string=? (symbol->string n) fn))
-             (pair? (caddr body)) (memq (car (caddr body)) '(ident id))
+             (pair? (caddr body)) (eq? (car (caddr body)) 'id)
              (let ((n (cadr (caddr body)))) (string=? (symbol->string n) par)))
         (cond
           ((and (> pm 0) (= rm 0)) (string-append par ".val"))
@@ -1357,7 +1357,7 @@
 
     ((eq? (car sexp) 'bool-lit) (if (cadr sexp) "true" "false"))
 
-    ((memq (car sexp) '(ident id))
+    ((eq? (car sexp) 'id)
      (let ((name (let ((n (cadr sexp))) (symbol->string n))))
        ;; Check if it's a state var or an input port
        (if (member name vars)
@@ -1606,7 +1606,7 @@
       ((eq? (car sexp) 'assign)
        (let ((lhs (cadr sexp))
              (rhs (caddr sexp)))
-         (if (and (pair? lhs) (memq (car lhs) '(ident id)))
+         (if (and (pair? lhs) (eq? (car lhs) 'id))
              (let ((n (cadr lhs)))
                (string-append indent "let " (lean-ident (symbol->string n))
                               " := " (lean-exec-expr rhs vars) nl))

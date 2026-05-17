@@ -578,7 +578,7 @@
   (cond
    ((symbol? x) x)
    ((string? x) (string->symbol x))
-   ((and (pair? x) (memq (car x) '(id ident)))
+   ((and (pair? x) (eq? (car x) 'id))
     (cadr x))
    ((and (pair? x) (eq? (car x) 'member-access))
     (sexp-name (cadr x)))
@@ -591,7 +591,7 @@
   (cond
    ((symbol? qname) qname)
    ((string? qname) (string->symbol qname))
-   ((and (pair? qname) (memq (car qname) '(id ident)))
+   ((and (pair? qname) (eq? (car qname) 'id))
     (cadr qname))
    ((and (pair? qname) (eq? (car qname) 'member-access))
     (sexp-name (cadr qname)))

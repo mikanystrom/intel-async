@@ -305,7 +305,7 @@
    ((number? expr) #f)
    ((boolean? expr) #f)
    ((string? expr) #f)
-   (else (memq (car expr) '(id ident array-access member-access field-access array-slice)))))
+   (else (memq (car expr) '(id array-access member-access field-access array-slice)))))
 
 ;;; ================================================================
 ;;; Normalize sugar types for comparison
@@ -446,7 +446,7 @@
          (proc-key (cond
                     ((symbol? raw-name) raw-name)
                     ((string? raw-name) (string->symbol raw-name))
-                    ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
+                    ((and (pair? raw-name) (eq? (car raw-name) 'id))
                      (cadr raw-name))
                     (else #f)))
          (proc-name proc-key)
@@ -720,7 +720,7 @@
         (let* ((callee (cadr rhs))
                (pn (cond ((symbol? callee) callee)
                          ((string? callee) (string->symbol callee))
-                         ((and (pair? callee) (memq (car callee) '(ident id)))
+                         ((and (pair? callee) (eq? (car callee) 'id))
                           (cadr callee))
                          (else #f))))
           (if pn (tc-intrinsic-args! pn (cddr rhs) type-env mod-name)))))
@@ -893,7 +893,7 @@
         (let* ((callee (cadr val-expr))
                (pn (cond ((symbol? callee) callee)
                          ((string? callee) (string->symbol callee))
-                         ((and (pair? callee) (memq (car callee) '(ident id)))
+                         ((and (pair? callee) (eq? (car callee) 'id))
                           (cadr callee))
                          (else #f))))
           (if pn (tc-intrinsic-args! pn (cddr val-expr) type-env mod-name)))))
@@ -1401,7 +1401,7 @@
                    (proc-key (cond
                               ((symbol? raw-name) raw-name)
                               ((string? raw-name) (string->symbol raw-name))
-                              ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
+                              ((and (pair? raw-name) (eq? (car raw-name) 'id))
                                (cadr raw-name))
                               (else #f)))
                    (proc-name proc-key)
@@ -1488,7 +1488,7 @@
                 (called-name (cond
                               ((symbol? raw-name) raw-name)
                               ((string? raw-name) (string->symbol raw-name))
-                              ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
+                              ((and (pair? raw-name) (eq? (car raw-name) 'id))
                                (cadr raw-name))
                               (else #f)))
                 (callee-def (if (and env called-name)
@@ -1600,7 +1600,7 @@
        ((concrete-type? v) v)
        (else ty))))
    ;; Legacy: (ident "T") — same as named-type
-   ((and (pair? ty) (memq (car ty) '(ident id)))
+   ((and (pair? ty) (eq? (car ty) 'id))
     (let* ((raw-name (cadr ty))
            (name raw-name)
            (v (env-lookup env name)))
@@ -1723,23 +1723,6 @@
                               '(proc-def task-def func-def func-external
                                 type-def type-opaque)))
                    #f)
-                  (else (resolve-type-fully unwrapped type-env)))))))
-        ;; Legacy: (ident "name")
-        ((ident)
-         (let ((info (env-lookup type-env (sexp-name (cadr expr)))))
-           (if (not info) #f
-               (let ((unwrapped (unwrap-type info)))
-                 (cond
-                  ;; const-def: infer type from the constant's expression
-                  ((and (pair? unwrapped) (eq? (car unwrapped) 'const-def))
-                   (static-type-of (caddr unwrapped) type-env))
-                  ;; proc/task/func-def: not a value — #f
-                  ((and (pair? unwrapped)
-                        (memq (car unwrapped)
-                              '(proc-def task-def func-def func-external
-                                type-def type-opaque)))
-                   #f)
-                  ;; Concrete or named type — resolve it
                   (else (resolve-type-fully unwrapped type-env)))))))
 
         ;; --- Literals (legacy tags) ---
@@ -1868,7 +1851,7 @@
                 (proc-key (cond
                            ((symbol? callee) callee)
                            ((string? callee) (string->symbol callee))
-                           ((and (pair? callee) (memq (car callee) '(ident id)))
+                           ((and (pair? callee) (eq? (car callee) 'id))
                             (cadr callee))
                            (else #f)))
                 (proc-name proc-key)
@@ -2006,16 +1989,6 @@
          (let* ((raw-name (get-id-name expr))
                 (key raw-name)
                 (name raw-name))
-           (if (not (or (env-lookup type-env key)
-                        (env-find-in-any-import type-env name)))
-               (elab-error (string-append
-                "Semantic error: undeclared identifier '" (symbol->string name)
-                "' in expression in module " mod-name ".")))))
-        ;; Legacy: (ident "name")
-        ((ident)
-         (let* ((raw (cadr expr))
-                (key (sexp-name raw))
-                (name (sexp-name raw)))
            (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
                (elab-error (string-append
@@ -2175,7 +2148,7 @@
          (let* ((callee (cadr expr))
                 (pn (cond ((symbol? callee) callee)
                           ((string? callee) (string->symbol callee))
-                          ((and (pair? callee) (memq (car callee) '(ident id)))
+                          ((and (pair? callee) (eq? (car callee) 'id))
                            (cadr callee))
                           (else #f))))
            (if pn (tc-intrinsic-args! pn (cddr expr) type-env mod-name))
@@ -2583,14 +2556,14 @@
 ;; Extract a simple name from an expression (id or ident)
 (define (expr->simple-name expr)
   (cond
-   ((and (pair? expr) (memq (car expr) '(ident id)))
+   ((and (pair? expr) (eq? (car expr) 'id))
     (sexp-name (cadr expr)))
    (else #f)))
 
 ;; Like expr->simple-name but returns a symbol for env lookups (#118).
 (define (expr->simple-symbol expr)
   (cond
-   ((and (pair? expr) (memq (car expr) '(ident id)))
+   ((and (pair? expr) (eq? (car expr) 'id))
     (cadr expr))
    (else #f)))
 
@@ -2928,10 +2901,6 @@
         ((id)
          (let ((v (eval-const sexp env)))
            (if (number? v) v v)))  ;; bare number in new format
-        ;; Legacy: (ident "name")
-        ((ident)
-         (let ((v (eval-const sexp env)))
-           (if (number? v) v v)))
         ;; Qualified names: try to resolve
         ((qualified member-access field-access)
          (let ((v (eval-const sexp env)))
@@ -3223,7 +3192,7 @@
                       ((string? export-entry) (string->symbol export-entry))
                       ((symbol? export-entry) export-entry)
                       ((and (pair? export-entry)
-                            (memq (car export-entry) '(ident id)))
+                            (eq? (car export-entry) 'id))
                        (cadr export-entry))
                       ((and (pair? export-entry)
                             (memq (car export-entry)
@@ -3259,7 +3228,7 @@
    ((memq (car sexp) '(send recv))
     (let ((port-expr (cadr sexp)))
       (cond
-       ((and (pair? port-expr) (memq (car port-expr) '(ident id)))
+       ((and (pair? port-expr) (eq? (car port-expr) 'id))
         (list (sexp-name (cadr port-expr))))
        (else '()))))
    (else
@@ -3324,7 +3293,7 @@
              (func-name (cond
                          ((string? raw-name) (string->symbol raw-name))
                          ((symbol? raw-name) raw-name)
-                         ((and (pair? raw-name) (memq (car raw-name) '(ident id)))
+                         ((and (pair? raw-name) (eq? (car raw-name) 'id))
                           (cadr raw-name))
                          (else #f)))
              (func-def (if func-name (env-lookup env func-name) #f)))

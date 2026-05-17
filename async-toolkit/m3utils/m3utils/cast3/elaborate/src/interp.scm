@@ -1274,12 +1274,6 @@
                 (eval-expr (caddr val) env channels))
                (else val))))))
 
-    ;; Parser tag alias: (ident "x") → same as (id x)
-    ((eq? (car expr) 'ident)
-     (eval-expr (list 'id (let ((n (cadr expr)))
-                            (if (string? n) (string->symbol n) n)))
-                env channels))
-
     ;; Parser tag: (bool-lit true/false/#t/#f)
     ((eq? (car expr) 'bool-lit)
      (let ((v (cadr expr)))

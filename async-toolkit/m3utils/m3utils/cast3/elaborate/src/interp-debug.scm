@@ -19,8 +19,6 @@
 ;;
 ;; See coding-practices.tex: use accessors, not bare car/cdr.
 
-;; --- ident: (ident NAME) ---
-(define (ident-name e) (cadr e))
 ;; --- Literal: (int-lit VALUE) / (hex-lit VALUE) / (bool-lit VALUE) / (string-lit VALUE) ---
 (define (lit-value e) (cadr e))
 ;; --- Binary expression: (OP LEFT RIGHT) ---
@@ -115,7 +113,6 @@
    (else
     (let ((tag (car e)))
       (case tag
-        ((ident)      (ident-name e))
         ((int-lit)    (number->string (lit-value e)))
         ((hex-lit)    (string-append "0x" (number->string (lit-value e) 16)))
         ((bool-lit)   (if (lit-value e) "true" "false"))
@@ -295,7 +292,7 @@
   ;; After an assign, show the resulting value
   (if (and *debug-trace-on* (pair? stmt) (eq? (car stmt) 'assign))
       (let* ((lhs (assign-lhs stmt))
-             (name (cond ((and (pair? lhs) (memq (car lhs) '(ident id)))
+             (name (cond ((and (pair? lhs) (eq? (car lhs) 'id))
                           (let ((n (cadr lhs))) (symbol->string n)))
                          (else #f))))
         (if name
@@ -435,7 +432,7 @@
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'assign)
-          (pair? (assign-lhs stmt)) (memq (car (assign-lhs stmt)) '(ident id))
+          (pair? (assign-lhs stmt)) (eq? (car (assign-lhs stmt)) 'id)
           (let ((n (cadr (assign-lhs stmt))))
             (equal? (symbol->string n) varname))))
    (string-append "write " varname)))
@@ -456,7 +453,7 @@
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'send)
-          (pair? (send-chan stmt)) (memq (car (send-chan stmt)) '(ident id))
+          (pair? (send-chan stmt)) (eq? (car (send-chan stmt)) 'id)
           (let ((n (cadr (send-chan stmt))))
             (equal? (symbol->string n) chan))))
    (string-append "send " chan)))
@@ -465,7 +462,7 @@
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'recv)
-          (pair? (recv-chan stmt)) (memq (car (recv-chan stmt)) '(ident id))
+          (pair? (recv-chan stmt)) (eq? (car (recv-chan stmt)) 'id)
           (let ((n (cadr (recv-chan stmt))))
             (equal? (symbol->string n) chan))))
    (string-append "recv " chan)))
@@ -870,7 +867,7 @@
         (cond
          ((eq? tag 'send)
           (let ((chan-name (if (and (pair? (send-chan stmt))
-                                   (memq (car (send-chan stmt)) '(ident id)))
+                                   (eq? (car (send-chan stmt)) 'id))
                               (let ((n (cadr (send-chan stmt))))
                                 (symbol->string n)) #f)))
             (if (and chan-name (member chan-name *debug-channel-watches*))
@@ -881,7 +878,7 @@
                   (newline)))))
          ((eq? tag 'recv)
           (let ((chan-name (if (and (pair? (recv-chan stmt))
-                                   (memq (car (recv-chan stmt)) '(ident id)))
+                                   (eq? (car (recv-chan stmt)) 'id))
                               (let ((n (cadr (recv-chan stmt))))
                                 (symbol->string n)) #f)))
             (if (and chan-name (member chan-name *debug-channel-watches*))

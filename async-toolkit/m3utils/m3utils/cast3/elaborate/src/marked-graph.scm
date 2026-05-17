@@ -245,7 +245,7 @@
 
     ((eq? (car stmt) 'send)
      ;; Send: one transition
-     (let* ((port-name (if (and (pair? (cadr stmt)) (memq (car (cadr stmt)) '(ident id)))
+     (let* ((port-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'id))
                            (let ((n (cadr (cadr stmt)))) (symbol->string n)) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
@@ -257,9 +257,9 @@
 
     ((eq? (car stmt) 'recv)
      ;; Recv: one transition
-     (let* ((port-name (if (and (pair? (cadr stmt)) (memq (car (cadr stmt)) '(ident id)))
+     (let* ((port-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'id))
                            (let ((n (cadr (cadr stmt)))) (symbol->string n)) "?"))
-            (var-name  (if (and (pair? (caddr stmt)) (memq (car (caddr stmt)) '(ident id)))
+            (var-name  (if (and (pair? (caddr stmt)) (eq? (car (caddr stmt)) 'id))
                            (let ((n (cadr (caddr stmt)))) (symbol->string n)) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
@@ -271,7 +271,7 @@
 
     ((eq? (car stmt) 'assign)
      ;; Assign: one transition
-     (let* ((lhs-name (if (and (pair? (cadr stmt)) (memq (car (cadr stmt)) '(ident id)))
+     (let* ((lhs-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'id))
                           (let ((n (cadr (cadr stmt)))) (symbol->string n)) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
@@ -362,9 +362,9 @@
 (define (stmt-writes s)
   (if (not (pair? s)) '()
       (case (car s)
-        ((recv) (list (if (and (pair? (caddr s)) (memq (car (caddr s)) '(ident id)))
+        ((recv) (list (if (and (pair? (caddr s)) (eq? (car (caddr s)) 'id))
                          (let ((n (cadr (caddr s)))) (symbol->string n)) "?")))
-        ((assign) (list (if (and (pair? (cadr s)) (memq (car (cadr s)) '(ident id)))
+        ((assign) (list (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'id))
                             (let ((n (cadr (cadr s)))) (symbol->string n)) "?")))
         ((var-decl var-decl-init var1) (list (cadr s)))
         (else '()))))
@@ -385,7 +385,7 @@
 (define (expr-reads expr)
   (cond
     ((not (pair? expr)) '())
-    ((memq (car expr) '(ident id))
+    ((eq? (car expr) 'id)
      (list (let ((n (cadr expr))) (symbol->string n))))
     (else (apply append (map expr-reads (cdr expr))))))
 
@@ -822,7 +822,7 @@
 
 ;; Extract a name from a pragma argument: (id X) → "X", bare number → N
 (define (pragma-arg-value arg)
-  (cond ((and (pair? arg) (memq (car arg) '(ident id)))
+  (cond ((and (pair? arg) (eq? (car arg) 'id))
          (let ((n (cadr arg))) (symbol->string n)))
         ((and (pair? arg) (memq (car arg) '(int-lit hex-lit))) (cadr arg))
         ((string? arg) arg)

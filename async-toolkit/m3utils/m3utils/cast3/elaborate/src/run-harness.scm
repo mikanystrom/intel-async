@@ -160,7 +160,7 @@
   (cond
     ((not (pair? sexp)) sexp)
     ;; (ident "name") — check if it's a port name to rename
-    ((and (memq (car sexp) '(ident id))
+    ((and (eq? (car sexp) 'id)
           (let ((n (cadr sexp))) (string? (symbol->string n))))
      (let* ((raw (cadr sexp))
             (name raw)

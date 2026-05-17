@@ -68,7 +68,7 @@
                                (list '(var-decl "imem" (array-type (subrange-type (int-lit 0) (int-lit 4095)) (bits-type (int-lit 32)))))
                                (list (list 'foreign-call "read_hex_file"
                                            (list 'string-lit hex-path)
-                                           (list 'ident "imem")))
+                                           (list 'id 'imem)))
                                rest))))
             ;; Write back through chp-block wrapper if present
             (if (and (pair? raw-body) (eq? (car raw-body) 'chp-block))
@@ -82,7 +82,7 @@
     (sexp-transform design
       (lambda (s)
         (and (pair? s) (eq? (car s) 'send)
-             (pair? (cadr s)) (eq? (car (cadr s)) 'ident)
+             (pair? (cadr s)) (eq? (car (cadr s)) 'id)
              (string=? (cadr (cadr s)) "LoadAddr")))
       (lambda (s)
         ;; Replace send LoadAddr with skip (will be followed by array lookup)
@@ -91,19 +91,19 @@
     (sexp-transform design
       (lambda (s)
         (and (pair? s) (eq? (car s) 'recv)
-             (pair? (cadr s)) (eq? (car (cadr s)) 'ident)
+             (pair? (cadr s)) (eq? (car (cadr s)) 'id)
              (string=? (cadr (cadr s)) "LoadData")))
       (lambda (s)
         ;; Replace recv LoadData with: instr := imem[pc >> 2]
-        (list 'assign (list 'ident "instr")
-              (list 'array-access (list 'ident "imem")
-                    (list 'rshift (list 'ident "pc") (list 'int-lit 2)))))))
+        (list 'assign (list 'id 'instr)
+              (list 'array-access (list 'id 'imem)
+                    (list 'rshift (list 'id 'pc) (list 'int-lit 2)))))))
   ;; Replace (send Result ...) with (syscall-output value)
   (set! design
     (sexp-transform design
       (lambda (s)
         (and (pair? s) (eq? (car s) 'send)
-             (pair? (cadr s)) (eq? (car (cadr s)) 'ident)
+             (pair? (cadr s)) (eq? (car (cadr s)) 'id)
              (string=? (cadr (cadr s)) "Result")))
       (lambda (s)
         ;; Replace send Result with syscall-output pseudo-stmt
@@ -134,7 +134,7 @@
            (eq? (car s) 'assign)
            (pair? (cdr s))
            (pair? (cadr s))
-           (eq? (car (cadr s)) 'ident)
+           (eq? (car (cadr s)) 'id)
            (string=? (cadr (cadr s)) "exc_code")
            (pair? (cddr s))
            (pair? (caddr s))
@@ -310,7 +310,7 @@
                    (if (null? ms) acc
                        (let* ((m (car ms))
                               (mname (if (string? m) m
-                                         (if (and (pair? m) (eq? (car m) 'ident))
+                                         (if (and (pair? m) (eq? (car m) 'id))
                                              (cadr m) #f)))
                               (mval (if mname (assoc mname *mips-constants*) #f))
                               (v (if mval (cdr mval) #f)))

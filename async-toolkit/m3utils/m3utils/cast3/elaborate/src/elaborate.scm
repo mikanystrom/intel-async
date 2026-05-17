@@ -97,7 +97,7 @@
                        (lambda (item)
                          (if (and (pair? item) (eq? (sexp-tag item) 'const-def))
                              (let ((val-expr (caddr item)))
-                               (if (and (pair? val-expr) (memq (sexp-tag val-expr) '(ident id)))
+                               (if (and (pair? val-expr) (eq? (sexp-tag val-expr) 'id))
                                    (let ((ref-name (cadr val-expr)))
                                      (if (find (lambda (ip) (eq? (cadr ip) ref-name))
                                                intf-params)
@@ -154,7 +154,7 @@
                                 ;; New format: extract from (instantiated-type (ident "X") (actuals ...))
                                 ;; or (instantiated-type (id X) (actuals ...))
                                 (let ((id-node (cadr raw-third)))
-                                  (cond ((and (pair? id-node) (memq (sexp-tag id-node) '(ident id)))
+                                  (cond ((and (pair? id-node) (eq? (sexp-tag id-node) 'id))
                                          (sexp-name (cadr id-node)))
                                         (else (sexp-name id-node))))
                                 ;; Old format: gen-name may be a string; normalize to symbol
@@ -672,7 +672,7 @@
                                                       (cadr proc-type) #f)
                                                   ;; (ident name) or (id name) — direct AST node
                                                   (if (and (pair? proc-type)
-                                                           (memq (sexp-tag proc-type) '(ident id)))
+                                                           (eq? (sexp-tag proc-type) 'id))
                                                       (cadr proc-type)
                                                       #f)
                                                   (let ((si (find-clause 'source-intf (cdddr item))))

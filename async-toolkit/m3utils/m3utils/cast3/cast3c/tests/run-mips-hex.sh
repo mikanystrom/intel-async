@@ -61,7 +61,7 @@ M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
         (reverse acc)
         (loop (cdr ws) (+ idx 1)
               (cons (list 'assign
-                          (list 'array-access (list 'ident \"imem\") (list 'int-lit idx))
+                          (list 'array-access (list 'id \"imem\") (list 'int-lit idx))
                           (list 'int-lit (car ws)))
                     acc)))))
 
@@ -105,22 +105,22 @@ M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
          (list (list 'loop
                      (list 'seq
                            (list 'var-decl \"addr\" (list 'bits-type (list 'int-lit 32)))
-                           (list 'recv (list 'ident \"A\") (list 'ident \"addr\"))
-                           (list 'send (list 'ident \"D\")
-                                 (list 'array-access (list 'ident \"imem\")
-                                       (list 'rshift (list 'ident \"addr\")
+                           (list 'recv (list 'id \"A\") (list 'id \"addr\"))
+                           (list 'send (list 'id \"D\")
+                                 (list 'array-access (list 'id \"imem\")
+                                       (list 'rshift (list 'id \"addr\")
                                              (list 'int-lit 2))))))))))
 
 (define sink-chp
   (list 'loop
         (list 'seq
               (list 'var-decl \"v\" (list 'bits-type (list 'int-lit 32)))
-              (list 'recv (list 'ident \"R\") (list 'ident \"v\"))
+              (list 'recv (list 'id \"R\") (list 'id \"v\"))
               (list 'sel
-                    (list 'guard (list 'eq (list 'ident \"v\") (list 'int-lit 3735928559))
+                    (list 'guard (list 'eq (list 'id \"v\") (list 'int-lit 3735928559))
                           (list 'skip))
                     (list 'else-guard
-                          (list 'print (list 'ident \"v\")))))))
+                          (list 'print (list 'id \"v\")))))))
 
 ;; Extract type-defs and func-defs from the mips sexp
 (define (extract-defs sexp tag)
@@ -159,12 +159,12 @@ M3UTILS="$M3UTILS" NOM3READLINE=1 "$CAST3C" -e "
                 (list 'chan-decl \"ld\" (list 'channel-type (list 'bits-type (list 'int-lit 32))))
                 (list 'chan-decl \"res\" (list 'channel-type (list 'bits-type (list 'int-lit 32))))
                 (list 'instance \"loader\" (list 'named-type \"Loader\")
-                      (list 'actuals) (list 'bindings (list 'ident \"la\") (list 'ident \"ld\")))
+                      (list 'actuals) (list 'bindings (list 'id \"la\") (list 'id \"ld\")))
                 (list 'instance \"cpu\" (list 'named-type mips-name)
                       (list 'actuals)
-                      (list 'bindings (list 'ident \"la\") (list 'ident \"ld\") (list 'ident \"res\")))
+                      (list 'bindings (list 'id \"la\") (list 'id \"ld\") (list 'id \"res\")))
                 (list 'instance \"sink\" (list 'named-type \"ResultSink\")
-                      (list 'actuals) (list 'bindings (list 'ident \"res\"))))))))
+                      (list 'actuals) (list 'bindings (list 'id \"res\"))))))))
 
 ;; Write flat-design to file
 (let ((port (open-output-file \"build/src/mips-test.sexp\")))

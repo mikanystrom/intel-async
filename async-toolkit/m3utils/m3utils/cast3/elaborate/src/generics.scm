@@ -62,10 +62,6 @@
 ;; (get-named-type-name nt) = (cadr nt) for (named-type NAME)
 (define (get-named-type-name nt) (cadr nt))
 
-;; ident: (ident "name")
-;; (get-ident-name node) = (cadr node) for (ident NAME)
-(define (get-ident-name node) (cadr node))
-
 ;; generic-interface / generic-module:
 ;;   (generic-interface "Name" (params ...) body...)
 ;; (get-generic-name g) = (cadr g) for (generic-interface NAME ...)
@@ -276,7 +272,7 @@
       (if resolved resolved sexp)))
 
    ;; ident / id: might be a value param name
-   ((memq (sexp-tag sexp) '(ident id))
+   ((eq? (sexp-tag sexp) 'id)
     (let* ((raw-name (cadr sexp))
            (name raw-name)
            (resolved (env-lookup-local-formal name formals subst-env)))

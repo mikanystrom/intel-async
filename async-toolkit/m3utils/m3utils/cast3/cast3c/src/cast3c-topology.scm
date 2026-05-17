@@ -215,9 +215,6 @@
 ;; (get-lit-value node) = (cadr node) for legacy (int-lit VALUE)
 (define (get-lit-value node) (cadr node))
 
-;; ident node: legacy (ident "name") — now superseded by (id sym)
-;; (get-ident-name node) = (cadr node) for (ident NAME)
-(define (get-ident-name node) (cadr node))
 
 ;; id node: (id sym)
 ;; (get-id-name node) = (cadr node) for (id NAME)
@@ -296,7 +293,7 @@
 (define (cast3c-expand-named-type ty)
   (cond
     ((not (pair? ty)) ty)
-    ((memq (sexp-tag ty) '(named-type id ident))
+    ((memq (sexp-tag ty) '(named-type id))
      (let* ((raw (get-named-value ty))
             (name (if (string? raw) (string->symbol raw) raw))
             (st (symtab-source-type name 0)))

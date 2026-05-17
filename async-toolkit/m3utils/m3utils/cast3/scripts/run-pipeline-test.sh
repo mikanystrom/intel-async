@@ -132,9 +132,9 @@ echo "Step 3: Running 7-process pipeline..."
 (define (rename-ports sexp mapping)
   (cond
     ((not (pair? sexp)) sexp)
-    ((and (eq? (car sexp) 'ident) (string? (cadr sexp)))
+    ((and (eq? (car sexp) 'id) (string? (cadr sexp)))
      (let ((m (assoc (cadr sexp) mapping)))
-       (if m (list 'ident (cdr m)) sexp)))
+       (if m (list 'id (cdr m)) sexp)))
     (else (map (lambda (x) (rename-ports x mapping)) sexp))))
 
 ;; Inject hex loading into Fetch's CHP body
@@ -146,7 +146,7 @@ echo "Step 3: Running 7-process pipeline..."
            (cons 'seq (append (reverse decls)
                               (list (list 'foreign-call \"read_hex_file\"
                                           (list 'string-lit hex-path)
-                                          (list 'ident arr-name))))))
+                                          (list 'id arr-name))))))
           ((and (pair? (car stmts))
                 (memq (car (car stmts)) (quote (var-decl var-decl-init))))
            (split (cdr stmts) (cons (car stmts) decls)))
@@ -154,11 +154,11 @@ echo "Step 3: Running 7-process pipeline..."
            (cons 'seq (append (reverse decls)
                               (list (list 'foreign-call \"read_hex_file\"
                                           (list 'string-lit hex-path)
-                                          (list 'ident arr-name)))
+                                          (list 'id arr-name)))
                               stmts)))))
       (list 'seq
             (list 'foreign-call \"read_hex_file\"
-                  (list 'string-lit hex-path) (list 'ident arr-name))
+                  (list 'string-lit hex-path) (list 'id arr-name))
             body)))
 
 ;; Build all 7 sprocs

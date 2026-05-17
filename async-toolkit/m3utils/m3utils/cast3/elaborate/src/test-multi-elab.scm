@@ -45,9 +45,9 @@
 (define (subst-ports body port-map)
   (cond
    ((not (pair? body)) body)
-   ((eq? (car body) 'ident)
+   ((eq? (car body) 'id)
     (let ((p (assoc (cadr body) port-map)))
-      (if p `(ident ,(cdr p)) body)))
+      (if p `(id ,(cdr p)) body)))
    (else
     (cons (car body) (map (lambda (x) (subst-ports x port-map)) (cdr body))))))
 
@@ -66,7 +66,7 @@
         (let* ((inst (car xs))
                (bindings-clause (car (cddddr inst)))
                (chan-names (map (lambda (b)
-                                  (if (and (pair? b) (eq? (car b) 'ident))
+                                  (if (and (pair? b) (eq? (car b) 'id))
                                       (cadr b) #f))
                                 (cdr bindings-clause)))
                ;; Get the inst's process to find port names
