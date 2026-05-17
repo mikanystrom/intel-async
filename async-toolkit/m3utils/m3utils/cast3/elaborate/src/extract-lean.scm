@@ -100,10 +100,6 @@
      (string-append "(Expr.pos " (emit-expr-parens (cadr sexp)) ")"))
 
     ;; Access
-    ((and (pair? sexp) (eq? (car sexp) 'field-access))
-     (string-append "(Expr.fieldAccess " (emit-expr-parens (cadr sexp))
-                    " " (lean-string (caddr sexp)) ")"))
-
     ((and (pair? sexp) (eq? (car sexp) 'array-access))
      (string-append "(Expr.arrayAccess " (emit-expr-parens (cadr sexp))
                     " " (emit-expr-parens (caddr sexp)) ")"))

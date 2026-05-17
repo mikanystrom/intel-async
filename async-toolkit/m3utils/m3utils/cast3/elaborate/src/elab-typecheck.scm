@@ -297,7 +297,7 @@
 ;; A writable designator is: (id ...), (array-access ...), (member-access ...),
 ;; or (array-slice ...).  Literals, function calls, arithmetic, etc. are NOT.
 ;; Bit extraction (bits) is not writable (not an lvalue for CBR).
-;; Also accept legacy (ident ...) / (field-access ...) for transition.
+;; Also accept legacy (ident ...) for transition.
 (define (is-designator? expr)
   (cond
    ((not (pair? expr)) #f)
@@ -305,7 +305,7 @@
    ((number? expr) #f)
    ((boolean? expr) #f)
    ((string? expr) #f)
-   (else (memq (car expr) '(id array-access member-access field-access array-slice)))))
+   (else (memq (car expr) '(id array-access member-access array-slice)))))
 
 ;;; ================================================================
 ;;; Normalize sugar types for comparison
@@ -724,9 +724,9 @@
                           (cadr callee))
                          (else #f))))
           (if pn (tc-intrinsic-args! pn (cddr rhs) type-env mod-name)))))
-  ;; Issue #11: check field-access/member-access for nonexistent record fields
+  ;; Issue #11: check member-access for nonexistent record fields
   (let ((chk-field (lambda (e)
-    (if (and (pair? e) (memq (car e) '(field-access member-access)))
+    (if (and (pair? e) (eq? (car e) 'member-access))
         (let* ((base (cadr e))
                (fname-raw (caddr e))
                (fname (sexp-name fname-raw))
@@ -897,9 +897,9 @@
                           (cadr callee))
                          (else #f))))
           (if pn (tc-intrinsic-args! pn (cddr val-expr) type-env mod-name)))))
-  ;; Issue #11: check field-access/member-access on value
+  ;; Issue #11: check member-access on value
   (let ((val-e (get-send-val stmt)))
-    (if (and (pair? val-e) (memq (car val-e) '(field-access member-access)))
+    (if (and (pair? val-e) (eq? (car val-e) 'member-access))
         (let* ((base (cadr val-e))
                (fname-raw (caddr val-e))
                (fname (sexp-name fname-raw))
@@ -1650,34 +1650,6 @@
         (resolve-type-fully (caddr v) env))
        ((concrete-type? v) v)
        (else ty)))))
-   ;; Legacy: (field-access (ident "I") "T") — same as qualified-type
-   ((and (pair? ty) (eq? (car ty) 'field-access))
-    (let* ((intf-name (sexp-name (cadr ty)))
-           (member (caddr ty)))
-      (check-qualified-import! env intf-name member)
-      (let ((v (env-lookup-qualified env intf-name member)))
-      (cond
-       ((not v)
-        ;; Check if the interface exists but the member isn't found
-        (let ((ir (or (env-lookup env intf-name)
-                      (env-lookup-import env intf-name))))
-          (cond
-           ((not ir)
-            (elab-error (string-append
-             "Semantic error: interface '" intf-name
-             "' not imported. Cannot access '" intf-name "." member "'."))
-            ty)
-           ((and (interface-record? ir)
-                 (not (interface-record-lookup ir member)))
-            (elab-error (string-append
-             "Semantic error: '" member "' is not exported by interface '"
-             intf-name "'."))
-            ty)
-           (else ty))))
-       ((and (pair? v) (memq (car v) '(type-def type-opaque)))
-        (resolve-type-fully (caddr v) env))
-       ((concrete-type? v) v)
-       (else ty)))))
    ;; inst-type / inst-qualified-type: G(args).T — delegate to resolve-type
    ;; which handles generic instantiation
    ((and (pair? ty) (memq (car ty) '(inst-type inst-qualified-type)))
@@ -1780,7 +1752,7 @@
         ((and or)            '(boolean #f))
 
         ;; --- Field/member access: base.field → field type from record ---
-        ((member-access field-access)
+        ((member-access)
          (let* ((base-expr (get-member-access-base expr))
                 (fname-raw (get-member-access-field expr))
                 (fkey (sexp-name fname-raw))
@@ -2062,7 +2034,7 @@
         ((not neg pos bit-not succ pred ord pack abstract probe)
          (check-expr-names! (cadr expr) type-env mod-name))
         ;; Field/member access: check base (field name is a string/symbol, not an expr)
-        ((member-access field-access)
+        ((member-access)
          (check-expr-names! (cadr expr) type-env mod-name))
         ;; Array access: check both base and index
         ((array-access)
@@ -2377,7 +2349,7 @@
   ;; Pass 2: check instances + collect direction usage
   ;; dirs-pair is (chan-dirs . shared-dirs)
   ;; Also handle chan-decl with instantiated-type (parser's instance syntax):
-  ;;   (chan-decl "a" (instantiated-type (field-access (ident "Src") "T") (actuals (ident "c"))))
+  ;;   (chan-decl "a" (instantiated-type (member-access (id Src) T) (actuals (id c))))
   (let ((dirs-pair (cons '() '())))
     (for-each
      (lambda (item)
@@ -2902,7 +2874,7 @@
          (let ((v (eval-const sexp env)))
            (if (number? v) v v)))  ;; bare number in new format
         ;; Qualified names: try to resolve
-        ((qualified member-access field-access)
+        ((qualified member-access)
          (let ((v (eval-const sexp env)))
            (if (number? v) v v)))
         ;; Arithmetic on possibly-symbolic operands: evaluate
@@ -3317,7 +3289,7 @@
 ;; Resolve instance ports from a process type
 (define (resolve-instance-ports proc-type global-env)
   ;; proc-type might be (qualified-type "Intf" "T"), (named-type "T"),
-  ;; or (field-access (ident "Intf") "T")
+
   (define (lookup-ports intf-name type-name)
     (let ((ir (or (env-lookup global-env (sexp-name intf-name))
                   (env-lookup-import global-env intf-name))))
@@ -3335,11 +3307,6 @@
     (lookup-ports (cadr proc-type) (caddr proc-type)))
    ;; member-access: (member-access (id Intf) T) — new AST
    ((and (pair? proc-type) (eq? (car proc-type) 'member-access))
-    (let ((intf-name (sexp-name (cadr proc-type)))
-          (type-name (caddr proc-type)))
-      (lookup-ports intf-name type-name)))
-   ;; field-access: (field-access (ident "Intf") "T") — legacy
-   ((and (pair? proc-type) (eq? (car proc-type) 'field-access))
     (let ((intf-name (sexp-name (cadr proc-type)))
           (type-name (caddr proc-type)))
       (lookup-ports intf-name type-name)))

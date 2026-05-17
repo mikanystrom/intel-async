@@ -86,8 +86,6 @@
 (newline)
 (display (emit-expr '(add (ident "a") (int-lit 1))))
 (newline)
-(display (emit-expr '(field-access (ident "h") "version")))
-(newline)
 (display (emit-expr '(array-access (ident "buf") (ident "i"))))
 (newline)
 (display (emit-expr '(probe (ident "L"))))

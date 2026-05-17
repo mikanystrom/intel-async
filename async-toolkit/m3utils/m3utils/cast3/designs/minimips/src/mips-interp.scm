@@ -91,7 +91,7 @@
     ((not (pair? expr)) (*mips-original-eval-expr* expr env channels))
 
     ;; Identifier: try env first, then *mips-constants*
-    ((eq? (car expr) 'id)
+    ((memq (car expr) '(ident id))
      (let ((name (let ((n (cadr expr))) (if (symbol? n) (symbol->string n) n))))
        (let ((val (env-lookup-or-not-found env name)))
          (if (not (eq? val *env-not-found*)) val
@@ -100,20 +100,6 @@
                (if cpair (cdr cpair)
                    ;; Fall through to base eval-expr
                    (*mips-original-eval-expr* expr env channels)))))))
-
-    ;; Field access: try qualified constant (Module.CONST)
-    ((eq? (car expr) 'field-access)
-     (let ((base-expr (cadr expr))
-           (field (caddr expr)))
-       (if (and (pair? base-expr) (eq? (car base-expr) 'id))
-           (let* ((mod-name (let ((n (cadr base-expr))) (if (symbol? n) (symbol->string n) n)))
-                  (qualified (string-append mod-name "." field))
-                  (cpair (assoc qualified *mips-constants*)))
-             (if cpair (cdr cpair)
-                 (let ((fpair (assoc field *mips-constants*)))
-                   (if fpair (cdr fpair)
-                       (*mips-original-eval-expr* expr env channels)))))
-           (*mips-original-eval-expr* expr env channels))))
 
     (else (*mips-original-eval-expr* expr env channels))))
 
@@ -177,7 +163,7 @@
          ((string=? pname "read_hex_file")
           (let* ((filename (eval-expr (car raw-args) env channels))
                  (arr-ident (cadr raw-args))
-                 (arr-name (if (and (pair? arr-ident) (eq? (car arr-ident) 'id))
+                 (arr-name (if (and (pair? arr-ident) (memq (car arr-ident) '(ident id)))
                                (let ((n (cadr arr-ident))) (if (symbol? n) (symbol->string n) n))
                                (error "read_hex_file: array arg must be ident")))
                  (arr (env-lookup env arr-name))

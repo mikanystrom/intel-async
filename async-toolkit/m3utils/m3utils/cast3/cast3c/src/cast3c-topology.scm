@@ -234,10 +234,6 @@
 ;; (get-named-type-name nt) = (cadr nt) for (named-type NAME)
 (define (get-named-type-name nt) (cadr nt))
 
-;; field-access node: (field-access base "field")
-;; (get-field-access-base fa) = (cadr fa) for (field-access BASE field)
-(define (get-field-access-base fa) (cadr fa))
-
 ;; member-access node: (member-access base field)
 ;; (get-member-access-base ma) = (cadr ma) for (member-access BASE field)
 (define (get-member-access-base ma) (cadr ma))
@@ -697,14 +693,7 @@
      (get-named-type-name type-expr))
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'process-type))
      #f)  ;; inline process-type — caller uses source-intf
-    ;; Old format: (field-access (id Fetch) "T")
-    ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'field-access))
-     (let ((base (get-field-access-base type-expr)))
-       (if (and (pair? base) (eq? (sexp-tag base) 'id))
-           (let ((n (get-id-name base)))
-             (symbol->string n))
-           (stringify base))))
-    ;; New format: (member-access (id Fetch) T)
+    ;; (member-access (id Fetch) T)
     ((and (pair? type-expr) (eq? (sexp-tag type-expr) 'member-access))
      (let ((base (get-member-access-base type-expr)))
        (if (and (pair? base) (eq? (sexp-tag base) 'id))

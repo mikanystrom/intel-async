@@ -147,7 +147,7 @@
 ;; ====================================================================
 
 ;; Walk the parsed S-expression tree and register record type-defs
-;; into the record-type-registry (needed for unpack/field-access).
+;; into the record-type-registry (needed for unpack/member-access).
 (define (register-record-types-from-parsed! sexp)
   (cond
     ((not (pair? sexp)) '())
@@ -379,7 +379,7 @@
   (for-each resolve-set-constants-from! *mips-aux-parsed*)
 
   ;; Step 5c: Add qualified aliases for set constants (MipsTypes.itype_ops etc.)
-  ;; The CHP body uses (field-access (ident "MipsTypes") "itype_ops") which
+  ;; The CHP body uses (member-access (id MipsTypes) itype_ops) which
   ;; the interpreter looks up as "MipsTypes.itype_ops" in *mips-constants*.
   (let ((new-quals '()))
     (for-each

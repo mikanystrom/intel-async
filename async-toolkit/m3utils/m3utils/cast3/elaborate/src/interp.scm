@@ -1281,11 +1281,6 @@
              ((eq? v 'true) #t) ((eq? v 'false) #f)
              (else v))))
 
-    ;; Parser tag: (field-access base "field") → (member-access base field)
-    ((eq? (car expr) 'field-access)
-     (eval-expr (list 'member-access (cadr expr) (caddr expr))
-                env channels))
-
     ;; Parser tag aliases for bitwise operators
     ((eq? (car expr) 'bit-and)
      (bitwise-and (eval-expr (cadr expr) env channels)

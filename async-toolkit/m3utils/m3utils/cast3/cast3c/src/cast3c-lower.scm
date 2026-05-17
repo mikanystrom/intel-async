@@ -54,8 +54,6 @@
     ((not (pair? ty-expr)) #f)
     ((memq (car ty-expr) '(named-type id))
      (cadr ty-expr))
-    ((eq? (car ty-expr) 'field-access)
-     (caddr ty-expr))
     (else #f)))
 
 ;; Normalize array type bounds.  The parser emits two formats:
@@ -698,7 +696,7 @@
         ;; Reduction expressions
         reduce-add reduce-mul reduce-or reduce-and reduce-xor
         ;; Other cspc nodes
-        call-intrinsic eval field-access ident
+        call-intrinsic eval ident
         ;; Elaborated nodes
         ForceRange nondet
         ))

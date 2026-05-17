@@ -595,9 +595,6 @@
       ((neg) (string-append "-" (emit-sv-expr (cadr expr))))
       ((not bit-not) (string-append "~" (emit-sv-expr (cadr expr))))
 
-      ((field-access)
-       (string-append (emit-sv-expr (cadr expr)) "." (caddr expr)))
-
       ((array-access)
        (string-append (emit-sv-expr (cadr expr))
                       "[" (emit-sv-expr (caddr expr)) "]"))
@@ -662,8 +659,6 @@
       ((neg) (string-append "-" (emit-sv-expr-reg (cadr expr) var-names)))
       ((not bit-not) (string-append "~" (emit-sv-expr-reg (cadr expr) var-names)))
 
-      ((field-access)
-       (string-append (emit-sv-expr-reg (cadr expr) var-names) "." (caddr expr)))
       ((array-access)
        (string-append (emit-sv-expr-reg (cadr expr) var-names)
                       "[" (emit-sv-expr-reg (caddr expr) var-names) "]"))

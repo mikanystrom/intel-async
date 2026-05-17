@@ -95,10 +95,6 @@
 (define (array-access-base e) (cadr e))
 (define (array-access-index e) (caddr e))
 
-;; --- field-access: (field-access EXPR FIELDNAME) ---
-(define (field-access-base e) (cadr e))
-(define (field-access-field e) (caddr e))
-
 ;; --- Range types: (nat-type LO HI), (int-type LO HI) ---
 (define (range-type-lo ty) (cadr ty))
 (define (range-type-hi ty) (caddr ty))
@@ -392,11 +388,6 @@
          `(array-access ,(convert-expr-to-csp (array-access-base expr))
                         ,(convert-expr-to-csp (array-access-index expr))))
 
-        ((field-access)
-         ;; (field-access expr "fieldname") → (member-access expr fieldname)
-         `(member-access ,(convert-expr-to-csp (field-access-base expr))
-                         ,(string->symbol (field-access-field expr))))
-
         ((bit-range)
          ;; (bit-range expr hi lo) → (bits expr lo hi)
          `(bits ,(convert-expr-to-csp (bit-range-expr expr))
@@ -659,8 +650,8 @@
           ;; Port type: convert inner
           ((port-type) (convert-type-to-csp (cadr ty)))
 
-          ;; field-access / member-access as type reference
-          ((field-access member-access)
+          ;; member-access as type reference
+          ((member-access)
            (let ((member (caddr ty)))
              (convert-type-to-csp
               (list 'named-type member))))

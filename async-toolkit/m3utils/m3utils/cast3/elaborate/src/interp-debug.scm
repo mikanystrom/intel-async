@@ -26,9 +26,6 @@
 (define (binop-right e) (caddr e))
 ;; --- Unary expression: (OP ARG) ---
 (define (unop-arg e) (cadr e))
-;; --- field-access: (field-access BASE FIELD) ---
-(define (field-access-base e) (cadr e))
-(define (field-access-field e) (caddr e))
 ;; --- array-access: (array-access BASE INDEX) ---
 (define (array-access-base e) (cadr e))
 (define (array-access-index e) (caddr e))
@@ -140,8 +137,6 @@
         ((bit-not)  (string-append "~" (pp-expr (unop-arg e))))
         ((not)      (string-append "~" (pp-expr (unop-arg e))))
         ((pos)      (pp-expr (unop-arg e)))
-        ((field-access)
-         (string-append (pp-expr (field-access-base e)) "." (field-access-field e)))
         ((array-access)
          (string-append (pp-expr (array-access-base e)) "[" (pp-expr (array-access-index e)) "]"))
         ((array-slice)

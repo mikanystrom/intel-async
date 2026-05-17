@@ -1455,7 +1455,7 @@
                 (begin
                   (if (find-mask node)
                       (if (and (pair? node) (symbol? (car node))
-                               (memq (car node) '(member-access field-access qualified)))
+                               (memq (car node) '(member-access qualified)))
                           (begin
                             (display "  MASK-PARENT: ")
                             (write node)
