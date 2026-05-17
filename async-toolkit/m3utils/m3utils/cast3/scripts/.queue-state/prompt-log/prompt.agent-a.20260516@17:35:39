@@ -1,0 +1,41 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate VARIABLE INITIALIZATION semantics.
+
+Most init-* tests pass, but a few fail:
+- init-decl-bool-false (build-error)
+- init-decl-nat (build-error)
+- init-default-nat-range-no-zero (wrong-output)
+
+1. Read ALL init-* test sources to understand initialization patterns:
+   - init-assign-* : assignment after declaration
+   - init-decl-* : declaration with initializer
+   - init-default-* : default value (zero/false)
+   - init-multi-var : multiple variable declaration
+   - init-reassign-* : reassignment
+   - init-array-element : array element init
+
+2. For the 2 build-error failures:
+   - What's the exact error?
+   - What initialization syntax do they use?
+   - Why do init-decl-bool-true and init-decl-expr pass but
+     init-decl-bool-false and init-decl-nat fail?
+
+3. For init-default-nat-range-no-zero (wrong-output):
+   - What does it expect?
+   - What does it produce?
+   - What is the correct default for nat[5..10]? (should be 5, the low bound)
+
+4. Check the semantics: does CHP-3 follow M3 initialization rules?
+
+Document:
+- Initialization semantics as implemented
+- What works and what's broken
+- Root cause for each failure
+- Correct default values per type
+
+Write your report to: cast3/doc/triage/init-semantics.md
+
+Commit with "cast3: triage — variable initialization semantics"

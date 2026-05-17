@@ -1,0 +1,40 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the BOOLEAN/SELECTION LOGIC failures.
+
+These selection tests fail with build-error:
+- sel-bool-and
+- sel-bool-or
+
+But many other selection tests pass (sel-det-*, sel-three-way, etc.)
+
+1. Read sel-bool-and and sel-bool-or sources
+2. Compare with a passing selection test (e.g., sel-det-first)
+3. What's different? Do they use:
+   - Boolean AND/OR in guards?
+   - Compound guard expressions?
+   - Something else?
+
+4. Check: do the passing tests avoid boolean operators in guards?
+5. Read the elaborator's guard evaluation code
+6. Is this the same root cause as the control flow failures?
+
+Also investigate:
+- simple-if-true (FAIL build-error)
+- simple-if-false (FAIL build-error)
+- simple-if-var (PASS)
+- simple-if-no-match (PASS)
+
+What's different between the passing and failing simple-if tests?
+
+Document:
+- What boolean/guard features work
+- What doesn't work
+- Root cause analysis
+- Relationship to other guard-related failures
+
+Write your report to: cast3/doc/triage/bool-selection-logic.md
+
+Commit with "cast3: triage — boolean selection/guard logic"

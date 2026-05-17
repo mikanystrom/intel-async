@@ -1,0 +1,41 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the CODE GENERATION architecture.
+
+The compiled path generates Modula-3 code. The key file appears to be
+codegen-m3.scm (in the csp directory).
+
+1. Find all codegen-related files:
+   find cast3/ -name "*codegen*" -o -name "*emit*" -o -name "*gen*"
+   Also check: ls ../csp/src/codegen-m3.scm
+
+2. Read the codegen entry point
+3. Understand:
+   - What M3 code is generated for each CHP construct?
+   - How are variables represented?
+   - How are record types compiled?
+   - How are control structures compiled?
+   - How are procedures compiled?
+
+4. Check what the generated M3 code looks like for a simple test:
+   - Look at a passing test's build artifacts
+   - What M3 interface and module are generated?
+   - How is the runtime linked?
+
+5. Identify codegen limitations:
+   - What AST nodes have no codegen case?
+   - Are there TODO/FIXME comments?
+   - What error paths exist?
+
+Document:
+- Codegen pipeline overview
+- M3 output structure (interface + module)
+- How each major feature is compiled (vars, records, control, procs)
+- Known limitations and TODOs in the code
+- Runtime dependencies
+
+Write your report to: cast3/doc/triage/codegen-architecture.md
+
+Commit with "cast3: triage — code generation architecture overview"

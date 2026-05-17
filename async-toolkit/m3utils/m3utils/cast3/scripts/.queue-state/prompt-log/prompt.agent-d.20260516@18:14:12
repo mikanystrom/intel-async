@@ -1,0 +1,21 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Run the compiler quality test suite and produce a comprehensive assessment:
+
+1. Run: bash cast3/scripts/verify-compiler-quality.sh --verbose
+2. Collect results
+3. Categorize failures by subsystem
+4. Compare with any previous quality reports in cast3/doc/
+
+Produce a report that includes:
+- Total pass/fail/expected-fail counts
+- Failure breakdown by category
+- Top 5 most impactful failure clusters
+- Comparison with type test results (cross-reference)
+- Recommendations for priority order of fixes
+
+Write your report to: cast3/doc/triage/compiler-quality-assessment.md
+
+Commit with "cast3: triage — compiler quality assessment"

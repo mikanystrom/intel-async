@@ -1,0 +1,40 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Runtime abort for overflow/underflow/no-match (#114)
+
+## Problem
+
+7 tests expect ABORT but the runtime doesn't abort:
+- int-range-overflow, nat-range-overflow, nat-range-underflow
+- nondet-all-false
+- rec-nat-overflow
+- repl-det-no-match, repl-nondet-no-match
+
+Per the LRM, range violations and no-match are FATAL runtime errors.
+
+## Investigation
+
+1. Check cast3c-rangecheck.scm — does it emit range checks that
+   actually call ABORT (not just silently mask)?
+2. Check what happens for nondeterministic selection when no guard
+   is true — does codegen emit an abort path?
+3. Run one failing test manually to see what output it produces
+   vs what's expected.
+
+## Fix
+
+- Range violations: the generated M3 code must call a procedure
+  that aborts (e.g., `Process.Abort("range violation")` or raise
+  an uncaught exception)
+- No-match in nondet selection/replication: same — abort
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+bash cast3/scripts/verify-types.sh | tail -5
+
+The 7 tests listed above must change from FAIL to PASS.
+
+Commit with "cast3: runtime abort for range violations and no-match (#114)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

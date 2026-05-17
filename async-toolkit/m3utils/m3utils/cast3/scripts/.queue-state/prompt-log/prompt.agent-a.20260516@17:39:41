@@ -1,0 +1,31 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the TIMING HARNESS feature.
+
+The timing-harness test passes. Investigate what it does and how.
+
+1. Read cast3/tests/types/timing-harness/.cast3 source
+2. Read cast3/tests/types/timing-elapsed/ (if exists)
+3. Run the test and examine output
+
+4. Understand:
+   - How does timing work in CHP-3?
+   - Is it using Time.Now() from the M3 runtime?
+   - What timing constructs are available?
+   - Is this for simulation time or wall-clock time?
+
+5. Check the interpreter: does it support timing?
+
+6. What is the timing-elapsed test status?
+
+Document:
+- Timing feature description
+- How it's implemented
+- What it's useful for (test harnesses, performance measurement)
+- Interpreter support status
+
+Write your report to: cast3/doc/triage/timing-harness.md
+
+Commit with "cast3: triage — timing harness feature"

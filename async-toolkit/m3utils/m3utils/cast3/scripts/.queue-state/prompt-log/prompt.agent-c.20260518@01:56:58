@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'chan-decl' accessors in elab-typecheck.scm (#1 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-chan-decl.scm to learn the accessors.
+
+## Task
+
+In cast3/elaborate/src/elab-typecheck.scm, find every bare cadr/caddr/cadddr access
+on 'chan-decl' nodes and replace with the named accessor from
+node-chan-decl.scm.
+
+Also replace any raw construction `(list 'chan-decl ...)` or
+`` `(chan-decl ...) `` with the constructor `(make-chan-decl ...)`.
+
+There are approximately 1 sites to fix.
+
+## Rules
+
+- ONLY touch 'chan-decl' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-chan-decl.scm
+- If node-chan-decl.scm is missing an accessor you need, add it
+  to node-chan-decl.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate chan-decl accessors in elab-typecheck.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

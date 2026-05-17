@@ -1,0 +1,34 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate CAPTURED VARIABLES status.
+
+There are capture tests and a known problem documented in
+cast3/doc/captured-vars-problem.md.
+
+1. Check capture test status:
+   - capture-basic (check .result)
+   - capture-none (check .result)
+
+2. Read cast3/doc/captured-vars-problem.md
+
+3. Search for "capture" in the elaborator/codegen
+
+4. Understand:
+   - What is the captured variables problem?
+   - How do captured variables relate to procedures?
+   - Is this blocking MiniMIPS?
+
+5. Check if this is the same as the "proc-tbl" work mentioned in commits
+
+Document:
+- Captured variables problem description
+- Current status (what works, what doesn't)
+- Impact on MiniMIPS
+- Relationship to procedure compilation
+- Proposed solution (from the doc)
+
+Write your report to: cast3/doc/triage/captured-variables.md
+
+Commit with "cast3: triage — captured variables status"

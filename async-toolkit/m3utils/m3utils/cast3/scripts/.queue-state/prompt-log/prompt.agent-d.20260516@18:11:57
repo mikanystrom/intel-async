@@ -1,0 +1,33 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Test the INTERPRETER path for bitwise operation and bitsize tests.
+The interpreter is at: cast3/interp/ARM64_DARWIN/cast3interp
+
+Tests to run through interpreter:
+- bits8-wrap
+- bits16-wrap
+- bits32-wrap
+- sbits8-wrap
+- bitsize-bits8
+- bitsize-bits32
+- bitsize-nat-range
+- bitsize-enum
+- bitsize-record
+- bitsize-sbits16
+- bytesize-bits8
+- bytesize-bits12
+- sel-bitwise-mask
+
+For each:
+1. Parse with cast3fe
+2. Run through interpreter
+3. Compare output with expected
+4. Note any discrepancies
+
+First, figure out how to invoke the interpreter on a .cast3 file.
+
+Write your report to: cast3/doc/triage/interp-bitops.md
+
+Commit with "cast3: triage — interpreter bitwise operation tests"

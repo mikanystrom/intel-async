@@ -1,0 +1,30 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate ANONYMOUS RECORD TYPES.
+
+Two tests fail:
+- rec-anon-var (build-error)
+- rec-anon-multi (build-error)
+
+1. Read both test sources — what syntax do they use?
+2. Is an "anonymous record" a record without a named type?
+   e.g., var x : record f : nat[8] end
+3. Compile each and capture the exact error
+4. Compare with passing record tests that use named types:
+   type T = record f : nat[8] end; var x : T
+
+5. Check the grammar: are anonymous records in the grammar?
+6. Check the elaborator: how are anonymous types handled?
+
+Document:
+- What anonymous record syntax is attempted
+- The compilation error
+- Whether the feature is in the grammar
+- Whether the elaborator supports it
+- Comparison with named record types
+
+Write your report to: cast3/doc/triage/anonymous-records.md
+
+Commit with "cast3: triage — anonymous record types"

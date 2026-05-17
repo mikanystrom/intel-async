@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'type-def' accessors in cast3c-symtab.scm (#12 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-type-def.scm to learn the accessors.
+
+## Task
+
+In cast3/cast3c/src/cast3c-symtab.scm, find every bare cadr/caddr/cadddr access
+on 'type-def' nodes and replace with the named accessor from
+node-type-def.scm.
+
+Also replace any raw construction `(list 'type-def ...)` or
+`` `(type-def ...) `` with the constructor `(make-type-def ...)`.
+
+There are approximately 12 sites to fix.
+
+## Rules
+
+- ONLY touch 'type-def' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-type-def.scm
+- If node-type-def.scm is missing an accessor you need, add it
+  to node-type-def.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate type-def accessors in cast3c-symtab.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

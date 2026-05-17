@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'recv' accessors in cast3c-lower.scm (#2 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-recv.scm to learn the accessors.
+
+## Task
+
+In cast3/cast3c/src/cast3c-lower.scm, find every bare cadr/caddr/cadddr access
+on 'recv' nodes and replace with the named accessor from
+node-recv.scm.
+
+Also replace any raw construction `(list 'recv ...)` or
+`` `(recv ...) `` with the constructor `(make-recv ...)`.
+
+There are approximately 2 sites to fix.
+
+## Rules
+
+- ONLY touch 'recv' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-recv.scm
+- If node-recv.scm is missing an accessor you need, add it
+  to node-recv.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate recv accessors in cast3c-lower.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

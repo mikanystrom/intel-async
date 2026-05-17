@@ -1,0 +1,36 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the MINIMIPS DESIGN compilation status.
+
+The MiniMIPS is the main real-world design in cast3/designs/minimips/.
+
+1. List all files in cast3/designs/minimips/
+2. Read the main .cast3 files
+3. Attempt to compile/elaborate the design:
+   - What command is used? (check cast3c or Makefile)
+   - Does it parse successfully?
+   - Does it elaborate?
+   - Does it produce M3 code?
+
+4. Check recent commits related to MiniMIPS:
+   git log --oneline -20 -- cast3/designs/minimips/
+
+5. Read any generated M3 files (m3__MipsSeq.m3, etc.)
+6. Check cast3/doc/ for MiniMIPS-related documentation
+
+7. Identify:
+   - What features does MiniMIPS use?
+   - Which of those features are broken in the type tests?
+   - Is MiniMIPS blocked on known issues?
+
+Document:
+- Current compilation status of MiniMIPS
+- Features it uses (channels, records, procedures, enums, etc.)
+- What works and what's broken
+- Blockers for full compilation
+
+Write your report to: cast3/doc/triage/minimips-compilation-status.md
+
+Commit with "cast3: triage — MiniMIPS compilation status"

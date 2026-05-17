@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the following NO-BINARY test failures in cast3/tests/types/.
+These tests fail because no executable binary is produced by compilation.
+
+For each test:
+1. Read the .cast3 source file
+2. Attempt to compile: bash cast3/scripts/run-one-type-test.sh <testname>
+3. Read the build output / error messages
+4. Determine why no binary is produced
+
+Tests to investigate:
+- ghost-map-get
+- ghost-map-put
+- ghost-option-none
+- ghost-option-some
+- ghost-seq-append
+- ghost-seq-length
+- ghost-set-insert
+- ghost-set-member
+- ghost-set-ops
+- ghost-var-assign
+- ghost-var-scope
+
+For each test, document:
+- What ghost feature is being tested
+- The compilation error or reason no binary is produced
+- Whether ghost variables/types are implemented at all in the compiler
+- Common root cause across all ghost tests
+
+Write your report to: cast3/doc/triage/ghost-tests-no-binary.md
+
+Commit with "cast3: triage — ghost variable/type tests (no binary)"

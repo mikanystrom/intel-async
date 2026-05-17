@@ -1,0 +1,37 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the BUILD SYSTEM for CHP-3 compiled programs.
+
+1. How does cast3c work?
+   - Read cast3/cast3c (the driver script) or cast3/cast3c/src/
+   - What steps does it perform?
+   - How does it invoke the parser, elaborator, codegen, M3 compiler?
+
+2. What does the build produce?
+   - For a passing test, trace the full pipeline:
+     .cast3 -> parsed sexp -> elaborated -> M3 code -> binary
+   - Where do intermediate files live?
+   - What's the final binary?
+
+3. Check build dependencies:
+   - What M3 packages must be built first?
+   - Is there a bootstrap issue?
+   - What environment variables are needed?
+
+4. Try building a test manually step by step:
+   - Parse: cast3fe test.cast3 > test.sexp
+   - Elaborate: (how?)
+   - Codegen: (how?)
+   - Compile M3: cm3 -override
+
+Document:
+- Full build pipeline from .cast3 to binary
+- Each step and its inputs/outputs
+- Required environment setup
+- Common build failure causes
+
+Write your report to: cast3/doc/triage/build-system.md
+
+Commit with "cast3: triage — build system investigation"

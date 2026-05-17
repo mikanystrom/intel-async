@@ -1,0 +1,27 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate build-error failures for NONDETERMINISTIC selection tests in
+cast3/tests/types/.
+
+For each test:
+1. Read the .cast3 source
+2. Attempt compilation: bash cast3/scripts/run-one-type-test.sh <testname>
+3. Record the exact error message
+4. Classify the error type
+
+Tests to investigate:
+- nondet-all-false
+- nondet-det-in-nondet
+- nondet-in-while
+- nondet-proc-call
+
+For each test, document:
+- The exact compilation error
+- What nondeterministic feature is being tested
+- Root cause classification
+
+Write your report to: cast3/doc/triage/build-err-nondet.md
+
+Commit with "cast3: triage — nondeterministic selection build errors"

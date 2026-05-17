@@ -1,0 +1,37 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate SET OPERATIONS comprehensively.
+
+There are many set tests, split between passing and failing:
+
+PASSING:
+- set-literal-e2e, set-member-e2e, set-equality-e2e, set-subset-e2e
+- set-rt-member-true, set-rt-member-false, set-rt-member-in-guard
+- set-rt-literal-single, set-rt-literal-full
+- set-rt-guard, set-rt-dispatch, set-rt-reassign
+
+FAILING (build-error):
+- set-rt-assign-var, set-rt-chain, set-rt-diff, set-rt-equality
+- set-rt-inequality, set-rt-intersect, set-rt-literal-empty, set-rt-literal
+- set-rt-medium, set-rt-small, set-rt-subset, set-rt-union
+- set-diff-e2e, set-empty, set-in-record, set-intersect-e2e
+- set-of-repr, set-proc-param, set-union-e2e
+
+Questions to answer:
+1. What set operations work? (membership, literal construction, subset?)
+2. What operations fail? (union, intersection, difference, equality?)
+3. Is there a pattern? (binary operations fail but unary/membership works?)
+4. Read the elaborator's set handling code
+5. What's the runtime representation of sets?
+
+Document:
+- Feature matrix (which operations work, which don't)
+- Common error message for failing tests
+- Root cause analysis
+- The runtime set representation
+
+Write your report to: cast3/doc/triage/set-operations-status.md
+
+Commit with "cast3: triage — set operations status"

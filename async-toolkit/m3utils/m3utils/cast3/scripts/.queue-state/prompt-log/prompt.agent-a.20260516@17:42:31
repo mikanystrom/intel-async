@@ -1,0 +1,40 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the ELABORATOR ARCHITECTURE.
+
+The elaborator lives in cast3/elaborate/src/ and is written in Scheme.
+
+1. List all .scm files in cast3/elaborate/src/
+2. Read the main entry point (likely elaborate.scm or main.scm)
+3. Identify the phases of elaboration:
+   - What does each .scm file do?
+   - What order are they invoked?
+   - What intermediate representations exist?
+
+4. Focus on understanding:
+   - How are types resolved?
+   - How is scope managed?
+   - How is codegen triggered?
+   - What is the interface between elaboration and codegen?
+
+5. Check file sizes to understand relative complexity:
+   wc -l cast3/elaborate/src/*.scm
+
+6. Identify key data structures:
+   - Symbol table representation
+   - Type representation
+   - Scope stack
+
+Document:
+- File-by-file summary of the elaborator
+- Processing pipeline (phases in order)
+- Key data structures
+- Where type checking happens
+- Where code generation is triggered
+- Total LOC and complexity assessment
+
+Write your report to: cast3/doc/triage/elaborator-architecture.md
+
+Commit with "cast3: triage — elaborator architecture overview"

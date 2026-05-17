@@ -1,0 +1,41 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate WHILE-LOOP failures in detail.
+
+6 while tests fail with build-error while ~25 pass. What's different?
+
+FAILING:
+- while-euclid-div
+- while-even-only
+- while-immediate-exit
+- while-nested
+- while-running-max
+- while-sequence
+
+PASSING (sample):
+- while-basic, while-count-up, while-factorial, while-fibonacci,
+  while-gcd, while-collatz, while-power2
+
+1. Read ALL 6 failing test sources
+2. Read 3-4 passing test sources
+3. Compare: what features do failing tests use that passing ones don't?
+   Hypotheses:
+   - Multiple exit conditions?
+   - Nested loops?
+   - Sequencing after the loop?
+   - Even/odd testing (mod operator)?
+   - Immediate exit (guard false on first iteration)?
+
+4. Run each failing test and capture the exact error
+
+Document:
+- What the 6 failing tests have in common
+- What distinguishes them from passing tests
+- The exact error for each
+- Root cause hypothesis
+
+Write your report to: cast3/doc/triage/while-loop-patterns.md
+
+Commit with "cast3: triage — while-loop failure patterns"

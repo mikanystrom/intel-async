@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'interface' accessors in test-elaborate.scm (#1 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-interface.scm to learn the accessors.
+
+## Task
+
+In cast3/elaborate/src/test-elaborate.scm, find every bare cadr/caddr/cadddr access
+on 'interface' nodes and replace with the named accessor from
+node-interface.scm.
+
+Also replace any raw construction `(list 'interface ...)` or
+`` `(interface ...) `` with the constructor `(make-interface ...)`.
+
+There are approximately 1 sites to fix.
+
+## Rules
+
+- ONLY touch 'interface' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-interface.scm
+- If node-interface.scm is missing an accessor you need, add it
+  to node-interface.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate interface accessors in test-elaborate.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

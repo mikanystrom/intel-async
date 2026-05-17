@@ -1,0 +1,22 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Remove dead direct 'pack' node form (#136)
+
+The (pack expr) direct node form has zero Scheme producers. The
+parser emits pack as (apply (id pack) expr) — a function call.
+The direct node form is vestigial.
+
+1. Find any ((pack) ...) dispatch arms in the codebase
+2. If the same handler ALSO handles the apply form, just remove
+   the (pack) arm
+3. If the (pack) arm is the ONLY handler, check whether it's
+   actually reachable — if not, remove it
+
+Be careful: do NOT remove handling of pack-as-function-call
+(apply (id pack) ...). Only remove the direct (pack expr) node.
+
+Verify: bash cast3/scripts/verify-minimips.sh && bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: remove dead direct pack node form (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,38 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the IMPORT/MODULE system.
+
+Several tests involve imports and fail:
+- import-proc-formal (FAIL build-error)
+- rec-import-scope (FAIL build-error)
+- type-bound-import-const (FAIL build-error)
+
+But the covar-* tests and some rec-* tests that involve multiple
+files may use imports and pass.
+
+1. Read the failing import tests to understand what they import
+2. Check if imports require multi-file compilation
+3. How does the test framework handle multi-file tests?
+   - Is there a separate interface file?
+   - How are imports resolved?
+
+4. Check how MiniMIPS handles imports
+5. Read the elaborator's import resolution code
+
+6. Investigate:
+   - Can you import types? procedures? constants?
+   - What's the qualified-name mechanism? (Foo.Bar)
+   - Is there a module search path?
+
+Document:
+- Import system architecture
+- What import features work
+- What import features are broken
+- How multi-file tests are structured
+- Resolution mechanism
+
+Write your report to: cast3/doc/triage/import-system.md
+
+Commit with "cast3: triage — import/module system investigation"

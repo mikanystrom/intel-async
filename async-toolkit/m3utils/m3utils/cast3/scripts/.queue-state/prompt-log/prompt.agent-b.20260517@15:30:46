@@ -1,0 +1,20 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Complete bool-type unification — remove memq fallback (#136)
+
+The bool-type/boolean unification left consumers using
+(memq tag '(bool-type boolean)) "for robustness." This is a
+half-measure. The unification should be COMPLETE:
+
+1. Find all (memq ... '(bool-type boolean)) patterns
+2. Change to (eq? ... 'bool-type)
+3. Find any remaining 'boolean producers — change to 'bool-type
+4. The ONLY place 'boolean should appear is at the cspc boundary
+   (cast3c-topology) for backwards compat with cspc. Document this
+   with a comment.
+
+Verify: bash cast3/scripts/verify-minimips.sh && bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: complete bool-type unification — remove memq fallback (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

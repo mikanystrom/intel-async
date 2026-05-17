@@ -1,0 +1,19 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix cast3c-symtab.scm lines 369/379 — enum value strings (#135)
+
+cast3c/src/cast3c-symtab.scm lines 369, 379:
+```scheme
+(vstr (symbol->string vsym))
+(vstr (symbol->string (ensure-symbol value-name)))
+```
+
+Converts enum value names to strings. Read context (lines 360-390).
+What is `vstr` used for? If it's for M3 code generation (building
+an M3 identifier string), it's legitimate — that's output. If it's
+for internal hash lookup or comparison, fix it.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: fix enum value string conversion in symtab (#135)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

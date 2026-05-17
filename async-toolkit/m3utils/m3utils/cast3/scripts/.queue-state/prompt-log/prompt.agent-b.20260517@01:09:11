@@ -1,0 +1,28 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Alpha-rename should use symbol-append, not string-append (#135)
+
+cast3c/src/cast3c-lower.scm lines 1104, 1135, 1138:
+The alpha-rename code builds fresh variable names via:
+```scheme
+(symbol->string old-sym)
+(string-append (symbol->string old-sym) sfx)
+(cons (symbol->string new-sym) ...)
+```
+
+This converts symbols to strings to concatenate a suffix, then
+(presumably) converts back. Use `symbol-append` instead:
+```scheme
+(symbol-append old-sym sfx-sym)
+```
+
+`symbol-append` is available in scheme-lib.
+
+Read the alpha-rename code (around lines 1080-1150) to understand
+the full picture. The rename map should be symbol->symbol, not
+symbol->string.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: alpha-rename uses symbol-append (#135)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

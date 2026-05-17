@@ -1,0 +1,60 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix dot-scanning on qualified names (#118)
+
+## Problem
+
+5 sites convert a qualified-name symbol to a string, scan for ".",
+and split. This is string surgery on what should be structured data:
+
+- elab-resolve.scm:793 — `(base-name (and base-key (keep->string base-key)))`
+- elab-resolve.scm:845 — dot-scan to extract member from qualified sym
+- elab-const.scm:252 — same pattern as elab-resolve:793
+- elab-const.scm:299 — same pattern as elab-resolve:845
+- serialize-env.scm:75 — strips "EnumName." prefix
+
+## Root cause
+
+Somewhere upstream, enum values in `represents` clauses are stored
+as dotted symbols like `EnumName.value` instead of structured pairs
+like `(qualified EnumName value)` or `(EnumName . value)`.
+
+## Fix
+
+1. First: find WHERE these dotted symbols are created. Search for
+   patterns that build "X.Y" symbols via string-append. Look in:
+   - The parser output for `represents` declarations
+   - The elaborator's enum/represents handling
+   - elab-resolve.scm itself (it may create them upstream)
+
+2. Change the PRODUCER to emit a structured form:
+   `(cons enum-name value-name)` or a tagged list.
+
+3. Change these 5 CONSUMER sites to destructure instead of dot-scan:
+   ```scheme
+   ;; Instead of:
+   (let ((dot (scan-for-dot (symbol->string qname))))
+   ;; Do:
+   (let ((member (if (pair? qname) (cdr qname) qname)))
+   ```
+
+4. Handle backwards compatibility: if some paths still produce
+   dotted symbols, add a transitional check:
+   ```scheme
+   (define (qualified-member qname)
+     (if (pair? qname) (cdr qname) qname))
+   ```
+
+## After fixing
+
+Zero `keep->string` calls should remain in elab-resolve.scm,
+elab-const.scm, and serialize-env.scm.
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: eliminate dot-scanning — use structured qualified names (#118)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,18 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Remove string fallback in symtab scope-map lookup (#135)
+
+cast3c/src/cast3c-symtab.scm line 137:
+```scheme
+(let ((e2 (assoc (symbol->string key) *symtab-scope-map*)))
+```
+
+The scope-map keys are symbols (verified — they come from
+sexp-name in serialize-env.scm). This string fallback is dead
+code. Remove it — if the symbol lookup on the line above failed,
+the string lookup won't help.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: remove dead string fallback in symtab scope-map (#135)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

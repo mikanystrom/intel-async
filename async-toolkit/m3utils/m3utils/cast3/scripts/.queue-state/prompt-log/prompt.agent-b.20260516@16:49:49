@@ -1,0 +1,50 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix interp.scm hash + composite key (#118)
+
+## Problem 1: Hash function (line 134)
+
+`make-symbol-hash-table` converts symbols to strings to compute
+a hash by summing char codes. This is wrong — use `Atom.Hash`
+(an M3 builtin exposed via SchemeStubs) which hashes symbols
+natively.
+
+Fix:
+```scheme
+(define (make-symbol-hash-table size)
+  (make-hash-table size Atom.Hash))
+```
+
+If `Atom.Hash` is not available, check what symbol-hashing primitives
+mscheme provides. Try `(Atom.Hash 'test)` first.
+
+## Problem 2: Composite key (line 4525)
+
+`make-qualified-key` builds a dotted symbol via string concatenation:
+```scheme
+(string->symbol (string-append (symbol->string type-sym) "." (symbol->string member-sym)))
+```
+
+Fix: use a cons pair as the key:
+```scheme
+(define (make-qualified-key type-sym member-sym)
+  (cons type-sym member-sym))
+```
+
+Then update the hash table that stores these to use `equal?`-based
+lookup (or a custom hash that hashes both halves). Check where
+`make-qualified-key` results are stored and retrieved — update
+those sites to use cons-pair keys too.
+
+## After fixing
+
+Zero `keep->string` calls should remain in interp.scm.
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: interp — symbol hash and structured qualified keys (#118)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

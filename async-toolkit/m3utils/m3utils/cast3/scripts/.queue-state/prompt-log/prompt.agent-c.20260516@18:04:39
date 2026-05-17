@@ -1,0 +1,33 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate PORT ARRAYS and channel arrays.
+
+1. Check the port-array-basic test:
+   - Read the .cast3 source
+   - Check its .result status
+   - If it passes, what does it demonstrate?
+   - If it fails, what's the error?
+
+2. Search for other port/channel array usage:
+   - grep for "port" in test files
+   - grep for array of channels patterns
+   - Check MiniMIPS for port array usage
+
+3. Understand the port array concept:
+   - What is a port array in CHP-3?
+   - How does it relate to channel arrays?
+   - What syntax is used?
+
+4. Check the grammar for port array declarations
+
+Document:
+- Port array feature description
+- Current implementation status
+- Test coverage
+- Relationship to channel infrastructure
+
+Write your report to: cast3/doc/triage/port-arrays.md
+
+Commit with "cast3: triage — port array investigation"

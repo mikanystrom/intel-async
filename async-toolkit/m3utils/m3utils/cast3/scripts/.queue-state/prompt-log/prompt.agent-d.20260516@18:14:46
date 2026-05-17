@@ -1,0 +1,31 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the CHANNEL INFRASTRUCTURE in the CHP-3 compiler.
+
+1. Find all channel-related tests:
+   ls cast3/tests/types/chan-*
+   Also check for channel usage in other tests (grep for "chan" in .cast3 files)
+
+2. For each channel test, determine its status (pass/fail/build-error)
+
+3. Investigate the compiler's channel implementation:
+   - Where are channels handled in the elaborator? (cast3/elaborate/src/)
+   - Where are channels handled in codegen? (look for channel in .scm files)
+   - What channel operations are supported? (send, receive, probe)
+   - What channel types work? (unbounded, bounded, arrays of channels)
+
+4. Run the chan-unbounded test and any others you find
+
+5. Check the MiniMIPS design (cast3/designs/minimips/) for channel usage patterns
+
+Document:
+- What channel features are implemented
+- What channel features are missing
+- Error messages for broken channel operations
+- Dependencies (what needs to work before channels can work fully)
+
+Write your report to: cast3/doc/triage/channel-infrastructure.md
+
+Commit with "cast3: triage — channel infrastructure investigation"

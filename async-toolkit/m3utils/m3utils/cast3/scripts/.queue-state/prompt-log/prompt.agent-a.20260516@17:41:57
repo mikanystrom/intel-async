@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Audit the DOCUMENTATION STATUS for the CHP-3 project.
+
+1. List all documentation files:
+   ls cast3/doc/*.tex cast3/doc/*.md
+
+2. For each document, check:
+   - Is it up to date with current implementation?
+   - Does it describe features that don't exist yet?
+   - Does it omit features that do exist?
+   - Last modification date (git log -1 -- file)
+
+3. Key documents to audit:
+   - cast3-grammar.md vs actual parser
+   - cast3-manual.tex vs actual features
+   - sexp-schema.md vs actual output
+   - coding-practices.tex
+   - Any architecture/design docs
+
+4. Check for contradictions between documents
+
+5. Identify the most out-of-date documents
+
+Document:
+- Inventory of all documentation
+- Accuracy assessment for each
+- Key discrepancies found
+- Priority for doc updates
+
+Write your report to: cast3/doc/triage/documentation-status.md
+
+Commit with "cast3: triage — documentation status audit"

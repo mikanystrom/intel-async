@@ -1,0 +1,52 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix cast3c-symtab.scm — use symbol keys directly (#118)
+
+## Problem
+
+cast3c-symtab.scm has 12 sites marked with `keep->string` that convert
+symbols to strings for hash table lookup/storage. This is wrong — the
+hash tables should work with symbol keys natively.
+
+Also interp.scm has 2 sites:
+- Line 134: hash function converts symbol to string chars for hashing
+- Line 4525: builds composite key via string-append
+
+## Fix for symtab (12 sites)
+
+The symtab frames store bindings in association lists (not hash tables).
+The lookups use `assoc` which uses `equal?`. Symbols already work with
+`equal?` — so the `(if (symbol? name) (symbol->string name) ...)` 
+pattern is unnecessary. Just pass the symbol directly.
+
+For each of the 12 sites: remove the string conversion. If the binding
+was stored with a string key, normalize at storage time (convert string
+to symbol when storing), not at lookup time.
+
+## Fix for interp.scm (2 sites)
+
+Line 134 (`make-symbol-hash-table`): The hash function converts symbols
+to strings to sum char codes. Replace with a proper symbol hash.
+mscheme may have `Atom.Hash` available (try it). If not, the existing
+approach works but change `keep->string` to `symbol->string` since
+it's a legitimate use (computing a hash value, not manipulating the
+name as data).
+
+Line 4525 (`make-qualified-key`): Builds `Type.Member` dotted symbol.
+Change to use a cons pair: `(cons type-sym member-sym)`. Update all
+callers of `make-qualified-key` and all lookups that use the result
+to work with cons pairs. The hash table must use `equal?` comparison
+(check that it does).
+
+## After fixing
+
+Zero `keep->string` calls in cast3c-symtab.scm and interp.scm.
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: symtab and interp — use symbol keys directly (#118)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

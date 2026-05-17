@@ -1,0 +1,19 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Remove dead 'field-access' — member-access only (#136)
+
+'field-access' is a legacy parallel to 'member-access'. The parser
+emits 'member-access directly. The interp normalizes field-access
+to member-access on the fly.
+
+1. Find every (memq ... '(member-access field-access)) and simplify
+   to (eq? ... 'member-access)
+2. Remove field-access case arms
+3. Remove any normalization code that converts field-access to
+   member-access (it's dead — nothing produces field-access)
+
+Verify: bash cast3/scripts/verify-minimips.sh && bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: remove dead field-access variant (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

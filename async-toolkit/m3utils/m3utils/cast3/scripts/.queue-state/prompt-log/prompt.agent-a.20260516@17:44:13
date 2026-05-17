@@ -1,0 +1,37 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Produce an OVERALL TRIAGE SUMMARY for the CHP-3 compiler.
+
+1. Run the full type test suite and collect stats:
+   - Total tests
+   - PASS count
+   - FAIL build-error count
+   - FAIL wrong-output count
+   - FAIL should-abort count
+   - FAIL no-binary count
+
+2. Group failures by root cause cluster:
+   - "Procedure compilation" — how many tests blocked?
+   - "Type-bound expressions" — how many?
+   - "Set operations" — how many?
+   - "Replication with procedures" — how many?
+   - "Scope/shadowing" — how many?
+   - "Record edge cases" — how many?
+   - "Ghost variables" — how many?
+   - "Control flow edge cases" — how many?
+
+3. Prioritize: which root causes, if fixed, would unblock the
+   most tests?
+
+4. Estimate effort for each cluster:
+   - Easy (likely 1-2 lines of fix)
+   - Medium (new feature needed, ~50-100 lines)
+   - Hard (architectural change needed)
+
+5. Recommend a fix order for maximum test passage improvement
+
+Write your report to: cast3/doc/triage/overall-summary.md
+
+Commit with "cast3: triage — overall summary and priority assessment"

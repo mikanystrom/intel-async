@@ -1,0 +1,26 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix bool tag — use 'boolean (match FCSP) (#136)
+
+## Problem
+
+We unified to 'bool-type but FCSP (cspc) uses 'boolean.
+CHP-3 must match FCSP for shared features.
+
+## Fix
+
+1. Find all 'bool-type tag usage — change to 'boolean
+2. Find all (eq? tag 'bool-type) — change to (eq? tag 'boolean)
+3. Find all (bool-type? x) predicates — rename to (boolean? x)
+   or change to check 'boolean
+4. Update producers: any `(list 'bool-type ...)` → `(list 'boolean ...)`
+5. Remove any memq '(bool-type boolean) patterns — just use
+   (eq? ... 'boolean)
+
+Do NOT touch cspc files (csp/src/) — they already use 'boolean.
+
+Verify: bash cast3/scripts/verify-minimips.sh && bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: use FCSP name — boolean not bool-type (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

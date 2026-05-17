@@ -1,0 +1,16 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Unify 'seq' and 'sequence' tags (#136)
+
+Dual naming: 'seq and 'sequence are used interchangeably.
+Pick ONE. 'seq is shorter and matches the FCSP convention.
+
+1. Find all producers of (sequence ...) — change to (seq ...)
+2. Find all (memq tag '(seq sequence)) — simplify to (eq? tag 'seq)
+3. Remove (sequence) case arms
+
+Verify: bash cast3/scripts/verify-minimips.sh && bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: unify seq/sequence — single tag (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

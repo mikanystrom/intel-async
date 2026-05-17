@@ -1,0 +1,42 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Build node file for 'func-def' (#136)
+
+## Template
+
+Follow the template in cast3/elaborate/src/node-var-decl.scm exactly.
+
+## Instructions
+
+1. Read /Users/cast3dev/shared/node-reports/func-def-research.md for the
+   layout, fields, and field types.
+
+2. Create cast3/elaborate/src/node-func-def.scm containing:
+
+   a. Header comment: node name, layout diagram, field descriptions,
+      invariants (what type each field must be)
+
+   b. Predicate: (func-def? x)
+      Returns #t if x is tagged with 'func-def
+
+   c. Constructor: (make-func-def field1 field2 ...)
+      Builds the node. Does NOT validate (that's the validator's job).
+
+   d. Validator: (func-def-valid? x)
+      Checks tag, field count, and field types. Returns #t/#f.
+
+   e. Checked accessors: (func-def-FIELD node)
+      Each accessor checks (func-def? node) and calls error
+      if wrong type. Otherwise returns the field.
+
+3. If the node has variants (e.g., func-def-init), include
+   them in the same file with their own constructor/accessors.
+
+## Verify
+
+Load the file in mscheme to check for syntax errors:
+  cast3/interp/ARM64_DARWIN/cast3interp eval '(load "cast3/elaborate/src/node-func-def.scm")'
+
+Commit with "cast3: create node-func-def.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

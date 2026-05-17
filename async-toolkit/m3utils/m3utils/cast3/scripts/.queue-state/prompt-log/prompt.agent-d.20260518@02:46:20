@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'encoding-explicit' accessors in serialize-env.scm (#1 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-encoding-explicit.scm to learn the accessors.
+
+## Task
+
+In cast3/elaborate/src/serialize-env.scm, find every bare cadr/caddr/cadddr access
+on 'encoding-explicit' nodes and replace with the named accessor from
+node-encoding-explicit.scm.
+
+Also replace any raw construction `(list 'encoding-explicit ...)` or
+`` `(encoding-explicit ...) `` with the constructor `(make-encoding-explicit ...)`.
+
+There are approximately 1 sites to fix.
+
+## Rules
+
+- ONLY touch 'encoding-explicit' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-encoding-explicit.scm
+- If node-encoding-explicit.scm is missing an accessor you need, add it
+  to node-encoding-explicit.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate encoding-explicit accessors in serialize-env.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

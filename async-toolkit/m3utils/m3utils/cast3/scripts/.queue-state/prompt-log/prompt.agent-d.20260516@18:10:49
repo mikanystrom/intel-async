@@ -1,0 +1,34 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Test the INTERPRETER path for procedure-related tests that PASS on
+the compiled path. The interpreter is at:
+  cast3/interp/ARM64_DARWIN/cast3interp
+
+Check which tests in the passing set involve procedures:
+- rec-proc-bool-field
+- rec-proc-out-param
+- rec-proc-return
+- rec-proc-value-param
+- rec-proc-var-param
+- enum-proc-param
+- enum-proc-var-param
+- invar-var-param-ok
+- covar-value-param
+
+For each:
+1. Parse with cast3fe
+2. Run through interpreter
+3. Compare output with expected
+
+First, figure out how to invoke the interpreter on a .cast3 file.
+
+Document for each:
+- Does the interpreter produce correct output?
+- Does it match the compiled path?
+- Any interpreter-specific errors?
+
+Write your report to: cast3/doc/triage/interp-procedures.md
+
+Commit with "cast3: triage — interpreter procedure tests"

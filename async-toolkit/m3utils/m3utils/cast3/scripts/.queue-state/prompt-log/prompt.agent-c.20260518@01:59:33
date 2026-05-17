@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'channel-type' accessors in elab-typecheck.scm (#1 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-channel-type.scm to learn the accessors.
+
+## Task
+
+In cast3/elaborate/src/elab-typecheck.scm, find every bare cadr/caddr/cadddr access
+on 'channel-type' nodes and replace with the named accessor from
+node-channel-type.scm.
+
+Also replace any raw construction `(list 'channel-type ...)` or
+`` `(channel-type ...) `` with the constructor `(make-channel-type ...)`.
+
+There are approximately 1 sites to fix.
+
+## Rules
+
+- ONLY touch 'channel-type' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-channel-type.scm
+- If node-channel-type.scm is missing an accessor you need, add it
+  to node-channel-type.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate channel-type accessors in elab-typecheck.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

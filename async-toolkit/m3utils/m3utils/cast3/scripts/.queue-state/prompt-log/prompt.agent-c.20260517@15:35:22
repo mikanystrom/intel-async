@@ -1,0 +1,33 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix tag names — use 'sequence' and 'parallel' (match FCSP) (#136)
+
+## Problem
+
+We unified to 'seq and 'par but FCSP (cspc) uses 'sequence and
+'parallel. CHP-3 must match FCSP for shared features. We picked
+the WRONG names.
+
+## Fix
+
+1. Find all 'seq tag usage — change to 'sequence
+2. Find all 'par tag usage — change to 'parallel
+3. Update any (eq? tag 'seq) to (eq? tag 'sequence)
+4. Update any (eq? tag 'par) to (eq? tag 'parallel)
+5. Update test expected output files (.expected.sexp) if they
+   contain 'seq or 'par tags
+
+Do NOT touch cspc files (csp/src/) — they already use the
+correct names.
+
+## Important
+
+The FCSP convention is authoritative. CHP-3 must NOT use
+different names for the same concepts. See CLAUDE.md:
+"ALL CHP-3 features overlapping with FCSP must match FCSP semantics."
+
+Verify: bash cast3/scripts/verify-minimips.sh && bash cast3/scripts/verify-types.sh | tail -5
+
+Commit with "cast3: use FCSP names — sequence/parallel not seq/par (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'send' accessors in interp.scm (#1 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-send.scm to learn the accessors.
+
+## Task
+
+In cast3/elaborate/src/interp.scm, find every bare cadr/caddr/cadddr access
+on 'send' nodes and replace with the named accessor from
+node-send.scm.
+
+Also replace any raw construction `(list 'send ...)` or
+`` `(send ...) `` with the constructor `(make-send ...)`.
+
+There are approximately 1 sites to fix.
+
+## Rules
+
+- ONLY touch 'send' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-send.scm
+- If node-send.scm is missing an accessor you need, add it
+  to node-send.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate send accessors in interp.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

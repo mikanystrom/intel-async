@@ -1,0 +1,30 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the following WRONG-OUTPUT test failures in cast3/tests/types/.
+For each test:
+1. Read the .cast3 source file
+2. Read the .expected file (expected output)
+3. Run the test: bash cast3/scripts/run-one-type-test.sh <testname>
+4. Compare actual vs expected output
+5. Identify the root cause (what semantic behavior is wrong)
+
+Tests to investigate:
+- scope-block-type
+- scope-local-type
+- scope-reinit-loop
+- scope-shadow-type
+- inner-const
+- inner-type-alias
+- init-default-nat-range-no-zero
+
+For each test, document:
+- What the test expects
+- What it actually produces
+- The semantic issue (e.g., "variable not re-initialized on loop iteration")
+- Whether tests share a root cause
+
+Write your report to: cast3/doc/triage/wrong-output-scope-and-init.md
+
+Commit with "cast3: triage — wrong-output scope and init tests"

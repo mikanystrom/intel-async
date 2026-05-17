@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'record-type' accessors in interp.scm (#1 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-record-type.scm to learn the accessors.
+
+## Task
+
+In cast3/elaborate/src/interp.scm, find every bare cadr/caddr/cadddr access
+on 'record-type' nodes and replace with the named accessor from
+node-record-type.scm.
+
+Also replace any raw construction `(list 'record-type ...)` or
+`` `(record-type ...) `` with the constructor `(make-record-type ...)`.
+
+There are approximately 1 sites to fix.
+
+## Rules
+
+- ONLY touch 'record-type' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-record-type.scm
+- If node-record-type.scm is missing an accessor you need, add it
+  to node-record-type.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate record-type accessors in interp.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,38 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate DETERMINISM CHECKING in the compiler.
+
+CHP-3 has both deterministic ([ ... ]) and nondeterministic ([| ... |])
+selections. The compiler should verify that deterministic selections have
+mutually exclusive guards.
+
+1. Check the det-order-* tests:
+   - det-order-1 through det-order-5: which pass?
+   - det-order-3 fails with build-error — why?
+
+2. Check err-mixed-guards tests:
+   - err-mixed-guards
+   - err-mixed-guards-rev
+   - What do they test?
+   - Do they pass?
+
+3. Investigate:
+   - Does the compiler actually check guard mutual exclusivity?
+   - Where in the pipeline does this check happen?
+   - What error message is produced for overlapping guards?
+   - Is it a semantic error (fatal) or warning?
+
+4. Check the FCSP manual for determinism semantics
+
+Document:
+- What determinism checks exist
+- Where they are implemented
+- det-order-3 failure analysis
+- Guard exclusivity enforcement status
+- Comparison with FCSP semantics
+
+Write your report to: cast3/doc/triage/determinism-checking.md
+
+Commit with "cast3: triage — determinism checking investigation"

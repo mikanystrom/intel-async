@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate 'sbits-type' accessors in elab-typecheck.scm (#1 sites) (#136)
+
+## Setup
+
+Read cast3/elaborate/src/node-sbits-type.scm to learn the accessors.
+
+## Task
+
+In cast3/elaborate/src/elab-typecheck.scm, find every bare cadr/caddr/cadddr access
+on 'sbits-type' nodes and replace with the named accessor from
+node-sbits-type.scm.
+
+Also replace any raw construction `(list 'sbits-type ...)` or
+`` `(sbits-type ...) `` with the constructor `(make-sbits-type ...)`.
+
+There are approximately 1 sites to fix.
+
+## Rules
+
+- ONLY touch 'sbits-type' accesses in THIS file
+- Do NOT change other node types
+- Do NOT change other files
+- Use the EXACT accessor names from node-sbits-type.scm
+- If node-sbits-type.scm is missing an accessor you need, add it
+  to node-sbits-type.scm (with type-dispatch check)
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+
+Commit with "cast3: migrate sbits-type accessors in elab-typecheck.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

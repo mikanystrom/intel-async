@@ -1,0 +1,33 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate the TEST INFRASTRUCTURE itself.
+
+1. Read cast3/scripts/run-one-type-test.sh — how does it work?
+2. Read cast3/scripts/run-all-type-tests.sh (if exists) — batch runner?
+3. Read cast3/scripts/verify-minimips.sh — what does it verify?
+4. Check how .result files are generated
+5. Check how .expected files are structured
+
+6. Investigate:
+   - How are tests categorized? (PASS/FAIL/build-error/wrong-output/should-abort/no-binary)
+   - Is there a test runner that produces summary statistics?
+   - How long does the full test suite take to run?
+   - Are there any flaky tests? (run same test 3 times, same result?)
+
+7. Run the full type test suite and time it:
+   time bash cast3/scripts/run-all-type-tests.sh (or equivalent)
+
+8. Check for any tests that hang or timeout
+
+Document:
+- Test infrastructure architecture
+- How to run individual vs batch tests
+- Test categorization scheme
+- Suite runtime
+- Any infrastructure improvements needed
+
+Write your report to: cast3/doc/triage/test-infrastructure.md
+
+Commit with "cast3: triage — test infrastructure assessment"

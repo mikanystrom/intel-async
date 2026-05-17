@@ -1,0 +1,38 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Analyze PASSING TEST COVERAGE to understand what features are solid.
+
+1. Count passing tests by category:
+   - How many while-* tests pass?
+   - How many sel-* tests pass?
+   - How many rec-* tests pass?
+   - How many enum-* tests pass?
+   - How many repl-* tests pass?
+   - How many scope-* tests pass?
+   - How many init-* tests pass?
+   - How many set-* tests pass?
+   - How many typerr-* tests pass?
+   - How many nondet-* tests pass?
+
+2. For each category, what SPECIFIC features are covered?
+   e.g., "while: basic counting, nested loops, GCD, fibonacci,
+   collatz — all standard integer algorithms work"
+
+3. Identify gaps: features that have NO passing test
+   (e.g., if channels have zero passing tests, that's a gap)
+
+4. Estimate overall language feature coverage:
+   - What percentage of the grammar is testable?
+   - What percentage produces correct output?
+
+Document:
+- Feature coverage matrix
+- Categories ranked by coverage (best to worst)
+- Features with zero test coverage
+- Overall assessment: "X% of language features work correctly"
+
+Write your report to: cast3/doc/triage/passing-test-coverage.md
+
+Commit with "cast3: triage — passing test coverage analysis"

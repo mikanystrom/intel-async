@@ -1,0 +1,30 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Investigate build-error failures for PROCEDURE tests in cast3/tests/types/.
+For each test:
+1. Read the .cast3 source
+2. Attempt compilation: bash cast3/scripts/run-one-type-test.sh <testname>
+3. Record the exact error message
+4. Classify the error type
+
+Tests to investigate (batch 1 — value parameters):
+- proc-val-bits8
+- proc-val-bool
+- proc-val-enum
+- proc-val-int-coerce
+- proc-val-int-wide
+- proc-val-nat8-lit
+- proc-val-nat8
+- proc-val-record
+
+For each test, document:
+- The exact compilation error
+- What procedure feature is being exercised
+- Root cause classification (e.g., "value parameter passing not implemented",
+  "type coercion missing", "record passing broken")
+
+Write your report to: cast3/doc/triage/build-err-proc-val-params.md
+
+Commit with "cast3: triage — procedure value parameter build errors"

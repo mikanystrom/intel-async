@@ -1,0 +1,42 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Build node file for 'type-def' (#136)
+
+## Template
+
+Follow the template in cast3/elaborate/src/node-var-decl.scm exactly.
+
+## Instructions
+
+1. Read /Users/cast3dev/shared/node-reports/type-def-research.md for the
+   layout, fields, and field types.
+
+2. Create cast3/elaborate/src/node-type-def.scm containing:
+
+   a. Header comment: node name, layout diagram, field descriptions,
+      invariants (what type each field must be)
+
+   b. Predicate: (type-def? x)
+      Returns #t if x is tagged with 'type-def
+
+   c. Constructor: (make-type-def field1 field2 ...)
+      Builds the node. Does NOT validate (that's the validator's job).
+
+   d. Validator: (type-def-valid? x)
+      Checks tag, field count, and field types. Returns #t/#f.
+
+   e. Checked accessors: (type-def-FIELD node)
+      Each accessor checks (type-def? node) and calls error
+      if wrong type. Otherwise returns the field.
+
+3. If the node has variants (e.g., type-def-init), include
+   them in the same file with their own constructor/accessors.
+
+## Verify
+
+Load the file in mscheme to check for syntax errors:
+  cast3/interp/ARM64_DARWIN/cast3interp eval '(load "cast3/elaborate/src/node-type-def.scm")'
+
+Commit with "cast3: create node-type-def.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

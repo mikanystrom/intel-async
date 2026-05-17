@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Test the INTERPRETER path for selection tests. The interpreter is at:
+  cast3/interp/ARM64_DARWIN/cast3interp
+
+For each test below:
+1. Parse with cast3fe
+2. Run through the interpreter
+3. Compare interpreter output with expected output
+4. Note any discrepancies vs the compiled path
+
+Tests to run through interpreter:
+- sel-det-first
+- sel-det-second
+- sel-det-third
+- sel-det-last
+- sel-det-else
+- sel-det-nested
+- sel-det-all-true
+- sel-three-way
+- sel-cascade
+- sel-classify
+
+First, figure out how to invoke the interpreter on a .cast3 file.
+
+Document for each:
+- Does the interpreter produce correct output?
+- Does it match the compiled path?
+- Any interpreter-specific errors?
+
+Write your report to: cast3/doc/triage/interp-selection.md
+
+Commit with "cast3: triage — interpreter selection tests"

@@ -1,0 +1,19 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Fix cast3c-lower.scm line 211 — value-name string conversion (#135)
+
+cast3c/src/cast3c-lower.scm line 211:
+```scheme
+(let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
+```
+
+This converts a value name to string. Read the surrounding code
+(lines 200-230) to see what `vstr` is used for. If it's passed
+to the cspc pipeline as an identifier string for M3 code output,
+it's legitimate (rename to make intent clear). If it's used for
+internal comparison or lookup, remove the conversion.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: fix value-name conversion in cast3c-lower (#135)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

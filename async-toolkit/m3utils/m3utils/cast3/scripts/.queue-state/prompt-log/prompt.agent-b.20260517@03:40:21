@@ -1,0 +1,42 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Research and report only.
+
+# Task: Research node type 'id' (#136)
+
+## Questions to answer
+
+1. Does a node file already exist for 'id'?
+   Check: cast3/elaborate/src/node-id.scm
+
+2. Are there existing accessors in cast3-accessors.scm for this type?
+   Grep for 'id' in cast3/elaborate/src/cast3-accessors.scm
+
+3. What is the node layout? Find construction sites:
+   grep -rn "\`(id \|list 'id" cast3/elaborate/src/ cast3c/src/
+
+4. How many PRODUCERS exist? (places that create this node)
+
+5. How many CONSUMERS exist? (places that dispatch on this tag)
+   grep -rn "'id)" cast3/elaborate/src/ cast3c/src/
+
+6. Are there variant forms? (e.g., legacy names for the same concept)
+
+7. What are the fields? List each positional field with its type
+   (symbol, sexp, number, list, etc.) based on actual usage.
+
+## Output
+
+Write report to: cast3/doc/triage/node-research-id.md
+
+Format:
+- Layout: (id FIELD1 FIELD2 ...)
+- Field types: FIELD1=symbol, FIELD2=type-sexp, etc.
+- Existing accessors: list them or "NONE"
+- Producer count: N sites in M files
+- Consumer count: N sites in M files
+- Variants: list or "NONE"
+
+Commit with "cast3: research node type 'id' (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

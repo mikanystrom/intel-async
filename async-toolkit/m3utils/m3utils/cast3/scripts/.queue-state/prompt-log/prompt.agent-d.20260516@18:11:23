@@ -1,0 +1,37 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Test the INTERPRETER path for TYPE ERROR tests. The interpreter is at:
+  cast3/interp/ARM64_DARWIN/cast3interp
+
+These tests should be REJECTED (error exit) by the interpreter.
+Test 10 representative typerr tests:
+- typerr-bool-arith
+- typerr-int-from-bool
+- typerr-enum-from-int
+- typerr-array-elem-type
+- typerr-record-field-type
+- typerr-proc-val-bool-int
+- typerr-proc-too-many-args
+- typerr-set-cross
+- typerr-bare-enum
+- typerr-nat-negative-lit
+
+For each:
+1. Parse with cast3fe
+2. Run through interpreter
+3. Verify it produces an error (non-zero exit, error message)
+4. Compare error handling with compiled path
+
+First, figure out how to invoke the interpreter on a .cast3 file.
+
+Document for each:
+- Does the interpreter reject the program?
+- What error message does it give?
+- Is the error message helpful?
+- Does it match the compiled path's behavior?
+
+Write your report to: cast3/doc/triage/interp-type-errors.md
+
+Commit with "cast3: triage — interpreter type error handling"

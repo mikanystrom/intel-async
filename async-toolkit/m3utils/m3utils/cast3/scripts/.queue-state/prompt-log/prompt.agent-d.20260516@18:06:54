@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Investigation and reporting only.
+
+Test the INTERPRETER path for record tests. The interpreter is at:
+  cast3/interp/ARM64_DARWIN/cast3interp
+
+For each test below:
+1. Parse with cast3fe
+2. Run through the interpreter
+3. Compare interpreter output with expected output
+4. Note any discrepancies vs the compiled path
+
+Tests to run through interpreter:
+- rec-1f-nat8
+- rec-1f-bits8
+- rec-1f-bool-t
+- rec-2f-bits8-nat-unb
+- rec-copy
+- rec-nest-2
+- rec-nest-3
+- rec-array-basic
+- rec-bits-wrap
+- rec-enum-field
+
+First, figure out how to invoke the interpreter on a .cast3 file.
+
+Document for each:
+- Does the interpreter produce correct output?
+- Does it match the compiled path?
+- Any interpreter-specific errors?
+
+Write your report to: cast3/doc/triage/interp-records.md
+
+Commit with "cast3: triage — interpreter record tests"

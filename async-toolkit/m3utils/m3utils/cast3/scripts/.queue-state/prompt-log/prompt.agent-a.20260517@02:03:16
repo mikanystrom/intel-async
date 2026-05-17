@@ -1,0 +1,33 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Review and report only.
+
+# Task: Code quality review — elaborate.scm (#135)
+
+## Instructions
+
+Read cast3/CLAUDE.md (the Coding Practices and MANDATORY accessor
+sections). Then read cast3/elaborate/src/elaborate.scm.
+
+Report ALL violations and suspected bugs:
+
+1. **Abstraction violations** — bare car/cdr on AST nodes (summarize
+   count, don't list every one — the accessor audit covers that)
+2. **Magic numbers** — any numeric literal that should be a named const
+3. **Procedures > 40 lines** — name each one and its line count
+4. **Dead code** — unreachable branches, unused defines
+5. **Defensive string/symbol conversions** — `(if (symbol? x) ... x)`
+   patterns that indicate confusion about types
+6. **Suspected bugs** — logic that looks wrong, unhandled cases,
+   silent failures (returning #f where an error should be raised)
+7. **Missing error handling** — cases that silently produce wrong
+   output instead of calling elab-error
+8. **Style** — inconsistent naming, misleading comments, copy-paste
+
+## Output
+
+Write report to: cast3/doc/triage/quality-elaborate.md
+
+Commit with "cast3: quality review — elaborate.scm (#135)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,51 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+DO NOT WRITE CODE. Audit and report only.
+
+# Task: Accessor violation audit — elaborate.scm lines 500-1000 (#135)
+
+## Setup
+
+Read cast3/elaborate/src/cast3-accessors.scm FIRST. Note every
+accessor that exists and what node type it operates on.
+
+## Audit
+
+Read cast3/elaborate/src/elaborate.scm lines 500 through 1000.
+
+For EVERY bare car/cdr/cadr/caddr/cadddr/cddr/cdddr/cddddr that
+accesses an AST node (not iterating a plain list), report:
+
+- Line number
+- The bare access expression (e.g., `(cadr stmt)`)
+- What it's extracting (e.g., "name from type-def node")
+- Which accessor SHOULD be used (e.g., `get-type-def-name`)
+- If no accessor exists: "MISSING — propose: (get-foo-bar node)"
+
+Ignore:
+- Plain list iteration: `(car items)` in a loop over a list
+- Building new lists: `(cons x (cdr y))`
+- Non-AST data: hash table entries, alists not from the parser
+
+Focus on accesses to TAGGED NODES: anything that starts with a
+known tag symbol (var-decl, type-def, const-def, formal, send,
+recv, assign, id, ident, sel, loop, block, chp-proc-def, etc.)
+
+## Output
+
+Write report to: cast3/doc/triage/accessors-elaborate-2.md
+
+Format:
+```
+# Accessor Violations: elaborate.scm (lines 500-1000)
+
+| Line | Expression | Extracts | Should Use | Status |
+|------|-----------|----------|-----------|--------|
+| 123 | (cadr stmt) | name from type-def | get-type-def-name | EXISTS |
+| 456 | (caddr f) | type from formal | get-formal-type | EXISTS |
+| 789 | (cadddr x) | body from func-def | ??? | MISSING |
+```
+
+Commit with "cast3: audit — accessor violations in elaborate.scm lines 500-1000 (#135)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>
