@@ -1893,7 +1893,6 @@
          (if (> (length expr) 2)
              (resolve-type-fully (caddr expr) type-env)
              #f))
-        ((pack)           '(integer #f #t () ()))
         ((first-of last-of)
          (resolve-type-fully (cadr expr) type-env))
         ((val decode rep)
@@ -2031,7 +2030,7 @@
          (check-expr-names! (caddr expr) type-env mod-name))
         ;; Unary operators: check operand
         ;; not — both logical and bitwise NOT in new format
-        ((not neg pos bit-not succ pred ord pack abstract probe)
+        ((not neg pos bit-not succ pred ord abstract probe)
          (check-expr-names! (cadr expr) type-env mod-name))
         ;; Field/member access: check base (field name is a string/symbol, not an expr)
         ((member-access)

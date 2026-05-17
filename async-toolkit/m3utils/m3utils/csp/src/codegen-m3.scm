@@ -3285,10 +3285,6 @@
          )
        )
 
-      ((pack)
-       "0"
-       )
-
       ((string)
        ;; first convert base to native
        (let* ((val         (caddr expr))
