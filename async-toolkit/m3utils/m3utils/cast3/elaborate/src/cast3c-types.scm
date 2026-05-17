@@ -69,11 +69,11 @@
 
 ;; Boolean
 (define (make-bool-type)
-  '(boolean #f))
+  '(bool-type #f))
 
 ;; Constant boolean
 (define (make-const-bool-type)
-  '(boolean #t))
+  '(bool-type #t))
 
 ;; Unbounded integer (infinite precision)
 (define (make-unbounded-nat-type)

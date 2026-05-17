@@ -385,8 +385,9 @@
                                `(field ,(cadr f) ,(normalize-type (caddr f)))
                                f))
                          (cdr t))))
-   ;; Legacy bool-type / string-type → new boolean / string
-   ((eq? (car t) 'bool-type) '(boolean #f))
+   ;; Normalize bool-type / legacy boolean → unified (bool-type #f)
+   ((eq? (car t) 'bool-type) '(bool-type #f))
+   ((eq? (car t) 'boolean) '(bool-type #f))
    ((eq? (car t) 'string-type) '(string #f))
    (else t)))
 
@@ -1534,7 +1535,7 @@
      ((and (pair? resolved) (eq? (car resolved) 'sbits-type))
       (list 'sbits-type (unwrap-lit (cadr resolved))))
      ;; New boolean/string
-     ((and (pair? resolved) (memq (car resolved) '(boolean string)))
+     ((and (pair? resolved) (memq (car resolved) '(bool-type string)))
       resolved)
      (else resolved))))
 
@@ -1673,7 +1674,7 @@
   (cond
    ;; New AST: bare literals
    ((number? expr) '(integer #f #t () ()))
-   ((boolean? expr) '(boolean #f))
+   ((boolean? expr) '(bool-type #f))
    ((string? expr)  '(string #f))
    ((not (pair? expr)) #f)
    (else
@@ -1699,7 +1700,7 @@
 
         ;; --- Literals (legacy tags) ---
         ((int-lit hex-lit) '(integer #f #t () ()))
-        ((bool-lit)        '(boolean #f))
+        ((bool-lit)        '(bool-type #f))
         ((string-lit)      '(string #f))
 
         ;; --- Arithmetic / bitwise ---
@@ -1721,35 +1722,35 @@
          (let ((lt (static-type-of (cadr expr) type-env))
                (rt (static-type-of (caddr expr) type-env)))
            (if (and (bool-type? lt) (bool-type? rt))
-               '(boolean #f)
+               '(bool-type #f)
                '(integer #f #t () ()))))
         ;; Legacy bit-and/bit-or/bit-xor
         ((bit-and bit-or bit-xor)
          (let ((lt (static-type-of (cadr expr) type-env))
                (rt (static-type-of (caddr expr) type-env)))
            (if (and (bool-type? lt) (bool-type? rt))
-               '(boolean #f)
+               '(bool-type #f)
                '(integer #f #t () ()))))
         ;; not — can be logical or bitwise depending on type
         ((not)
          (let ((ot (static-type-of (cadr expr) type-env)))
            (if (bool-type? ot)
-               '(boolean #f)
+               '(bool-type #f)
                '(integer #f #t () ()))))
         ;; Legacy bit-not
         ((bit-not)
          (let ((ot (static-type-of (cadr expr) type-env)))
            (if (bool-type? ot)
-               '(boolean #f)
+               '(bool-type #f)
                '(integer #f #t () ()))))
         ((pos)         (static-type-of (cadr expr) type-env))
 
         ;; --- Comparison / logical → bool ---
         ;; New operators: == != < > <= >=
-        ((== != < > <= >=) '(boolean #f))
+        ((== != < > <= >=) '(bool-type #f))
         ;; Legacy operators
-        ((eq ne lt gt le ge) '(boolean #f))
-        ((and or)            '(boolean #f))
+        ((eq ne lt gt le ge) '(bool-type #f))
+        ((and or)            '(bool-type #f))
 
         ;; --- Field/member access: base.field → field type from record ---
         ((member-access)
@@ -1833,7 +1834,7 @@
             ((and proc-name (eq? proc-name 'b2i))
              '(integer #f #f 1 ()))
             ((and proc-name (eq? proc-name 'i2b))
-             '(boolean #f))
+             '(bool-type #f))
             ((not info) #f)
             (else (let ((unwrapped (unwrap-type info)))
                  (cond
@@ -1910,10 +1911,10 @@
         ((bitsize bytesize) '(integer #f #f () ()))
 
         ;; --- Probe: bool ---
-        ((probe)          '(boolean #f))
+        ((probe)          '(bool-type #f))
 
         ;; --- Set operations ---
-        ((set-member)     '(boolean #f))
+        ((set-member)     '(bool-type #f))
         ((set-literal)    #f)  ;; set type needs element type context
 
         ;; --- Conditional: type of first alternative (conservative) ---

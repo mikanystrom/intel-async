@@ -513,8 +513,8 @@
                                      ,(- (expt 2 (- w 1)) 1)))
                  `(integer #f #t ,w ()))))
 
-          ;; bool-type → (boolean #f)
-          ((bool-type) '(boolean #f))
+          ;; bool-type → (bool-type #f)
+          ((bool-type) '(bool-type #f))
 
           ;; Unbounded nat/int
           ((nat-unbounded) '(integer #f #f () ()))

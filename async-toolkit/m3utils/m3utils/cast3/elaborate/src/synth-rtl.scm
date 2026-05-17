@@ -114,7 +114,7 @@
    ((and (pair? ty) (eq? (car ty) 'sbits-type))
     (let ((w (unwrap-int-lit (cadr ty))))
       (if (number? w) (max 1 w) 8)))
-   ((and (pair? ty) (eq? (car ty) 'bool-type)) 1)
+   ((and (pair? ty) (memq (car ty) '(bool-type boolean))) 1)
    ((and (pair? ty) (eq? (car ty) 'int-type))
     ;; Two's complement encoding
     (let ((lo (cadr ty)) (hi (caddr ty)))
@@ -182,8 +182,8 @@
                (max 1 (ceiling-log2 (+ (- (cadr ranges) (car ranges)) 1)))
                32)))  ;; fallback for truly unbounded
         (else 32))))
-   ;; New elaborator format: (boolean #f) → 1 bit
-   ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
+   ;; Bool type: (bool-type #f) or legacy (boolean #f) → 1 bit
+   ((and (pair? ty) (memq (car ty) '(bool-type boolean))) 1)
    ;; Process-type (appears in port declarations): default to 0
    ((and (pair? ty) (memq (car ty) '(process-type open-array-type)))
     0)

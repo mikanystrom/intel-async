@@ -98,7 +98,7 @@
 (define (cspc-type-module-name ctype)
   (cond
     ((not (pair? ctype)) (error "cspc-type-module-name: not a type" ctype))
-    ((eq? (car ctype) 'boolean)  "Bool")
+    ((memq (car ctype) '(bool-type boolean))  "Bool")
     ((eq? (car ctype) 'structure)
      (let* ((sname (caddr ctype))
             (ns (if (symbol? sname) (symbol->string sname) sname)))
@@ -326,9 +326,9 @@
     (cond
       ((not (pair? ty)) ty)
 
-      ;; --- Elaborator internal format ---
-      ;; Boolean: (boolean CONST?) → (boolean)
-      ((eq? (sexp-tag ty) 'boolean)
+      ;; Boolean: (bool-type CONST?) or legacy (boolean CONST?) → (boolean)
+      ;; Output '(boolean) for cspc compatibility (cspc uses 'boolean internally)
+      ((memq (sexp-tag ty) '(bool-type boolean))
        '(boolean))
 
       ;; Integer: (integer CONST? SIGNED? WIDTH RANGES)
@@ -341,11 +341,6 @@
              ;; Unbounded
              (list 'integer signed? 'unbounded)
              (list 'integer signed? width))))
-
-      ;; --- Raw parser format ---
-      ;; Bool
-      ((eq? (sexp-tag ty) 'bool-type)
-       '(boolean))
 
       ;; Nil (synchronization-only channel)
       ((eq? (sexp-tag ty) 'nil-type) '(nil-type))
@@ -437,9 +432,9 @@
 (define (cast3c-type-to-string ty)
   (cond
     ((not (pair? ty)) (stringify ty))
-    ;; Elaborator format: (boolean CONST?)
-    ((eq? (sexp-tag ty) 'boolean) "bool")
-    ;; Elaborator format: (integer CONST? SIGNED? WIDTH RANGES)
+    ;; Boolean: (bool-type ...) or legacy (boolean ...)
+    ((memq (sexp-tag ty) '(bool-type boolean)) "bool")
+    ;; Integer: (integer CONST? SIGNED? WIDTH RANGES)
     ((eq? (sexp-tag ty) 'integer)
      (let ((signed? (caddr ty))
            (width   (cadddr ty)))
@@ -450,8 +445,6 @@
           (string-append "sbits[" (number->string width) "]"))
          (else
           (string-append "bits[" (number->string width) "]")))))
-    ;; Raw parser format
-    ((eq? (sexp-tag ty) 'bool-type) "bool")
     ((eq? (sexp-tag ty) 'nil-type)  "nil")
     ((eq? (sexp-tag ty) 'nat-unbounded) "nat")
     ((eq? (sexp-tag ty) 'int-unbounded) "int")
@@ -1427,7 +1420,7 @@
 (define (cspc-type-to-imports ctype)
   (cond
     ((not (pair? ctype)) '())
-    ((eq? (car ctype) 'boolean)
+    ((memq (car ctype) '(bool-type boolean))
      (list (cons 'BoolChan 1)))
     ((eq? (car ctype) 'structure)
      (list (cons 'RecordChan (caddr ctype))))

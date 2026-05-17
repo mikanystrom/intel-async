@@ -38,7 +38,7 @@
 
 ;; --- Scalar types ---
 
-(define (make-bool-type)           '(boolean #f))
+(define (make-bool-type)           '(bool-type #f))
 (define (make-int-unbounded)       '(integer #f #t () ()))
 (define (make-nat-unbounded)       '(integer #f #f () ()))
 
@@ -117,7 +117,7 @@
 ;; Predicates
 ;; ===================================================================
 
-(define (bool-type? t)     (eq? (type-tag t) 'boolean))
+(define (bool-type? t)     (and (memq (type-tag t) '(bool-type boolean)) #t))
 (define (string-type? t)   (eq? (type-tag t) 'string))
 
 ;; Integer type accessors
