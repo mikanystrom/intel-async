@@ -1390,26 +1390,6 @@
               ;; Check body
               (type-check-chp! body block-env mod-name)))
 
-           ;; Method call: (method-call obj method-name args ...)
-           ;; Resolve the method against the process type's method table.
-           ((method-call)
-            (let* ((obj-expr (cadr stmt))
-                   (method-name (caddr stmt))
-                   (obj-key (expr->simple-symbol obj-expr))
-                   (obj-type (if obj-key
-                                 (resolve-type-fully
-                                  (or (env-lookup type-env obj-key) '())
-                                  type-env)
-                                 #f)))
-              ;; If we can resolve the object's type, check method exists
-              (if (and obj-type (pair? obj-type)
-                       (eq? (car obj-type) 'process-type))
-                  (let ((methods (find-process-methods obj-type)))
-                    (if (not (assoc method-name methods))
-                        (elab-error (string-append
-                         "Semantic error: process type has no method '"
-                         method-name "' in module " mod-name ".")))))))
-
            ;; call/apply: type-check parameter modes at call site
            ((call apply)
             (tc-call-site! stmt type-env mod-name)

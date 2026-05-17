@@ -1802,13 +1802,6 @@
            ;; Not in proc table — try foreign registry
            (call-or-foreign proc-name raw-args env channels))))))))))))))))
 
-    ;; Method call as expression: (method-call obj method-name args ...)
-    ;; Delegate to regular call mechanism (methods registered in proc-table)
-    ((eq? (car expr) 'method-call)
-     (let* ((method-name (caddr expr))
-            (raw-args (cdddr expr)))
-       (eval-expr `(apply (id ,(string->symbol method-name)) ,@raw-args) env channels)))
-
     ;; Qualified access: (qualified "Intf" "name")
     ((eq? (car expr) 'qualified)
      (let ((v (env-lookup env (string-append (cadr expr) "." (caddr expr)))))
@@ -2987,16 +2980,6 @@
              (list 'done (env-pop-to-marker (cadr result) marker)
                    (caddr result))
              result))))
-
-    ;; Method call as statement: (method-call obj method-name args ...)
-    ;; Look up the method in the process type's method table (via proc-table)
-    ;; and execute. For now, methods registered via reveal-proc-method /
-    ;; reveal-task-method are in the proc table.
-    ((eq? (car stmt) 'method-call)
-     (let* ((method-name (caddr stmt))
-            (raw-args (cdddr stmt)))
-       ;; Delegate to regular call mechanism
-       (interp-stmt `(apply (id ,(string->symbol method-name)) ,@raw-args) env channels trace)))
 
     ;; Elab loop (sequential): (elab-loop var N body) or (sequential-loop ...)
     ;; <i:N:body> — loop i from 0 to N-1, i is read-only

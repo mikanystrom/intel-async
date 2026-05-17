@@ -252,9 +252,6 @@
 (define (get-field-init-name x) (cadr x))
 (define (get-field-init-expr x) (caddr x))
 
-;; method-call: (method-call NAME ARGS...)
-(define (get-method-call-name x) (cadr x))
-(define (get-method-call-args x) (cddr x))
 
 ;; call-qualified: (call-qualified MODULE PROC ARGS...)
 (define (get-call-qualified-module x) (cadr x))
