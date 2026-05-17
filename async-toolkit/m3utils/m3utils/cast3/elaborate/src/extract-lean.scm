@@ -304,8 +304,14 @@
      (string-append "(EncodingStrategy.Explicit "
                     (emit-lean-list (cdr sexp)
                       (lambda (pair)
-                        (string-append "(" (lean-string (car pair))
-                                       ", " (number->string (cadr pair)) ")")))
+                        (let ((name (let ((raw (car pair)))
+                                      (cond
+                                       ((and (pair? raw) (pair? (cdr raw)))
+                                        (symbol->string (cadr raw)))
+                                       ((symbol? raw) (symbol->string raw))
+                                       (else raw)))))
+                          (string-append "(" (lean-string name)
+                                         ", " (number->string (cadr pair)) ")"))))
                     ")"))
     (else (error "emit-encoding: unknown encoding form" sexp))))
 

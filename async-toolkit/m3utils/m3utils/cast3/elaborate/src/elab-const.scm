@@ -249,7 +249,7 @@
          (raw-field (get-member-access-field expr))
          (field (if (string? raw-field) (string->symbol raw-field) raw-field))
          (base-key (and (id? base) (get-id-name base)))
-         (base-name (and base-key (keep->string base-key)))
+         (base-name (and base-key (symbol->string base-key)))
          (ir (and base-key (env-lookup env base-key))))
     (cond
      ;; Interface-record: qualified constant/type access
@@ -296,12 +296,7 @@
                   (cond ((null? vs) 0)
                         ((eq? (sexp-name (car vs)) (sexp-name field)) idx)
                         (else (find (cdr vs) (+ idx 1))))))
-               ((eq? (let ((k (keep->string (sexp-name (car (car pairs))))))
-                       (let ((dot (let scan ((i (- (string-length k) 1)))
-                                   (cond ((< i 0) #f)
-                                         ((char=? (string-ref k i) #\.) i)
-                                         (else (scan (- i 1)))))))
-                         (string->symbol (if dot (substring k (+ dot 1) (string-length k)) k))))
+               ((eq? (encoding-pair-member-name (car (car pairs)))
                      (sexp-name field))
                 (let ((enc-val (cadr (car pairs))))
                   (if (number? enc-val) enc-val

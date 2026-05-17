@@ -226,9 +226,13 @@
             ;; Each child of encoding-explicit is (NAME val)
             ;; NAME may be a symbol or string depending on parser
             (map (lambda (mapping)
-                   (let ((name (if (symbol? (car mapping))
-                                   (symbol->string (car mapping))
-                                   (car mapping)))
+                   (let ((name (let ((raw (car mapping)))
+                                 (cond
+                                  ((and (pair? raw) (pair? (cdr raw)))
+                                   ;; Structured: (enum-name value-name)
+                                   (symbol->string (cadr raw)))
+                                  ((symbol? raw) (symbol->string raw))
+                                  (else raw))))
                          (val (cadr mapping)))
                      (cons name val)))
                  (cdr (car children))))

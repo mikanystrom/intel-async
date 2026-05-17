@@ -2731,7 +2731,8 @@
                                  (let chk ((pairs (cdr enc)) (seen '()))
                                    (if (pair? pairs)
                                        (let* ((p (car pairs))
-                                              (ename (car p))
+                                              (ename (encoding-pair-member-name (car p)))
+                                              (ename-str (symbol->string ename))
                                               (eval (cadr p))
                                               (dup (assoc eval seen)))
                                          (if dup
@@ -2739,18 +2740,18 @@
                                               "Semantic error: explicit encoding for type '"
                                               tname
                                               "' is not injective — values '"
-                                              (cdr dup) "' and '" ename
+                                              (cdr dup) "' and '" ename-str
                                               "' both map to "
                                               (number->string eval) ".")))
                                          (chk (cdr pairs)
-                                              (cons (cons eval ename) seen)))))
+                                              (cons (cons eval ename-str) seen)))))
                                  ;; Register values as constants
                                  (for-each
                                   (lambda (pair)
                                     (if (pair? pair)
-                                        (let ((ename (car pair))
+                                        (let ((ename (encoding-pair-member-name (car pair)))
                                               (eval  (cadr pair)))
-                                          (env-bind! intf-env (sexp-name ename)
+                                          (env-bind! intf-env ename
                                                      `(const-def ,ename ,eval))
                                           (set! bindings
                                                 (cons (cons ename `(const-def ,ename ,eval))

@@ -148,7 +148,30 @@
 (define (get-enum-type-vals x) (cdr x))
 
 ;; encoding-explicit: (encoding-explicit PAIR...)
+;; Each PAIR is (NAME VALUE) where NAME is either:
+;;   - a symbol (unqualified: red)
+;;   - a list (qualified: (color red))
 (define (get-encoding-explicit-pairs x) (cdr x))
+
+;; Extract the bare member name from an encoding-pair name.
+;; Handles both old format (dotted symbol color.red) and new
+;; format (structured list (color red)).
+(define (encoding-pair-member-name qname)
+  (cond
+   ((and (pair? qname) (pair? (cdr qname)))
+    ;; New structured: (enum-name value-name) → value-name
+    (cadr qname))
+   ((symbol? qname)
+    ;; May be a dotted symbol or a bare name
+    (let* ((s (symbol->string qname))
+           (len (string-length s))
+           (dot (let scan ((i (- len 1)))
+                  (cond ((< i 0) #f)
+                        ((char=? (string-ref s i) #\.) i)
+                        (else (scan (- i 1)))))))
+      (if dot (string->symbol (substring s (+ dot 1) len))
+          qname)))
+   (else qname)))
 
 ;; represents-type: (represents-type BASE ENCODING)
 (define (get-represents-encoding x) (caddr x))

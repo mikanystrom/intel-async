@@ -72,14 +72,10 @@
 (define (represents-explicit-alist enum-vals enc-pairs)
   (map (lambda (ep)
          (let* ((qname (car ep))
-                (qstr (keep->string qname))
-                ;; Strip "EnumName." prefix if present
-                (dot (let scan ((i (- (string-length qstr) 1)))
-                       (cond ((< i 0) #f)
-                             ((char=? (string-ref qstr i) #\.) i)
-                             (else (scan (- i 1))))))
-                (bare (if dot (substring qstr (+ dot 1) (string-length qstr))
-                             qstr)))
+                (bare (let ((member (encoding-pair-member-name qname)))
+                        (if (symbol? member) (symbol->string member)
+                            (if (string? member) member
+                                (symbol->string qname))))))
            (cons bare (cadr ep))))
        enc-pairs))
 

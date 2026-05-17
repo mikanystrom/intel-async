@@ -4754,12 +4754,15 @@
                    (for-each
                     (lambda (entry)
                       (if (and (pair? entry)
-                               (or (string? (car entry)) (symbol? (car entry)))
                                (number? (cadr entry)))
-                          (let ((key (if (string? (car entry))
-                                         (string->symbol (car entry))
-                                         (car entry))))
-                            (interp-constant-set! key (cadr entry)))))
+                          (let ((raw-name (car entry)))
+                            (let ((key (cond
+                                        ((and (pair? raw-name) (pair? (cdr raw-name)))
+                                         ;; Structured: (enum-name value-name)
+                                         (cadr raw-name))
+                                        ((string? raw-name) (string->symbol raw-name))
+                                        (else raw-name))))
+                              (interp-constant-set! key (cadr entry))))))
                     (cdr enc)))))
             ;; type-def with enum-type: register qualified names (T.value)
             ((and (eq? (car node) 'type-def)
@@ -4822,10 +4825,14 @@
                             (for-each
                              (lambda (entry)
                                (if (and (pair? entry)
-                                        (or (string? (car entry)) (symbol? (car entry)))
                                         (> (length entry) 1)
                                         (number? (cadr entry)))
-                                   (interp-constant-set! (sexp-name (car entry)) (cadr entry))))
+                                   (let ((raw-name (car entry)))
+                                     (let ((key (cond
+                                                 ((and (pair? raw-name) (pair? (cdr raw-name)))
+                                                  (cadr raw-name))
+                                                 (else (sexp-name raw-name)))))
+                                       (interp-constant-set! key (cadr entry))))))
                              (cdr (caddr texpr))))
                         ;; Type alias: register in *type-alias-env*
                         (if (not (and (pair? texpr)

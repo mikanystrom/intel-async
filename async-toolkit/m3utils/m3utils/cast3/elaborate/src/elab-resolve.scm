@@ -790,7 +790,7 @@
                 (field (if (string? raw-field) (string->symbol raw-field) raw-field))
                 (base-key (and (pair? base) (eq? (sexp-tag base) 'id)
                                (cadr base)))
-                (base-name (and base-key (keep->string base-key)))
+                (base-name (and base-key (symbol->string base-key)))
                 (ir (and base-key (env-lookup env base-key))))
            (cond
             ;; Interface-record: qualified access
@@ -842,12 +842,7 @@
                          (cond ((null? vs) `(enum-val ,enum-ty 0))
                                ((eq? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
                                (else (find (cdr vs) (+ idx 1))))))
-                      ((eq? (let ((k (keep->string (sexp-name (car (car pairs))))))
-                              (let ((dot (let scan ((i (- (string-length k) 1)))
-                                          (cond ((< i 0) #f)
-                                                ((char=? (string-ref k i) #\.) i)
-                                                (else (scan (- i 1)))))))
-                                (string->symbol (if dot (substring k (+ dot 1) (string-length k)) k))))
+                      ((eq? (encoding-pair-member-name (car (car pairs)))
                             (sexp-name field))
                        `(enum-val ,enum-ty ,(cadr (car pairs))))
                       (else (find-enc (cdr pairs)))))

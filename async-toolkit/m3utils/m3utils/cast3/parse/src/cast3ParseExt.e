@@ -611,9 +611,9 @@ enum_binding: { val : SchemeObject.T; }
   int_val     { $$.val := List2(Sym($1), ParseDec($2)) }
   hex_val     { $$.val := List2(Sym($1), ParseHex($2)) }
   based_val   { $$.val := List2(Sym($1), ParseBased($2)) }
-  q_int_val   { $$.val := List2(Sym($1 & "." & $2), ParseDec($3)) }
-  q_hex_val   { $$.val := List2(Sym($1 & "." & $2), ParseHex($3)) }
-  q_based_val { $$.val := List2(Sym($1 & "." & $2), ParseBased($3)) }
+  q_int_val   { $$.val := List2(List2(Sym($1), Sym($2)), ParseDec($3)) }
+  q_hex_val   { $$.val := List2(List2(Sym($1), Sym($2)), ParseHex($3)) }
+  q_based_val { $$.val := List2(List2(Sym($1), Sym($2)), ParseBased($3)) }
 
 chp_top_decls: { val : SchemeObject.T; }
   empty { $$.val := NIL }
