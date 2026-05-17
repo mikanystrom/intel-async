@@ -589,14 +589,14 @@
 
 (define (qname-base-name qname)
   (cond
-   ((symbol? qname) (symbol->string qname))
-   ((string? qname) qname)
+   ((symbol? qname) qname)
+   ((string? qname) (string->symbol qname))
    ((and (pair? qname) (memq (car qname) '(id ident)))
-    (symbol->string (cadr qname)))
+    (cadr qname))
    ((and (pair? qname) (eq? (car qname) 'member-access))
-    (symbol->string (sexp-name (cadr qname))))
+    (sexp-name (cadr qname)))
    ((and (pair? qname)
          (memq (car qname) '(qualified instantiated inst-qualified)))
-    (symbol->string (cadr qname)))
-   (else "")))
+    (cadr qname))
+   (else '#f)))
 

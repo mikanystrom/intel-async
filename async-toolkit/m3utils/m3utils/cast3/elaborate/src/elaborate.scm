@@ -699,35 +699,35 @@
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (sexp-tag decl) 'module))
-           (let* ((mod-name (symbol->string (sexp-name (cadr decl))))
+           (let* ((mod-name (sexp-name (cadr decl)))
                   (exports-clause (find-exports decl)))
              (if exports-clause
                  (let ((exported-base-names
                         (map qname-base-name (cdr exports-clause))))
                    ;; Check that the module's own name is among its exports
-                   (if (not (member mod-name exported-base-names))
+                   (if (not (memq mod-name exported-base-names))
                        (elab-warning (string-append
-                        "Module '" mod-name
+                        "Module '" (symbol->string mod-name)
                         "' does not export its like-named interface."))))))))
      decls)
 
     ;; === Pass 4.9: Completeness check ===
     ;; Verify every reachable interface has a backing module.
     (let ((module-names
-           (map (lambda (d) (symbol->string (sexp-name (cadr d))))
+           (map (lambda (d) (sexp-name (cadr d)))
                 (filter (lambda (d)
                           (and (pair? d) (eq? (sexp-tag d) 'module)))
                         decls)))
           (interface-names
-           (map (lambda (d) (symbol->string (sexp-name (cadr d))))
+           (map (lambda (d) (sexp-name (cadr d)))
                 (filter (lambda (d)
                           (and (pair? d) (eq? (sexp-tag d) 'interface)))
                         decls))))
       (for-each
        (lambda (intf-name)
-         (if (not (member intf-name module-names))
+         (if (not (memq intf-name module-names))
              (elab-warning (string-append
-              "Completeness: interface '" intf-name
+              "Completeness: interface '" (symbol->string intf-name)
               "' has no backing module in this compilation unit."))))
        interface-names))
 
@@ -737,7 +737,7 @@
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (sexp-tag decl) 'module))
-           (let* ((mod-name (symbol->string (sexp-name (cadr decl))))
+           (let* ((mod-name (sexp-name (cadr decl)))
                   (exports-clause (find-exports decl))
                   (intf-names (if exports-clause
                                   (map qname-base-name (cdr exports-clause))
@@ -762,19 +762,19 @@
                            (if (pair? bdecl)
                                (case (car bdecl)
                                  ((type-opaque)
-                                  (if (not (member bname revealed-names))
+                                  (if (not (memq bname revealed-names))
                                       (elab-error (string-append
                                        "Export completeness: opaque type '"
-                                       bname "' in interface '" intf-name
+                                       (symbol->string bname) "' in interface '" (symbol->string intf-name)
                                        "' has no revelation in module '"
-                                       mod-name "'."))))
+                                       (symbol->string mod-name) "'."))))
                                  ((func-external)
-                                  (if (not (member bname revealed-names))
+                                  (if (not (memq bname revealed-names))
                                       (elab-error (string-append
                                        "Export completeness: external procedure '"
-                                       bname "' in interface '" intf-name
+                                       (symbol->string bname) "' in interface '" (symbol->string intf-name)
                                        "' has no body in module '"
-                                       mod-name "'."))))
+                                       (symbol->string mod-name) "'."))))
                                  (else #f)))))
                        (interface-record-bindings ir)))))
               intf-names))))

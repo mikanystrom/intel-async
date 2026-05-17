@@ -2667,34 +2667,34 @@
              ((import)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
-                (let ((ir (env-lookup env (string->symbol iname))))
+                (let ((ir (env-lookup env iname)))
                   (if ir (env-import! intf-env ir)
                       (elab-error (string-append
-                       "Import error: interface '" iname
+                       "Import error: interface '" (symbol->string iname)
                        "' not found (imported in '" name "')."))))))
              ((import-as)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
-                (let ((ir (env-lookup env (string->symbol iname))))
+                (let ((ir (env-lookup env iname)))
                   (if ir (env-import! intf-env ir (caddr item))
                       (elab-error (string-append
-                       "Import error: interface '" iname
+                       "Import error: interface '" (symbol->string iname)
                        "' not found (imported in '" name "')."))))))
              ((from-import)
               ;; Multi-name from-import in interfaces
               (let* ((iname (qname-base-name (cadr item)))
                      (names (cddr item)))
                 (resolve-import-name! iname env)
-                (let ((ir (or (env-lookup env (string->symbol iname))
+                (let ((ir (or (env-lookup env iname)
                               (env-lookup-import env iname))))
                   (if ir (process-from-import-names! intf-env ir names)
                       (elab-error (string-append
-                       "Import error: interface '" iname
+                       "Import error: interface '" (symbol->string iname)
                        "' not found (imported in '" name "')."))))))
              ((from-import-as)
               (let ((iname (qname-base-name (cadr item))))
                 (resolve-import-name! iname env)
-                (let ((ir (or (env-lookup env (string->symbol iname))
+                (let ((ir (or (env-lookup env iname)
                               (env-lookup-import env iname))))
                   (if ir (env-from-import! intf-env ir
                                            (caddr item) (cadddr item))))))
