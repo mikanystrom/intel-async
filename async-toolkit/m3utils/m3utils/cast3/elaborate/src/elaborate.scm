@@ -593,13 +593,13 @@
     ;; emit one process per instantiation with the actual parameter
     ;; values bound in the environment.
     (let ((local-mod-names
-           (map (lambda (d) (symbol->string (sexp-name (cadr d))))
+           (map (lambda (d) (sexp-name (cadr d)))
                 (filter (lambda (d)
                           (and (pair? d) (eq? (sexp-tag d) 'module)))
                         decls))))
       (for-each
        (lambda (mod-name)
-         (if (not (member mod-name local-mod-names))
+         (if (not (member (string->symbol mod-name) local-mod-names))
              (let ((mod-decl (*elab-module-cache* 'retrieve mod-name)))
                (if (and (not (eq? mod-decl (quote *hash-table-search-failed*)))
                         (pair? mod-decl)
@@ -677,8 +677,8 @@
                                                       #f)
                                                   (let ((si (find-clause 'source-intf (cdddr item))))
                                                     (if si (cadr si) #f)))))
-                                         ;; Ensure we have a string, not an AST node
-                                         (if raw (symbol->string (sexp-name raw)) #f)))
+                                         ;; Normalize to symbol for downstream use
+                                         (if raw (sexp-name raw) #f)))
                                       (inst-proc
                                        (if intf-name
                                            (instantiate-subcell-process

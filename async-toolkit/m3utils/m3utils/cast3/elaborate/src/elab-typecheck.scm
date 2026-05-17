@@ -27,9 +27,10 @@
 (define (instantiate-subcell-process inst-name intf-name actuals
                                      global-env decls)
   ;; Find the module declaration in decls or the cross-file module cache
-  (let ((mod-decl (or (find-module-decl-in intf-name decls)
-                      (let ((cached-mod (*elab-module-cache* 'retrieve intf-name)))
-                        (if (not (eq? cached-mod (quote *hash-table-search-failed*))) cached-mod #f)))))
+  (let* ((intf-key (if (symbol? intf-name) (symbol->string intf-name) intf-name))
+         (mod-decl (or (find-module-decl-in intf-name decls)
+                       (let ((cached-mod (*elab-module-cache* 'retrieve intf-key)))
+                         (if (not (eq? cached-mod (quote *hash-table-search-failed*))) cached-mod #f)))))
     (if (not mod-decl) #f
         (let* ((is-generic (eq? (car mod-decl) 'generic-module))
                ;; For generic modules, get the formal params
