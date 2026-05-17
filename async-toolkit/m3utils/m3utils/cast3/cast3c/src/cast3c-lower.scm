@@ -202,11 +202,9 @@
 (define (lower-enum-lookup enum-name value-name)
   (let ((info (lower-enum-info enum-name)))
     (if info
-        ;; enum-info keys may be strings (from symtab/serialize-env) or
-        ;; symbols (from flat registry). Try both forms.
-        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
-               (vsym (if (string? value-name) (string->symbol value-name) value-name))
-               (pair (or (assoc vstr info) (assoc vsym info))))
+        ;; enum-info keys are symbols (normalized in serialize-env.scm).
+        (let* ((vsym (if (string? value-name) (string->symbol value-name) value-name))
+               (pair (assoc vsym info)))
           (if pair (cdr pair) #f))
         #f)))
 

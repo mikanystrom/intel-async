@@ -363,8 +363,7 @@
          (info (symtab-enum-info sym 0)))
     (if info
         (let* ((vsym (ensure-symbol value-name))
-               (vstr (symbol->string vsym))
-               (pair (or (assoc vsym info) (assoc vstr info))))
+               (pair (assoc vsym info)))
           (if pair (cdr pair) #f))
         #f)))
 
@@ -373,7 +372,6 @@
 (define (symtab-lookup-enum-constant value-name)
   (if (not *symtab-frames*) #f
       (let ((vsym (ensure-symbol value-name))
-            (vstr (symbol->string (ensure-symbol value-name)))
             (n (vector-length *symtab-frames*)))
         (let floop ((i 0))
           (if (>= i n) #f
@@ -386,7 +384,7 @@
                                           (symtab-binding-slot b 'enum-info))))
                             (if ei
                                 (let* ((info (cadr ei))
-                                       (pair (or (assoc vstr info) (assoc vsym info))))
+                                       (pair (assoc vsym info)))
                                   (if pair
                                       (cons (car b) (cdr pair))
                                       (bloop (cdr bs))))

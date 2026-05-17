@@ -69,13 +69,15 @@
 ;; Build enum-info for a represents-type with explicit encoding.
 ;; (represents-type (enum-type V1 V2 ...) (encoding-explicit (Q.V1 N1) ...))
 ;; Returns ((V1 . N1) (V2 . N2) ...) stripping the qualified prefix.
+;; Keys are symbols (matching enum-ordinal-alist convention).
 (define (represents-explicit-alist enum-vals enc-pairs)
   (map (lambda (ep)
          (let* ((qname (car ep))
-                (bare (let ((member (encoding-pair-member-name qname)))
-                        (if (symbol? member) (symbol->string member)
-                            (if (string? member) member
-                                (symbol->string qname))))))
+                (member (encoding-pair-member-name qname))
+                (bare (cond ((symbol? member) member)
+                            ((string? member) (string->symbol member))
+                            (else (if (symbol? qname) qname
+                                      (string->symbol qname))))))
            (cons bare (cadr ep))))
        enc-pairs))
 
