@@ -125,13 +125,18 @@
 
 ;; --- Hash-table implementation ---
 
-;; Symbol hash table: keys are symbols, hashed via their string form.
-;; All env lookups use symbol keys; symbol->string is confined to
-;; hashing and display output only.
+;; Symbol hash table: keys are symbols, hashed natively via Atom.Hash.
 (define (make-symbol-hash-table size)
-  (make-hash-table size
-    (lambda (sym) (accumulate + 0 (map char->integer
-                    (string->list (keep->string sym)))))))
+  (make-hash-table size Atom.Hash))
+
+;; Mixed-key hash table: keys may be symbols, strings, or cons pairs.
+(define (mixed-key-hash k)
+  (cond ((symbol? k) (Atom.Hash k))
+        ((string? k) (Atom.Hash (string->symbol k)))
+        ((pair? k) (+ (mixed-key-hash (car k)) (mixed-key-hash (cdr k))))
+        (else 0)))
+(define (make-mixed-hash-table size)
+  (make-hash-table size mixed-key-hash))
 
 (define (ht-env-empty) (list (make-symbol-hash-table 64)))
 
@@ -4503,7 +4508,7 @@
 ;; their func-def nodes in *proc-table* under both short and qualified names.
 
 (define *interp-loaded-modules* '())  ;; cycle/duplicate detection
-(define *interp-constants-ht* (make-symbol-hash-table 256))
+(define *interp-constants-ht* (make-mixed-hash-table 256))
 (define *interp-constants* '())       ;; legacy alist (kept for iteration)
 
 ;; O(1) constant lookup — returns *env-not-found* sentinel if not found
@@ -4519,10 +4524,9 @@
   (*interp-constants-ht* 'update-entry! name val)
   (set! *interp-constants* (cons (cons name val) *interp-constants*)))
 
-;; Structured qualified constant API — avoids symbol->string surgery.
-;; Internally builds a dotted symbol for the symbol hash table.
+;; Structured qualified constant API — uses cons pair as key.
 (define (make-qualified-key type-sym member-sym)
-  (string->symbol (string-append (keep->string type-sym) "." (keep->string member-sym))))
+  (cons type-sym member-sym))
 
 (define (interp-qualified-set! type-sym member-sym val)
   (interp-constant-set! (make-qualified-key type-sym member-sym) val))
