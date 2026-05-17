@@ -115,9 +115,11 @@
   (set! design
     (sexp-transform design
       (lambda (s)
-        (and (pair? s) (eq? (car s) 'call)
-             (pair? (cdr s)) (string? (cadr s))
-             (string=? (cadr s) "readHexInts")))
+        (and (pair? s) (eq? (car s) 'apply)
+             (pair? (cdr s))
+             (let ((callee (cadr s)))
+               (and (pair? callee) (memq (car callee) '(id ident))
+                    (eq? (cadr callee) 'readHexInts)))))
       (lambda (s) '(int-lit 0))))
   design)
 

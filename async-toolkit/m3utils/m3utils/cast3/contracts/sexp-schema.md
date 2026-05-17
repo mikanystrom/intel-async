@@ -396,8 +396,8 @@ where each `block` is one of:
 (unpack expr)                        ;; packed bits → record
 
 ;; Function call
-(call "funcname" expr ...)
-(call-qualified "Intf" "funcname" expr ...)
+(apply (id name) expr ...)              ;; unqualified call
+(call-qualified "Intf" "funcname" expr ...)  ;; qualified call (legacy, converted by elaboration)
 
 ;; Type operations
 (bitsize type-expr)

@@ -1391,8 +1391,8 @@
               ;; Check body
               (type-check-chp! body block-env mod-name)))
 
-           ;; call/apply: type-check parameter modes at call site
-           ((call apply)
+           ;; apply: type-check parameter modes at call site
+           ((apply)
             (tc-call-site! stmt type-env mod-name)
             ;; Check return-value consumption: a function procedure
             ;; (one with a return type) must have its return value
@@ -1483,8 +1483,8 @@
         ((simple-if)
          (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                    (cddr stmt)))
-        ;; call/apply: if calling a task from a procedure, reject
-        ((call apply)
+        ;; apply: if calling a task from a procedure, reject
+        ((apply)
          (let* ((raw-name (cadr stmt))
                 (called-name (cond
                               ((symbol? raw-name) raw-name)
@@ -3260,7 +3260,7 @@
 
 ;; Check for non-pure const: if const calls an impure function
 (define (check-const-purity! name val-expr env)
-  (if (and (pair? val-expr) (memq (car val-expr) '(call apply)))
+  (if (and (pair? val-expr) (memq (car val-expr) '(apply)))
       (let* ((raw-name (cadr val-expr))
              (func-name (cond
                          ((string? raw-name) (string->symbol raw-name))

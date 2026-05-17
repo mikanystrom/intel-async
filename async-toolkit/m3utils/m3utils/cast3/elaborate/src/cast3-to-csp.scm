@@ -77,9 +77,8 @@
 ;; Note: int-lit and hex-lit are now bare numbers.
 (define (lit-value e) (cadr e))
 
-;; --- call: (call NAME ARGS...) ---
-(define (call-name e) (cadr e))
-(define (call-args e) (cddr e))
+;; --- apply: (apply CALLEE ARGS...) ---
+;; callee is (id name) or a string
 
 ;; --- call-qualified: (call-qualified INTF FUNC ARGS...) ---
 (define (call-qualified-intf e) (cadr e))
@@ -395,11 +394,6 @@
                 ,(convert-expr-to-csp (bit-range-hi expr))))
 
         ;; --- Function calls ---
-        ((call)
-         ;; (call "funcname" arg ...) → (apply (id funcname) arg ...)
-         `(apply (id ,(string->symbol (call-name expr)))
-                 ,@(map convert-expr-to-csp (call-args expr))))
-
         ((call-qualified)
          ;; (call-qualified "Intf" "func" arg ...)
          ;;   → (apply (id Intf.func) arg ...)

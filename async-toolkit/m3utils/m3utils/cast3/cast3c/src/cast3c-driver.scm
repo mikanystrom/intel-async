@@ -1155,8 +1155,10 @@
     (define (walk node)
       (cond
         ((not (pair? node)) #f)
-        ((memq (car node) '(call proc-call))
-         (let ((target (cadr node)))
+        ((memq (car node) '(apply proc-call))
+         (let* ((raw (cadr node))
+                (target (if (and (pair? raw) (memq (car raw) '(id ident)))
+                            (cadr raw) raw)))
            (set! procs (cons target procs))))
         (else (for-each walk (cdr node)))))
     (walk body)
@@ -1192,8 +1194,10 @@
 (define (cast3c-rewrite-proc-calls tree)
   (cond
     ((not (pair? tree)) tree)
-    ((memq (car tree) '(call proc-call))
-     (let* ((target (cadr tree))
+    ((memq (car tree) '(apply proc-call))
+     (let* ((raw (cadr tree))
+            (target (if (and (pair? raw) (memq (car raw) '(id ident)))
+                        (cadr raw) raw))
             (caps (assoc target *procedure-captures*)))
        (if (and caps (not (null? (cdr caps))))
            ;; Append captured variable references as extra actuals.

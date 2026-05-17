@@ -425,49 +425,9 @@
                  (if (number? const-val) const-val (lower const-val))
                  (list 'member-access (lower base-raw) field-sym))))))
 
-    ;; --- call builtins: b2i, i2b, ord, val, succ, pred ---
-    ((eq? (car expr) 'call)
-     (let* ((callee (cadr expr))
-            (name (cond ((string? callee) callee)
-                        ((symbol? callee) (symbol->string callee))
-                        ((and (pair? callee) (eq? (car callee) 'id))
-                         (let ((n (cadr callee)))
-                           (symbol->string n)))
-                        (else #f))))
-       (cond
-         ((and name (string=? name "b2i"))
-          (list 'call-intrinsic 'b2i (lower (caddr expr))))
-         ((and name (string=? name "i2b"))
-          (list 'call-intrinsic 'i2b (lower (caddr expr))))
-         ((and name (string=? name "ord"))
-          (list 'call-intrinsic 'ord (lower (caddr expr))))
-         ((and name (string=? name "val"))
-          (if (pair? (cdddr expr))
-              (list 'call-intrinsic 'val (lower (caddr expr)) (cadddr expr))
-              (list 'call-intrinsic 'val (lower (caddr expr)))))
-         ((and name (string=? name "succ"))
-          (list 'call-intrinsic 'succ (lower (caddr expr))))
-         ((and name (string=? name "pred"))
-          (list 'call-intrinsic 'pred (lower (caddr expr))))
-         ;; Not a lowering builtin — check proc-tbl for proc-call vs apply
-         (else
-          (let* ((sym-name (if name (string->symbol name) #f))
-                 (is-proc (and sym-name *the-proc-tbl*
-                               (not (eq? (*the-proc-tbl* 'retrieve sym-name)
-                                         '*hash-table-search-failed*))))
-                 (tag (if is-proc 'proc-call 'apply))
-                 (callee-node (if is-proc
-                                  sym-name
-                                  (cond ((string? callee) (list 'id (string->symbol callee)))
-                                        ((symbol? callee) (list 'id callee))
-                                        ((and (pair? callee) (eq? (car callee) 'id)) callee)
-                                        (else (lower callee))))))
-            (cons tag (cons callee-node (map lower (cddr expr)))))))))
-
-    ;; --- apply: check proc-tbl for calls ---
+    ;; --- apply: proc-tbl lookup and qualified calls ---
     ;; Handles (apply (id name) args) and (apply (member-access (id I) N) args).
-    ;; The parser emits member-access for qualified calls (Intf.proc);
-    ;; we extract the bare function name and look it up in proc-tbl.
+    ;; Builtins (b2i, i2b, ord, val, succ, pred) pass through to cspc as-is.
     ((eq? (car expr) 'apply)
      (let* ((callee (cadr expr))
             (name (cond

@@ -120,10 +120,14 @@
     ((and (pair? sexp) (eq? (car sexp) 'probe))
      (string-append "(Expr.probe " (emit-expr-parens (cadr sexp)) ")"))
 
-    ;; Function call
-    ((and (pair? sexp) (eq? (car sexp) 'call))
-     (string-append "(Expr.call " (lean-string (cadr sexp))
-                    " " (emit-lean-list (cddr sexp) emit-expr-parens) ")"))
+    ;; Function call: (apply (id name) args...)
+    ((and (pair? sexp) (eq? (car sexp) 'apply))
+     (let ((callee (cadr sexp)))
+       (string-append "(Expr.call "
+                      (lean-string (if (and (pair? callee) (memq (car callee) '(id ident)))
+                                       (symbol->string (cadr callee))
+                                       callee))
+                      " " (emit-lean-list (cddr sexp) emit-expr-parens) ")")))
 
     ((and (pair? sexp) (eq? (car sexp) 'call-qualified))
      (string-append "(Expr.callQualified " (lean-string (cadr sexp))
@@ -1436,10 +1440,13 @@
                     " " (lean-exec-expr (caddr sexp) vars)
                     " " (lean-exec-expr (cadddr sexp) vars) ")"))
 
-    ;; Procedure call
-    ((eq? (car sexp) 'call)
-     (let ((name (cadr sexp))
-           (args (cddr sexp)))
+    ;; Procedure call: (apply (id name) args...)
+    ((eq? (car sexp) 'apply)
+     (let* ((callee (cadr sexp))
+            (name (if (and (pair? callee) (memq (car callee) '(id ident)))
+                      (symbol->string (cadr callee))
+                      callee))
+            (args (cddr sexp)))
        (string-append "(" (lean-ident name) " "
                       (string-join-sep (map (lambda (a) (lean-exec-expr a vars)) args) " ")
                       ")")))

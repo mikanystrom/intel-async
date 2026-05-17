@@ -25,7 +25,7 @@
         (cond
           ((eq? tag 'id) (set! *prof-env-lookup-count* (+ *prof-env-lookup-count* 1)))
           ((eq? tag 'array-access) (set! *prof-array-access-count* (+ *prof-array-access-count* 1)))
-          ((eq? tag 'call) (set! *prof-proc-call-count* (+ *prof-proc-call-count* 1))))))
+          ((eq? tag 'apply) (set! *prof-proc-call-count* (+ *prof-proc-call-count* 1))))))
   (*profiled-eval-expr* expr env channels))
 
 (define (interp-stmt stmt env channels trace)

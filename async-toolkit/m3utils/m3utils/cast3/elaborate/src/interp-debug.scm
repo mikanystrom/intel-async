@@ -37,9 +37,15 @@
 (define (bit-range-base e) (cadr e))
 (define (bit-range-hi e) (caddr e))
 (define (bit-range-lo e) (cadddr e))
-;; --- call: (call NAME ARGS...) ---
-(define (call-name e) (cadr e))
-(define (call-args e) (cddr e))
+;; --- apply: (apply CALLEE ARGS...) ---
+;; callee is (id name) or a string
+(define (apply-callee-name e)
+  (let ((c (cadr e)))
+    (cond ((and (pair? c) (memq (car c) '(id ident))) (symbol->string (cadr c)))
+          ((string? c) c)
+          ((symbol? c) (symbol->string c))
+          (else "?"))))
+(define (apply-args e) (cddr e))
 ;; --- call-qualified: (call-qualified INTF FUNC ARGS...) ---
 (define (call-qualified-intf e) (cadr e))
 (define (call-qualified-func e) (caddr e))
@@ -147,9 +153,9 @@
                         (pp-expr (bit-range-hi e)) ":" (pp-expr (bit-range-lo e)) "}"))
         ((probe)  (string-append "#" (pp-expr (unop-arg e))))
         ((number) (string-append "number(" (pp-expr (unop-arg e)) ")"))
-        ((call)
-         (let ((name (call-name e))
-               (args (call-args e)))
+        ((apply)
+         (let ((name (apply-callee-name e))
+               (args (apply-args e)))
            (string-append name "("
                           (pp-expr-list args) ")")))
         ((call-qualified)
@@ -214,11 +220,19 @@
           ((ghost-assign)
            (string-append "ghost " (pp-lhs (assign-lhs stmt))
                           " := " (pp-expr (assign-rhs stmt))))
+<<<<<<< HEAD
           ((call)
            (string-append (call-name stmt) "("
                           (pp-expr-list (call-args stmt)) ")"))
           ((sequence) "seq { ... }")
           ((parallel) "par { ... }")
+=======
+          ((apply)
+           (string-append (apply-callee-name stmt) "("
+                          (pp-expr-list (apply-args stmt)) ")"))
+          ((seq) "seq { ... }")
+          ((par) "par { ... }")
+>>>>>>> bdd55be90 (cast3: unify call/apply — single node type (#136))
           ((loop) "loop { ... }")
           ((sel det-sel ndet-sel) "selection [ ... ]")
           ((simple-if) "if [ ... ]")
@@ -257,7 +271,7 @@
     ((all) #t)
     ((calls)
      (and (pair? stmt)
-          (memq (car stmt) '(call call-qualified chp-proc-def chp-task-def))))
+          (memq (car stmt) '(apply call-qualified chp-proc-def chp-task-def))))
     ((assigns)
      (and (pair? stmt)
           (memq (car stmt) '(assign var-decl-init ghost-assign))))
@@ -440,8 +454,8 @@
 (define (debug-break-on-call procname)
   (debug-break
    (lambda (stmt env)
-     (and (pair? stmt) (eq? (car stmt) 'call)
-          (equal? (call-name stmt) procname)))
+     (and (pair? stmt) (eq? (car stmt) 'apply)
+          (equal? (apply-callee-name stmt) procname)))
    (string-append "call " procname)))
 
 (define (debug-break-on-send chan)
@@ -554,8 +568,8 @@
         (set! *debug-step-counter* (+ *debug-step-counter* 1))
 
         ;; Track call entry/exit
-        (if (and (pair? stmt) (eq? (car stmt) 'call))
-            (debug-push-call (call-name stmt)))
+        (if (and (pair? stmt) (eq? (car stmt) 'apply))
+            (debug-push-call (apply-callee-name stmt)))
 
         ;; Trace output (before execution)
         (debug-trace-stmt stmt env)
@@ -648,7 +662,7 @@
                 (debug-check-watches (result-env result))))
 
           ;; Track call exit
-          (if (and (pair? stmt) (eq? (car stmt) 'call)
+          (if (and (pair? stmt) (eq? (car stmt) 'apply)
                    (pair? result) (eq? (car result) 'done))
               (debug-pop-call))
 
@@ -787,9 +801,9 @@
   (if (and *debug-enabled* *debug-trace-on*
            (or (eq? *debug-trace-mode* 'all)
                (eq? *debug-trace-mode* 'calls)))
-      (if (and (pair? stmt) (eq? (car stmt) 'call))
-          (let* ((proc-name (call-name stmt))
-                 (raw-args (call-args stmt))
+      (if (and (pair? stmt) (eq? (car stmt) 'apply))
+          (let* ((proc-name (apply-callee-name stmt))
+                 (raw-args (apply-args stmt))
                  (step-s (let ((s (number->string *debug-step-counter*)))
                            (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s))))))
                  (arg-strs (map (lambda (a)
@@ -810,11 +824,11 @@
   (if (and *debug-enabled* *debug-trace-on*
            (or (eq? *debug-trace-mode* 'all)
                (eq? *debug-trace-mode* 'calls)))
-      (if (and (pair? stmt) (eq? (car stmt) 'call)
+      (if (and (pair? stmt) (eq? (car stmt) 'apply)
                (pair? result) (eq? (car result) 'done))
           (let ((step-s (let ((s (number->string *debug-step-counter*)))
                           (let pad ((s s)) (if (>= (string-length s) 4) s (pad (string-append "0" s)))))))
-            (display (string-append "[" step-s ":return] " (call-name stmt) " => done"))
+            (display (string-append "[" step-s ":return] " (apply-callee-name stmt) " => done"))
             (newline)))))
 
 ;; ====================================================================
@@ -935,9 +949,9 @@
         (set! *debug-step-counter* (+ *debug-step-counter* 1))
 
         ;; Track call entry
-        (if (and (pair? stmt) (eq? (car stmt) 'call))
+        (if (and (pair? stmt) (eq? (car stmt) 'apply))
             (begin
-              (debug-push-call (call-name stmt))
+              (debug-push-call (apply-callee-name stmt))
               (debug-trace-call-entry stmt env channels)))
 
         ;; Channel watch
@@ -1031,7 +1045,7 @@
                 (debug-check-watches (result-env result))))
 
           ;; Track call exit + return trace
-          (if (and (pair? stmt) (eq? (car stmt) 'call))
+          (if (and (pair? stmt) (eq? (car stmt) 'apply))
               (begin
                 (debug-trace-call-return stmt result)
                 (if (and (pair? result) (eq? (car result) 'done))
@@ -1060,7 +1074,7 @@
     ((all all-deep) #t)
     ((calls)
      (and (pair? stmt)
-          (memq (car stmt) '(call call-qualified chp-proc-def chp-task-def))))
+          (memq (car stmt) '(apply call-qualified chp-proc-def chp-task-def))))
     ((assigns)
      (and (pair? stmt)
           (memq (car stmt) '(assign var-decl-init ghost-assign))))
