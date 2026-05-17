@@ -57,6 +57,15 @@
 (define (frame-parent-id f) (caddr f))
 (define (frame-bindings f)  (cdddr f))
 
+;; --- Key normalization ---
+
+;; Frame bindings use symbol keys (from serialize-env.scm).
+;; Normalize any name to a symbol for lookup.
+(define (ensure-symbol name)
+  (cond ((symbol? name) name)
+        ((string? name) (string->symbol name))
+        (else name)))
+
 ;; --- Lookup ---
 
 ;; Walk parent chain looking for a binding with the given name.
@@ -67,16 +76,7 @@
   (if (or (not scope-id) (not *symtab-frames*)) #f
       (let ((frame (vector-ref *symtab-frames* scope-id)))
         (if (not frame) #f
-            ;; Binding names may be strings or symbols; normalize to try both.
-            (let* ((str-name (cond ((string? name) name)
-                                   ((symbol? name) (symbol->string name))
-                                   (else #f)))
-                   (sym-name (cond ((symbol? name) name)
-                                   ((string? name) (string->symbol name))
-                                   (else #f)))
-                   (found (or (assoc name (frame-bindings frame))
-                              (if str-name (assoc str-name (frame-bindings frame)) #f)
-                              (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
+            (let ((found (assoc (ensure-symbol name) (frame-bindings frame))))
               (if found found
                   (if (frame-parent-id frame)
                       (symtab-lookup name (frame-parent-id frame))
@@ -94,15 +94,7 @@
   (if (or (not scope-id) (not *symtab-frames*)) #f
       (let ((frame (vector-ref *symtab-frames* scope-id)))
         (if (not frame) #f
-            (let* ((str-name (cond ((string? name) name)
-                                    ((symbol? name) (symbol->string name))
-                                    (else #f)))
-                   (sym-name (cond ((symbol? name) name)
-                                    ((string? name) (string->symbol name))
-                                    (else #f)))
-                   (found (or (assoc name (frame-bindings frame))
-                              (if str-name (assoc str-name (frame-bindings frame)) #f)
-                              (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
+            (let ((found (assoc (ensure-symbol name) (frame-bindings frame))))
               (if found found
                   (if (frame-parent-id frame)
                       (symtab-lookup-strict name (frame-parent-id frame))
@@ -117,20 +109,13 @@
 ;; Used when the parent-chain walk fails (cross-module inlining).
 (define (symtab-lookup-all-frames name)
   (if (not *symtab-frames*) #f
-      (let* ((str-name (cond ((string? name) name)
-                              ((symbol? name) (symbol->string name))
-                              (else #f)))
-             (sym-name (cond ((symbol? name) name)
-                              ((string? name) (string->symbol name))
-                              (else #f)))
-             (n (vector-length *symtab-frames*)))
+      (let ((key (ensure-symbol name))
+            (n (vector-length *symtab-frames*)))
         (let loop ((i 0))
           (if (>= i n) #f
               (let ((frame (vector-ref *symtab-frames* i)))
                 (if (not frame) (loop (+ i 1))
-                    (let ((found (or (assoc name (frame-bindings frame))
-                                     (if str-name (assoc str-name (frame-bindings frame)) #f)
-                                     (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
+                    (let ((found (assoc key (frame-bindings frame))))
                       (if found found (loop (+ i 1)))))))))))
 
 ;; Qualified lookup: name.member across an import boundary.
@@ -145,8 +130,12 @@
 
 ;; Get frame-id for a named module/process/procedure.
 (define (symtab-scope-for name)
-  (let ((e (assoc name *symtab-scope-map*)))
-    (if e (cdr e) #f)))
+  (let* ((key (ensure-symbol name))
+         (e (assoc key *symtab-scope-map*)))
+    (if e (cdr e)
+        ;; Scope-map may have string keys from serialization — try string.
+        (let ((e2 (assoc (symbol->string key) *symtab-scope-map*)))
+          (if e2 (cdr e2) #f)))))
 
 ;; --- Typed accessors ---
 ;;
@@ -260,21 +249,14 @@
 ;; the mangled name, or the raw name if no mangling needed.
 (define (symtab-record-mangled-name name scope-id)
   (if (not *symtab-frames*) #f
-      (let* ((str-name (cond ((string? name) name)
-                              ((symbol? name) (symbol->string name))
-                              (else #f)))
-             (sym-name (cond ((symbol? name) name)
-                              ((string? name) (string->symbol name))
-                              (else #f)))
+      (let* ((key (ensure-symbol name))
              (n (vector-length *symtab-frames*)))
         ;; Find which frame has this record binding
         (let search ((sid scope-id))
           (if (not sid) #f
               (let ((frame (vector-ref *symtab-frames* sid)))
                 (if (not frame) #f
-                    (let ((found (or (assoc name (frame-bindings frame))
-                                     (if str-name (assoc str-name (frame-bindings frame)) #f)
-                                     (if sym-name (assoc sym-name (frame-bindings frame)) #f))))
+                    (let ((found (assoc key (frame-bindings frame))))
                       (if (and found (eq? (cadr found) 'type-def)
                                (symtab-binding-slot found 'record-fields))
                           ;; Found the record — check if it needs mangling
@@ -285,16 +267,14 @@
                                        (if (= i sid) (floop (+ i 1))
                                            (let ((f (vector-ref *symtab-frames* i)))
                                              (if (not f) (floop (+ i 1))
-                                                 (let ((b (or (assoc name (frame-bindings f))
-                                                              (if str-name (assoc str-name (frame-bindings f)) #f)
-                                                              (if sym-name (assoc sym-name (frame-bindings f)) #f))))
+                                                 (let ((b (assoc key (frame-bindings f))))
                                                    (if (and b (eq? (cadr b) 'type-def)
                                                             (symtab-binding-slot b 'record-fields))
                                                        #t
                                                        (floop (+ i 1)))))))))))
                             (if others
                                 (mangle-type-name name sid)
-                                (if (string? name) name (symbol->string name))))
+                                (symbol->string key)))
                           ;; Not found here — walk parent
                           (search (frame-parent-id frame)))))))))))
 
@@ -329,16 +309,14 @@
                   (let loop ((es raw-entries) (counts '()))
                     (if (null? es) counts
                         (let* ((raw (car (car es)))
-                               (key (if (symbol? raw) (symbol->string raw)
-                                        (if (string? raw) raw (stringify raw))))
+                               (key (ensure-symbol raw))
                                (entry (assoc key counts)))
                           (if entry
                               (begin (set-cdr! entry (+ (cdr entry) 1))
                                      (loop (cdr es) counts))
                               (loop (cdr es) (cons (cons key 1) counts)))))))
                  (needs-mangle? (lambda (raw)
-                   (let* ((key (if (symbol? raw) (symbol->string raw)
-                                   (if (string? raw) raw (stringify raw))))
+                   (let* ((key (ensure-symbol raw))
                           (entry (assoc key name-counts)))
                      (and entry (> (cdr entry) 1))))))
             ;; Second pass: build result with mangled names where needed.
@@ -350,10 +328,7 @@
                          (fields (caddr e))
                          (name (if (needs-mangle? raw-name)
                                    (mangle-type-name raw-name fid)
-                                   (let ((s (if (symbol? raw-name)
-                                                (symbol->string raw-name)
-                                                raw-name)))
-                                     s))))
+                                   (symbol->string (ensure-symbol raw-name)))))
                     ;; Deduplicate by final name
                     (if (assoc name acc)
                         (loop (cdr es) acc)
@@ -389,9 +364,9 @@
   (let* ((sym (if (string? type-name) (string->symbol type-name) type-name))
          (info (symtab-enum-info sym 0)))
     (if info
-        (let* ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
-               (vsym (if (string? value-name) (string->symbol value-name) value-name))
-               (pair (or (assoc vstr info) (assoc vsym info))))
+        (let* ((vsym (ensure-symbol value-name))
+               (vstr (symbol->string vsym))
+               (pair (or (assoc vsym info) (assoc vstr info))))
           (if pair (cdr pair) #f))
         #f)))
 
@@ -399,8 +374,8 @@
 ;; Returns (enum-name . integer-value) or #f.
 (define (symtab-lookup-enum-constant value-name)
   (if (not *symtab-frames*) #f
-      (let ((vstr (if (symbol? value-name) (symbol->string value-name) value-name))
-            (vsym (if (string? value-name) (string->symbol value-name) value-name))
+      (let ((vsym (ensure-symbol value-name))
+            (vstr (symbol->string (ensure-symbol value-name)))
             (n (vector-length *symtab-frames*)))
         (let floop ((i 0))
           (if (>= i n) #f
@@ -429,21 +404,14 @@
   (if (or (not *symtab-frames*) (not scope-id)) #f
       (let ((frame (vector-ref *symtab-frames* scope-id)))
         (if (not frame) #f
-            (let* ((str-name (cond ((string? name) name)
-                                    ((symbol? name) (symbol->string name))
-                                    (else #f)))
-                   (sym-name (cond ((symbol? name) name)
-                                    ((string? name) (string->symbol name))
-                                    (else #f)))
+            (let* ((sym-key (ensure-symbol name))
                    (bindings (frame-bindings frame))
-                   (found (or (assoc name bindings)
-                              (if str-name (assoc str-name bindings) #f)
-                              (if sym-name (assoc sym-name bindings) #f))))
+                   (found (assoc sym-key bindings)))
               (if found
                   ;; Replace binding in-place
                   (begin (set-cdr! found (list key value)) found)
                   ;; Add new binding to front of frame's binding list
-                  (let ((new-binding (list name key value)))
+                  (let ((new-binding (list sym-key key value)))
                     (set-cdr! (cddr frame)
                               (cons new-binding (cdddr frame)))
                     new-binding)))))))
@@ -472,6 +440,7 @@
                 (if (null? (cdr tail))
                     (set-cdr! tail (list (list tag value)))
                     (loop (cdr tail)))))))))
+
 ;; --- Type mutation ---
 
 ;; Set the cspc slot of a type-def binding.
