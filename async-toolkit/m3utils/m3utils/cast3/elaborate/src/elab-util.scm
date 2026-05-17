@@ -38,7 +38,7 @@
 ;; require-modules is safe to call multiple times (idempotent).
 (require-modules "hashtable")
 
-(define *elab-parsed-files* (make-string-hash-table 64))
+(define *elab-parsed-files* (make-hash-table 64 Atom.Hash))
 (define *elab-loading-files* '())      ;; cycle detection: list of names
 
 ;; Module cache: alist mapping module name -> module S-expression.
@@ -66,7 +66,7 @@
 ;; Scripts and the interpreter should use this instead of manually
 ;; setting caches to '() — the caches are hash tables, not alists.
 (define (elab-reset-caches!)
-  (set! *elab-parsed-files* (make-string-hash-table 64))
+  (set! *elab-parsed-files* (make-hash-table 64 Atom.Hash))
   (set! *elab-loading-files* '())
   (set! *elab-module-cache* (make-string-hash-table 64))
   (set! *elab-generic-instances* '())
@@ -197,17 +197,19 @@
 
 ;; Resolve an import: find the file, parse it, register declarations.
 ;; Returns #t if the import was resolved, #f otherwise.
+;; name: string (the import name used for filesystem search).
 (define (resolve-file-import! name global-env)
-  ;; Check if already loaded
-  (let ((cached-val (*elab-parsed-files* 'retrieve name)))
+  ;; Use symbol key for hash table lookups
+  (let* ((name-sym (string->symbol name))
+         (cached-val (*elab-parsed-files* 'retrieve name-sym)))
     (if (not (eq? cached-val '*hash-table-search-failed*))
         ;; File was already parsed and cached.  Re-register its
         ;; declarations in global-env if the name isn't bound there
         ;; yet (happens when a fresh global-env is created per
         ;; elaborate call but the file cache persists).
         (begin
-          (if (not (or (env-lookup global-env (string->symbol name))
-                       (env-lookup-import global-env name)))
+          (if (not (or (env-lookup global-env name-sym)
+                       (env-lookup-import global-env name-sym)))
               (register-file-decls! cached-val global-env name))
           #t)
         ;; Check for import cycle
@@ -238,8 +240,8 @@
                                           *elab-loading-files*))
                             #f)
                           (begin
-                            ;; Cache the parsed file
-                            (*elab-parsed-files* 'add-entry! name sexp)
+                            ;; Cache the parsed file under symbol key
+                            (*elab-parsed-files* 'add-entry! name-sym sexp)
                             ;; Register all declarations from the file.
                             ;; Keep name on the loading stack during
                             ;; registration so that cyclic imports from

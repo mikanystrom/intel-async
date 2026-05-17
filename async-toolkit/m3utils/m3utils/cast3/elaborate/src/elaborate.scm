@@ -321,7 +321,7 @@
                                        ;; name isn't in THIS global-env.
                                        ;; Only re-register the file whose name
                                        ;; matches (#122: no cross-file leakage).
-                                       (let ((cached (*elab-parsed-files* 'retrieve (symbol->string name))))
+                                       (let ((cached (*elab-parsed-files* 'retrieve name)))
                                          (if (not (eq? cached '*hash-table-search-failed*))
                                              (begin
                                                (register-file-decls! cached global-env (symbol->string name))
