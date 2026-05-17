@@ -16,10 +16,18 @@
 
 ;; Returns #t for checked types: nat[lo..hi], int[lo..hi], and
 ;; unbounded nat (must be non-negative at runtime).
+;; Also handles cspc-format (integer #f signed? width (lo hi)) with ranges.
+;; Any (integer ...) type with non-empty ranges is checked.  For bits[W]
+;; the range is (0 2^W-1) which spans the full width — the range check is
+;; redundant but harmless (never triggers since masking keeps values in range).
 (define (cast3c-checked-type? ty)
   (and (pair? ty)
        (or (eq? (car ty) 'nat-type)
            (eq? (car ty) 'int-type)
+           ;; cspc format with explicit ranges: (integer _ _ _ (lo hi))
+           (and (eq? (car ty) 'integer)
+                (>= (length ty) 5)
+                (pair? (car (cddddr ty))))
            ;; Unbounded nat: (integer #f #f () ()) — non-negative check
            (and (eq? (car ty) 'integer)
                 (>= (length ty) 5)
@@ -57,6 +65,17 @@
            (list lo hi)
            #f)))
 
+    ;; cspc format with explicit ranges: (integer _ _ _ (lo hi))
+    ((and (eq? (car ty) 'integer)
+          (>= (length ty) 5)
+          (pair? (car (cddddr ty))))
+     (let* ((ranges (car (cddddr ty)))
+            (lo (cast3c-unwrap-int-lit (car ranges)))
+            (hi (cast3c-unwrap-int-lit (cadr ranges))))
+       (if (and (number? lo) (number? hi))
+           (list lo hi)
+           #f)))
+
     ;; Unbounded nat: (integer #f #f () ()) — non-negative only
     ((and (eq? (car ty) 'integer)
           (>= (length ty) 5)
@@ -73,26 +92,34 @@
 (define (cast3c-unwrap-int-lit expr)
   (cond
     ((number? expr) expr)
-    ;; Handle negation: (neg N) -> -N
-    ((and (pair? expr) (eq? (car expr) 'neg)
-          (number? (cadr expr)))
+    ;; Handle negation: (neg N) or (- N) -> -N
+    ((and (pair? expr) (memq (car expr) '(neg -))
+          (pair? (cdr expr)) (number? (cadr expr))
+          (null? (cddr expr)))
      (- (cadr expr)))
     (else #f)))
 
 
 ;; ===================================================================
-;; 2. Variable type lookup (via symtab range-type annotation)
+;; 2. Variable type lookup (via side table)
 ;; ===================================================================
 
-;; Look up the CHP-3 range type of a variable via its symtab annotation.
-;; The lowering pass annotates checked-type variables with (range-type ty).
+;; Side table mapping variable names (symbols) to their checked types.
+;; Populated during the lowering pass, read during codegen.
+;; Reset per-process compilation.
+(define *cast3c-range-types* '())
+
+(define (cast3c-range-types-reset!)
+  (set! *cast3c-range-types* '()))
+
+(define (cast3c-range-types-register! name-sym ty)
+  (set! *cast3c-range-types* (cons (cons name-sym ty) *cast3c-range-types*)))
+
+;; Look up the CHP-3 range type of a variable from the side table.
 (define (cast3c-lookup-proc-var-type var-name)
   (let* ((sym (if (string? var-name) (string->symbol var-name) var-name))
-         (e (symtab-lookup sym 0)))
-    (if e
-        (let ((slot (symtab-binding-slot e 'range-type)))
-          (if slot (cadr slot) #f))
-        #f)))
+         (entry (assq sym *cast3c-range-types*)))
+    (if entry (cdr entry) #f)))
 
 
 ;; ===================================================================

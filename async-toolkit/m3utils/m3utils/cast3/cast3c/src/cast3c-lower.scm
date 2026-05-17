@@ -886,13 +886,21 @@
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
        ;; Register checked-type range for runtime range checks.
-       ;; Types with explicit ranges (0 255) are checked; empty () are unchecked.
-       (if (and (pair? ty) (eq? (car ty) 'integer)
-                (>= (length ty) 5)
-                (pair? (car (cddddr ty))))
-           (let ((ranges (car (cddddr ty))))
-             (if (and (number? (car ranges)) (number? (cadr ranges)))
-                 (symtab-annotate! name-sym 0 'range-type ty))))
+       ;; Handles both CHP-3 format (int-type lo hi) / (nat-type lo hi)
+       ;; and cspc format (integer #f #t W (lo hi)).
+       ;; Register checked-type range for runtime range checks.
+       (if (cast3c-checked-type? ty)
+           (let ((range (cast3c-type-range ty)))
+             (if (and range (number? (car range)) (cadr range) (number? (cadr range)))
+                 ;; Store in cspc format with bare numbers so compiled
+                 ;; codegen can check (number? (car ranges)).
+                 (let* ((lo (car range))
+                        (hi (cadr range))
+                        (signed? (or (eq? (car ty) 'int-type)
+                                     (and (eq? (car ty) 'integer) (caddr ty))))
+                        (width (or (lower-bitsize-of-type ty) 32)))
+                   (cast3c-range-types-register! name-sym
+                     (list 'integer #f signed? width (list lo hi)))))))
        (let ((cspc-ty (convert-type-to-csp ty)))
          (validate-cspc-type cspc-ty
            (string-append "var1 " (symbol->string name-sym)))
@@ -1204,6 +1212,7 @@
 (define (chp3-lower sexp . opt-process-name)
   (set! *chp3-set-typed-vars* '())
   (set! *alpha-rename-counter* 0)
+  (cast3c-range-types-reset!)
   ;; Set up symtab scope for this process.
   (let ((pname (if (null? opt-process-name) #f (car opt-process-name))))
     (let ((str-name (cond ((not pname) #f)
