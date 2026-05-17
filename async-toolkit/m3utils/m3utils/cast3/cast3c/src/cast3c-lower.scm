@@ -1001,7 +1001,7 @@
 ;; Generate a unique suffix for renamed variables.
 (define (alpha-rename-fresh-suffix)
   (set! *alpha-rename-counter* (+ *alpha-rename-counter* 1))
-  (string-append "_s" (number->string *alpha-rename-counter*)))
+  (string->symbol (string-append "_s" (number->string *alpha-rename-counter*))))
 
 ;; Rename all occurrences of old-sym to new-sym in a sexp tree.
 ;; Handles (id SYM) references and (var1 (decl1 (id SYM) ...))
@@ -1051,10 +1051,7 @@
                   (if shadows?
                       ;; Rename this variable
                       (let* ((sfx (alpha-rename-fresh-suffix))
-                             (new-sym (string->symbol
-                                       (string-append
-                                        (symbol->string old-sym)
-                                        sfx)))
+                             (new-sym (symbol-append old-sym sfx))
                              ;; Rename the declaration
                              (new-decl
                               (list 'var1
@@ -1082,12 +1079,10 @@
                        (shadows? (memq old-sym outer-names)))
                   (if shadows?
                       (let* ((sfx (alpha-rename-fresh-suffix))
-                             (new-sym (string->symbol
-                                       (string-append
-                                        (symbol->string old-sym) sfx)))
+                             (new-sym (symbol-append old-sym sfx))
                              (new-decl
                               (cons 'var-decl-init
-                                    (cons (symbol->string new-sym)
+                                    (cons new-sym
                                           (cddr item))))
                              (rest-renamed
                               (map (lambda (s)
