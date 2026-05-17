@@ -178,7 +178,7 @@
     (for-each
      (lambda (entry)
        (let* ((name (car entry))
-              (sym-name (if (string? name) (string->symbol name) name))
+              (sym-name name)
               (fields (cdr entry))
               (cspc-fields
                (map (lambda (f)

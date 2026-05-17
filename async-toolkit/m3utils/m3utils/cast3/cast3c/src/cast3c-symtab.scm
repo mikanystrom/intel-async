@@ -221,14 +221,14 @@
 ;; Module-level types keep their declared name.
 ;; Process/procedure-level types prefix with scope names.
 (define (mangle-type-name name frame-id)
-  (let* ((name-str (cond ((string? name) name)
-                         ((symbol? name) (symbol->string name))
-                         (else (stringify name))))
+  (let* ((name-sym (cond ((symbol? name) name)
+                         ((string? name) (string->symbol name))
+                         (else (string->symbol (stringify name)))))
          (frame (and *symtab-frames* (vector-ref *symtab-frames* frame-id)))
          (parent-id (and frame (frame-parent-id frame))))
     ;; If this is the root frame (no parent), it's module-level — no prefix.
     (if (not parent-id)
-        name-str
+        name-sym
         ;; Walk up collecting scope names for the prefix.
         (let collect ((fid frame-id) (parts '()))
           (let* ((f (vector-ref *symtab-frames* fid))
@@ -236,11 +236,12 @@
                  (scope-name (symtab-scope-name-for-frame fid)))
             (if (not pid)
                 ;; Reached root — build the mangled name.
-                (if (null? parts) name-str
-                    (string-append (apply string-append
-                      (map (lambda (p) (string-append p "_"))
-                           (reverse parts)))
-                      name-str))
+                (if (null? parts) name-sym
+                    (symbol-append
+                      (apply symbol-append
+                        (map (lambda (p) (symbol-append p '_))
+                             (reverse parts)))
+                      name-sym))
                 (collect pid
                          (if scope-name (cons scope-name parts) parts))))))))
 
@@ -328,7 +329,7 @@
                          (fields (caddr e))
                          (name (if (needs-mangle? raw-name)
                                    (mangle-type-name raw-name fid)
-                                   (symbol->string (ensure-symbol raw-name)))))
+                                   (ensure-symbol raw-name))))
                     ;; Deduplicate by final name
                     (if (assoc name acc)
                         (loop (cdr es) acc)
