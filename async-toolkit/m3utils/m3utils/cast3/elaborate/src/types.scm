@@ -117,7 +117,7 @@
 ;; Predicates
 ;; ===================================================================
 
-(define (bool-type? t)     (and (memq (type-tag t) '(bool-type boolean)) #t))
+(define (bool-type? t)     (eq? (type-tag t) 'bool-type))
 (define (string-type? t)   (eq? (type-tag t) 'string))
 
 ;; Integer type accessors

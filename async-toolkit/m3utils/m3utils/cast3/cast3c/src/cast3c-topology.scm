@@ -98,7 +98,7 @@
 (define (cspc-type-module-name ctype)
   (cond
     ((not (pair? ctype)) (error "cspc-type-module-name: not a type" ctype))
-    ((memq (car ctype) '(bool-type boolean))  "Bool")
+    ((eq? (car ctype) 'boolean)  "Bool")
     ((eq? (car ctype) 'structure)
      (let* ((sname (caddr ctype))
             (ns (if (symbol? sname) (symbol->string sname) sname)))
@@ -326,9 +326,9 @@
     (cond
       ((not (pair? ty)) ty)
 
-      ;; Boolean: (bool-type CONST?) or legacy (boolean CONST?) → (boolean)
-      ;; Output '(boolean) for cspc compatibility (cspc uses 'boolean internally)
-      ((memq (sexp-tag ty) '(bool-type boolean))
+      ;; Boolean: (boolean CONST?) → (boolean)
+      ;; Normalize by dropping the const flag for cspc.
+      ((eq? (sexp-tag ty) 'boolean)
        '(boolean))
 
       ;; Integer: (integer CONST? SIGNED? WIDTH RANGES)
@@ -432,8 +432,8 @@
 (define (cast3c-type-to-string ty)
   (cond
     ((not (pair? ty)) (stringify ty))
-    ;; Boolean: (bool-type ...) or legacy (boolean ...)
-    ((memq (sexp-tag ty) '(bool-type boolean)) "bool")
+    ;; Boolean: (bool-type ...)
+    ((eq? (sexp-tag ty) 'boolean) "bool")
     ;; Integer: (integer CONST? SIGNED? WIDTH RANGES)
     ((eq? (sexp-tag ty) 'integer)
      (let ((signed? (caddr ty))
@@ -1420,7 +1420,7 @@
 (define (cspc-type-to-imports ctype)
   (cond
     ((not (pair? ctype)) '())
-    ((memq (car ctype) '(bool-type boolean))
+    ((eq? (car ctype) 'boolean)
      (list (cons 'BoolChan 1)))
     ((eq? (car ctype) 'structure)
      (list (cons 'RecordChan (caddr ctype))))

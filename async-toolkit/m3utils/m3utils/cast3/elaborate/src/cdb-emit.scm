@@ -627,7 +627,7 @@
     (string-append "bits[" (number->string (get-type-param texpr)) "]"))
    ((eq? (sexp-tag texpr) 'int-type)
     (string-append "int[" (number->string (get-type-param texpr)) "]"))
-   ((eq? (sexp-tag texpr) 'bool-type) "bool")
+   ((eq? (sexp-tag texpr) 'boolean) "bool")
    ((eq? (sexp-tag texpr) 'nat-sugar-type)
     (string-append "nat[" (stringify (get-type-param texpr)) "]"))
    ((eq? (sexp-tag texpr) 'channel-type)

@@ -385,9 +385,8 @@
                                `(field ,(cadr f) ,(normalize-type (caddr f)))
                                f))
                          (cdr t))))
-   ;; Normalize bool-type / legacy boolean → unified (bool-type #f)
+   ;; Normalize bool-type → unified (bool-type #f)
    ((eq? (car t) 'bool-type) '(bool-type #f))
-   ((eq? (car t) 'boolean) '(bool-type #f))
    ((eq? (car t) 'string-type) '(string #f))
    (else t)))
 

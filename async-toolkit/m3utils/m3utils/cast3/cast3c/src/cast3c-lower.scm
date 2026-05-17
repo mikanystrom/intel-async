@@ -74,8 +74,8 @@
     ;; cspc format: (integer CONST? SIGNED? WIDTH INTERVAL)
     ((eq? (car ty) 'integer)
      (let ((w (cadddr ty))) (if (number? w) w #f)))
-    ;; bool (unified: bool-type; legacy: boolean)
-    ((memq (car ty) '(bool-type boolean)) 1)
+    ;; bool
+    ((eq? (car ty) 'boolean) 1)
     ;; cspc format: (string _)
     ((eq? (car ty) 'string) #f)
     ;; bits[N] / sbits[N]
@@ -325,7 +325,7 @@
     ((eq? (car ty) 'integer)
      (let ((signed (caddr ty)) (width (cadddr ty)))
        (if (and signed (number? width)) (- (expt 2 (- width 1))) 0)))
-    ((memq (car ty) '(bool-type boolean)) #f)
+    ((eq? (car ty) 'boolean) #f)
     ((memq (car ty) '(nat-sugar-type bits-type)) 0)
     ((eq? (car ty) 'sbits-type)
      (let ((w (lower-type-width-of ty)))
@@ -355,7 +355,7 @@
        (if (number? width)
            (if signed (- (expt 2 (- width 1)) 1) (- (expt 2 width) 1))
            0)))
-    ((memq (car ty) '(bool-type boolean)) #t)
+    ((eq? (car ty) 'boolean) #t)
     ((memq (car ty) '(nat-sugar-type bits-type))
      (let ((w (lower-type-width-of ty)))
        (if (number? w) (- (expt 2 w) 1) 0)))
@@ -1144,7 +1144,7 @@
           ;; CHP-3 types that should have been lowered
           ((memq tag '(enum-type set-type represents-type named-type
                        nat-type int-type bits-type sbits-type
-                       nat-sugar-type int-sugar-type bool-type
+                       nat-sugar-type int-sugar-type boolean
                        nil-type record-type channel-type process-type
                        shared-type port-type subrange-type option-type
                        map-type seq-type))

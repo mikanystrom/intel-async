@@ -69,11 +69,11 @@
 
 ;; Boolean
 (define (make-bool-type)
-  '(bool-type #f))
+  '(boolean #f))
 
 ;; Constant boolean
 (define (make-const-bool-type)
-  '(bool-type #t))
+  '(boolean #t))
 
 ;; Unbounded integer (infinite precision)
 (define (make-unbounded-nat-type)
@@ -166,8 +166,8 @@
            (make-int-range-type lo hi)
            (make-unbounded-int-type))))
 
-    ;; bool: (bool-type)
-    ((eq? (car ty) 'bool-type)
+    ;; bool: (boolean)
+    ((eq? (car ty) 'boolean)
      (make-bool-type))
 
     ;; Unbounded
