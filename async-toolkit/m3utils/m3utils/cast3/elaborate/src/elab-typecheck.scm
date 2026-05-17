@@ -755,7 +755,7 @@
         (let ((lhs-info (env-lookup type-env lhs-key)))
           (if (not lhs-info)
               (elab-error (string-append
-               "Semantic error: undeclared identifier '" lhs-name
+               "Semantic error: undeclared identifier '" (symbol->string lhs-name)
                "' in assignment in module " mod-name "."))
               (begin
                 ;; Ghost-to-real check
@@ -2029,17 +2029,17 @@
            (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
                (elab-error (string-append
-                "Semantic error: undeclared identifier '" name
+                "Semantic error: undeclared identifier '" (symbol->string name)
                 "' in expression in module " mod-name ".")))))
         ;; Legacy: (ident "name")
         ((ident)
          (let* ((raw (cadr expr))
                 (key (sexp-name raw))
-                (name raw))
+                (name (sexp-name raw)))
            (if (not (or (env-lookup type-env key)
                         (env-find-in-any-import type-env name)))
                (elab-error (string-append
-                "Semantic error: undeclared identifier '" name
+                "Semantic error: undeclared identifier '" (symbol->string name)
                 "' in expression in module " mod-name ".")))))
         ;; Binary operators: check both operands
         ;; New tags: + * / % ** << >> & | ^ == != < > <= >=
@@ -2731,8 +2731,7 @@
                                  (let chk ((pairs (cdr enc)) (seen '()))
                                    (if (pair? pairs)
                                        (let* ((p (car pairs))
-                                              (ename (encoding-pair-member-name (car p)))
-                                              (ename-str (symbol->string ename))
+                                              (ename (car p))
                                               (eval (cadr p))
                                               (dup (assoc eval seen)))
                                          (if dup
@@ -2740,18 +2739,18 @@
                                               "Semantic error: explicit encoding for type '"
                                               tname
                                               "' is not injective — values '"
-                                              (cdr dup) "' and '" ename-str
+                                              (cdr dup) "' and '" ename
                                               "' both map to "
                                               (number->string eval) ".")))
                                          (chk (cdr pairs)
-                                              (cons (cons eval ename-str) seen)))))
+                                              (cons (cons eval ename) seen)))))
                                  ;; Register values as constants
                                  (for-each
                                   (lambda (pair)
                                     (if (pair? pair)
-                                        (let ((ename (encoding-pair-member-name (car pair)))
+                                        (let ((ename (car pair))
                                               (eval  (cadr pair)))
-                                          (env-bind! intf-env ename
+                                          (env-bind! intf-env (sexp-name ename)
                                                      `(const-def ,ename ,eval))
                                           (set! bindings
                                                 (cons (cons ename `(const-def ,ename ,eval))
