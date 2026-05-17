@@ -132,10 +132,7 @@
 (define (symtab-scope-for name)
   (let* ((key (ensure-symbol name))
          (e (assoc key *symtab-scope-map*)))
-    (if e (cdr e)
-        ;; Scope-map may have string keys from serialization — try string.
-        (let ((e2 (assoc (symbol->string key) *symtab-scope-map*)))
-          (if e2 (cdr e2) #f)))))
+    (if e (cdr e) #f)))
 
 ;; --- Typed accessors ---
 ;;
