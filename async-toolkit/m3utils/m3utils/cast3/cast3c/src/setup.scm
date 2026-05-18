@@ -180,6 +180,10 @@
 (define *build-dir* "build/src/")
 (define (build-dir) *build-dir*)
 
+;; Node-type modules (accessor abstractions for S-expression nodes).
+;; No deps on cspc or elaborator — load before both.
+(load (string-append *m3utils* "/cast3/elaborate/src/node-id.scm"))
+
 ;; Elaborator modules are loaded on demand by cast3c-compile-one!
 ;; (not at startup — they conflict with some cspc definitions).
 (define *elaborator-loaded* #f)

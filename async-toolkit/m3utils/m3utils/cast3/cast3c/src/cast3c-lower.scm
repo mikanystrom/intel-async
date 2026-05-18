@@ -158,8 +158,8 @@
   (let ((name-sym (if (string? name) (string->symbol name) name)))
     (cond
      ((not (pair? sexp)) sexp)
-     ((and (eq? (car sexp) 'id) (pair? (cdr sexp))
-           (eq? (sexp-name (cadr sexp)) name-sym))
+     ((and (id? sexp) (pair? (cdr sexp))
+           (eq? (sexp-name (id-name sexp)) name-sym))
       value)
      (else (map (lambda (c) (lower-subst-ident c name-sym value)) sexp)))))
 
@@ -287,15 +287,15 @@
 
 (define (chp3-is-set-expr? expr)
   ;; Returns #t if expr is a set-typed variable reference.
-  (and (pair? expr) (eq? (car expr) 'id)
-       (memq (cadr expr) *chp3-set-typed-vars*)))
+  (and (id? expr)
+       (memq (id-name expr) *chp3-set-typed-vars*)))
 
 ;; Look up a variable's represents-type in the local repr-env.
 ;; repr-env is an alist of (var-name . enum-type-name) built from
 ;; var1 declarations encountered in the current scope.
 (define (lower-lookup-repr-type var-expr repr-env)
-  (if (and (pair? var-expr) (eq? (car var-expr) 'id))
-      (let* ((sym (cadr var-expr))
+  (if (id? var-expr)
+      (let* ((sym (id-name var-expr))
              (name (if (string? sym) (string->symbol sym) sym)))
         (let ((e (assoc name repr-env)))
           (if e (cdr e) #f)))
@@ -409,9 +409,8 @@
      (let* ((base-raw (cadr expr))
             (field-sym (caddr expr))
             (field-key (if (string? field-sym) (string->symbol field-sym) field-sym))
-            (base-name (if (and (pair? base-raw) (eq? (car base-raw) 'id))
-                           (let ((n (cadr base-raw)))
-                             n)
+            (base-name (if (id? base-raw)
+                           (id-name base-raw)
                            #f))
             (enum-val (if base-name (lower-enum-lookup base-name field-key) #f)))
        (if enum-val enum-val
@@ -429,8 +428,8 @@
     ((eq? (car expr) 'apply)
      (let* ((callee (cadr expr))
             (name (cond
-                    ((and (pair? callee) (eq? (car callee) 'id))
-                     (cadr callee))
+                    ((id? callee)
+                     (id-name callee))
                     ((and (pair? callee) (eq? (car callee) 'member-access))
                      (let ((field (caddr callee)))
                        (cond ((string? field) (string->symbol field))
@@ -575,9 +574,8 @@
      (let* ((test-expr (lower (cadr expr)))
             (set-expr (caddr expr))
             (resolved
-             (if (and (pair? set-expr) (eq? (car set-expr) 'id))
-                 (let ((name (let ((n (cadr set-expr)))
-                               n)))
+             (if (id? set-expr)
+                 (let ((name (id-name set-expr)))
                    (or (let ((c (symtab-const-value-strict name 0)))
                          (if (and c (pair? c) (eq? (car c) 'set-literal))
                              c #f))
@@ -586,7 +584,7 @@
                              td #f))
                        set-expr))
                  set-expr))
-            (runtime-var (and (pair? resolved) (eq? (car resolved) 'id))))
+            (runtime-var (id? resolved)))
        (if runtime-var
            ;; Runtime set: (s >> test) & 1
            (list '!= (list '& (list '>> (lower resolved) test-expr) 1) 0)
@@ -754,14 +752,14 @@
     ((eq? (car stmt) 'ghost-var-decl)
      (let ((name (cadr stmt)))
        (chp3-lower-stmt
-        (list 'var1 (list 'decl1 (list 'id name) (caddr stmt) 'none)))))
+        (list 'var1 (list 'decl1 (make-id name) (caddr stmt) 'none)))))
     ((eq? (car stmt) 'ghost-var-decl-init)
      (let ((name (cadr stmt))
            (ty (caddr stmt)) (init (cadddr stmt)))
        (chp3-lower-stmt
         (list 'sequence
-              (list 'var1 (list 'decl1 (list 'id name) ty 'none))
-              (list 'assign (list 'id name) init)))))
+              (list 'var1 (list 'decl1 (make-id name) ty 'none))
+              (list 'assign (make-id name) init)))))
     ((eq? (car stmt) 'ghost-assign)
      (chp3-lower-stmt (cons 'assign (cdr stmt))))
     ((eq? (car stmt) 'pragma) 'skip)
@@ -834,7 +832,7 @@
     ;; not here. This handler just emits the converted var1 node.
     ((eq? (car stmt) 'var1)
      (let* ((decl (cadr stmt)) (id-node (cadr decl))
-            (name-sym (cadr id-node)) (ty (caddr decl))
+            (name-sym (id-name id-node)) (ty (caddr decl))
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
        ;; Register checked-type range for runtime range checks.
@@ -941,7 +939,7 @@
 
     ;; Receive-discard: port? → (recv port (id _discard))
     ((eq? (car stmt) 'recv-discard)
-     (list 'recv (lower-e (cadr stmt)) (list 'id '_discard)))
+     (list 'recv (lower-e (cadr stmt)) (make-id '_discard)))
 
     ;; Skip
     ((eq? (car stmt) 'skip) 'skip)
@@ -1011,9 +1009,9 @@
   (cond
     ((not (pair? sexp)) sexp)
     ;; (id SYM) → (id NEW-SYM)
-    ((and (eq? (car sexp) 'id)
-          (eq? (cadr sexp) old-sym))
-     (list 'id new-sym))
+    ((and (id? sexp)
+          (eq? (id-name sexp) old-sym))
+     (make-id new-sym))
     ;; Do not recurse into procedure/task definitions
     ((memq (car sexp) '(chp-proc-def chp-task-def func-def))
      sexp)
@@ -1045,8 +1043,8 @@
                      (pair? (cadr item))
                      (eq? (car (cadr item)) 'decl1)
                      (pair? (cadr (cadr item)))
-                     (eq? (car (cadr (cadr item))) 'id))
-                (let* ((old-sym (cadr (cadr (cadr item))))
+                     (id? (cadr (cadr item))))
+                (let* ((old-sym (id-name (cadr (cadr item))))
                        (shadows? (memq old-sym outer-names)))
                   (if shadows?
                       ;; Rename this variable
@@ -1056,7 +1054,7 @@
                              (new-decl
                               (list 'var1
                                     (cons 'decl1
-                                          (cons (list 'id new-sym)
+                                          (cons (make-id new-sym)
                                                 (cddr (cadr item))))))
                              ;; Rename references in the rest of this sequence
                              (rest-renamed
