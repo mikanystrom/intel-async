@@ -26,8 +26,10 @@
 ;; Predicates
 ;; ===================================================================
 
+;; Accepts both 'const-def and 'const tags (same layout, same semantics).
 (define (const-def? x)
-  (and (pair? x) (eq? (car x) 'const-def)))
+  (and (pair? x) (or (eq? (car x) 'const-def)
+                     (eq? (car x) 'const))))
 
 ;; ===================================================================
 ;; Constructors

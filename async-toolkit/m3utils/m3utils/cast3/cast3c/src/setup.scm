@@ -251,6 +251,11 @@
 (load "cast3c-generics.scm")
 (load "cast3c-topology.scm")
 
+;; Node accessor modules (from elaborate/src).
+(load (string-append *m3utils* "/cast3/elaborate/src/node-id.scm"))
+(load (string-append *m3utils* "/cast3/elaborate/src/node-assign.scm"))
+(load (string-append *m3utils* "/cast3/elaborate/src/node-const-def.scm"))
+
 ;; cast3c-driver.scm provides the compilation flow and entry points.
 (load "cast3c-driver.scm")
 

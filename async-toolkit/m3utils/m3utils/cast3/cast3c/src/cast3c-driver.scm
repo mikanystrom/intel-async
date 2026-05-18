@@ -185,7 +185,7 @@
                       (let* ((fname (car f))
                              (ftype (convert-type-to-csp (cadddr f))))
                         (list 'decl1
-                              (list 'id (if (string? fname) (string->symbol fname) fname))
+                              (make-id (if (string? fname) (string->symbol fname) fname))
                               ftype
                               'none
                               '())))
@@ -232,10 +232,10 @@
     ((number? expr) expr)
     ((not (pair? expr)) #f)
     ;; (id sym) — identifier reference
-    ((eq? (car expr) 'id)
-     (let* ((name (if (string? (cadr expr))
-                      (string->symbol (cadr expr))
-                      (cadr expr)))
+    ((id? expr)
+     (let* ((name (if (string? (id-name expr))
+                      (string->symbol (id-name expr))
+                      (id-name expr)))
             (c (symtab-const-value-strict name 0)))
        (if (and c (number? c)) c
            ;; Fallback: look up type width in symtab
@@ -498,15 +498,15 @@
 (define (cast3c-extract-const-defs sexp)
   (cond
     ((not (pair? sexp)) '())
-    ((memq (car sexp) '(const-def const))
-     (let* ((raw-name (cadr sexp))
+    ((const-def? sexp)
+     (let* ((raw-name (const-def-name sexp))
             (name (cond
-                    ((and (pair? raw-name) (eq? (car raw-name) 'id))
-                     (cadr raw-name))
+                    ((id? raw-name)
+                     (id-name raw-name))
                     ((string? raw-name) (string->symbol raw-name))
                     ((symbol? raw-name) raw-name)
                     (else raw-name))))
-       (list (cons name (cast3c-extract-const-value (caddr sexp))))))
+       (list (cons name (cast3c-extract-const-value (const-def-expr sexp))))))
     (else (apply append (map cast3c-extract-const-defs (cdr sexp))))))
 
 ;; Substitute known constants (from an alist of name→value) into an
@@ -516,8 +516,8 @@
   (cond
     ((number? expr) expr)
     ((not (pair? expr)) expr)
-    ((and (eq? (car expr) 'id) (cadr expr))
-     (let ((hit (assoc (cadr expr) scope)))
+    ((and (id? expr) (id-name expr))
+     (let ((hit (assoc (id-name expr) scope)))
        (if (and hit (number? (cdr hit)))
            (cdr hit)
            expr)))
@@ -549,21 +549,19 @@
     ((eq? (car sexp) 'interface)
      (let* ((name (cadr sexp))
             (body (cddr sexp))
-            (consts (filter (lambda (item)
-                              (and (pair? item) (memq (car item) '(const-def const))))
-                            body))
+            (consts (filter const-def? body))
             ;; Build alist iteratively: each const can reference earlier ones.
             (alist (let loop ((remaining consts) (acc '()))
                      (if (null? remaining)
                          (reverse acc)
                          (let* ((cd (car remaining))
-                                (raw-cname (cadr cd))
-                                (cname (if (and (pair? raw-cname) (eq? (car raw-cname) 'id))
-                                           (cadr raw-cname)
+                                (raw-cname (const-def-name cd))
+                                (cname (if (id? raw-cname)
+                                           (id-name raw-cname)
                                            (if (string? raw-cname)
                                                (string->symbol raw-cname)
                                                raw-cname)))
-                                (raw-val (caddr cd))
+                                (raw-val (const-def-expr cd))
                                 (subst-val (cast3c-fold-iface-const raw-val acc))
                                 (val (cast3c-extract-const-value subst-val)))
                            (loop (cdr remaining)
@@ -609,19 +607,19 @@
                                         (eq? (car item) 'module)))
                                (for-each
                                 (lambda (decl)
-                                  (if (and (pair? decl) (memq (car decl) '(const-def const)))
-                                      (let* ((raw-n (cadr decl))
+                                  (if (const-def? decl)
+                                      (let* ((raw-n (const-def-name decl))
                                              (dn (cond
-                                                   ((and (pair? raw-n) (eq? (car raw-n) 'id))
-                                                    (cadr raw-n))
+                                                   ((id? raw-n)
+                                                    (id-name raw-n))
                                                    ((string? raw-n) (string->symbol raw-n))
                                                    ((symbol? raw-n) raw-n)
                                                    (else raw-n))))
                                         (if (and (symbol? dn)
-                                                 (pair? (caddr decl))
-                                                 (eq? (car (caddr decl)) 'set-literal)
+                                                 (pair? (const-def-expr decl))
+                                                 (eq? (car (const-def-expr decl)) 'set-literal)
                                                  (not (symtab-const-value dn 0)))
-                                            (symtab-set! dn 0 'const-def (caddr decl))))))
+                                            (symtab-set! dn 0 'const-def (const-def-expr decl))))))
                                 (cddr item)))
                            (walk (cdr items))))))))
            (*elab-parsed-files* 'keys)))
@@ -671,9 +669,9 @@
   (cond
     ((not (pair? sexp)) sexp)
     ;; (id sym) where sym is a constant → bare number
-    ((and (eq? (car sexp) 'id)
-          (cadr sexp))
-     (let* ((k (cadr sexp))
+    ((and (id? sexp)
+          (id-name sexp))
+     (let* ((k (id-name sexp))
             (val (symtab-const-value-strict k 0)))
        (if (and val (number? val))
            val
@@ -681,10 +679,10 @@
     ;; (member-access (id Intf) field) — qualified constant
     ((and (eq? (car sexp) 'member-access)
           (pair? (cadr sexp))
-          (eq? (car (cadr sexp)) 'id)
-          (cadr (cadr sexp))
+          (id? (cadr sexp))
+          (id-name (cadr sexp))
           (caddr sexp))
-     (let* ((intf-name (cadr (cadr sexp)))
+     (let* ((intf-name (id-name (cadr sexp)))
             (member    (let ((m (caddr sexp)))
                          (if (string? m) (string->symbol m) m)))
             (val (symtab-qualified-const-value intf-name member 0)))
@@ -711,10 +709,10 @@
     ;; (member-access (id T) value) — qualified enum access
     ((and (eq? (car sexp) 'member-access)
           (pair? (cadr sexp))
-          (eq? (car (cadr sexp)) 'id)
-          (cadr (cadr sexp))
+          (id? (cadr sexp))
+          (id-name (cadr sexp))
           (caddr sexp))
-     (let* ((type-name (cadr (cadr sexp)))
+     (let* ((type-name (id-name (cadr sexp)))
             (value-name (caddr sexp))
             ;; If this is a T_enum type and there's a T_repr with
             ;; explicit encoding, use the repr's encoding value
@@ -734,9 +732,9 @@
            val
            (map cast3c-substitute-enum-refs sexp))))
     ;; (id sym) — bare enum name: search all symtab frames
-    ((and (eq? (car sexp) 'id)
-          (cadr sexp))
-     (let ((hit (symtab-lookup-enum-constant (cadr sexp))))
+    ((and (id? sexp)
+          (id-name sexp))
+     (let ((hit (symtab-lookup-enum-constant (id-name sexp))))
        (if hit (cdr hit) sexp)))
     (else (map cast3c-substitute-enum-refs sexp))))
 
@@ -758,10 +756,10 @@
        (let* ((decl (cadr node))
               (id-node (cadr decl))
               (ty (caddr decl)))
-         (if (and (pair? id-node) (eq? (car id-node) 'id))
+         (if (id? id-node)
              (cond
                ((and (pair? ty) (eq? (car ty) 'structure))
-                (let ((var-name (cadr id-node))
+                (let ((var-name (id-name id-node))
                       (rec-name (caddr ty)))
                   (set! result
                         (cons (cons var-name
@@ -772,7 +770,7 @@
                ;; Also track array-typed vars for skip-zero-init
                ((and (pair? ty) (eq? (car ty) 'array))
                 (set! result
-                      (cons (cons (cadr id-node) '__array__)
+                      (cons (cons (id-name id-node) '__array__)
                             result)))))))
       (else (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))))
   (walk body)
@@ -809,7 +807,7 @@
          (ret-var (if is-void
                       '()
                       (list (list 'var1
-                                  (list 'decl1 (list 'id ret-sym)
+                                  (list 'decl1 (make-id ret-sym)
                                         (convert-type-to-csp ret-type)
                                         'none))))))
     (cons 'sequence (append param-vars ret-var (list cspc-body)))))
@@ -833,7 +831,7 @@
                                  (list 'integer #f #f '() '())))
                             (else (car rest))))
                     (sym (if (string? fname) (string->symbol fname) fname)))
-               (list 'var1 (list 'decl1 (list 'id sym) ftype 'none))))
+               (list 'var1 (list 'decl1 (make-id sym) ftype 'none))))
            (cdr formals-node))
       '()))
 
@@ -928,7 +926,7 @@
                                                            ((+) 'out)
                                                            ((+-) 'inout)
                                                            (else 'in)))))
-                                       (list 'decl1 (list 'id sym) cspc-type cspc-dir '())))
+                                       (list 'decl1 (make-id sym) cspc-type cspc-dir '())))
                                    (cdr formals-node)))
                          '(())))
                     ;; Convert return type
@@ -1033,8 +1031,8 @@
         ((not (pair? node)) #f)
         ((eq? (car node) 'var1)
          (let* ((decl (cadr node))
-                (id (cadr (cadr decl)))  ;; (id sym)
-                (sym (if (pair? id) (cadr id) id))
+                (id-node (cadr decl))  ;; (id sym) or bare symbol
+                (sym (if (id? id-node) (id-name id-node) id-node))
                 (ty (caddr decl)))
            (if (not (assq sym result))
                (set! result (cons (cons sym ty) result)))))
@@ -1061,8 +1059,8 @@
         ((eq? (car node) 'named-type)
          (let ((n (cadr node)))
            (set! refs (cons n refs))))
-        ((eq? (car node) 'id)
-         (let ((n (cadr node)))
+        ((id? node)
+         (let ((n (id-name node)))
            (set! refs (cons (if (symbol? n) n (string->symbol n)) refs))))
         (else (for-each walk (cdr node)))))
     (walk body)
@@ -1080,8 +1078,8 @@
         ((eq? (car node) 'var1)
          (let* ((decl (cadr node))
                 (id-node (cadr decl))
-                (sym (if (and (pair? id-node) (eq? (car id-node) 'id))
-                         (cadr id-node) id-node)))
+                (sym (if (id? id-node)
+                         (id-name id-node) id-node)))
            (set! locals (cons sym locals))))
         (else (for-each walk (cdr node)))))
     (walk body)
@@ -1196,13 +1194,14 @@
     ((not (pair? tree)) tree)
     ((memq (car tree) '(apply proc-call))
      (let* ((raw (cadr tree))
-            (target (if (and (pair? raw) (memq (car raw) '(id ident)))
-                        (cadr raw) raw))
+            (target (cond ((id? raw) (id-name raw))
+                          ((and (pair? raw) (eq? (car raw) 'ident)) (cadr raw))
+                          (else raw)))
             (caps (assoc target *procedure-captures*)))
        (if (and caps (not (null? (cdr caps))))
            ;; Append captured variable references as extra actuals.
            (append tree
-                   (map (lambda (sym) (list 'id sym))
+                   (map (lambda (sym) (make-id sym))
                         (cdr caps)))
            tree)))
     (else (map cast3c-rewrite-proc-calls tree))))
@@ -1562,8 +1561,8 @@
                                            (let* ((fname (car f))
                                                   (ftype (convert-type-to-csp (cadddr f))))
                                              (list 'decl1
-                                                   (list 'id (if (string? fname)
-                                                                 (string->symbol fname) fname))
+                                                   (make-id (if (string? fname)
+                                                                (string->symbol fname) fname))
                                                    ftype
                                                    'none
                                                    '())))
@@ -2383,11 +2382,11 @@
                       (let ((tmp (make-tmp)))
                         (loop (cdr as)
                               (if (pair? fs) (cdr fs) '())
-                              (cons (list 'id tmp) new-args)
+                              (cons (make-id tmp) new-args)
                               (append pre
                                 (list (list 'var1 (list 'decl1
-                                        (list 'id tmp) ftype 'none))
-                                      (list 'assign (list 'id tmp) a)))))
+                                        (make-id tmp) ftype 'none))
+                                      (make-assign (make-id tmp) a)))))
                       (loop (cdr as)
                             (if (pair? fs) (cdr fs) '())
                             (cons a new-args) pre))))))))
@@ -2396,13 +2395,13 @@
     (cond
      ((not (pair? node)) node)
      ;; (assign lhs (proc-call ...))
-     ((and (eq? (car node) 'assign)
-           (pair? (caddr node))
-           (eq? (car (caddr node)) 'proc-call))
-      (let* ((result (transform-pc (caddr node)))
+     ((and (assign? node)
+           (pair? (assign-rhs node))
+           (eq? (car (assign-rhs node)) 'proc-call))
+      (let* ((result (transform-pc (assign-rhs node)))
              (new-pc (car result))
              (pre (cdr result))
-             (pc-name (cadr (caddr node)))
+             (pc-name (cadr (assign-rhs node)))
              (ret-type (get-return-type pc-name))
              (need-ret (and ret-type (pair? ret-type)
                             (integer-type? ret-type)
@@ -2414,12 +2413,12 @@
                   (cons 'sequence
                         (append pre
                           (list (list 'var1 (list 'decl1
-                                  (list 'id rtmp) ret-type 'none))
-                                (list 'assign (list 'id rtmp) new-pc)
-                                (list 'assign (cadr node) (list 'id rtmp))))))
+                                  (make-id rtmp) ret-type 'none))
+                                (make-assign (make-id rtmp) new-pc)
+                                (make-assign (assign-lhs node) (make-id rtmp))))))
                 (cons 'sequence
                       (append pre
-                        (list (list 'assign (cadr node) new-pc))))))))
+                        (list (make-assign (assign-lhs node) new-pc))))))))
      ;; (eval (proc-call ...))
      ((and (eq? (car node) 'eval)
            (pair? (cadr node))
@@ -2445,8 +2444,8 @@
    ((eq? (car tree) 'apply)
     ;; (apply (id name) arg1 arg2 ...)
     (let ((name-node (cadr tree)))
-      (if (and (pair? name-node) (eq? (car name-node) 'id))
-          (list (cons (cadr name-node) (cddr tree)))
+      (if (id? name-node)
+          (list (cons (id-name name-node) (cddr tree)))
           '())))
    (else
     (apply append (map cast3c-save-proc-call-args (cdr tree))))))
@@ -2471,8 +2470,7 @@
                 (cons name
                       (map (lambda (orig cur)
                              (if (and (or (number? cur) (bigint? cur))
-                                      (pair? orig)
-                                      (eq? (car orig) 'id))
+                                      (id? orig))
                                  orig  ;; restore variable reference
                                  cur))  ;; keep pipeline result
                            (cdr saved-entry) current-args)))
@@ -2498,11 +2496,11 @@
                     (cddr tree)))) ;; (proc-call name arg1 arg2 ...)
       (apply append
              (map (lambda (a)
-                    (cond ((and (pair? a) (eq? (car a) 'id))
-                           (list (cadr a)))
+                    (cond ((id? a)
+                           (list (id-name a)))
                           ((and (pair? a) (eq? (car a) 'array-access)
-                                (pair? (cadr a)) (eq? (car (cadr a)) 'id))
-                           (list (cadr (cadr a))))
+                                (id? (cadr a)))
+                           (list (id-name (cadr a))))
                           (else (cast3c-extract-proc-call-vars a))))
                   args))))
    (else
