@@ -234,6 +234,13 @@
 ;; Symbol table accessors (no deps on elaborator).
 (load "cast3c-symtab.scm")
 
+;; Node accessor modules (from elaborate/src).  Loaded before cast3c
+;; modules that depend on them.
+(load (string-append *m3utils* "/cast3/elaborate/src/node-id.scm"))
+(load (string-append *m3utils* "/cast3/elaborate/src/node-assign.scm"))
+(load (string-append *m3utils* "/cast3/elaborate/src/node-const-def.scm"))
+(load (string-append *m3utils* "/cast3/elaborate/src/node-interface.scm"))
+
 ;; Load cast3c-specific modules.  These are loaded in dependency order:
 ;; error first (no deps), then lower and rangecheck (no cross-deps),
 ;; then procedures (depends on lower+rangecheck), then tasks (depends

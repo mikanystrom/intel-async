@@ -116,8 +116,8 @@
    ((boolean? actual) actual)
    ((not (pair? actual)) actual)
    ((eq? (car actual) 'bool-lit) (cadr actual))
-   ((eq? (car actual) 'id)
-    (let ((n (cadr actual)))
+   ((id? actual)
+    (let ((n (id-name actual)))
       (symbol->string n)))
    (else actual)))
 
@@ -180,8 +180,8 @@
    ((not (pair? sexp)) sexp)
 
    ;; (id sym)
-   ((eq? (car sexp) 'id)
-    (let* ((raw (cadr sexp))
+   ((id? sexp)
+    (let* ((raw (id-name sexp))
            (name (if (symbol? raw) (symbol->string raw) raw))
            (p (assoc name value-subst)))
       (if p (cdr p) sexp)))
@@ -219,7 +219,7 @@
 ;; Find (type-def "name" body) in an (interface "I" ... (type-def ...) ...) sexp.
 ;; Returns body or #f.  type-opaque is also recognized.
 (define (cast3c-iface-type-body iface-sexp name)
-  (let loop ((rest (cddr iface-sexp)))   ;; skip 'interface and intf-name
+  (let loop ((rest (interface-body iface-sexp)))   ;; skip 'interface and intf-name
     (cond
      ((null? rest) #f)
      ((and (pair? (car rest))
@@ -260,7 +260,7 @@
                           (cast3c-fold-constants
                            (cast3c-subst-sexp item value-subst iface-subst)))
                         body)))
-    (cons 'interface (cons concrete-name new-body))))
+    (apply make-interface concrete-name new-body)))
 
 (define (cast3c-instantiate-generic-module gen-sexp concrete-name actuals)
   ;; generic-module shape: (generic-module "G" (params param...) (exports "G") body...)
@@ -402,8 +402,8 @@
                          ((and (pair? raw-gen)
                                (eq? (car raw-gen) 'instantiated-type)
                                (pair? (cadr raw-gen))
-                               (eq? (car (cadr raw-gen)) 'id))
-                          (let ((n (cadr (cadr raw-gen))))
+                               (id? (cadr raw-gen)))
+                          (let ((n (id-name (cadr raw-gen))))
                             (symbol->string n)))
                          (else (error "cast3c-expand-inst: unexpected generic format: " raw-gen))))
          (actuals-clause (cond
