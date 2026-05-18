@@ -64,7 +64,7 @@
       (if (or (null? rest)
               (not (and (pair? (car rest)) (eq? (car (car rest)) 'var-decl))))
           ;; Insert imem decl + hex load, then rest of body
-          (let ((new-seq (cons 'seq (append (reverse decls)
+          (let ((new-seq (cons 'sequence (append (reverse decls)
                                (list '(var-decl "imem" (array-type (subrange-type (int-lit 0) (int-lit 4095)) (bits-type (int-lit 32)))))
                                (list (list 'foreign-call "read_hex_file"
                                            (list 'string-lit hex-path)

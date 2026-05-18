@@ -512,7 +512,7 @@
            (if (and (pair? resolved-ty)
                     (eq? (car resolved-ty) 'seq-type))
                (elab-error (string-append
-                "Semantic error: type 'seq"
+                "Semantic error: type 'sequence"
                 " of ...' may only be used in ghost declarations, not for variable '"
                 (symbol->string vname) "'.")))
            `(var-decl-init ,vname
@@ -715,7 +715,7 @@
                 (lo (eval-const (cadr range-expr) env))
                 (hi (eval-const (caddr range-expr) env)))
            (if (and (number? lo) (number? hi))
-               `(par ,@(let iter ((i lo) (acc '()))
+               `(parallel ,@(let iter ((i lo) (acc '()))
                          (if (> i hi) (reverse acc)
                              (let ((loop-env (make-env env)))
                                (env-bind! loop-env var-key i)

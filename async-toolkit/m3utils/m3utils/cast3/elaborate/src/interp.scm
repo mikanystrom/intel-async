@@ -1440,7 +1440,7 @@
     ;; interpreter evaluates expressions synchronously, so a blocking
     ;; channel operation in expression context needs to be hoisted to
     ;; the statement level before interpretation.  Callers should
-    ;; desugar `(send P (recv-expr Q))` to `(seq (var-decl t) (recv Q t) (send P t))`.
+    ;; desugar `(send P (recv-expr Q))` to `(sequence (var-decl t) (recv Q t) (send P t))`.
     ;; For now, raise a clear error.
     ((eq? (car expr) 'recv-expr)
      (error "interp: recv-expr not supported in expression context; hoist to (recv port var) statement before interp"))

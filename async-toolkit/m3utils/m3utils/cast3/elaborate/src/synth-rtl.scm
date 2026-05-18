@@ -232,8 +232,8 @@
   (if (not (pair? s)) #t
       (case (car s)
         ((assign ghost-assign var-decl var-decl-init skip print assert) #t)
-        ((seq) (all-simple-branches? (cdr s)))
-        ((par) (all-simple-branches? (cdr s)))
+        ((sequence) (all-simple-branches? (cdr s)))
+        ((parallel) (all-simple-branches? (cdr s)))
         (else #f))))
 
 ;; Check if ALL branches of a par are simple
@@ -284,7 +284,7 @@
                      (cons `(state ,cur-name ,(reverse cur-actions) (send ,pn ,(caddr stmt)) ,nn) acc))))
                 ((assign)
                  (loop-stmts rest cur-name (cons stmt cur-actions) acc))
-                ((seq)
+                ((sequence)
                  (loop-stmts (append (cdr stmt) rest) cur-name cur-actions acc))
                 ((skip print assert ghost-var-decl ghost-var-decl-init ghost-assign)
                  (loop-stmts rest cur-name cur-actions acc))
@@ -413,7 +413,7 @@
                 ;; Strategy 1: if ALL branches are simple (assignment-only,
                 ;; no sends/receives/loops), merge into current state.
                 ;; Non-simple par (with communication) is not yet supported.
-                ((par)
+                ((parallel)
                  (let ((branches (cdr stmt)))
                    (if (all-simple-branches? branches)
                        ;; Strategy 1: merge all branch assignments into one cycle
@@ -500,7 +500,7 @@
               (loop (cdr ss) acc)
               (case (car s)
                 ((assign) (loop (cdr ss) (cons s acc)))
-                ((seq) (loop (append (cdr s) (cdr ss)) acc))
+                ((sequence) (loop (append (cdr s) (cdr ss)) acc))
                 (else (loop (cdr ss) acc))))))))
 
 ;; Extract identifier name from an (id x) or (ident "x") expression

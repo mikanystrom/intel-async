@@ -589,7 +589,7 @@
                       (send (ident "R") (ident "x")))))
     (let ((resolved (resolve-expr chp-sexp env)))
       (test-assert "traditional CHP resolves to seq"
-                   (and (pair? resolved) (eq? (car resolved) 'seq)))))
+                   (and (pair? resolved) (eq? (car resolved) 'sequence)))))
 
   ;; Test: chp-block (old begin...end) still works
   (let* ((env (make-env #f))

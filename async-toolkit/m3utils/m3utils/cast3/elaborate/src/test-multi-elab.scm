@@ -25,7 +25,7 @@
 ;; Get chp body from a process record
 (define (get-chp proc)
   (let ((b (find-block-tag 'chp (cddddr proc))))
-    (if b (cons 'seq (cdr b)) '(skip))))
+    (if b (cons 'sequence (cdr b)) '(skip))))
 
 ;; Get subcells block
 (define (get-subcells proc)

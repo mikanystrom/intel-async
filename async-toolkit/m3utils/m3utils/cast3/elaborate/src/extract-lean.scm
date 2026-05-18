@@ -1626,7 +1626,7 @@
       ;; Parallel composition: emit branches sequentially
       ;; (safe for independent assignments; for par with communication,
       ;; the sequential order is a valid interleaving)
-      ((eq? (car sexp) 'par)
+      ((eq? (car sexp) 'parallel)
        (string-append indent "-- par (emitted sequentially)" nl
          (apply string-append
            (map (lambda (s) (emit-step-stmts s vars in-names out-names indent))

@@ -44,7 +44,7 @@
 ;; Get the chp body from a process
 (define (chp-body proc)
   (let ((b (find-block 'chp (cddddr proc))))
-    (if b (cons 'seq (cdr b)) '(skip))))
+    (if b (cons 'sequence (cdr b)) '(skip))))
 
 (define (run-buf-pipeline)
   (let* ((flat (parse-and-elab "cast3/designs/buf_pipeline/buf_pipeline.cast3"))

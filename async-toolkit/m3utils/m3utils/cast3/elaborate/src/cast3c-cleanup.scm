@@ -69,11 +69,11 @@
              ((= (length children) 1) (car children))
              (else (cons (node-tag stmt) children)))))
 
-    ((eq? (node-tag stmt) 'par)
+    ((eq? (node-tag stmt) 'parallel)
      (let ((children (filter identity (map cast3c-strip-ghosts (get-stmt-children stmt)))))
        (cond ((null? children) '(skip))
              ((= (length children) 1) (car children))
-             (else (cons 'par children)))))
+             (else (cons 'parallel children)))))
 
     ;; Selection: recurse into guard bodies
     ((memq (node-tag stmt) '(sel det-sel nondet-sel))

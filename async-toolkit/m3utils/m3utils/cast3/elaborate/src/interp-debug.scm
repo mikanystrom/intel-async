@@ -217,8 +217,8 @@
           ((call)
            (string-append (call-name stmt) "("
                           (pp-expr-list (call-args stmt)) ")"))
-          ((seq) "seq { ... }")
-          ((par) "par { ... }")
+          ((sequence) "seq { ... }")
+          ((parallel) "par { ... }")
           ((loop) "loop { ... }")
           ((sel det-sel ndet-sel) "selection [ ... ]")
           ((simple-if) "if [ ... ]")
