@@ -345,7 +345,7 @@
    ((eq? (car t) 'bits-type)
     `(integer #f #f ,(unwrap-lit (cadr t)) ()))
    ((eq? (car t) 'sbits-type)
-    `(integer #f #t ,(unwrap-lit (cadr t)) ()))
+    `(integer #f #t ,(unwrap-lit (sbits-type-node-width t)) ()))
    ((eq? (car t) 'nat-type)
     `(integer #f #f () (,(unwrap-lit (cadr t)) ,(unwrap-lit (caddr t)))))
    ((eq? (car t) 'int-type)
@@ -1533,7 +1533,7 @@
      ((and (pair? resolved) (eq? (car resolved) 'bits-type))
       (list 'bits-type (unwrap-lit (cadr resolved))))
      ((and (pair? resolved) (eq? (car resolved) 'sbits-type))
-      (list 'sbits-type (unwrap-lit (cadr resolved))))
+      (make-sbits-type-node (unwrap-lit (sbits-type-node-width resolved))))
      ;; New boolean/string
      ((and (pair? resolved) (memq (car resolved) '(bool-type string)))
       resolved)
