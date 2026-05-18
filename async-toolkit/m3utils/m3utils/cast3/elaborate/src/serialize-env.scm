@@ -38,8 +38,8 @@
         ((eq? (car ty) 'bool-type) 1)
         ((eq? (car ty) 'record-type) #f)
         ((eq? (car ty) 'process-type) #f)
-        ((eq? (car ty) 'enum-type)
-         (let ((count (length (cdr ty))))
+        ((enum-type? ty)
+         (let ((count (length (enum-type-vals ty))))
            (if (<= count 1) 1
                (let loop ((p 1) (k 0))
                  (if (>= p count) k
@@ -110,19 +110,19 @@
                        (width ,width))))
          (cond
            ;; Enum type: add enum-info
-           ((and (pair? ty) (eq? (car ty) 'enum-type))
-            (let ((vals (cdr ty)))
+           ((enum-type? ty)
+            (let ((vals (enum-type-vals ty)))
               (append base
                       (list (list 'enum-info
                                   (enum-ordinal-alist vals) 'ord)))))
            ;; Represents type with onehot encoding: add enum-info
            ((and (pair? ty) (eq? (car ty) 'represents-type)
                  (>= (length ty) 3)
-                 (pair? (cadr ty)) (eq? (car (cadr ty)) 'enum-type)
+                 (enum-type? (cadr ty))
                  (pair? (caddr ty)) (eq? (car (caddr ty)) 'encoding-named)
                  (eq? (cadr (caddr ty)) 'onehot))
             (let* ((inner-enum (cadr ty))
-                   (vals (cdr inner-enum))
+                   (vals (enum-type-vals inner-enum))
                    (alist (let loop ((vs vals) (i 0) (acc '()))
                             (if (null? vs) (reverse acc)
                                 (loop (cdr vs) (+ i 1)
@@ -136,12 +136,12 @@
            ;; Represents type with explicit encoding: add enum-info
            ((and (pair? ty) (eq? (car ty) 'represents-type)
                  (>= (length ty) 3)
-                 (pair? (cadr ty)) (eq? (car (cadr ty)) 'enum-type)
-                 (pair? (caddr ty)) (eq? (car (caddr ty)) 'encoding-explicit))
+                 (enum-type? (cadr ty))
+                 (encoding-explicit? (caddr ty)))
             (let* ((inner-enum (cadr ty))
                    (enc-clause (caddr ty))
-                   (enc-pairs (cdr enc-clause))
-                   (alist (represents-explicit-alist (cdr inner-enum) enc-pairs))
+                   (enc-pairs (encoding-explicit-pairs enc-clause))
+                   (alist (represents-explicit-alist (enum-type-vals inner-enum) enc-pairs))
                    (enc-width (elab-encoding-width alist)))
               (append (list name 'type-def
                             (list 'source ty)
