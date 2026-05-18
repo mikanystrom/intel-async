@@ -245,8 +245,8 @@
 
     ((eq? (car stmt) 'send)
      ;; Send: one transition
-     (let* ((port-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'id))
-                           (let ((n (cadr (cadr stmt)))) (symbol->string n)) "?"))
+     (let* ((port-name (if (id? (cadr stmt))
+                           (symbol->string (id-name (cadr stmt))) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "send:" port-name)))
@@ -257,10 +257,10 @@
 
     ((eq? (car stmt) 'recv)
      ;; Recv: one transition
-     (let* ((port-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'id))
-                           (let ((n (cadr (cadr stmt)))) (symbol->string n)) "?"))
-            (var-name  (if (and (pair? (caddr stmt)) (eq? (car (caddr stmt)) 'id))
-                           (let ((n (cadr (caddr stmt)))) (symbol->string n)) "?"))
+     (let* ((port-name (if (id? (cadr stmt))
+                           (symbol->string (id-name (cadr stmt))) "?"))
+            (var-name  (if (id? (caddr stmt))
+                           (symbol->string (id-name (caddr stmt))) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "recv:" port-name "->" var-name)))
@@ -271,8 +271,8 @@
 
     ((eq? (car stmt) 'assign)
      ;; Assign: one transition
-     (let* ((lhs-name (if (and (pair? (cadr stmt)) (eq? (car (cadr stmt)) 'id))
-                          (let ((n (cadr (cadr stmt)))) (symbol->string n)) "?"))
+     (let* ((lhs-name (if (id? (cadr stmt))
+                          (symbol->string (id-name (cadr stmt))) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "assign:" lhs-name)))
@@ -362,10 +362,10 @@
 (define (stmt-writes s)
   (if (not (pair? s)) '()
       (case (car s)
-        ((recv) (list (if (and (pair? (caddr s)) (eq? (car (caddr s)) 'id))
+        ((recv) (list (if (id? (caddr s))
                          (let ((n (cadr (caddr s)))) (symbol->string n)) "?")))
-        ((assign) (list (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'id))
-                            (let ((n (cadr (cadr s)))) (symbol->string n)) "?")))
+        ((assign) (list (if (id? (cadr s))
+                            (symbol->string (id-name (cadr s))) "?")))
         ((var-decl var-decl-init var1) (list (cadr s)))
         (else '()))))
 
@@ -386,7 +386,7 @@
   (cond
     ((not (pair? expr)) '())
     ((eq? (car expr) 'id)
-     (list (let ((n (cadr expr))) (symbol->string n))))
+     (list (symbol->string (id-name expr))))
     (else (apply append (map expr-reads (cdr expr))))))
 
 ;; Translate a group of independent statements as a fork/join
