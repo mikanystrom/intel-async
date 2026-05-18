@@ -422,6 +422,8 @@
                                ;; Check: revealed process has all interface ports
                                (check-reveal-ports! mod-name type-name
                                                     port-info blocks global-env)
+                               ;; Process descriptor: (process MOD-NAME TYPE-NAME PORTS BLOCKS...)
+                               ;; Names are STRINGS — cspc expects string names in process nodes.
                                (set! processes
                                      (cons `(process ,(symbol->string mod-name)
                                                      ,(symbol->string type-name)
@@ -1030,6 +1032,7 @@
                         (port-info
                          (get-port-info mod-name type-name
                                         global-env mod-decl)))
+                   ;; Process descriptor — cspc expects string names.
                    (emit-proc `(process ,mod-name ,(symbol->string type-name)
                                         ,port-info
                                         ,@resolved-blocks)))))))
@@ -1129,6 +1132,7 @@
                                                   global-env mod-decl)))
                              (get-port-info inst-name type-name
                                             global-env mod-decl))))
+                   ;; Process descriptor — cspc expects string names.
                    (let ((proc `(process ,(symbol->string (sexp-name inst-name))
                                          ,(symbol->string type-name)
                                          ,port-info
