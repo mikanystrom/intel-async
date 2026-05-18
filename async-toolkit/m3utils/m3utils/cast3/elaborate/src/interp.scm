@@ -167,18 +167,15 @@
    ((and (eq? (car sexp) 'type-def)
          (pair? (cddr sexp))
          (pair? (caddr sexp))
-         (eq? (car (caddr sexp)) 'represents-type))
+         (represents-type? (caddr sexp)))
     (let* ((type-name (cadr sexp))
            (repr-type (caddr sexp))
-           (encodings (cddr repr-type)))
-      (for-each
-       (lambda (enc)
-         (if (and (pair? enc) (eq? (car enc) 'encoding-explicit))
-             (let ((table (map (lambda (pair)
-                                 (cons (car pair) (cadr pair)))
-                               (cdr enc))))
-               (repr-register! type-name table))))
-       encodings)))
+           (enc (represents-type-encoding repr-type)))
+      (if (and (pair? enc) (encoding-explicit? enc))
+          (let ((table (map (lambda (pair)
+                              (cons (car pair) (cadr pair)))
+                            (encoding-explicit-pairs enc))))
+            (repr-register! type-name table)))))
    (else
     (for-each
      (lambda (child)
@@ -820,8 +817,8 @@
   (cond
     ((number? expr) expr)
     ((not (pair? expr)) 32)
-    ((eq? (car expr) 'id)
-     (let ((v (interp-constant-lookup (cadr expr))))
+    ((id? expr)
+     (let ((v (interp-constant-lookup (id-name expr))))
        (if (and (not (eq? v *env-not-found*)) (number? v)) v 32)))
     ((eq? (car expr) '/)
      (let ((a (type-width-eval (cadr expr)))
@@ -856,8 +853,8 @@
     ((eq? (car ty) 'bool-type) 1)
     ((eq? (car ty) 'named-type)
      (type-expr-bit-width-named (cadr ty)))
-    ((eq? (car ty) 'id)
-     (type-expr-bit-width-named (cadr ty)))
+    ((id? ty)
+     (type-expr-bit-width-named (id-name ty)))
     (else 32)))
 
 (define (type-expr-bit-width-named name)
@@ -879,16 +876,16 @@
 
 ;; Register a record type from a parsed (record-type (field ...) ...) node
 (define (register-record-from-type-def name type-expr)
-  (if (and (pair? type-expr) (eq? (car type-expr) 'record-type))
-      (let ((fields (cdr type-expr)))
+  (if (and (pair? type-expr) (record-type? type-expr))
+      (let ((fields (record-type-fields type-expr)))
         (let loop ((fs fields) (result '()))
           (if (null? fs)
               (record-type-register! name (reverse result))
               (let ((f (car fs)))
-                (if (and (pair? f) (eq? (car f) 'field)
+                (if (and (field? f)
                          (> (length f) 2))
-                    (let ((fname (cadr f))
-                          (ftype (caddr f)))
+                    (let ((fname (field-name f))
+                          (ftype (field-type f)))
                       (loop (cdr fs)
                             (cons (cons fname (type-expr-bit-width ftype))
                                   result)))
@@ -957,24 +954,24 @@
         ;; Try to find record layout from the type
         (let* ((layout
                (cond
-                 ((and (pair? ty) (eq? (car ty) 'record-type))
+                 ((and (pair? ty) (record-type? ty))
                   ;; Inline record type: build layout on the fly
                   (map (lambda (f)
-                         (if (and (pair? f) (eq? (car f) 'field) (> (length f) 2))
-                             (cons (cadr f) (type-expr-bit-width (caddr f)))
+                         (if (and (field? f) (> (length f) 2))
+                             (cons (field-name f) (type-expr-bit-width (field-type f)))
                              (cons "?" 32)))
-                       (cdr ty)))
+                       (record-type-fields ty)))
                  ((and (pair? ty) (eq? (car ty) 'named-type))
                   (record-type-lookup (cadr ty)))
-                 ((and (pair? ty) (eq? (car ty) 'id))
-                  (record-type-lookup (cadr ty)))
+                 ((id? ty)
+                  (record-type-lookup (id-name ty)))
                  ((string? ty)
                   (record-type-lookup ty))
                  ((and (pair? ty) (eq? (car ty) 'qualified-type)
                        (> (length ty) 2))
                   (record-type-lookup (caddr ty)))
                  ((and (pair? ty) (eq? (car ty) 'member-access)
-                       (pair? (cadr ty)) (eq? (car (cadr ty)) 'id))
+                       (id? (cadr ty)))
                   ;; Module.TypeName — try the field name
                   (record-type-lookup (caddr ty)))
                  (else #f))))
@@ -1038,8 +1035,8 @@
 (define (bit-not-operand-type operand)
   (cond
     ;; Direct variable: look up its declared type
-    ((and (pair? operand) (eq? (car operand) 'id))
-     (var-type-lookup (cadr operand)))
+    ((id? operand)
+     (var-type-lookup (id-name operand)))
     ;; Boolean literal
     ((boolean? operand)
      '(bool-type #f))
@@ -1257,8 +1254,8 @@
     ;; S-expression nodes
     ((not (pair? expr)) (error (string-append "Unknown expr: " (symbol->string expr))))
 
-    ((eq? (car expr) 'id)
-     (let ((name (cadr expr)))
+    ((id? expr)
+     (let ((name (id-name expr)))
        (let ((val (env-lookup-or-not-found env name)))
          (if (eq? val *env-not-found*)
              ;; Fall back to imported constants (O(1) hash table)
@@ -1417,8 +1414,8 @@
     ;; Post-increment: read current value, store value+1, return original.
     ((eq? (car expr) 'post-inc)
      (let* ((lv (cadr expr))
-            (name (if (and (pair? lv) (eq? (car lv) 'id))
-                      (cadr lv)
+            (name (if (id? lv)
+                      (id-name lv)
                       (error "post-inc: lvalue must be an identifier")))
             (old-val (env-lookup env name)))
        (env-update! env name (+ old-val 1))
@@ -1427,8 +1424,8 @@
     ;; Post-decrement: read current value, store value-1, return original.
     ((eq? (car expr) 'post-dec)
      (let* ((lv (cadr expr))
-            (name (if (and (pair? lv) (eq? (car lv) 'id))
-                      (cadr lv)
+            (name (if (id? lv)
+                      (id-name lv)
                       (error "post-dec: lvalue must be an identifier")))
             (old-val (env-lookup env name)))
        (env-update! env name (- old-val 1))
@@ -1449,8 +1446,8 @@
 
     ;; Probe: #channel — true if communication would not block
     ((eq? (car expr) 'probe)
-     (let* ((port-name (if (eq? (car (cadr expr)) 'id)
-                           (cadr (cadr expr))
+     (let* ((port-name (if (id? (cadr expr))
+                           (id-name (cadr expr))
                            (cadr expr)))
             (ch (channel-find channels port-name)))
        (if ch
@@ -1550,8 +1547,8 @@
 
     ((eq? (car expr) 'apply)
      (let* ((callee (cadr expr))
-            (proc-name (if (and (pair? callee) (eq? (car callee) 'id))
-                           (cadr callee)
+            (proc-name (if (id? callee)
+                           (id-name callee)
                            (if (string? callee) callee
                                (error "apply: callee must be (id name)"))))
             (raw-args (cddr expr))
@@ -1636,8 +1633,8 @@
                   (max-n (eval-expr (cadr raw-args) env channels))
                   (arr-arg (caddr raw-args))
                   (arr-name (cond
-                              ((and (pair? arr-arg) (eq? (car arr-arg) 'id))
-                               (cadr arr-arg))
+                              ((id? arr-arg)
+                               (id-name arr-arg))
                               ((string? arr-arg) arr-arg)
                               (else (error "readHexInts: third argument must be an array variable"))))
                   (arr (env-lookup env arr-name)))
@@ -1694,9 +1691,8 @@
                        ((or (eq? pmode '+) (eq? pmode '+-))
                         (cond
                           ;; Simple variable: share caller's box
-                          ((and arg-expr (pair? arg-expr)
-                                (eq? (car arg-expr) 'id))
-                           (let* ((caller-name (cadr arg-expr))
+                          ((and arg-expr (id? arg-expr))
+                           (let* ((caller-name (id-name arg-expr))
                                   (caller-box (env-get-box env caller-name))
                                   (caller-val (vector-ref caller-box 0))
                                   (actual-val (if (ref-cell? caller-val)
@@ -1725,9 +1721,8 @@
                           ;; Share the caller's array but bind only the element
                           ((and arg-expr (pair? arg-expr)
                                 (eq? (car arg-expr) 'array-access)
-                                (pair? (cadr arg-expr))
-                                (eq? (car (cadr arg-expr)) 'id))
-                           (let* ((arr-name (cadr (cadr arg-expr)))
+                                (id? (cadr arg-expr)))
+                           (let* ((arr-name (id-name (cadr arg-expr)))
                                   (idx (eval-expr (caddr arg-expr) env channels))
                                   (arr (env-lookup env arr-name)))
                              (if (vec-array? arr)
@@ -1756,9 +1751,8 @@
                           ;; Field access: (member-access (id name) field)
                           ((and arg-expr (pair? arg-expr)
                                 (eq? (car arg-expr) 'member-access)
-                                (pair? (cadr arg-expr))
-                                (eq? (car (cadr arg-expr)) 'id))
-                           (let* ((rec-name (cadr (cadr arg-expr)))
+                                (id? (cadr arg-expr)))
+                           (let* ((rec-name (id-name (cadr arg-expr)))
                                   (field (caddr arg-expr))
                                   (rec (env-lookup env rec-name))
                                   (entry (assoc field rec)))
@@ -1812,8 +1806,8 @@
      (let ((base-expr (cadr expr))
            (field (caddr expr)))
        ;; Check for qualified constant: Module.CONST
-       (if (and (pair? base-expr) (eq? (car base-expr) 'id))
-           (let* ((mod-name (cadr base-expr))
+       (if (id? base-expr)
+           (let* ((mod-name (id-name base-expr))
                   (cval (interp-qualified-lookup mod-name field)))
              (if (not (eq? cval *env-not-found*)) cval
                  ;; Try unqualified
@@ -1853,8 +1847,8 @@
     ((eq? (car expr) 'record-constructor-positional)
      (let* ((type-ref (cadr expr))
             (type-name (cond ((string? type-ref) type-ref)
-                             ((and (pair? type-ref) (eq? (car type-ref) 'id))
-                              (cadr type-ref))
+                             ((id? type-ref)
+                              (id-name type-ref))
                              (else #f)))
             (layout (and type-name (record-type-lookup type-name)))
             (vals (let vloop ((items (cddr expr)) (acc '()))
@@ -1946,10 +1940,10 @@
                (null? (car (cddddr ty))))
           (- (expt 2 (- (cadddr ty) 1))))
          ((and (pair? ty) (eq? (car ty) 'bool-type))  0)
-         ((and (pair? ty) (eq? (car ty) 'enum-type))  0)
+         ((and (pair? ty) (enum-type? ty))  0)
          ;; first on open-array or plain array identifier
          ((and (pair? ty) (eq? (car ty) 'open-array)) (cadr ty))
-         ((and (pair? ty) (eq? (car ty) 'id))
+         ((id? ty)
           (let ((arr (eval-expr ty env channels)))
             (cond
               ((and (pair? arr) (eq? (car arr) 'open-array)) (cadr arr))
@@ -1977,11 +1971,11 @@
                (null? (car (cddddr ty))))
           (- (expt 2 (- (cadddr ty) 1)) 1))
          ((and (pair? ty) (eq? (car ty) 'bool-type))  1)
-         ((and (pair? ty) (eq? (car ty) 'enum-type))
-          (- (length (cdr ty)) 1))
+         ((and (pair? ty) (enum-type? ty))
+          (- (length (enum-type-vals ty)) 1))
          ;; last on open-array or plain array identifier
          ((and (pair? ty) (eq? (car ty) 'open-array)) (caddr ty))
-         ((and (pair? ty) (eq? (car ty) 'id))
+         ((id? ty)
           (let ((arr (eval-expr ty env channels)))
             (cond
               ((and (pair? arr) (eq? (car arr) 'open-array)) (caddr arr))
@@ -2007,8 +2001,8 @@
      (let* ((n (eval-expr (cadr expr) env channels))
             (ty (caddr expr)))
        ;; Range-check for enum
-       (if (and (pair? ty) (eq? (car ty) 'enum-type))
-           (let ((count (length (cdr ty))))
+       (if (and (pair? ty) (enum-type? ty))
+           (let ((count (length (enum-type-vals ty))))
              (if (or (< n 0) (>= n count))
                  (error (string-append "val: index " (number->string n)
                                        " out of range for enum with "
@@ -2024,8 +2018,8 @@
      (let* ((val (eval-expr (cadr expr) env channels))
             (type-expr (caddr expr))
             (type-name (cond
-                        ((and (pair? type-expr) (eq? (car type-expr) 'id))
-                         (cadr type-expr))
+                        ((id? type-expr)
+                         (id-name type-expr))
                         ((string? type-expr) type-expr)
                         (else #f)))
             (table (if type-name (repr-lookup type-name) #f)))
@@ -2050,8 +2044,8 @@
             (type-expr (if (> (length expr) 2) (caddr expr) #f))
             (type-name (cond
                         ((not type-expr) #f)
-                        ((and (pair? type-expr) (eq? (car type-expr) 'id))
-                         (cadr type-expr))
+                        ((id? type-expr)
+                         (id-name type-expr))
                         ((string? type-expr) type-expr)
                         (else #f)))
             (table (if type-name (repr-lookup type-name) #f)))
@@ -2086,8 +2080,8 @@
      (let* ((val (eval-expr (cadr expr) env channels))
             (type-expr (caddr expr))
             (type-name (cond
-                        ((and (pair? type-expr) (eq? (car type-expr) 'id))
-                         (cadr type-expr))
+                        ((id? type-expr)
+                         (id-name type-expr))
                         ((string? type-expr) type-expr)
                         (else #f)))
             (table (if type-name (repr-lookup type-name) #f)))
@@ -2137,8 +2131,8 @@
                (number? (cadddr ty)) (null? (car (cddddr ty))))
           (cadddr ty))
          ((and (pair? ty) (eq? (car ty) 'bool-type))  1)
-         ((and (pair? ty) (eq? (car ty) 'enum-type))
-          (interp-ceiling-log2 (length (cdr ty))))
+         ((and (pair? ty) (enum-type? ty))
+          (interp-ceiling-log2 (length (enum-type-vals ty))))
          ;; If it's already a number (pre-folded by elaborator), return it
          ((number? ty) ty)
          (else (error "bitsize: unsupported type")))))
@@ -2206,9 +2200,9 @@
              (let* ((e (car es))
                     ;; Symbol members are constant names — wrap as id for lookup
                     (v (cond ((symbol? e)
-                              (eval-expr (list 'id e) env channels))
+                              (eval-expr (make-id e) env channels))
                              ((string? e)
-                              (eval-expr (list 'id (string->symbol e)) env channels))
+                              (eval-expr (make-id (string->symbol e)) env channels))
                              (else (eval-expr e env channels)))))
                (loop (cdr es) (bitwise-ior mask (arithmetic-shift 1 v))))))))
     ((eq? (car expr) 'set-empty) 0)
@@ -2299,9 +2293,8 @@
                           (bind-loop (cdr ps) rest-ra
                                      (env-set ce pname val))))
                        ((or (eq? pmode '+) (eq? pmode '+-))
-                        (if (and arg-expr (pair? arg-expr)
-                                 (eq? (car arg-expr) 'id))
-                            (let* ((caller-name (cadr arg-expr))
+                        (if (and arg-expr (id? arg-expr))
+                            (let* ((caller-name (id-name arg-expr))
                                    (caller-box (env-get-box env caller-name)))
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname
@@ -2491,8 +2484,8 @@
     ;; Bind as const-binding so assignment is rejected.
     ((memq (car stmt) '(const-def const))
      (let* ((raw-name (cadr stmt))
-            (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
-                      (cadr raw-name)
+            (name (if (id? raw-name)
+                      (id-name raw-name)
                       raw-name))
             (val (eval-expr (caddr stmt) env channels)))
        (list 'done (env-set env name `(const-binding ,val)) trace)))
@@ -2505,20 +2498,20 @@
             (raw-val (eval-expr rhs env channels))
             ;; Resolve unpack-pending if target has a known record type
             (val (if (and (pair? raw-val) (eq? (car raw-val) 'unpack-pending)
-                         (pair? lhs) (eq? (car lhs) 'id))
-                     (let ((ty (var-type-lookup (cadr lhs))))
+                         (pair? lhs) (id? lhs))
+                     (let ((ty (var-type-lookup (id-name lhs))))
                        (if ty (resolve-unpack raw-val ty) raw-val))
                      raw-val)))
        (cond
-         ((eq? (car lhs) 'id)
+         ((id? lhs)
           ;; Check for assignment to const
-          (let* ((name (cadr lhs))
+          (let* ((name (id-name lhs))
                  (cur (env-lookup env name)))
             (if (and (pair? cur) (eq? (car cur) 'const-binding))
                 (error (string-append "Semantic error: assignment to constant '"
                                       (if (symbol? name) (symbol->string name) name) "'."))))
           ;; Apply type-check (truncation for bits, range check for nat)
-          (let* ((name (cadr lhs))
+          (let* ((name (id-name lhs))
                  (ty (var-type-lookup name))
                  (checked (if (and ty (number? val))
                               (type-check-assign ty val)
@@ -2529,8 +2522,8 @@
           (let* ((base (cadr lhs))
                  (idx-expr (caddr lhs))
                  (idx (eval-expr idx-expr env channels))
-                 (arr-name (if (and (pair? base) (eq? (car base) 'id))
-                               (cadr base)
+                 (arr-name (if (id? base)
+                               (id-name base)
                                (error "Complex array base in assignment")))
                  (arr (env-lookup env arr-name)))
             (cond
@@ -2544,8 +2537,8 @@
          ((eq? (car lhs) 'member-access)
           (let* ((base (cadr lhs))
                  (field-name (caddr lhs))
-                 (rec-name (if (and (pair? base) (eq? (car base) 'id))
-                               (cadr base)
+                 (rec-name (if (id? base)
+                               (id-name base)
                                (error "Complex record base in field assignment")))
                  (rec (env-lookup env rec-name)))
             ;; rec should be an alist: update the field entry
@@ -2564,7 +2557,7 @@
      (let* ((lhs (cadr stmt))
             (rhs (caddr stmt))
             (val (eval-expr rhs env channels))
-            (name (if (eq? (car lhs) 'id) (cadr lhs)
+            (name (if (id? lhs) (id-name lhs)
                       (error "Complex ghost lvalue"))))
        (env-update! env name val)
        (list 'done env (append trace (list (list 'ghost name val))))))
@@ -2572,8 +2565,8 @@
     ;; Post-increment: (post-inc (id name)) → name := name + 1
     ((eq? (car stmt) 'post-inc)
      (let* ((lhs (cadr stmt))
-            (name (if (and (pair? lhs) (eq? (car lhs) 'id))
-                      (cadr lhs)
+            (name (if (id? lhs)
+                      (id-name lhs)
                       (error "post-inc: lvalue must be (id name)")))
             (cur (env-lookup env name))
             (ty (var-type-lookup name))
@@ -2587,8 +2580,8 @@
     ;; Post-decrement: (post-dec (id name)) → name := name - 1
     ((eq? (car stmt) 'post-dec)
      (let* ((lhs (cadr stmt))
-            (name (if (and (pair? lhs) (eq? (car lhs) 'id))
-                      (cadr lhs)
+            (name (if (id? lhs)
+                      (id-name lhs)
                       (error "post-dec: lvalue must be (id name)")))
             (cur (env-lookup env name))
             (ty (var-type-lookup name))
@@ -2600,10 +2593,10 @@
        (list 'done env trace)))
 
     ;; Send: (send port-expr val-expr)
-    ((eq? (car stmt) 'send)
-     (let* ((port (cadr stmt))
-            (val-expr (caddr stmt))
-            (port-name (if (eq? (car port) 'id) (cadr port)
+    ((send? stmt)
+     (let* ((port (send-port stmt))
+            (val-expr (send-val stmt))
+            (port-name (if (id? port) (id-name port)
                            (error "Complex port in send")))
             (val (eval-expr val-expr env channels)))
        (list 'blocked (list 'send port-name val) env
@@ -2612,12 +2605,12 @@
                      (append trace (list (list 'send port-name val))))))))
 
     ;; Receive: (recv port-expr var-expr)
-    ((eq? (car stmt) 'recv)
-     (let* ((port (cadr stmt))
-            (var (caddr stmt))
-            (port-name (if (eq? (car port) 'id) (cadr port)
+    ((recv? stmt)
+     (let* ((port (recv-port stmt))
+            (var (recv-var stmt))
+            (port-name (if (id? port) (id-name port)
                            (error "Complex port in recv")))
-            (var-name (if (eq? (car var) 'id) (cadr var)
+            (var-name (if (id? var) (id-name var)
                           (error "Complex var in recv"))))
        (list 'blocked (list 'recv port-name) env
              (lambda (new-env val)
@@ -2628,9 +2621,9 @@
     ;; Receive-discard: (recv-discard port-expr)
     ;; Per manual: L? or L?_ — receive and discard the value.
     ;; Blocks until sender ready, then discards.
-    ((eq? (car stmt) 'recv-discard)
-     (let* ((port (cadr stmt))
-            (port-name (if (eq? (car port) 'id) (cadr port)
+    ((recv-discard? stmt)
+     (let* ((port (recv-discard-port stmt))
+            (port-name (if (id? port) (id-name port)
                            (error "Complex port in recv-discard"))))
        (list 'blocked (list 'recv port-name) env
              (lambda (new-env val)
@@ -2643,8 +2636,8 @@
     ;; Behavior on no-true-guard depends on calling context:
     ;;   procedure: ABORT
     ;;   task / chp: skip (treat as done) — caller may loop and retry
-    ((memq (car stmt) '(sel nondet-if))
-     (let ((result (interp-sel-nd (cdr stmt) env channels trace)))
+    ((nondeterministic-sel? stmt)
+     (let ((result (interp-sel-nd (sel-guards stmt) env channels trace)))
        (cond
          ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
          ((eq? (car result) 'sel-none)
@@ -2658,8 +2651,8 @@
     ;; Separator [] — guards must be mutually exclusive.
     ;; If >1 true: IMMEDIATE ERROR (programming bug).
     ;; If 0 true: same procedure-vs-task rule as nondet sel.
-    ((memq (car stmt) '(det-sel if))
-     (let ((result (interp-sel-det (cdr stmt) env channels trace)))
+    ((deterministic-sel? stmt)
+     (let ((result (interp-sel-det (sel-guards stmt) env channels trace)))
        (cond
          ((eq? (car result) 'sel-done) (cons 'done (cdr result)))
          ((eq? (car result) 'sel-none)
@@ -2713,8 +2706,8 @@
     ;; so selection with no true guard waits/blocks.
     ((eq? (car stmt) 'apply)
      (let* ((callee (cadr stmt))
-            (proc-name (if (and (pair? callee) (eq? (car callee) 'id))
-                           (cadr callee)
+            (proc-name (if (id? callee)
+                           (id-name callee)
                            (if (string? callee) callee
                                (error "apply: callee must be (id name)"))))
             (raw-args (cddr stmt))
@@ -2759,9 +2752,8 @@
                                      (env-set ce pname val))))
                        ;; + or +- (output/VAR): pass by reference
                        ((or (eq? pmode '+) (eq? pmode '+-))
-                        (if (and arg-expr (pair? arg-expr)
-                                 (eq? (car arg-expr) 'id))
-                            (let* ((caller-name (cadr arg-expr))
+                        (if (and arg-expr (id? arg-expr))
+                            (let* ((caller-name (id-name arg-expr))
                                    (caller-box (env-get-box env caller-name)))
                               (bind-loop (cdr ps) rest-ra
                                          (env-set ce pname
@@ -2834,8 +2826,8 @@
 
     ;; Simple-if: #[ G -> S ] — if guard true execute, else skip
     ;; S-expression: (simple-if (guard expr body ...) ... (else-guard body ...))
-    ((eq? (car stmt) 'simple-if)
-     (let ((guards (cdr stmt)))
+    ((simple-if? stmt)
+     (let ((guards (sel-guards stmt)))
        (let loop ((gs guards))
          (if (null? gs)
              (list 'done env trace)  ; no guard true → skip
@@ -2933,8 +2925,8 @@
                        ;; const-def/const: bind as read-only constant
                        ((and (pair? d) (memq (car d) '(const-def const)))
                         (let* ((raw-name (cadr d))
-                               (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
-                                         (cadr raw-name)
+                               (name (if (id? raw-name)
+                                         (id-name raw-name)
                                          raw-name))
                                (val (eval-expr (caddr d) e channels)))
                           (decl-loop (cdr ds)
@@ -3009,7 +3001,7 @@
                                  (else #f))))
        (if resolved-name
            ;; Delegate to the (apply ...) statement handler
-           (interp-stmt (cons 'apply (cons (list 'id (string->symbol resolved-name)) raw-args))
+           (interp-stmt (cons 'apply (cons (make-id (string->symbol resolved-name)) raw-args))
                         env channels trace)
            ;; Fall back to foreign registry (external procedures)
            (begin
@@ -3084,8 +3076,8 @@
      (let ((inner (cadr stmt)))
        (if (and (pair? inner) (eq? (node-tag inner) 'apply)
                 (pair? (get-apply-callee inner))
-                (eq? (node-tag (get-apply-callee inner)) 'id)
-                (eq? (get-id-name (get-apply-callee inner)) 'print))
+                (id? (get-apply-callee inner))
+                (eq? (id-name (get-apply-callee inner)) 'print))
            ;; Delegate to print handler
            (interp-stmt (cons 'print (get-apply-args inner)) env channels trace)
            ;; General case: evaluate for side effects
@@ -3118,13 +3110,13 @@
          (else 0))))
     ((eq? (car ty) 'bool-type) 0)            ; false
     ;; Enum types: default is first value (ordinal 0)
-    ((eq? (car ty) 'enum-type) 0)
+    ((enum-type? ty) 0)
     ;; Record types: default is alist of field defaults (string keys)
-    ((eq? (car ty) 'record-type)
-     (let ((fields (cdr ty)))
+    ((record-type? ty)
+     (let ((fields (record-type-fields ty)))
        (map (lambda (f)
-              (if (and (pair? f) (eq? (car f) 'field) (> (length f) 2))
-                  (cons (cadr f) (type-default (caddr f)))
+              (if (and (field? f) (> (length f) 2))
+                  (cons (field-name f) (type-default (field-type f)))
                   (cons "?" 0)))
             fields)))
     ;; Named types: check if it's a registered record type
@@ -3144,8 +3136,8 @@
          0))
     ;; Identifier as type: (id name) — from parsed (not elaborated) code
     ;; Treat like named-type: look up in record-type registry
-    ((eq? (car ty) 'id)
-     (let ((layout (record-type-lookup (cadr ty))))
+    ((id? ty)
+     (let ((layout (record-type-lookup (id-name ty))))
        (if layout
            (map (lambda (fw) (cons (car fw) 0)) layout)
            0)))
@@ -3243,10 +3235,9 @@
   (cond
     ((not (pair? sexp)) sexp)
     ;; Match (id sym) where sym matches name → bare number
-    ((and (eq? (car sexp) 'id)
-          (pair? (cdr sexp))
-          (symbol? (cadr sexp))
-          (eq? (cadr sexp) name))
+    ((and (id? sexp)
+          (symbol? (id-name sexp))
+          (eq? (id-name sexp) name))
      val)
     ;; Recurse into list structure
     (else (map (lambda (child) (sexp-subst-var name val child)) sexp))))
@@ -3966,10 +3957,10 @@
 (define (rename-ports sexp mapping)
   (cond
     ((not (pair? sexp)) sexp)
-    ((and (eq? (car sexp) 'id)
-          (symbol? (cadr sexp)))
-     (let ((m (assoc (cadr sexp) mapping)))
-       (if m (list 'id (cdr m)) sexp)))
+    ((and (id? sexp)
+          (symbol? (id-name sexp)))
+     (let ((m (assoc (id-name sexp) mapping)))
+       (if m (make-id (cdr m)) sexp)))
     (else (map (lambda (x) (rename-ports x mapping)) sexp))))
 
 ;; Find the top-level process (the one with subcells instead of chp).
@@ -4046,8 +4037,8 @@
                    (port-name (let ((n (cadr b)))
                                 (if (string? n) (string->symbol n) n)))
                    (val (caddr b))
-                   (chan-name (if (and (pair? val) (eq? (car val) 'id))
-                                 (cadr val)
+                   (chan-name (if (id? val)
+                                 (id-name val)
                                  (error "Unrecognized value in named-binding"))))
               (if (eq? port-name chan-name)
                   (loop (cdr binds) acc)
@@ -4061,8 +4052,8 @@
                                 (if (string? n) (string->symbol n) n)))
                    (binding (car binds))
                    (chan-name (cond
-                              ((and (pair? binding) (eq? (car binding) 'id))
-                               (cadr binding))
+                              ((id? binding)
+                               (id-name binding))
                               ((string? binding) binding)
                               (else (error "Unrecognized binding in subcells")))))
               (if (eq? port-name chan-name)
@@ -4246,8 +4237,8 @@
                          (let bloop ((bs bindings))
                            (cond
                              ((null? bs) #f)
-                             ((and (pair? (car bs)) (eq? (car (car bs)) 'id)
-                                   (parent-port? (cadr (car bs))
+                             ((and (id? (car bs))
+                                   (parent-port? (id-name (car bs))
                                                  parent-port-names))
                               #t)
                              (else (bloop (cdr bs)))))))
@@ -4461,7 +4452,7 @@
       (begin
         (if (and (pair? sexp) (eq? (car sexp) 'type-def)
                  (> (length sexp) 2) (string? (cadr sexp))
-                 (pair? (caddr sexp)) (eq? (car (caddr sexp)) 'record-type))
+                 (pair? (caddr sexp)) (record-type? (caddr sexp)))
             (register-record-from-type-def (cadr sexp) (caddr sexp)))
         (for-each (lambda (child)
                     (if (pair? child)
@@ -4510,8 +4501,8 @@
 ;;   "Name"  or  (id Name)
 (define (import-target-name x)
   (cond ((string? x) x)
-        ((and (pair? x) (eq? (car x) 'id) (symbol? (cadr x)))
-         (cadr x))
+        ((and (id? x) (symbol? (id-name x)))
+         (id-name x))
         (else #f)))
 
 ;; Extract func-def nodes from a parsed S-expression tree and
@@ -4663,8 +4654,8 @@
      (let ((a (eval-const-expr (cadr expr)))
            (b (eval-const-expr (caddr expr))))
        (if (and a b) (bitwise-ior a b) #f)))
-    ((eq? (car expr) 'id)
-     (let ((v (interp-constant-lookup (cadr expr))))
+    ((id? expr)
+     (let ((v (interp-constant-lookup (id-name expr))))
        (if (eq? v *env-not-found*) #f v)))
     ;; set-literal: (set-literal type-expr member1 member2 ...)
     ;; Evaluate to a bitmask: (1 << val1) | (1 << val2) | ...
@@ -4704,8 +4695,8 @@
             ;; const-def/const: register constant
             ((memq (car node) '(const-def const))
              (let* ((raw-name (cadr node))
-                    (name (if (and (pair? raw-name) (eq? (car raw-name) 'id))
-                              (cadr raw-name)
+                    (name (if (id? raw-name)
+                              (id-name raw-name)
                               raw-name))
                     (val (eval-const-expr (caddr node))))
                (if val
@@ -4716,13 +4707,10 @@
             ((and (eq? (car node) 'type-def)
                   (>= (length node) 3)
                   (pair? (caddr node))
-                  (eq? (car (caddr node)) 'represents-type))
+                  (represents-type? (caddr node)))
              (let* ((ty (caddr node))
-                    (enc (find (lambda (x)
-                                 (and (pair? x)
-                                      (eq? (car x) 'encoding-explicit)))
-                               (cdr ty))))
-               (if enc
+                    (enc (represents-type-encoding ty)))
+               (if (and (pair? enc) (encoding-explicit? enc))
                    (for-each
                     (lambda (entry)
                       (if (and (pair? entry)
@@ -4735,14 +4723,14 @@
                                         ((string? raw-name) (string->symbol raw-name))
                                         (else raw-name))))
                               (interp-constant-set! key (cadr entry))))))
-                    (cdr enc)))))
+                    (encoding-explicit-pairs enc)))))
             ;; type-def with enum-type: register qualified names (T.value)
             ((and (eq? (car node) 'type-def)
                   (>= (length node) 3)
                   (pair? (caddr node))
-                  (eq? (car (caddr node)) 'enum-type))
+                  (enum-type? (caddr node)))
              (let ((type-sym (sexp-name (cadr node))))
-               (let eloop ((names (cdr (caddr node))) (idx 0))
+               (let eloop ((names (enum-type-vals (caddr node))) (idx 0))
                  (if (not (null? names))
                      (let ((msym (sexp-name (car names))))
                        (if msym
@@ -4776,13 +4764,13 @@
                   (if texpr
                       (begin
                         (if (and (pair? texpr)
-                                 (eq? (car texpr) 'record-type))
+                                 (record-type? texpr))
                             (register-record-from-type-def name texpr))
                         ;; enum-type: register qualified names (T.value)
                         (if (and (pair? texpr)
-                                 (eq? (car texpr) 'enum-type))
+                                 (enum-type? texpr))
                             (let ((tsym (sexp-name name)))
-                              (let eloop ((names (cdr texpr)) (idx 0))
+                              (let eloop ((names (enum-type-vals texpr)) (idx 0))
                                 (if (not (null? names))
                                     (let ((msym (sexp-name (car names))))
                                       (if msym
@@ -4790,22 +4778,21 @@
                                       (eloop (cdr names) (+ idx 1)))))))
                         ;; represents-type with encoding-explicit
                         (if (and (pair? texpr)
-                                 (eq? (car texpr) 'represents-type)
-                                 (> (length texpr) 2)
-                                 (pair? (caddr texpr))
-                                 (eq? (car (caddr texpr)) 'encoding-explicit))
-                            (for-each
-                             (lambda (entry)
-                               (if (and (pair? entry)
-                                        (> (length entry) 1)
-                                        (number? (cadr entry)))
-                                   (let ((raw-name (car entry)))
-                                     (let ((key (cond
-                                                 ((and (pair? raw-name) (pair? (cdr raw-name)))
-                                                  (cadr raw-name))
-                                                 (else (sexp-name raw-name)))))
-                                       (interp-constant-set! key (cadr entry))))))
-                             (cdr (caddr texpr))))
+                                 (represents-type? texpr))
+                            (let ((enc (represents-type-encoding texpr)))
+                              (if (and (pair? enc) (encoding-explicit? enc))
+                                  (for-each
+                                   (lambda (entry)
+                                     (if (and (pair? entry)
+                                              (> (length entry) 1)
+                                              (number? (cadr entry)))
+                                         (let ((raw-name (car entry)))
+                                           (let ((key (cond
+                                                       ((and (pair? raw-name) (pair? (cdr raw-name)))
+                                                        (cadr raw-name))
+                                                       (else (sexp-name raw-name)))))
+                                             (interp-constant-set! key (cadr entry))))))
+                                   (encoding-explicit-pairs enc)))))
                         ;; Type alias: register in *type-alias-env*
                         (if (not (and (pair? texpr)
                                       (memq (car texpr)
