@@ -15,36 +15,11 @@
 ;; May, 2025
 ;;
 
-;; Override type predicates to use string comparison — works across
-;; compiled/interpreted module boundaries where symbol interning
-;; may produce non-eq? symbols with the same name.
-(define (array-type? t)
-  (and (pair? t)
-       (let ((tag (car t)))
-         (cond ((eq? tag 'array) #t)
-               ((symbol? tag)
-                (string=? (symbol->string tag) "array"))
-               ((string? tag)
-                (string=? tag "array"))
-               (else #f)))))
-(define (struct-type? t)
-  (and (pair? t) (let ((tag (car t)))
-    (cond ((eq? tag 'structure) #t)
-          ((symbol? tag) (string=? (symbol->string tag) "structure"))
-          ((string? tag) (string=? tag "structure"))
-          (else #f)))))
-(define (boolean-type? t)
-  (and (pair? t) (let ((tag (car t)))
-    (cond ((eq? tag 'boolean) #t)
-          ((symbol? tag) (string=? (symbol->string tag) "boolean"))
-          ((string? tag) (string=? tag "boolean"))
-          (else #f)))))
-(define (string-type? t)
-  (and (pair? t) (let ((tag (car t)))
-    (cond ((eq? tag 'string) #t)
-          ((symbol? tag) (string=? (symbol->string tag) "string"))
-          ((string? tag) (string=? tag "string"))
-          (else #f)))))
+;; Type predicates.
+(define (array-type? t)   (and (pair? t) (eq? (car t) 'array)))
+(define (struct-type? t)  (and (pair? t) (eq? (car t) 'structure)))
+(define (boolean-type? t) (and (pair? t) (eq? (car t) 'boolean)))
+(define (string-type? t)  (and (pair? t) (eq? (car t) 'string)))
 ;; Check if a CHP-3 type expression represents boolean.
 ;; Handles both cspc format (boolean ...) and parser format (bool-type).
 (define (val-target-boolean? ty)
@@ -53,14 +28,10 @@
          (or (eq? tag 'boolean)
              (eq? tag 'bool-type)))))
 (define (integer-type? t)
-  (and (pair? t) (symbol? (car t))
-       (string=? (symbol->string (car t)) "integer")))
+  (and (pair? t) (eq? (car t) 'integer)))
 
-;; Override array-base-type to use string-based tag comparison
-;; (compiled modules use eq? which fails across module boundaries)
 (define (array-base-type at)
-  (if (and (pair? at) (symbol? (car at))
-           (string=? (symbol->string (car at)) "array"))
+  (if (and (pair? at) (eq? (car at) 'array))
       (array-base-type (caddr at))  ;; recurse on element type
       at))
 
@@ -163,8 +134,7 @@
 
 (define (m3-map-decltype type)
   ;; returns interface
-  (define (tag=? t s) (and (pair? t) (symbol? (car t))
-                           (string=? (symbol->string (car t)) s)))
+  (define (tag=? t s) (and (pair? t) (eq? (car t) (string->symbol s))))
   (cond ((tag=? type "string") "CspString")
         ((tag=? type "boolean") "CspBoolean")
         ((tag=? type "array")
@@ -217,11 +187,7 @@
 
 (define (m3-map-declbuild type)
   ;; returns interface to build
-  ;; Note: type predicates are inlined here because the compiled
-  ;; module versions use eq? on symbols, which fails across
-  ;; compiled/interpreted module boundaries.  string=? works.
-  (define (tag=? t s) (and (pair? t) (symbol? (car t))
-                           (string=? (symbol->string (car t)) s)))
+  (define (tag=? t s) (and (pair? t) (eq? (car t) (string->symbol s))))
   (cond ((tag=? type "string")    #f)
         ((tag=? type "boolean")   #f)
         ((tag=? type "array")     #f)
@@ -250,8 +216,7 @@
                      
 (define (m3-type type)
   (set! *m3t* type)
-  (define (tag=? t s) (and (pair? t) (symbol? (car t))
-                           (string=? (symbol->string (car t)) s)))
+  (define (tag=? t s) (and (pair? t) (eq? (car t) (string->symbol s))))
   (let ((decltype (m3-map-decltype type)))
     (cond
           ((tag=? type "array")

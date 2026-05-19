@@ -63,6 +63,13 @@ coding practices for all code in this repository. Key rules:
   a branch that knows the type, use a specific name.
 - **Verify before committing.** Run `verify-minimips.sh` for
   any code change. No exceptions.
+- **No workarounds for compiler/infrastructure bugs.** If you
+  encounter a bug in mscheme, the build system, symbol interning,
+  or any other infrastructure: STOP. Report it. Get it fixed at
+  the source. Do NOT write workaround code (string=? instead of
+  eq?, defensive conversions, compatibility layers). Workarounds
+  become permanent, mislead future readers, and poison the
+  codebase. We own the compiler — if it's broken, we fix it.
 
 ## Worktree Setup (one-time)
 

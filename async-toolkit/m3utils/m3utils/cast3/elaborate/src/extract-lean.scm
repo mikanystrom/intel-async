@@ -1251,9 +1251,9 @@
   (let ((pm (sexp-type-mod par-ty)) (rm (sexp-type-mod ret-ty)))
     (if (and (assign? body)
              (id? (assign-lhs body))
-             (let ((n (id-name (assign-lhs body)))) (string=? (symbol->string n) fn))
+             (let ((n (id-name (assign-lhs body)))) (eq? n (string->symbol fn)))
              (id? (assign-rhs body))
-             (let ((n (id-name (assign-rhs body)))) (string=? (symbol->string n) par)))
+             (let ((n (id-name (assign-rhs body)))) (eq? n (string->symbol par))))
         (cond
           ((and (> pm 0) (= rm 0)) (string-append par ".val"))
           ((and (= pm 0) (> rm 0))
