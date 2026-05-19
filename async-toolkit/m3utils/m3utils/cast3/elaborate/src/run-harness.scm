@@ -131,7 +131,7 @@
            (cons 'sequence (append (reverse decls)
                               (list (list 'foreign-call "read_hex_file"
                                           (list 'string-lit hex-path)
-                                          (list 'id (string->symbol arr-name)))))))
+                                          (make-id (string->symbol arr-name)))))))
           ((and (pair? (car stmts))
                 (memq (car (car stmts)) '(var-decl var-decl-init var1)))
            (split (cdr stmts) (cons (car stmts) decls)))
@@ -140,13 +140,13 @@
            (cons 'sequence (append (reverse decls)
                               (list (list 'foreign-call "read_hex_file"
                                           (list 'string-lit hex-path)
-                                          (list 'id (string->symbol arr-name))))
+                                          (make-id (string->symbol arr-name))))
                               stmts)))))
       ;; Not a seq — wrap in seq with the foreign-call first
       (list 'sequence
             (list 'foreign-call "read_hex_file"
                   (list 'string-lit hex-path)
-                  (list 'id (string->symbol arr-name)))
+                  (make-id (string->symbol arr-name)))
             body)))
 
 ;; ====================================================================
@@ -160,12 +160,11 @@
   (cond
     ((not (pair? sexp)) sexp)
     ;; (ident "name") — check if it's a port name to rename
-    ((and (eq? (car sexp) 'id)
-          (let ((n (cadr sexp))) (string? (symbol->string n))))
-     (let* ((raw (cadr sexp))
-            (name raw)
+    ((and (id? sexp)
+          (string? (symbol->string (id-name sexp))))
+     (let* ((name (id-name sexp))
             (m (assoc name mapping)))
-       (if m (list 'id (string->symbol (cdr m))) sexp)))
+       (if m (make-id (string->symbol (cdr m))) sexp)))
     ;; Recurse
     (else (map (lambda (x) (rename-ports x mapping)) sexp))))
 
