@@ -96,8 +96,8 @@
        (if (and (number? lo) (number? hi))
            (cast3c-signed-width lo hi) #f)))
     ;; enum-type: ceil(log2(count))
-    ((eq? (car ty) 'enum-type)
-     (cast3c-ceiling-log2 (length (cdr ty))))
+    ((enum-type? ty)
+     (cast3c-ceiling-log2 (length (enum-type-vals ty))))
     ;; record-type: sum of field bitsizes
     ((eq? (car ty) 'record-type)
      (let loop ((fs (cdr ty)) (total 0))
@@ -255,11 +255,11 @@
        (and n (lower-enum-info n)
             (not (lower-enum-is-ordinal? n)) n))
      => (lambda (n) n))
-    ((and (pair? type-expr) (eq? (car type-expr) 'represents-type))
-     (let* ((inner (cadr type-expr))
-            (names (if (and (pair? inner) (eq? (car inner) 'enum-type))
+    ((represents-type? type-expr)
+     (let* ((inner (represents-type-abs type-expr))
+            (names (if (enum-type? inner)
                        (map (lambda (v) (if (string? v) (string->symbol v) v))
-                            (cdr inner)) '())))
+                            (enum-type-vals inner)) '())))
        ;; Search all symtab frames for an enum type with matching value names
        (symtab-find-enum-by-values names)))
     (else #f)))
@@ -332,12 +332,12 @@
        (if (number? w) (- (expt 2 (- w 1))) 0)))
     ((memq (car ty) '(nat-type int-type))
      (lower-lit-value (cadr ty) 0))
-    ((eq? (car ty) 'enum-type)
-     (let ((vals (cdr ty)))
+    ((enum-type? ty)
+     (let ((vals (enum-type-vals ty)))
        (if (null? vals) 0
            (let ((hit (symtab-lookup-enum-constant (car vals))))
              (if hit (cdr hit) 0)))))
-    ((eq? (car ty) 'represents-type) (lower-type-first (cadr ty)))
+    ((represents-type? ty) (lower-type-first (represents-type-abs ty)))
     ((memq (car ty) '(named-type id))
      (let ((name (cadr ty)))
        (let ((ud (lower-type-def name)))
@@ -364,12 +364,12 @@
        (if (number? w) (- (expt 2 (- w 1)) 1) 0)))
     ((memq (car ty) '(nat-type int-type))
      (lower-lit-value (caddr ty) 0))
-    ((eq? (car ty) 'enum-type)
-     (let ((vals (cdr ty)))
+    ((enum-type? ty)
+     (let ((vals (enum-type-vals ty)))
        (if (null? vals) 0
            (let ((hit (symtab-lookup-enum-constant (car (reverse vals)))))
              (if hit (cdr hit) (- (length vals) 1))))))
-    ((eq? (car ty) 'represents-type) (lower-type-last (cadr ty)))
+    ((represents-type? ty) (lower-type-last (represents-type-abs ty)))
     ((memq (car ty) '(named-type id))
      (let ((name (cadr ty)))
        (let ((ud (lower-type-def name)))
@@ -446,8 +446,8 @@
     ;; --- Pack/unpack intrinsics ---
     ((eq? (car expr) 'pack)
      (list 'call-intrinsic 'pack (lower (cadr expr))))
-    ((eq? (car expr) 'unpack)
-     (list 'call-intrinsic 'unpack (lower (cadr expr))))
+    ((unpack? expr)
+     (list 'call-intrinsic 'unpack (lower (unpack-expr expr))))
 
     ;; --- Type intrinsics ---
     ((eq? (car expr) 'bitsize)
@@ -760,8 +760,8 @@
         (list 'sequence
               (list 'var1 (list 'decl1 (make-id name) ty 'none))
               (list 'assign (make-id name) init)))))
-    ((eq? (car stmt) 'ghost-assign)
-     (chp3-lower-stmt (cons 'assign (cdr stmt))))
+    ((ghost-assign? stmt)
+     (chp3-lower-stmt (make-assign (ghost-assign-lhs stmt) (ghost-assign-rhs stmt))))
     ((eq? (car stmt) 'pragma) 'skip)
 
     ;; --- Post-increment/decrement: pass through to cspc ---
@@ -775,17 +775,17 @@
      (list 'decrement (lower-e (cadr stmt))))
 
     ;; --- Assign with unpack/pack/abstract/decode special cases ---
-    ((eq? (car stmt) 'assign)
-     (let ((rhs (caddr stmt)))
+    ((assign? stmt)
+     (let ((rhs (assign-rhs stmt)))
        (cond
          ;; unpack
-         ((and (pair? rhs) (eq? (car rhs) 'unpack))
+         ((unpack? rhs)
           (list 'eval (list 'call-intrinsic 'unpack
-                            (lower-e (cadr stmt))
-                            (lower-e (cadr rhs)))))
+                            (lower-e (assign-lhs stmt))
+                            (lower-e (unpack-expr rhs)))))
          ;; pack
          ((and (pair? rhs) (eq? (car rhs) 'pack))
-          (list 'assign (lower-e (cadr stmt))
+          (make-assign (lower-e (assign-lhs stmt))
                 (list 'call-intrinsic 'pack (lower-e (cadr rhs)))))
          ;; abstract with non-ordinal encoding → decoding chain
          ;; Converts encoding value → ordinal.
@@ -796,18 +796,18 @@
                  (and tn (not (lower-enum-is-ordinal? tn)) tn)))
           => (lambda (tn)
                (let* ((v (lower-e (cadr rhs)))
-                      (lhs (lower-e (cadr stmt)))
+                      (lhs (lower-e (assign-lhs stmt)))
                       (table (lower-enum-encoding-table tn)))
                  (if (number? v)
                      (let ((ord (lower-enum-encoding-to-ordinal tn v)))
-                       (if ord (list 'assign lhs ord)
+                       (if ord (make-assign lhs ord)
                            (list 'eval (list 'call-intrinsic 'assert #f))))
                      (cons 'local-if
                            (append
                             (map (lambda (e)
                                    (list (list '== v (cdr e))
-                                         (list 'assign lhs (car e)))) table)
-                            (list (list 'else (list 'assign lhs 0)))))))))
+                                         (make-assign lhs (car e)))) table)
+                            (list (list 'else (make-assign lhs 0)))))))))
          ;; decode with non-ordinal encoding → validate and pass through.
          ;; The bit pattern is stored as-is (it IS the encoding value).
          ((and (pair? rhs) (eq? (car rhs) 'decode)
@@ -815,17 +815,17 @@
                  (and tn (not (lower-enum-is-ordinal? tn)) tn)))
           => (lambda (tn)
                (let* ((v (lower-e (cadr rhs)))
-                      (lhs (lower-e (cadr stmt))))
+                      (lhs (lower-e (assign-lhs stmt))))
                  (if (number? v)
                      ;; Validate constant bit pattern
                      (let ((ord (lower-enum-encoding-to-ordinal tn v)))
-                       (if ord (list 'assign lhs v)
+                       (if ord (make-assign lhs v)
                            (list 'eval (list 'call-intrinsic 'assert #f))))
                      ;; Runtime value: pass through (validation at runtime)
-                     (list 'assign lhs v)))))
+                     (make-assign lhs v)))))
          ;; Normal assign — recurse
-         (else (list 'assign (lower-e (cadr stmt))
-                     (lower-e (caddr stmt)))))))
+         (else (make-assign (lower-e (assign-lhs stmt))
+                     (lower-e (assign-rhs stmt)))))))
 
     ;; --- var1: track set-type, register checked ranges, convert type ---
     ;; Note: repr-env is extended in the sequence handler (below),
@@ -924,10 +924,10 @@
              (chp3-lower-stmt (cadddr stmt) repr-env))))
 
     ;; Send/recv
-    ((eq? (car stmt) 'send)
-     (list 'send (lower-e (cadr stmt)) (lower-e (caddr stmt))))
-    ((eq? (car stmt) 'recv)
-     (list 'recv (lower-e (cadr stmt)) (lower-e (caddr stmt))))
+    ((send? stmt)
+     (make-send (lower-e (send-port stmt)) (lower-e (send-val stmt))))
+    ((recv? stmt)
+     (make-recv (lower-e (recv-port stmt)) (lower-e (recv-var stmt))))
 
     ;; Eval
     ((eq? (car stmt) 'eval)
@@ -938,8 +938,8 @@
      (list 'eval (lower-e (cadr stmt))))
 
     ;; Receive-discard: port? → (recv port (id _discard))
-    ((eq? (car stmt) 'recv-discard)
-     (list 'recv (lower-e (cadr stmt)) (make-id '_discard)))
+    ((recv-discard? stmt)
+     (make-recv (lower-e (recv-discard-port stmt)) (make-id '_discard)))
 
     ;; Skip
     ((eq? (car stmt) 'skip) 'skip)

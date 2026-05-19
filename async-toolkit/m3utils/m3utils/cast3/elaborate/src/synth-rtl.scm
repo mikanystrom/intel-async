@@ -37,29 +37,29 @@
 (define (synth-resolve-named-type name) (let ((e (assoc name *synth-type-aliases*))) (if e (cdr e) #f)))
 (define (synth-register-types-from-parsed! sexp)
   (cond ((not (pair? sexp)) #f)
-        ((eq? (car sexp) 'type-def) (synth-register-type-alias! (cadr sexp) (caddr sexp)))
-        ((or (eq? (car sexp) 'cast3-file) (eq? (car sexp) 'interface) (eq? (car sexp) 'module))
+        ((type-def? sexp) (synth-register-type-alias! (type-def-name sexp) (type-def-type sexp)))
+        ((or (eq? (car sexp) 'cast3-file) (interface? sexp) (module? sexp))
          (for-each synth-register-types-from-parsed! (cdr sexp)))
         (else #f)))
 (define (synth-register-func! intf sexp)
-  (let ((key (if intf (string-append intf "." (cadr sexp)) (cadr sexp))))
-    (set! *synth-func-defs* (cons (list key (caddr sexp) (cadddr sexp) (car (cddddr sexp))) *synth-func-defs*))))
+  (let ((key (if intf (string-append intf "." (func-def-name sexp)) (func-def-name sexp))))
+    (set! *synth-func-defs* (cons (list key (func-def-formals sexp) (func-def-ret-type sexp) (func-def-body sexp)) *synth-func-defs*))))
 (define (synth-lookup-func name) (let ((e (assoc name *synth-func-defs*))) (if e (cdr e) #f)))
 (define (synth-register-funcs-from-parsed! sexp)
   (cond ((not (pair? sexp)) #f)
-        ((eq? (car sexp) 'interface)
-         (for-each (lambda (d) (if (and (pair? d) (eq? (car d) 'func-def)) (synth-register-func! (cadr sexp) d))) (cddr sexp)))
+        ((interface? sexp)
+         (for-each (lambda (d) (if (func-def? d) (synth-register-func! (interface-name sexp) d))) (interface-body sexp)))
         ((eq? (car sexp) 'cast3-file) (for-each synth-register-funcs-from-parsed! (cdr sexp)))
         (else (for-each synth-register-funcs-from-parsed! (cdr sexp)))))
 (define (collect-call-names expr)
   (cond ((not (pair? expr)) '())
-        ((eq? (car expr) 'apply)
-         (let ((callee (cadr expr)))
+        ((apply? expr)
+         (let ((callee (apply-callee expr)))
            (cons (if (and (pair? callee) (memq (car callee) '(id ident)))
                      (symbol->string (cadr callee))
                      callee)
-                 (apply append (map collect-call-names (cddr expr))))))
-        ((eq? (car expr) 'call-qualified) (cons (string-append (cadr expr) "." (caddr expr)) (apply append (map collect-call-names (cdddr expr)))))
+                 (apply append (map collect-call-names (apply-args expr))))))
+        ((call-qualified? expr) (cons (string-append (call-qualified-module expr) "." (call-qualified-proc expr)) (apply append (map collect-call-names (call-qualified-args expr)))))
         (else (apply append (map collect-call-names (cdr expr))))))
 (define (collect-calls-from-stmts stmts)
   (let loop ((ss stmts) (acc '()))
@@ -68,7 +68,7 @@
           (if (not (pair? s)) (loop (cdr ss) acc)
               (case (car s)
                 ((assign ghost-assign) (loop (cdr ss) (append (collect-call-names (caddr s)) acc)))
-                ((send) (loop (cdr ss) (append (collect-call-names (caddr s)) acc)))
+                ((send) (loop (cdr ss) (append (collect-call-names (send-val s)) acc)))
                 ((seq loop) (loop (append (cdr s) (cdr ss)) acc))
                 ((sel det-sel simple-if) (loop (append (apply append (map (lambda (g) (cddr g)) (cdr s))) (cdr ss)) acc))
                 (else (loop (cdr ss) acc))))))))
@@ -87,11 +87,11 @@
   (if (null? params) ""
       (let loop ((ps params) (first #t) (acc ""))
         (if (null? ps) acc
-            (let* ((p (car ps)) (pn (cadr p)) (pt (cadddr p)) (pw (type-width pt)) (sep (if first "" (string-append "," NL))))
+            (let* ((p (car ps)) (pn (formal-name p)) (pt (formal-type p)) (pw (type-width pt)) (sep (if first "" (string-append "," NL))))
               (loop (cdr ps) #f (string-append acc sep "    input " (sv-type-for-width pw) " " (sv-ident pn))))))))
 (define (emit-sv-func-body fname body)
-  (cond ((and (pair? body) (eq? (car body) 'assign) (pair? (cadr body)) (eq? (car (cadr body)) 'id))
-         (string-append "    " (sv-ident fname) " = " (emit-sv-expr (caddr body)) ";" NL))
+  (cond ((and (assign? body) (id? (assign-lhs body)))
+         (string-append "    " (sv-ident fname) " = " (emit-sv-expr (assign-rhs body)) ";" NL))
         ((and (pair? body) (memq (car body) '(seq sequence)))
          (apply string-append (map (lambda (s) (emit-sv-func-body fname s)) (cdr body))))
         (else (string-append "    /* ?? unsupported func body */" NL))))
@@ -113,11 +113,11 @@
       (if (and (number? lo) (number? hi))
           (max 1 (ceiling-log2 (+ (- hi lo) 1)))
           1)))
-   ((and (pair? ty) (eq? (car ty) 'bits-type))
-    (let ((w (unwrap-int-lit (cadr ty))))
+   ((legacy-bits-type? ty)
+    (let ((w (unwrap-int-lit (legacy-bits-type-width ty))))
       (if (number? w) (max 1 w) 8)))
-   ((and (pair? ty) (eq? (car ty) 'sbits-type))
-    (let ((w (unwrap-int-lit (cadr ty))))
+   ((sbits-type-node? ty)
+    (let ((w (unwrap-int-lit (sbits-type-node-width ty))))
       (if (number? w) (max 1 w) 8)))
    ((and (pair? ty) (eq? (car ty) 'bool-type)) 1)
    ((and (pair? ty) (eq? (car ty) 'int-type))
@@ -133,21 +133,21 @@
             (max 1 (max bits-lo bits-hi)))
           32)))
    ;; Enum: ceil-log2 of element count
-   ((and (pair? ty) (eq? (car ty) 'enum-type))
-    (max 1 (ceiling-log2 (length (cdr ty)))))
+   ((enum-type? ty)
+    (max 1 (ceiling-log2 (length (enum-type-vals ty)))))
    ;; Record: sum of field widths
-   ((and (pair? ty) (eq? (car ty) 'record-type))
-    (let loop ((flds (cdr ty)) (sum 0))
+   ((record-type? ty)
+    (let loop ((flds (record-type-fields ty)) (sum 0))
       (if (null? flds) (max 1 sum)
           (let ((f (car flds)))
-            (if (and (pair? f) (eq? (car f) 'field))
-                (loop (cdr flds) (+ sum (type-width (caddr f))))
+            (if (field? f)
+                (loop (cdr flds) (+ sum (type-width (field-type f))))
                 (loop (cdr flds) sum))))))
    ;; Set: one bit per element of base type
-   ((and (pair? ty) (eq? (car ty) 'set-type))
-    (let ((base (cadr ty)))
-      (cond ((and (pair? base) (eq? (car base) 'enum-type))
-             (length (cdr base)))
+   ((set-type? ty)
+    (let ((base (set-type-base-type ty)))
+      (cond ((enum-type? base)
+             (length (enum-type-vals base)))
             (else (type-width base)))))
    ;; Array: extent * elem width
    ((and (pair? ty) (eq? (car ty) 'array-type))
@@ -156,8 +156,8 @@
           (* (+ (- hi lo) 1) (type-width elem))
           8)))
    ;; Channel: width of data type
-   ((and (pair? ty) (eq? (car ty) 'channel-type))
-    (type-width (cadr ty)))
+   ((channel-type? ty)
+    (type-width (channel-type-data-type ty)))
    ;; Sugar types
    ((and (pair? ty) (eq? (car ty) 'nat-sugar-type))
     (let ((w (cadr ty)))
@@ -165,8 +165,8 @@
    ((and (pair? ty) (eq? (car ty) 'int-sugar-type))
     (let ((w (cadr ty)))
       (if (number? w) w 8)))
-   ((and (pair? ty) (eq? (car ty) 'named-type))
-    (let ((r (synth-resolve-named-type (cadr ty)))) (if r (type-width r) 32)))
+   ((named-type? ty)
+    (let ((r (synth-resolve-named-type (named-type-name ty)))) (if r (type-width r) 32)))
    ;; Unbounded nat/int: cannot synthesize without concrete width
    ((and (pair? ty) (eq? (car ty) 'nat-unbounded))
     (error "synth-rtl: unbounded nat cannot be synthesized — use nat[lo..hi] for concrete width"))
@@ -251,7 +251,7 @@
 (define (collect-branch-assigns branch)
   (cond
     ((not (pair? branch)) '())
-    ((eq? (car branch) 'assign) (list branch))
+    ((assign? branch) (list branch))
     ((memq (car branch) '(seq sequence))
      (apply append (map collect-branch-assigns (cdr branch))))
     ((memq (car branch) '(par parallel))
@@ -277,16 +277,16 @@
               (loop-stmts rest cur-name cur-actions acc)
               (case (car stmt)
                 ((recv)
-                 (let* ((pn (expr->name (cadr stmt)))
-                        (vn (expr->name (caddr stmt)))
+                 (let* ((pn (expr->name (recv-port stmt)))
+                        (vn (expr->name (recv-var stmt)))
                         (nn (if (null? rest) exit-target (fresh-state-name))))
                    (loop-stmts rest nn '()
                      (cons `(state ,cur-name ,(reverse cur-actions) (recv ,pn ,vn) ,nn) acc))))
                 ((send)
-                 (let* ((pn (expr->name (cadr stmt)))
+                 (let* ((pn (expr->name (send-port stmt)))
                         (nn (if (null? rest) exit-target (fresh-state-name))))
                    (loop-stmts rest nn '()
-                     (cons `(state ,cur-name ,(reverse cur-actions) (send ,pn ,(caddr stmt)) ,nn) acc))))
+                     (cons `(state ,cur-name ,(reverse cur-actions) (send ,pn ,(send-val stmt)) ,nn) acc))))
                 ((assign)
                  (loop-stmts rest cur-name (cons stmt cur-actions) acc))
                 ((sequence)
@@ -331,8 +331,8 @@
               (case (car stmt)
                 ;; recv: communication boundary
                 ((recv)
-                 (let* ((port-expr (cadr stmt))
-                        (var-expr (caddr stmt))
+                 (let* ((port-expr (recv-port stmt))
+                        (var-expr (recv-var stmt))
                         (port-name (expr->name port-expr))
                         (var-name (expr->name var-expr))
                         (next-name (if (null? rest)
@@ -347,8 +347,8 @@
 
                 ;; send: communication boundary
                 ((send)
-                 (let* ((port-expr (cadr stmt))
-                        (val-expr (caddr stmt))
+                 (let* ((port-expr (send-port stmt))
+                        (val-expr (send-val stmt))
                         (port-name (expr->name port-expr))
                         (next-name (if (null? rest)
                                        loop-target
@@ -404,7 +404,7 @@
 
                 ;; assert: collect for SVA emission (not dropped)
                 ((assert)
-                 (let ((assert-expr (cadr stmt)))
+                 (let ((assert-expr (assert-expr stmt)))
                    ;; Store in a global collector for later SVA emission
                    (set! *synth-asserts*
                          (cons (list cur-name assert-expr) *synth-asserts*))
@@ -467,18 +467,18 @@
         (if has-recv
             ;; Communication-in-guard: the guard tests port_valid,
             ;; the body latches data and asserts port_ready.
-            (let* ((recv-port (cadr has-recv))
-                   (recv-var (caddr has-recv))
-                   (port-name (if (and (pair? recv-port) (eq? (car recv-port) 'id))
-                                  (let ((n (cadr recv-port))) (symbol->string n)) "??"))
-                   (var-name (if (and (pair? recv-var) (eq? (car recv-var) 'id))
-                                 (let ((n (cadr recv-var))) (symbol->string n)) "??")))
+            (let* ((recv-port-expr (recv-port has-recv))
+                   (recv-var-expr (recv-var has-recv))
+                   (port-name (if (id? recv-port-expr)
+                                  (symbol->string (id-name recv-port-expr)) "??"))
+                   (var-name (if (id? recv-var-expr)
+                                 (symbol->string (id-name recv-var-expr)) "??")))
               ;; The guard condition becomes: original-cond && port_valid
               ;; The body adds: var := port_data; port_ready := 1
               `(guard-arm
                  ,(if (and (pair? cond-expr) (eq? (car cond-expr) 'bool-lit))
                       ;; Guard is just "true" — use port_valid directly
-                      `(id ,(string-append port-name "_valid"))
+                      (make-id (string->symbol (string-append port-name "_valid")))
                       ;; Guard has a real condition — AND with port_valid
                       `(band ,cond-expr (ident ,(string-append port-name "_valid"))))
                  ,(cons `(assign (ident ,var-name) (ident ,(string-append port-name "_data")))
@@ -510,8 +510,8 @@
 
 ;; Extract identifier name from an (id x) or (ident "x") expression
 (define (expr->name expr)
-  (cond ((and (pair? expr) (eq? (car expr) 'id))
-         (let ((n (cadr expr))) (symbol->string n)))
+  (cond ((id? expr)
+         (symbol->string (id-name expr)))
         (else (stringify expr))))
 
 
@@ -530,17 +530,16 @@
               (case (car s)
                 ((var-decl)
                  (loop (cdr ss)
-                       (cons (list (cadr s) (caddr s) #f) acc)))
+                       (cons (list (var-decl-name s) (var-decl-type s) #f) acc)))
                 ((var-decl-init)
                  (loop (cdr ss)
-                       (cons (list (cadr s) (caddr s) (cadddr s)) acc)))
+                       (cons (list (var-decl-init-name s) (var-decl-init-type s) (var-decl-init-expr s)) acc)))
                 ;; var1 wrapper: (var1 (decl1 (id name) type init))
                 ((var1)
                  (let* ((decl (cadr s))
                         (name-node (cadr decl))
-                        (name (if (and (pair? name-node) (eq? (car name-node) 'id))
-                                  (let ((n (cadr name-node)))
-                                    (symbol->string n))
+                        (name (if (id? name-node)
+                                  (symbol->string (id-name name-node))
                                   name-node))
                         (ty (caddr decl))
                         (init-tag (cadddr decl))
@@ -601,8 +600,8 @@
       ((not bit-not) (string-append "~" (emit-sv-expr (cadr expr))))
 
       ((array-access)
-       (string-append (emit-sv-expr (cadr expr))
-                      "[" (emit-sv-expr (caddr expr)) "]"))
+       (string-append (emit-sv-expr (array-access-base expr))
+                      "[" (emit-sv-expr (array-access-index expr)) "]"))
 
       ((bit-range)
        (string-append (emit-sv-expr (cadr expr))
@@ -612,7 +611,7 @@
       ((call)
        (string-append (sv-ident (cadr expr)) "(" (sv-join-args (cddr expr) emit-sv-expr) ")"))
       ((call-qualified)
-       (string-append (sv-ident (caddr expr)) "(" (sv-join-args (cdddr expr) emit-sv-expr) ")"))
+       (string-append (sv-ident (call-qualified-proc expr)) "(" (sv-join-args (call-qualified-args expr) emit-sv-expr) ")"))
 
       (else (string-append "/* ?? " (stringify expr) " */"))))))
 
@@ -665,8 +664,8 @@
       ((not bit-not) (string-append "~" (emit-sv-expr-reg (cadr expr) var-names)))
 
       ((array-access)
-       (string-append (emit-sv-expr-reg (cadr expr) var-names)
-                      "[" (emit-sv-expr-reg (caddr expr) var-names) "]"))
+       (string-append (emit-sv-expr-reg (array-access-base expr) var-names)
+                      "[" (emit-sv-expr-reg (array-access-index expr) var-names) "]"))
       ((bit-range)
        (string-append (emit-sv-expr-reg (cadr expr) var-names)
                       "[" (emit-sv-expr-reg (caddr expr) var-names)
@@ -675,7 +674,7 @@
       ((call)
        (string-append (sv-ident (cadr expr)) "(" (sv-join-args (cddr expr) (lambda (a) (emit-sv-expr-reg a var-names))) ")"))
       ((call-qualified)
-       (string-append (sv-ident (caddr expr)) "(" (sv-join-args (cdddr expr) (lambda (a) (emit-sv-expr-reg a var-names))) ")"))
+       (string-append (sv-ident (call-qualified-proc expr)) "(" (sv-join-args (call-qualified-args expr) (lambda (a) (emit-sv-expr-reg a var-names))) ")"))
 
       (else (emit-sv-expr expr)))))  ;; fallback
 
@@ -862,9 +861,9 @@
   (let ((lines '()))
     (for-each
      (lambda (p)
-       (let* ((name (cadr p))
-              (dir (caddr p))
-              (ty (cadddr p))
+       (let* ((name (port-def-name p))
+              (dir (port-def-direction p))
+              (ty (port-def-type-expr p))
               (w (type-width ty))
               (data-type (sv-type-for-width w))
               (sn (sv-ident name)))
@@ -971,8 +970,8 @@
 (define (emit-sv-default-handshakes ports)
   (apply string-append
          (map (lambda (p)
-                (let ((name (sv-ident (cadr p)))
-                      (dir (caddr p)))
+                (let ((name (sv-ident (port-def-name p)))
+                      (dir (port-def-direction p)))
                   (case dir
                     ((-) (string-append "  " name "_ready = 1'b0;" NL))
                     ((+) (string-append "  " name "_valid = 1'b0;" NL
@@ -1007,8 +1006,8 @@
      ;; Emit pre-comm assignments (write to _n, read from _r)
      (apply string-append
             (map (lambda (a)
-                   (let ((lhs (expr->name (cadr a)))
-                         (rhs (caddr a)))
+                   (let ((lhs (expr->name (assign-lhs a)))
+                         (rhs (assign-rhs a)))
                      (string-append "      " (sv-ident lhs) "_n"
                                     " = " (emit-sv-expr-reg rhs var-names) ";" NL)))
                  actions))
@@ -1080,8 +1079,8 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (cadr a))) "_n"
-                                              " = " (emit-sv-expr-reg (caddr a) var-names)
+                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))
                  "        state_n = " next ";" NL
@@ -1105,8 +1104,8 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (cadr a))) "_n"
-                                              " = " (emit-sv-expr-reg (caddr a) var-names)
+                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))
                  "      end" NL))))))
@@ -1125,8 +1124,8 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (cadr a))) "_n"
-                                              " = " (emit-sv-expr-reg (caddr a) var-names)
+                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))
                  "      end" NL))))))
@@ -1266,9 +1265,9 @@
   (let ((lines '()))
     (for-each
      (lambda (p)
-       (let* ((name (cadr p))
-              (dir (caddr p))
-              (ty (cadddr p))
+       (let* ((name (port-def-name p))
+              (dir (port-def-direction p))
+              (ty (port-def-type-expr p))
               (w (type-width ty))
               (range (if (> w 1)
                          (string-append "[" (number->string (- w 1)) ":0] ")
@@ -1346,8 +1345,8 @@
      ;; Pre-comm assignments
      (apply string-append
             (map (lambda (a)
-                   (let ((lhs (expr->name (cadr a)))
-                         (rhs (caddr a)))
+                   (let ((lhs (expr->name (assign-lhs a)))
+                         (rhs (assign-rhs a)))
                      (string-append "      " (sv-ident lhs) "_n"
                                     " = " (emit-sv-expr-reg rhs var-names) ";" NL)))
                  actions))
@@ -1406,8 +1405,8 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (cadr a))) "_n"
-                                              " = " (emit-sv-expr-reg (caddr a) var-names)
+                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))
                  "        state_n = " next-val ";" NL
@@ -1434,21 +1433,21 @@
          (subcells-block (find-subcells-block blocks))
          (items (if subcells-block (cdr subcells-block) '()))
          ;; Separate channels and instances
-         (channels (filter (lambda (x) (and (pair? x) (eq? (car x) 'chan-decl))) items))
-         (instances (filter (lambda (x) (and (pair? x) (eq? (car x) 'instance))) items))
+         (channels (filter chan-decl? items))
+         (instances (filter instance? items))
          ;; Build channel info: ((name . width) ...)
          (chan-info (map (lambda (ch)
-                          (let* ((name (cadr ch))
-                                 (ty (caddr ch))
-                                 (w (if (and (pair? ty) (eq? (car ty) 'channel-type))
-                                        (type-width (cadr ty))
+                          (let* ((name (chan-decl-name ch))
+                                 (ty (chan-decl-type ch))
+                                 (w (if (channel-type? ty)
+                                        (type-width (channel-type-data-type ty))
                                         (type-width ty))))
                             (cons name w)))
                         channels))
          ;; Top-level port names for passthrough detection
          (top-port-names (map (lambda (p)
-                                (if (and (pair? p) (eq? (car p) 'port))
-                                    (cadr p) ""))
+                                (if (port-def? p)
+                                    (port-def-name p) ""))
                               top-ports))
          ;; Generate the SV
          (sv (emit-sv-hierarchy mod-name top-ports chan-info instances top-port-names)))
@@ -1519,27 +1518,26 @@
                                  (eq? (car (car xs)) 'source-type))
                             (cadr (car xs)))
                            (else (loop (cdr xs))))))
-         (ty (caddr inst)))
+         (ty (instance-proc-type inst)))
     (cond
      ;; Source type preserved from parse: Intf.T → use Intf
-     ((and src-type (pair? src-type) (eq? (car src-type) 'qualified-type))
-      (cadr src-type))
-     ((and src-type (pair? src-type) (eq? (car src-type) 'named-type))
-      (cadr src-type))
+     ((and src-type (pair? src-type) (qualified-type? src-type))
+      (qualified-type-intf src-type))
+     ((and src-type (pair? src-type) (named-type? src-type))
+      (named-type-name src-type))
      ;; Resolved type fallbacks
-     ((and (pair? ty) (eq? (car ty) 'qualified-type))
-      (cadr ty))
-     ((and (pair? ty) (eq? (car ty) 'named-type))
-      (cadr ty))
+     ((qualified-type? ty)
+      (qualified-type-intf ty))
+     ((named-type? ty)
+      (named-type-name ty))
      ;; Last resort: use instance name as module name
-     (else (cadr inst)))))
+     (else (instance-name inst)))))
 
 ;; Emit one module instantiation with port connections
 (define (emit-sv-one-instance inst chan-info top-ports top-port-names)
-  (let* ((inst-name (cadr inst))
-         (proc-type (caddr inst))
-         (bindings-clause (car (cddddr inst)))
-         (bindings (cdr bindings-clause))
+  (let* ((inst-name (instance-name inst))
+         (proc-type (instance-proc-type inst))
+         (bindings (instance-bindings inst))
          (ports (if (and (pair? proc-type) (eq? (car proc-type) 'process-type))
                     (cdr proc-type) '()))
          (module-name (inst-module-name inst)))
@@ -1563,12 +1561,12 @@
       (if (and (pair? ps) (pair? bs))
           (let* ((port (car ps))
                  (binding (car bs))
-                 (bind-name (if (and (pair? binding) (eq? (car binding) 'id))
-                                (let ((n (cadr binding))) (symbol->string n)) ""))
-                 (port-name (if (and (pair? port) (eq? (car port) 'port))
-                                (cadr port) ""))
-                 (port-dir (if (and (pair? port) (eq? (car port) 'port))
-                               (caddr port) '-))
+                 (bind-name (if (id? binding)
+                                (symbol->string (id-name binding)) ""))
+                 (port-name (if (port-def? port)
+                                (port-def-name port) ""))
+                 (port-dir (if (port-def? port)
+                               (port-def-direction port) '-))
                  ;; Is this binding to an internal channel or a top-level port?
                  (is-channel (assoc bind-name chan-info))
                  (is-top-port (member bind-name top-port-names))
@@ -1766,12 +1764,12 @@
                             tids))
          ;; Classify ports
          (in-ports (filter (lambda (p)
-                     (and (pair? p) (eq? (car p) 'port)
-                          (eq? (caddr p) '-)))
+                     (and (port-def? p)
+                          (eq? (port-def-direction p) '-)))
                     ports))
          (out-ports (filter (lambda (p)
-                      (and (pair? p) (eq? (car p) 'port)
-                           (eq? (caddr p) '+)))
+                      (and (port-def? p)
+                           (eq? (port-def-direction p) '+)))
                      ports))
          (var-names (map car vars)))
     (string-append
@@ -1793,13 +1791,13 @@
                 (apply string-append
                   (let loop ((ops out-ports) (first #t) (acc ""))
                     (if (null? ops) (list acc)
-                        (let ((pn (sv-ident (cadr (car ops)))))
+                        (let ((pn (sv-ident (port-def-name (car ops)))))
                           (loop (cdr ops) #f
                                 (if first (string-append pn "_ready")
                                     (string-append acc " & " pn "_ready"))))))))))
        (apply string-append
          (map (lambda (p)
-                (let ((pn (sv-ident (cadr p))))
+                (let ((pn (sv-ident (port-def-name p))))
                   (string-append "  " pn "_ready = " out-ready-expr ";" NL)))
               in-ports)))
      ;; For each output port: valid = AND of all input valids
@@ -1808,13 +1806,13 @@
                 (apply string-append
                   (let loop ((ips in-ports) (first #t) (acc ""))
                     (if (null? ips) (list acc)
-                        (let ((pn (sv-ident (cadr (car ips)))))
+                        (let ((pn (sv-ident (port-def-name (car ips)))))
                           (loop (cdr ips) #f
                                 (if first (string-append pn "_valid")
                                     (string-append acc " & " pn "_valid"))))))))))
        (apply string-append
          (map (lambda (p)
-                (let ((pn (sv-ident (cadr p))))
+                (let ((pn (sv-ident (port-def-name p))))
                   (string-append "  " pn "_valid = " in-valid-expr ";" NL)))
               out-ports)))
      ;; Data paths: map recv data to send data through assignments
@@ -1836,17 +1834,17 @@
                 (case (car s)
                   ((recv) (loop (cdr stmts) acc))  ;; handled by substitution
                   ((send)
-                   (let* ((pn (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'id))
-                                 (sv-ident (let ((n (cadr (cadr s)))) (symbol->string n))) "?"))
-                          (val (caddr s))
+                   (let* ((pn (if (id? (send-port s))
+                                 (sv-ident (symbol->string (id-name (send-port s)))) "?"))
+                          (val (send-val s))
                           (val-subst (mg-subst-expr val subst-map)))
                      (loop (cdr stmts)
                            (string-append acc "  " pn "_data = "
                                           (emit-sv-expr val-subst) ";" NL))))
                   ((assign)
-                   (let* ((lhs-name (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'id))
-                                        (let ((n (cadr (cadr s)))) (symbol->string n)) "?"))
-                          (rhs (caddr s))
+                   (let* ((lhs-name (if (id? (assign-lhs s))
+                                        (symbol->string (id-name (assign-lhs s))) "?"))
+                          (rhs (assign-rhs s))
                           (rhs-subst (mg-subst-expr rhs subst-map)))
                      ;; Register the assignment result as a substitution too
                      (set! subst-map (cons (cons lhs-name rhs-subst) subst-map))
@@ -1862,12 +1860,12 @@
           (if (not (pair? s)) (loop (cdr ss) acc)
               (case (car s)
                 ((recv)
-                 (let ((pn (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'id))
-                               (let ((n (cadr (cadr s)))) (symbol->string n)) "?"))
-                       (vn (if (and (pair? (caddr s)) (eq? (car (caddr s)) 'id))
-                               (let ((n (cadr (caddr s)))) (symbol->string n)) "?")))
+                 (let ((pn (if (id? (recv-port s))
+                               (symbol->string (id-name (recv-port s))) "?"))
+                       (vn (if (id? (recv-var s))
+                               (symbol->string (id-name (recv-var s))) "?")))
                    (loop (cdr ss)
-                         (cons (cons vn (list 'id (string-append pn "_data")))
+                         (cons (cons vn (make-id (string->symbol (string-append pn "_data"))))
                                acc))))
                 ((seq sequence) (loop (append (cdr s) (cdr ss)) acc))
                 (else (loop (cdr ss) acc))))))))
@@ -1876,11 +1874,10 @@
 (define (mg-subst-expr expr subst-map)
   (cond
     ((not (pair? expr)) expr)
-    ((eq? (car expr) 'id)
-     (let ((n (cadr expr)))
-       (let ((name (symbol->string n)))
-         (let ((entry (assoc name subst-map)))
-           (if entry (cdr entry) expr)))))
+    ((id? expr)
+     (let* ((name (symbol->string (id-name expr)))
+            (entry (assoc name subst-map)))
+       (if entry (cdr entry) expr)))
     (else (cons (car expr) (map (lambda (e) (mg-subst-expr e subst-map))
                                 (cdr expr))))))
 
@@ -1922,10 +1919,10 @@
                                   data-cycles mg loop-body)
   (let* ((n-cycles (length data-cycles))
          (in-ports (filter (lambda (p)
-                     (and (pair? p) (eq? (car p) 'port) (eq? (caddr p) '-)))
+                     (and (port-def? p) (eq? (port-def-direction p) '-)))
                     ports))
          (out-ports (filter (lambda (p)
-                      (and (pair? p) (eq? (car p) 'port) (eq? (caddr p) '+)))
+                      (and (port-def? p) (eq? (port-def-direction p) '+)))
                      ports))
          (lean-mod (lean-id mod-name))
          (lean-content
@@ -1956,7 +1953,7 @@
      "def chpStep"
      (apply string-append
        (map (lambda (p)
-              (string-append " (" (lean-id (cadr p)) "_data : Nat)"))
+              (string-append " (" (lean-id (port-def-name p)) "_data : Nat)"))
             in-ports))
      " : "
      (if (= (length out-ports) 1) "Nat"
@@ -1982,7 +1979,7 @@
      "def rtlStep"
      (apply string-append
        (map (lambda (p)
-              (string-append " (" (lean-id (cadr p)) "_data : Nat)"))
+              (string-append " (" (lean-id (port-def-name p)) "_data : Nat)"))
             in-ports))
      " : "
      (if (= (length out-ports) 1) "Nat"
@@ -2008,18 +2005,18 @@
      "theorem " (lean-id mod-name) "_refines :" nl
      "    ∀"
      (apply string-append
-       (map (lambda (p) (string-append " " (lean-id (cadr p)))) in-ports))
+       (map (lambda (p) (string-append " " (lean-id (port-def-name p)))) in-ports))
      "," nl
      "    rtlStep"
      (apply string-append
-       (map (lambda (p) (string-append " " (lean-id (cadr p)))) in-ports))
+       (map (lambda (p) (string-append " " (lean-id (port-def-name p)))) in-ports))
      " = chpStep"
      (apply string-append
-       (map (lambda (p) (string-append " " (lean-id (cadr p)))) in-ports))
+       (map (lambda (p) (string-append " " (lean-id (port-def-name p)))) in-ports))
      " := by" nl
      "  intro"
      (apply string-append
-       (map (lambda (p) (string-append " " (lean-id (cadr p)))) in-ports))
+       (map (lambda (p) (string-append " " (lean-id (port-def-name p)))) in-ports))
      nl
      "  rfl" nl nl
      "end Cast3.Generated." mod-name "_Refinement" nl)))
@@ -2032,10 +2029,10 @@
           (if (not (pair? s)) (loop (cdr ss) acc)
               (case (car s)
                 ((recv)
-                 (let ((pn (if (and (pair? (cadr s)) (eq? (car (cadr s)) 'id))
-                               (let ((n (cadr (cadr s)))) (symbol->string n)) "?"))
-                       (vn (if (and (pair? (caddr s)) (eq? (car (caddr s)) 'id))
-                               (let ((n (cadr (caddr s)))) (symbol->string n)) "?")))
+                 (let ((pn (if (id? (recv-port s))
+                               (symbol->string (id-name (recv-port s))) "?"))
+                       (vn (if (id? (recv-var s))
+                               (symbol->string (id-name (recv-var s))) "?")))
                    (loop (cdr ss) (cons (cons vn pn) acc))))
                 ((seq sequence) (loop (append (cdr s) (cdr ss)) acc))
                 (else (loop (cdr ss) acc))))))))
@@ -2048,7 +2045,7 @@
           (if (not (pair? s)) (loop (cdr ss) acc)
               (case (car s)
                 ((send)
-                 (let ((val (caddr s)))
+                 (let ((val (send-val s)))
                    (loop (cdr ss)
                          (cons (expr-to-lean val substs) acc))))
                 ((seq sequence) (loop (append (cdr s) (cdr ss)) acc))
@@ -2059,9 +2056,8 @@
   (cond
     ((number? expr) (number->string expr))
     ((not (pair? expr)) "0")
-    ((eq? (car expr) 'id)
-     (let* ((n (cadr expr))
-            (name (symbol->string n))
+    ((id? expr)
+     (let* ((name (symbol->string (id-name expr)))
             (sub (assoc name substs)))
        (if sub (string-append (lean-id (cdr sub)) "_data")
            (lean-id name))))

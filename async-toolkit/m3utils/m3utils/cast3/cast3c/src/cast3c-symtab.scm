@@ -103,7 +103,7 @@
 ;; Const value via strict lookup (parent chain only, no all-frames fallback).
 (define (symtab-const-value-strict name scope-id)
   (let ((e (symtab-lookup-strict name scope-id)))
-    (and e (eq? (cadr e) 'const-def) (caddr e))))
+    (and e (symtab-binding-const-def? e) (symtab-binding-const-value e))))
 
 ;; Brute-force search through every frame in the symtab.
 ;; Used when the parent-chain walk fails (cross-module inlining).
@@ -123,8 +123,8 @@
 ;; up member-name in that interface's frame.
 (define (symtab-lookup-qualified intf-name member-name scope-id)
   (let ((imp (symtab-lookup intf-name scope-id)))
-    (if (and imp (eq? (cadr imp) 'import))
-        (let ((ir-frame-id (caddr imp)))
+    (if (symtab-binding-import? imp)
+        (let ((ir-frame-id (symtab-binding-import-frame-id imp)))
           (symtab-lookup member-name ir-frame-id))
         #f)))
 
@@ -133,6 +133,29 @@
   (let* ((key (ensure-symbol name))
          (e (assoc key *symtab-scope-map*)))
     (if e (cdr e) #f)))
+
+;; --- Binding-kind predicates ---
+;;
+;; Form B bindings: (NAME KIND ...) — kind tag at position 1 (cadr).
+;; These are distinct from Form A AST nodes (KIND NAME ...) which
+;; have the tag at position 0.
+
+(define (symtab-binding-type-def? b)
+  (and (pair? b) (eq? (cadr b) 'type-def)))
+
+(define (symtab-binding-const-def? b)
+  (and (pair? b) (eq? (cadr b) 'const-def)))
+
+;; Const binding value: (NAME const-def VALUE) → VALUE
+(define (symtab-binding-const-value b)
+  (caddr b))
+
+(define (symtab-binding-import? b)
+  (and (pair? b) (eq? (cadr b) 'import)))
+
+;; Import binding frame-id: (NAME import FRAME-ID) → FRAME-ID
+(define (symtab-binding-import-frame-id b)
+  (caddr b))
 
 ;; --- Typed accessors ---
 ;;
@@ -156,21 +179,21 @@
 ;; Source type (what the programmer wrote).
 (define (symtab-source-type name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def)
+    (and e (symtab-binding-type-def? e)
          (let ((s (symtab-binding-slot e 'source)))
            (and s (cadr s))))))
 
 ;; Lowered cspc type (filled by lowering pass, #f until then).
 (define (symtab-cspc-type name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def)
+    (and e (symtab-binding-type-def? e)
          (let ((s (symtab-binding-slot e 'cspc)))
            (and s (cadr s))))))
 
 ;; Bit width.
 (define (symtab-type-width name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def)
+    (and e (symtab-binding-type-def? e)
          (let ((s (symtab-binding-slot e 'width)))
            (and s (cadr s))))))
 
@@ -181,28 +204,28 @@
 ;; Enum info: returns ((name . ord) ...) alist or #f.
 (define (symtab-enum-info name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def)
+    (and e (symtab-binding-type-def? e)
          (let ((s (symtab-binding-slot e 'enum-info)))
            (and s (cadr s))))))
 
 ;; Enum encoding kind: 'ord or 'explicit or #f.
 (define (symtab-enum-encoding name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def)
+    (and e (symtab-binding-type-def? e)
          (let ((s (symtab-binding-slot e 'enum-info)))
            (and s (caddr s))))))
 
 ;; Record field layout: ((fname offset width type) ...) or #f.
 (define (symtab-record-fields name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'type-def)
+    (and e (symtab-binding-type-def? e)
          (let ((s (symtab-binding-slot e 'record-fields)))
            (and s (cadr s))))))
 
 ;; (NAME const-def value)
 (define (symtab-const-value name scope-id)
   (let ((e (symtab-lookup name scope-id)))
-    (and e (eq? (cadr e) 'const-def) (caddr e))))
+    (and e (symtab-binding-const-def? e) (symtab-binding-const-value e))))
 
 ;; --- Name mangling ---
 
@@ -255,7 +278,7 @@
               (let ((frame (vector-ref *symtab-frames* sid)))
                 (if (not frame) #f
                     (let ((found (assoc key (frame-bindings frame))))
-                      (if (and found (eq? (cadr found) 'type-def)
+                      (if (and found (symtab-binding-type-def? found)
                                (symtab-binding-slot found 'record-fields))
                           ;; Found the record — check if it needs mangling
                           ;; by seeing if the same name exists in other frames
@@ -266,7 +289,7 @@
                                            (let ((f (vector-ref *symtab-frames* i)))
                                              (if (not f) (floop (+ i 1))
                                                  (let ((b (assoc key (frame-bindings f))))
-                                                   (if (and b (eq? (cadr b) 'type-def)
+                                                   (if (and b (symtab-binding-type-def? b)
                                                             (symtab-binding-slot b 'record-fields))
                                                        #t
                                                        (floop (+ i 1)))))))))))
@@ -294,7 +317,7 @@
                              (cond
                                ((null? bindings) (floop (+ i 1) acc))
                                ((let ((b (car bindings)))
-                                  (and (pair? b) (eq? (cadr b) 'type-def)
+                                  (and (pair? b) (symtab-binding-type-def? b)
                                        (symtab-binding-slot b 'record-fields)))
                                 => (lambda (rf)
                                      (let ((raw-name (car (car bindings))))
@@ -346,7 +369,7 @@
                       (cond
                         ((null? bindings) (floop (+ i 1)))
                         ((let ((b (car bindings)))
-                           (and (pair? b) (eq? (cadr b) 'type-def)
+                           (and (pair? b) (symtab-binding-type-def? b)
                                 (let ((ei (symtab-binding-slot b 'enum-info)))
                                   (and ei (eq? (caddr ei) 'explicit)
                                        (equal? (map car (cadr ei)) value-names)
@@ -380,7 +403,7 @@
                     (let bloop ((bs (frame-bindings frame)))
                       (if (null? bs) (floop (+ i 1))
                           (let* ((b (car bs))
-                                 (ei (and (pair? b) (eq? (cadr b) 'type-def)
+                                 (ei (and (pair? b) (symtab-binding-type-def? b)
                                           (symtab-binding-slot b 'enum-info))))
                             (if ei
                                 (let* ((info (cadr ei))
@@ -416,7 +439,7 @@
 ;; Returns the constant value or #f.
 (define (symtab-qualified-const-value intf-name member-name scope-id)
   (let ((e (symtab-lookup-qualified intf-name member-name scope-id)))
-    (and e (eq? (cadr e) 'const-def) (caddr e))))
+    (and e (symtab-binding-const-def? e) (symtab-binding-const-value e))))
 
 ;; --- Annotation ---
 
@@ -444,7 +467,7 @@
 ;; the (cspc #f) slot with (cspc actual-type).
 (define (symtab-set-cspc-type! name scope-id cspc-type)
   (let ((e (symtab-lookup name scope-id)))
-    (if (and e (eq? (cadr e) 'type-def))
+    (if (and e (symtab-binding-type-def? e))
         (let ((slot (symtab-binding-slot e 'cspc)))
           (if slot
               (set-car! (cdr slot) cspc-type))))))

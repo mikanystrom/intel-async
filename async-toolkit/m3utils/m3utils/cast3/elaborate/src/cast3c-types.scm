@@ -130,38 +130,38 @@
     ((not (pair? ty)) ty)
 
     ;; nat[W] sugar: (nat-sugar-type (int-lit W))
-    ((eq? (car ty) 'nat-sugar-type)
-     (let ((width (extract-int-lit (cadr ty))))
+    ((nat-sugar-type? ty)
+     (let ((width (extract-int-lit (nat-sugar-type-width ty))))
        (if width
            (make-nat-sugar-type width)
            (make-unbounded-nat-type))))
 
     ;; bits[W]: (bits-type (int-lit W))
-    ((eq? (car ty) 'bits-type)
-     (let ((width (extract-int-lit (cadr ty))))
+    ((legacy-bits-type? ty)
+     (let ((width (extract-int-lit (legacy-bits-type-width ty))))
        (if width
            (make-bits-type width)
            (make-unbounded-nat-type))))
 
     ;; sbits[W]: (sbits-type (int-lit W))
-    ((eq? (car ty) 'sbits-type)
-     (let ((width (extract-int-lit (cadr ty))))
+    ((sbits-type-node? ty)
+     (let ((width (extract-int-lit (sbits-type-node-width ty))))
        (if width
            (make-sbits-type width)
            (make-unbounded-int-type))))
 
     ;; nat[lo..hi]: (nat-type lo hi)
-    ((eq? (car ty) 'nat-type)
-     (let ((lo (extract-value (cadr ty)))
-           (hi (extract-value (caddr ty))))
+    ((nat-type-node? ty)
+     (let ((lo (extract-value (nat-type-node-lo ty)))
+           (hi (extract-value (nat-type-node-hi ty))))
        (if (and (number? lo) (number? hi))
            (make-nat-range-type lo hi)
            (make-unbounded-nat-type))))
 
     ;; int[lo..hi]: (int-type lo hi)
-    ((eq? (car ty) 'int-type)
-     (let ((lo (extract-value (cadr ty)))
-           (hi (extract-value (caddr ty))))
+    ((legacy-int-type? ty)
+     (let ((lo (extract-value (legacy-int-type-lo ty)))
+           (hi (extract-value (legacy-int-type-hi ty))))
        (if (and (number? lo) (number? hi))
            (make-int-range-type lo hi)
            (make-unbounded-int-type))))
@@ -177,25 +177,26 @@
      (make-unbounded-int-type))
 
     ;; Named/qualified types: resolved by elaborator
-    ((eq? (car ty) 'named-type)
+    ((named-type? ty)
      (make-unbounded-nat-type))
-    ((eq? (car ty) 'qualified-type)
+    ((qualified-type? ty)
      (make-unbounded-nat-type))
 
     ;; Record → structure
-    ((eq? (car ty) 'record-type)
+    ((record-type? ty)
      (let ((fields (map (lambda (f)
-                          (if (and (pair? f) (eq? (car f) 'field))
+                          (if (field? f)
                               (list 'decl1
-                                    (list 'id (string->symbol (cadr f)))
-                                    (chp3-type-to-cspc (caddr f))
+                                    (make-id (string->symbol (field-name f)))
+                                    (chp3-type-to-cspc (field-type f))
                                     'none
                                     '())
                               f))
-                        (cdr ty))))
+                        (record-type-fields ty))))
        (list 'structure #f 'anon fields)))
 
-    ;; Array
+    ;; Array (node-array-type.scm defines array-type? which conflicts
+    ;; with cspc's array-type? — use bare tag check here)
     ((eq? (car ty) 'array-type)
      (list 'array
            (list 'range

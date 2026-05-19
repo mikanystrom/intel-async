@@ -241,11 +241,11 @@
 
 ;; Unwrap type-def / type-opaque / const-def wrappers to get the value
 (define (unwrap-decl v)
-  (if (and (pair? v) (memq (sexp-tag v) '(type-def type-opaque)))
-      (get-def-body-gen v)
-      (if (and (pair? v) (eq? (sexp-tag v) 'const-def))
-          (get-def-body-gen v)
-          v)))
+  (cond
+   ((type-def? v) (type-def-type v))
+   ((and (pair? v) (eq? (sexp-tag v) 'type-opaque)) (caddr v))
+   ((const-def? v) (const-def-expr v))
+   (else v)))
 
 (define (sexp-substitute sexp subst-env formals)
   (cond
@@ -259,22 +259,21 @@
       (if resolved (unwrap-decl resolved) sexp)))
 
    ;; qualified type reference
-   ((eq? (sexp-tag sexp) 'qualified-type)
-    (let* ((intf-name (get-qualified-intf sexp))
-           (member-name (get-qualified-member sexp))
+   ((qualified-type? sexp)
+    (let* ((intf-name (qualified-type-intf sexp))
+           (member-name (qualified-type-name sexp))
            (resolved (env-lookup-qualified subst-env intf-name member-name)))
       (if resolved (unwrap-decl resolved) sexp)))
 
    ;; named-type: might be a value param name
-   ((eq? (sexp-tag sexp) 'named-type)
-    (let* ((name (get-named-type-name sexp))
+   ((named-type? sexp)
+    (let* ((name (named-type-name sexp))
            (resolved (env-lookup-local-formal name formals subst-env)))
       (if resolved resolved sexp)))
 
    ;; ident / id: might be a value param name
-   ((eq? (sexp-tag sexp) 'id)
-    (let* ((raw-name (cadr sexp))
-           (name raw-name)
+   ((id? sexp)
+    (let* ((name (id-name sexp))
            (resolved (env-lookup-local-formal name formals subst-env)))
       (if resolved resolved sexp)))
 
@@ -369,8 +368,7 @@
          (generic (env-lookup env gen-name)))
     (if (not generic)
         (error "instantiate-interface-inst: generic not found" gen-name))
-    (if (not (and (pair? generic)
-                  (memq (sexp-tag generic) '(generic-interface generic-module))))
+    (if (not (or (generic-interface? generic) (generic-module? generic)))
         (error "instantiate-interface-inst: not a generic" gen-name generic))
     (let ((result (instantiate-generic generic raw-actuals env)))
       ;; Re-tag with the instance name
@@ -391,8 +389,7 @@
   ;; First pass: register all generics in env
   (for-each
    (lambda (decl)
-     (when (and (pair? decl)
-                (memq (sexp-tag decl) '(generic-interface generic-module)))
+     (when (or (generic-interface? decl) (generic-module? decl))
        (env-bind! env (get-decl-name decl) decl)))
    (get-cast3-file-decls file-sexp))
 

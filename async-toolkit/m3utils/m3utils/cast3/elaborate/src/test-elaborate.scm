@@ -371,11 +371,11 @@
                 (port "R" + (named-type "W"))))))
          (env (make-env #f))
          (result (instantiate-generic gen-sexp '(8 1) env)))
-    (test-equal "result kind" 'interface (car result))
-    (test-equal "result name" "Stage" (cadr result))
+    (test-assert "result kind" (interface? result))
+    (test-equal "result name" "Stage" (interface-name result))
     ;; The (named-type "W") should be replaced with 8
     ;; The (named-type "K") should be replaced with 1
-    (let ((type-decl (caddr result)))
+    (let ((type-decl (car (interface-body result))))
       (test-equal "decl is type-opaque" 'type-opaque (car type-decl))))
 
   (test-section "Generic instantiation (interface params)")
@@ -393,13 +393,13 @@
     ;; Register the interface in env
     (env-bind! env "WordData" elem-ir)
     (let ((result (instantiate-generic gen-sexp '("WordData") env)))
-      (test-equal "intf-param result kind" 'interface (car result))
+      (test-assert "intf-param result kind" (interface? result))
       ;; The qualified-type "Elem" "T" should resolve to (bits-type 32)
-      (let* ((type-decl (caddr result))
+      (let* ((type-decl (car (interface-body result)))
              (proc-type (caddr type-decl))
-             (ports (cdr proc-type))
+             (ports (process-type-children proc-type))
              (enq-port (car ports))
-             (enq-type (cadddr enq-port)))
+             (enq-type (port-type enq-port)))
         (test-assert "resolved Elem.T to bits[32]"
           (and (pair? enq-type) (eq? (car enq-type) 'bits-type))))))
 
@@ -429,8 +429,8 @@
          (env (make-env #f)))
     (env-bind! env "Stage" gen-sexp)
     (let ((result (instantiate-interface-inst inst-sexp env)))
-      (test-equal "inst name" "Stage8" (cadr result))
-      (test-equal "inst kind" 'interface (car result))))
+      (test-equal "inst name" "Stage8" (interface-name result))
+      (test-assert "inst kind" (interface? result))))
 
   (test-section "instantiate-all-generics")
   (memo-clear!)
@@ -447,10 +447,10 @@
     ;; Should have 3 decls: the generic (unchanged), and two interfaces
     (let ((decls (cdr result)))
       (test-equal "decl count" 3 (length decls))
-      (test-equal "second decl is interface" 'interface (caar (cdr decls)))
-      (test-equal "second decl name" "G5" (cadar (cdr decls)))
-      (test-equal "third decl is interface" 'interface (caar (cddr decls)))
-      (test-equal "third decl name" "G10" (cadar (cddr decls)))))
+      (test-assert "second decl is interface" (interface? (cadr decls)))
+      (test-equal "second decl name" "G5" (interface-name (cadr decls)))
+      (test-assert "third decl is interface" (interface? (caddr decls)))
+      (test-equal "third decl name" "G10" (interface-name (caddr decls)))))
   )
 
 
@@ -471,14 +471,13 @@
                           (assign (ident "x") (ident "y"))
                           (assign (ident "x") (int-lit 10)))))
          (resolved (resolve-chp-item block-sexp env)))
-    (test-assert "block resolved to block form"
-                 (and (pair? resolved) (eq? (car resolved) 'block)))
+    (test-assert "block resolved to block form" (block? resolved))
     (test-assert "block has decls clause"
-                 (and (pair? (cadr resolved))
-                      (eq? (car (cadr resolved)) 'decls)))
+                 (and (pair? (block-decls resolved))
+                      (eq? (car (block-decls resolved)) 'decls)))
     (test-assert "block has body clause"
-                 (and (pair? (caddr resolved))
-                      (eq? (car (caddr resolved)) 'body))))
+                 (and (pair? (block-body resolved))
+                      (eq? (car (block-body resolved)) 'body))))
 
   ;; Test 2: block scope isolation — variables don't leak
   (let* ((outer-env (make-env #f))
@@ -564,12 +563,11 @@
                (port "In" - (bits-type 8))
                (port "Out" + (bits-type 8)))))
     (test-assert "port keyword creates valid port"
-                 (and (pair? (car (process-ports pt)))
-                      (eq? (car (car (process-ports pt))) 'port)))
+                 (port? (car (process-ports pt))))
     (test-equal "port name via port-name" "In"
                 (port-name (car (process-ports pt))))
     (test-equal "port direction" '-
-                (caddr (car (process-ports pt))))
+                (port-dir (car (process-ports pt))))
     (test-equal "port type" '(bits-type 8)
                 (port-type (car (process-ports pt))))))
 

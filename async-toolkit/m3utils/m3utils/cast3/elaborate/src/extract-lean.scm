@@ -56,9 +56,8 @@
     ((string? sexp)
      (string-append "Expr.stringLit " (lean-string sexp)))
     ;; Atoms
-    ((and (pair? sexp) (eq? (car sexp) 'id))
-     (let ((n (cadr sexp)))
-       (string-append "Expr.ident " (lean-string (symbol->string n)))))
+    ((id? sexp)
+     (string-append "Expr.ident " (lean-string (symbol->string (id-name sexp)))))
 
     ((and (pair? sexp) (eq? (car sexp) 'qualified))
      (string-append "Expr.qualified " (lean-string (cadr sexp))
@@ -100,9 +99,9 @@
      (string-append "(Expr.pos " (emit-expr-parens (cadr sexp)) ")"))
 
     ;; Access
-    ((and (pair? sexp) (eq? (car sexp) 'array-access))
-     (string-append "(Expr.arrayAccess " (emit-expr-parens (cadr sexp))
-                    " " (emit-expr-parens (caddr sexp)) ")"))
+    ((array-access? sexp)
+     (string-append "(Expr.arrayAccess " (emit-expr-parens (array-access-base sexp))
+                    " " (emit-expr-parens (array-access-index sexp)) ")"))
 
     ((and (pair? sexp) (eq? (car sexp) 'bit-range))
      (string-append "(Expr.bitRange " (emit-expr-parens (cadr sexp))
@@ -110,8 +109,8 @@
                     " " (emit-expr-parens (cadddr sexp)) ")"))
 
     ;; Pack/unpack
-    ((and (pair? sexp) (eq? (car sexp) 'unpack))
-     (string-append "(Expr.unpack " (emit-expr-parens (cadr sexp)) ")"))
+    ((unpack? sexp)
+     (string-append "(Expr.unpack " (emit-expr-parens (unpack-expr sexp)) ")"))
 
     ((and (pair? sexp) (eq? (car sexp) 'pack))
      (string-append "(Expr.pack " (emit-expr-parens (cadr sexp)) ")"))
@@ -121,18 +120,18 @@
      (string-append "(Expr.probe " (emit-expr-parens (cadr sexp)) ")"))
 
     ;; Function call: (apply (id name) args...)
-    ((and (pair? sexp) (eq? (car sexp) 'apply))
-     (let ((callee (cadr sexp)))
+    ((apply? sexp)
+     (let ((callee (apply-callee sexp)))
        (string-append "(Expr.call "
                       (lean-string (if (and (pair? callee) (memq (car callee) '(id ident)))
                                        (symbol->string (cadr callee))
                                        callee))
-                      " " (emit-lean-list (cddr sexp) emit-expr-parens) ")")))
+                      " " (emit-lean-list (apply-args sexp) emit-expr-parens) ")")))
 
-    ((and (pair? sexp) (eq? (car sexp) 'call-qualified))
-     (string-append "(Expr.callQualified " (lean-string (cadr sexp))
-                    " " (lean-string (caddr sexp))
-                    " " (emit-lean-list (cdddr sexp) emit-expr-parens) ")"))
+    ((call-qualified? sexp)
+     (string-append "(Expr.callQualified " (lean-string (call-qualified-module sexp))
+                    " " (lean-string (call-qualified-proc sexp))
+                    " " (emit-lean-list (call-qualified-args sexp) emit-expr-parens) ")"))
 
     ;; Type operations
     ((and (pair? sexp) (eq? (car sexp) 'bitsize))
@@ -230,24 +229,24 @@
     ((and (pair? sexp) (eq? (car sexp) 'nat-unbounded))
      "TypeExpr.natUnbounded")
 
-    ((and (pair? sexp) (eq? (car sexp) 'named-type))
-     (string-append "(TypeExpr.namedType " (lean-string (cadr sexp)) ")"))
+    ((named-type? sexp)
+     (string-append "(TypeExpr.namedType " (lean-string (named-type-name sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'qualified-type))
-     (string-append "(TypeExpr.qualifiedType " (lean-string (cadr sexp))
-                    " " (lean-string (caddr sexp)) ")"))
+    ((qualified-type? sexp)
+     (string-append "(TypeExpr.qualifiedType " (lean-string (qualified-type-intf sexp))
+                    " " (lean-string (qualified-type-name sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'process-type))
+    ((process-type? sexp)
      (string-append "(TypeExpr.processType "
-                    (emit-lean-list (cdr sexp) emit-port-decl-parens) ")"))
+                    (emit-lean-list (process-type-children sexp) emit-port-decl-parens) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'record-type))
+    ((record-type? sexp)
      (string-append "(TypeExpr.recordType "
-                    (emit-lean-list (cdr sexp) emit-field-decl-parens) ")"))
+                    (emit-lean-list (record-type-fields sexp) emit-field-decl-parens) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'enum-type))
+    ((enum-type? sexp)
      (string-append "(TypeExpr.enumType "
-                    (emit-lean-list (cdr sexp)
+                    (emit-lean-list (enum-type-vals sexp)
                                    (lambda (v) (lean-string v))) ")"))
 
     ((and (pair? sexp) (eq? (car sexp) 'option-type))
@@ -260,8 +259,8 @@
     ((and (pair? sexp) (eq? (car sexp) 'seq-type))
      (string-append "(TypeExpr.seqType " (emit-type-expr-parens (cadr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'set-type))
-     (string-append "(TypeExpr.setType " (emit-type-expr-parens (cadr sexp)) ")"))
+    ((set-type? sexp)
+     (string-append "(TypeExpr.setType " (emit-type-expr-parens (set-type-base-type sexp)) ")"))
 
     ((and (pair? sexp) (eq? (car sexp) 'array-type))
      (string-append "(TypeExpr.arrayType "
@@ -269,14 +268,14 @@
                     (emit-expr-parens (caddr sexp)) " "
                     (emit-type-expr-parens (cadddr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'channel-type))
+    ((channel-type? sexp)
      (string-append "(TypeExpr.channelType "
-                    (emit-type-expr-parens (cadr sexp)) ")"))
+                    (emit-type-expr-parens (channel-type-data-type sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'represents-type))
+    ((represents-type? sexp)
      (string-append "(TypeExpr.representsType "
-                    (emit-type-expr-parens (cadr sexp)) " "
-                    (emit-encoding (caddr sexp)) ")"))
+                    (emit-type-expr-parens (represents-type-abs sexp)) " "
+                    (emit-encoding (represents-type-encoding sexp)) ")"))
 
     (else
      (error "emit-type-expr: unknown type expression form" sexp))))
@@ -300,9 +299,9 @@
          ((string=? name "onehot") "EncodingStrategy.OneHot")
          ((string=? name "gray")   "EncodingStrategy.Gray")
          (else (error "emit-encoding: unknown named encoding" name)))))
-    ((and (pair? sexp) (eq? (car sexp) 'encoding-explicit))
+    ((encoding-explicit? sexp)
      (string-append "(EncodingStrategy.Explicit "
-                    (emit-lean-list (cdr sexp)
+                    (emit-lean-list (encoding-explicit-pairs sexp)
                       (lambda (pair)
                         (let ((name (let ((raw (car pair)))
                                       (cond
@@ -328,20 +327,20 @@
 
 (define (emit-port-decl sexp)
   ;; (port "Name" dir type-expr) or (strap-port "Name" dir type-expr)
-  (if (eq? (car sexp) 'strap-port)
-      (string-append "(PortDecl.strapPort " (lean-string (cadr sexp))
-                     " " (emit-type-expr-parens (cadddr sexp)) ")")
-      (string-append "(PortDecl.port " (lean-string (cadr sexp))
-                     " " (emit-direction (caddr sexp))
-                     " " (emit-type-expr-parens (cadddr sexp)) ")")))
+  (if (strap-port? sexp)
+      (string-append "(PortDecl.strapPort " (lean-string (port-name sexp))
+                     " " (emit-type-expr-parens (port-type sexp)) ")")
+      (string-append "(PortDecl.port " (lean-string (port-name sexp))
+                     " " (emit-direction (port-dir sexp))
+                     " " (emit-type-expr-parens (port-type sexp)) ")")))
 
 (define (emit-port-decl-parens sexp)
   (emit-port-decl sexp))
 
 (define (emit-field-decl sexp)
   ;; (field "Name" type-expr)
-  (string-append "(FieldDecl.field " (lean-string (cadr sexp))
-                 " " (emit-type-expr-parens (caddr sexp)) ")"))
+  (string-append "(FieldDecl.field " (lean-string (field-name sexp))
+                 " " (emit-type-expr-parens (field-type sexp)) ")"))
 
 (define (emit-field-decl-parens sexp)
   (emit-field-decl sexp))
@@ -376,32 +375,32 @@
                     " " (emit-expr-parens (cadddr sexp)) ")"))
 
     ;; Assignments
-    ((and (pair? sexp) (eq? (car sexp) 'assign))
-     (string-append "(Stmt.assign " (emit-expr-parens (cadr sexp))
-                    " " (emit-expr-parens (caddr sexp)) ")"))
+    ((assign? sexp)
+     (string-append "(Stmt.assign " (emit-expr-parens (assign-lhs sexp))
+                    " " (emit-expr-parens (assign-rhs sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'ghost-assign))
-     (string-append "(Stmt.ghostAssign " (emit-expr-parens (cadr sexp))
-                    " " (emit-expr-parens (caddr sexp)) ")"))
+    ((ghost-assign? sexp)
+     (string-append "(Stmt.ghostAssign " (emit-expr-parens (ghost-assign-lhs sexp))
+                    " " (emit-expr-parens (ghost-assign-rhs sexp)) ")"))
 
     ;; Communication
-    ((and (pair? sexp) (eq? (car sexp) 'send))
-     (string-append "(Stmt.send " (emit-expr-parens (cadr sexp))
-                    " " (emit-expr-parens (caddr sexp)) ")"))
+    ((send? sexp)
+     (string-append "(Stmt.send " (emit-expr-parens (send-port sexp))
+                    " " (emit-expr-parens (send-val sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'recv))
-     (string-append "(Stmt.recv " (emit-expr-parens (cadr sexp))
-                    " " (emit-expr-parens (caddr sexp)) ")"))
+    ((recv? sexp)
+     (string-append "(Stmt.recv " (emit-expr-parens (recv-port sexp))
+                    " " (emit-expr-parens (recv-var sexp)) ")"))
 
     ;; Control
-    ((and (pair? sexp) (eq? (car sexp) 'skip))
+    ((skip? sexp)
      "Stmt.skip")
 
-    ((and (pair? sexp) (eq? (car sexp) 'assert))
-     (string-append "(Stmt.assert " (emit-expr-parens (cadr sexp)) ")"))
+    ((assert? sexp)
+     (string-append "(Stmt.assert " (emit-expr-parens (assert-expr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'print))
-     (string-append "(Stmt.print " (emit-expr-parens (cadr sexp)) ")"))
+    ((print? sexp)
+     (string-append "(Stmt.print " (emit-expr-parens (print-expr sexp)) ")"))
 
     ((and (pair? sexp) (memq (car sexp) '(seq sequence)))
      (string-append "(Stmt.seq "
@@ -411,22 +410,9 @@
      (string-append "(Stmt.par "
                     (emit-lean-list (cdr sexp) emit-stmt-parens) ")"))
 
-    ((and (pair? sexp) (memq (car sexp) '(sel nondet-if)))
+    ((any-sel? sexp)
      (string-append "(Stmt.sel "
-                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
-
-    ((and (pair? sexp) (memq (car sexp) '(det-sel if)))
-     (string-append "(Stmt.sel "
-                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'ndet-sel))
-     (string-append "(Stmt.sel "
-                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
-
-    ;; simple-if: (simple-if (guard cond body)) — single-arm selection
-    ((and (pair? sexp) (eq? (car sexp) 'simple-if))
-     (string-append "(Stmt.sel "
-                    (emit-lean-list (cdr sexp) emit-guard-parens) ")"))
+                    (emit-lean-list (sel-guards sexp) emit-guard-parens) ")"))
 
     ;; Elaboration-time loops (should not appear in elaborated output,
     ;; but we handle them for completeness)
@@ -480,21 +466,17 @@
 
 (define (emit-subcell-stmt sexp)
   (cond
-    ((and (pair? sexp) (eq? (car sexp) 'chan-decl))
-     (string-append "(SubcellStmt.chanDecl " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+    ((chan-decl? sexp)
+     (string-append "(SubcellStmt.chanDecl " (lean-string (chan-decl-name sexp))
+                    " " (emit-type-expr-parens (chan-decl-type sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'instance))
-     (let* ((name (cadr sexp))
-            (ty (caddr sexp))
-            (actuals-sexp (cadddr sexp))
-            (rest (cddddr sexp))
-            (bindings-sexp (if (pair? rest) (car rest) '(bindings)))
+    ((instance? sexp)
+     (let* ((name (instance-name sexp))
+            (ty (instance-proc-type sexp))
+            (actuals-sexp (instance-actuals-clause sexp))
+            (bindings-sexp (or (instance-bindings-clause sexp) '(bindings)))
             ;; Check for optional strap-bindings entry
-            (strap-sexp (if (and (pair? rest) (pair? (cdr rest))
-                                (pair? (cadr rest))
-                                (eq? (car (cadr rest)) 'strap-bindings))
-                            (cadr rest) #f))
+            (strap-sexp (instance-strap-bindings sexp))
             (strap-str (if strap-sexp
                            (string-append " /- straps: "
                              (apply string-append
@@ -505,8 +487,8 @@
                            "")))
        (string-append "(SubcellStmt.instance " (lean-string name)
                       " " (emit-type-expr-parens ty)
-                      " " (emit-lean-list (cdr actuals-sexp) emit-expr-parens)
-                      " " (emit-lean-list (cdr bindings-sexp) emit-expr-parens)
+                      " " (emit-lean-list (instance-actuals sexp) emit-expr-parens)
+                      " " (emit-lean-list (instance-bindings sexp) emit-expr-parens)
                       strap-str ")")))
 
     ;; Elaboration-time (should not appear in elaborated output,
@@ -602,14 +584,14 @@
   ;;   (formal "Name" dir type-expr)  — with direction
   ;;   (formal "Name" type-expr)      — without direction (default: -)
   (if (null? (cdddr sexp))
-      ;; 3-element: no direction
-      (string-append "(FormalParam.formal " (lean-string (cadr sexp))
+      ;; 3-element: no direction — non-standard, use bare access
+      (string-append "(FormalParam.formal " (lean-string (formal-name sexp))
                      " Direction.In"
                      " " (emit-type-expr-parens (caddr sexp)) ")")
-      ;; 4-element: has direction
-      (string-append "(FormalParam.formal " (lean-string (cadr sexp))
-                     " " (emit-direction (caddr sexp))
-                     " " (emit-type-expr-parens (cadddr sexp)) ")")))
+      ;; 4-element: standard layout
+      (string-append "(FormalParam.formal " (lean-string (formal-name sexp))
+                     " " (emit-direction (formal-direction sexp))
+                     " " (emit-type-expr-parens (formal-type sexp)) ")")))
 
 ;; ============================================================
 ;; Declaration emitter
@@ -617,32 +599,32 @@
 
 (define (emit-decl sexp)
   (cond
-    ((and (pair? sexp) (eq? (car sexp) 'type-def))
-     (string-append "(Decl.typeDef " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+    ((type-def? sexp)
+     (string-append "(Decl.typeDef " (lean-string (type-def-name sexp))
+                    " " (emit-type-expr-parens (type-def-type sexp)) ")"))
 
     ((and (pair? sexp) (eq? (car sexp) 'type-opaque))
      (string-append "(Decl.typeOpaque " (lean-string (cadr sexp))
                     " " (emit-type-expr-parens (caddr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'const-def))
-     (string-append "(Decl.constDef " (lean-string (cadr sexp))
-                    " " (emit-expr-parens (caddr sexp)) ")"))
+    ((const-def? sexp)
+     (string-append "(Decl.constDef " (lean-string (const-def-name sexp))
+                    " " (emit-expr-parens (const-def-expr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'func-def))
-     (let ((name (cadr sexp))
-           (formals-sexp (caddr sexp))  ;; (formals formal ...)
-           (ret (cadddr sexp))
-           (body (car (cddddr sexp))))
+    ((func-def? sexp)
+     (let ((name (func-def-name sexp))
+           (formals-sexp (func-def-formals sexp))  ;; (formals formal ...)
+           (ret (func-def-ret-type sexp))
+           (body (func-def-body sexp)))
        (string-append "(Decl.funcDef " (lean-string name)
                       " " (emit-lean-list (cdr formals-sexp) emit-formal)
                       " " (emit-type-expr-parens ret)
                       " " (emit-stmt-parens body) ")")))
 
-    ((and (pair? sexp) (eq? (car sexp) 'func-external))
-     (let ((name (cadr sexp))
-           (formals-sexp (caddr sexp))
-           (ret (cadddr sexp)))
+    ((func-external? sexp)
+     (let ((name (func-external-name sexp))
+           (formals-sexp (func-external-formals sexp))
+           (ret (func-external-ret-type sexp)))
        (string-append "(Decl.funcExternal " (lean-string name)
                       " " (emit-lean-list (cdr formals-sexp) emit-formal)
                       " " (emit-type-expr-parens ret) ")")))
@@ -664,21 +646,21 @@
                     " " (emit-type-expr-parens (caddr sexp)) ")"))
 
     ;; Reveal with process body
-    ((and (pair? sexp) (eq? (car sexp) 'reveal)
-          (pair? (caddr sexp)) (eq? (car (caddr sexp)) 'process))
-     (let ((name (cadr sexp))
-           (blocks (cdr (caddr sexp))))  ;; skip 'process tag
+    ((and (reveal? sexp)
+          (pair? (reveal-body sexp)) (eq? (car (reveal-body sexp)) 'process))
+     (let ((name (reveal-name sexp))
+           (blocks (cdr (reveal-body sexp))))  ;; skip 'process tag
        (string-append "(Decl.revealProcess " (lean-string name)
                       " " (emit-lean-list blocks emit-process-block-parens) ")")))
 
     ;; Reveal without process (type reveal in interface)
-    ((and (pair? sexp) (eq? (car sexp) 'reveal))
-     (string-append "(Decl.reveal " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+    ((reveal? sexp)
+     (string-append "(Decl.reveal " (lean-string (reveal-name sexp))
+                    " " (emit-type-expr-parens (reveal-body sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'reveal-partial))
-     (string-append "(Decl.revealPartial " (lean-string (cadr sexp))
-                    " " (emit-type-expr-parens (caddr sexp)) ")"))
+    ((reveal-partial? sexp)
+     (string-append "(Decl.revealPartial " (lean-string (reveal-partial-name sexp))
+                    " " (emit-type-expr-parens (reveal-partial-super-type sexp)) ")"))
 
     ;; Abstraction declarations
     ((and (pair? sexp) (memq (car sexp) '(abstraction abstraction-forward)))
@@ -751,19 +733,19 @@
 
 (define (emit-top-level sexp)
   (cond
-    ((and (pair? sexp) (eq? (car sexp) 'interface))
-     (let* ((name (cadr sexp))
-            (rest (cddr sexp))
+    ((interface? sexp)
+     (let* ((name (interface-name sexp))
+            (rest (interface-body sexp))
             (imports (filter-imports rest))
             (decls (filter-non-imports rest)))
        (string-append "(TopLevel.interface_ " (lean-string name)
                       (string-append NL "    ") (emit-lean-list imports emit-import)
                       (string-append NL "    ") (emit-lean-list decls emit-decl) ")")))
 
-    ((and (pair? sexp) (eq? (car sexp) 'module))
-     (let* ((name (cadr sexp))
-            (exports-sexp (caddr sexp))  ;; (exports "Intf" ...)
-            (rest (cdddr sexp))
+    ((module? sexp)
+     (let* ((name (module-name sexp))
+            (exports-sexp (module-exports sexp))  ;; (exports "Intf" ...)
+            (rest (module-items sexp))
             (imports (filter-imports rest))
             (body (filter-non-imports rest)))
        (string-append "(TopLevel.module_ " (lean-string name)
@@ -771,10 +753,10 @@
                       (string-append NL "    ") (emit-lean-list imports emit-import)
                       (string-append NL "    ") (emit-lean-list body emit-decl) ")")))
 
-    ((and (pair? sexp) (eq? (car sexp) 'generic-interface))
-     (let* ((name (cadr sexp))
-            (params-sexp (caddr sexp))  ;; (params param ...)
-            (rest (cdddr sexp))
+    ((generic-interface? sexp)
+     (let* ((name (generic-interface-name sexp))
+            (params-sexp (generic-interface-params-clause sexp))  ;; (params param ...)
+            (rest (generic-interface-body sexp))
             (imports (filter-imports rest))
             (decls (filter-non-imports rest)))
        (string-append "(TopLevel.genericInterface " (lean-string name)
@@ -782,11 +764,11 @@
                       (string-append NL "    ") (emit-lean-list imports emit-import)
                       (string-append NL "    ") (emit-lean-list decls emit-decl) ")")))
 
-    ((and (pair? sexp) (eq? (car sexp) 'generic-module))
-     (let* ((name (cadr sexp))
-            (params-sexp (caddr sexp))
-            (exports-sexp (cadddr sexp))
-            (rest (cddddr sexp))
+    ((generic-module? sexp)
+     (let* ((name (generic-module-name sexp))
+            (params-sexp (generic-module-params sexp))
+            (exports-sexp (generic-module-exports sexp))
+            (rest (generic-module-body sexp))
             (imports (filter-imports rest))
             (body (filter-non-imports rest)))
        (string-append "(TopLevel.genericModule " (lean-string name)
@@ -1000,23 +982,22 @@
           (if (and (pair? file-sexp) (eq? (car file-sexp) 'cast3-file))
               (for-each
                (lambda (inst)
-                 (let* ((inst-name (cadr inst))
+                 (let* ((iname (instance-name inst))
                         (mod-name (get-source-module-name inst))
                         (out-path (string-append output-dir "/"
-                                                 design-name "_" inst-name "_CHP.lean"))
-                        (lean-name (string-append design-name "_" inst-name "_CHP"))
+                                                 design-name "_" iname "_CHP.lean"))
+                        (lean-name (string-append design-name "_" iname "_CHP"))
                         ;; Find the module in the parse tree
                         (mod-sexp (find-module-in-file mod-name file-sexp))
                         ;; Get the process body from reveal
                         (reveal (if mod-sexp (find-reveal mod-sexp) #f))
                         (chp-stmts (if reveal (find-chp-in-reveal reveal) #f))
                         ;; Get port info from the instance's process type
-                        (proc-type (caddr inst))
-                        (inst-ports (if (and (pair? proc-type)
-                                             (eq? (car proc-type) 'process-type))
-                                        (cdr proc-type) '())))
+                        (proc-type (instance-proc-type inst))
+                        (inst-ports (if (process-type? proc-type)
+                                        (process-type-children proc-type) '())))
                    (if chp-stmts
-                       (emit-subcell-chp-file lean-name inst-name
+                       (emit-subcell-chp-file lean-name iname
                                               `(ports ,@inst-ports)
                                               `(chp ,@chp-stmts)
                                               out-path))))
@@ -1061,13 +1042,13 @@
 ;; Get module name from instance's source-type
 (define (get-source-module-name inst)
   (let loop ((xs (cdr inst)))
-    (cond ((null? xs) (cadr inst))  ;; fallback: instance name
+    (cond ((null? xs) (instance-name inst))  ;; fallback: instance name
           ((and (pair? (car xs))
                 (eq? (car (car xs)) 'source-type))
            (let ((src (cadr (car xs))))
-             (if (and (pair? src) (eq? (car src) 'qualified-type))
-                 (cadr src)  ;; interface name
-                 (cadr inst))))
+             (if (qualified-type? src)
+                 (qualified-type-intf src)
+                 (instance-name inst))))
           (else (loop (cdr xs))))))
 
 ;; Find a module by name in a cast3-file S-expression
@@ -1075,9 +1056,11 @@
   (let loop ((decls (cdr file-sexp)))
     (cond
      ((null? decls) #f)
-     ((and (pair? (car decls))
-           (memq (car (car decls)) '(module generic-module))
-           (equal? (cadr (car decls)) mod-name))
+     ((and (module? (car decls))
+           (equal? (module-name (car decls)) mod-name))
+      (car decls))
+     ((and (generic-module? (car decls))
+           (equal? (generic-module-name (car decls)) mod-name))
       (car decls))
      (else (loop (cdr decls))))))
 
@@ -1086,14 +1069,14 @@
   (let loop ((items (cddr mod-sexp)))
     (cond
      ((null? items) #f)
-     ((and (pair? (car items)) (eq? (car (car items)) 'reveal))
+     ((reveal? (car items))
       (car items))
      (else (loop (cdr items))))))
 
 ;; Find CHP statements in a reveal body
 (define (find-chp-in-reveal reveal)
   ;; reveal: (reveal "T" (process (chp stmts...)))
-  (let ((body (caddr reveal)))
+  (let ((body (reveal-body reveal)))
     (if (and (pair? body) (eq? (car body) 'process))
         (let loop ((blocks (cdr body)))
           (cond
@@ -1151,11 +1134,9 @@
          (chan-decls
           (apply string-append
                  (map (lambda (ch)
-                        (let ((name (cadr ch))
-                              (ty (caddr ch)))
-                          (string-append
-                           "    { name := " (lean-string name)
-                           ", ty := " (emit-type-expr-parens ty) " }," NL)))
+                        (string-append
+                         "    { name := " (lean-string (chan-decl-name ch))
+                         ", ty := " (emit-type-expr-parens (chan-decl-type ch)) " }," NL))
                       channels)))
          ;; Build connection list from instances
          (connections
@@ -1168,7 +1149,7 @@
          (top-port-lean
           (apply string-append
                  (map (lambda (p)
-                        (if (and (pair? p) (eq? (car p) 'port))
+                        (if (port? p)
                             (string-append
                              "    " (emit-port-decl-parens p) "," NL)
                             ""))
@@ -1217,26 +1198,25 @@
 
 ;; Emit connections for one instance: zip ports with bindings
 (define (emit-instance-connections inst)
-  (let* ((inst-name (cadr inst))
-         (proc-type (caddr inst))
-         (bindings-clause (car (cddddr inst)))
-         (bindings (cdr bindings-clause))
-         (ports (if (and (pair? proc-type) (eq? (car proc-type) 'process-type))
-                    (cdr proc-type) '())))
+  (let* ((inst-name (instance-name inst))
+         (proc-type (instance-proc-type inst))
+         (bindings (instance-bindings inst))
+         (ports (if (process-type? proc-type)
+                    (process-type-children proc-type) '())))
     (let loop ((ps ports) (bs bindings) (acc '()))
       (if (or (null? ps) (null? bs))
           (reverse acc)
           (let* ((port (car ps))
                  (binding (car bs))
-                 (port-name (if (and (pair? port) (eq? (car port) 'port))
-                                (cadr port) "?"))
-                 (bind-name (cond ((and (pair? binding) (eq? (car binding) 'id))
-                                   (let ((n (cadr binding))) (symbol->string n)))
+                 (pname (if (port? port)
+                            (port-name port) "?"))
+                 (bind-name (cond ((id? binding)
+                                   (symbol->string (id-name binding)))
                                   (else "?"))))
             (loop (cdr ps) (cdr bs)
                   (cons (string-append
                          "    { subcell := " (lean-string inst-name)
-                         ", port := " (lean-string port-name)
+                         ", port := " (lean-string pname)
                          ", channel := " (lean-string bind-name) " }," NL)
                         acc)))))))
 
@@ -1269,11 +1249,11 @@
 ;; Pattern: (assign (ident "func") (ident "param")) → identity/truncation
 (define (emit-abs-body fn par par-ty ret-ty body)
   (let ((pm (sexp-type-mod par-ty)) (rm (sexp-type-mod ret-ty)))
-    (if (and (pair? body) (eq? (car body) 'assign)
-             (pair? (cadr body)) (eq? (car (cadr body)) 'id)
-             (let ((n (cadr (cadr body)))) (string=? (symbol->string n) fn))
-             (pair? (caddr body)) (eq? (car (caddr body)) 'id)
-             (let ((n (cadr (caddr body)))) (string=? (symbol->string n) par)))
+    (if (and (assign? body)
+             (id? (assign-lhs body))
+             (let ((n (id-name (assign-lhs body)))) (string=? (symbol->string n) fn))
+             (id? (assign-rhs body))
+             (let ((n (id-name (assign-rhs body)))) (string=? (symbol->string n) par)))
         (cond
           ((and (> pm 0) (= rm 0)) (string-append par ".val"))
           ((and (= pm 0) (> rm 0))
@@ -1357,8 +1337,8 @@
 
     ((eq? (car sexp) 'bool-lit) (if (cadr sexp) "true" "false"))
 
-    ((eq? (car sexp) 'id)
-     (let ((name (let ((n (cadr sexp))) (symbol->string n))))
+    ((id? sexp)
+     (let ((name (symbol->string (id-name sexp))))
        ;; Check if it's a state var or an input port
        (if (member name vars)
            (string-append "s." (lean-ident name))
@@ -1430,9 +1410,9 @@
                     " == 0 then 1 else 0)"))
 
     ;; Array access
-    ((eq? (car sexp) 'array-access)
-     (string-append "(" (lean-exec-expr (cadr sexp) vars)
-                    " " (lean-exec-expr (caddr sexp) vars) ")"))
+    ((array-access? sexp)
+     (string-append "(" (lean-exec-expr (array-access-base sexp) vars)
+                    " " (lean-exec-expr (array-access-index sexp) vars) ")"))
 
     ;; Bit range
     ((eq? (car sexp) 'bit-range)
@@ -1441,12 +1421,12 @@
                     " " (lean-exec-expr (cadddr sexp) vars) ")"))
 
     ;; Procedure call: (apply (id name) args...)
-    ((eq? (car sexp) 'apply)
-     (let* ((callee (cadr sexp))
+    ((apply? sexp)
+     (let* ((callee (apply-callee sexp))
             (name (if (and (pair? callee) (memq (car callee) '(id ident)))
                       (symbol->string (cadr callee))
                       callee))
-            (args (cddr sexp)))
+            (args (apply-args sexp)))
        (string-append "(" (lean-ident name) " "
                       (string-join-sep (map (lambda (a) (lean-exec-expr a vars)) args) " ")
                       ")")))
@@ -1507,13 +1487,11 @@
          ;; Separate input/output ports
          (all-ports (if (and (pair? ports-clause) (eq? (car ports-clause) 'ports))
                         (cdr ports-clause) '()))
-         (in-ports (filter (lambda (p) (and (pair? p)
-                                            (eq? (car p) 'port)
-                                            (eq? (caddr p) '-)))
+         (in-ports (filter (lambda (p) (and (port? p)
+                                            (eq? (port-dir p) '-)))
                            all-ports))
-         (out-ports (filter (lambda (p) (and (pair? p)
-                                             (eq? (car p) 'port)
-                                             (eq? (caddr p) '+)))
+         (out-ports (filter (lambda (p) (and (port? p)
+                                             (eq? (port-dir p) '+)))
                             all-ports))
          ;; Extract variable names
          (var-names (extract-var-decls (if (memq (car chp-body) '(seq sequence)) (cdr chp-body) (list chp-body))))
@@ -1541,14 +1519,14 @@
           "-- Inputs: one field per input port" nl
           "structure Inputs where" nl
           (apply string-append
-            (map (lambda (p) (string-append "  " (lean-ident (cadr p)) " : Nat := 0" nl))
+            (map (lambda (p) (string-append "  " (lean-ident (port-name p)) " : Nat := 0" nl))
                  in-ports))
           nl
 
           "-- Outputs: one field per output port" nl
           "structure Outputs where" nl
           (apply string-append
-            (map (lambda (p) (string-append "  " (lean-ident (cadr p)) " : Nat := 0" nl))
+            (map (lambda (p) (string-append "  " (lean-ident (port-name p)) " : Nat := 0" nl))
                  out-ports))
           nl
 
@@ -1564,8 +1542,8 @@
 ;; Emit the body of the step function from a CHP loop body
 (define (emit-step-body body var-names in-ports out-ports)
   (let* ((nl (string (integer->char 10)))
-         (in-names (map cadr in-ports))
-         (out-names (map cadr out-ports))
+         (in-names (map port-name in-ports))
+         (out-names (map port-name out-ports))
          (all-vars (append var-names in-names))
          ;; Collect let-bindings from the body
          (bindings (emit-step-stmts body all-vars in-names out-names "  ")))
@@ -1592,39 +1570,33 @@
               (cdr sexp))))
 
       ;; Receive: bind the variable to the input
-      ((eq? (car sexp) 'recv)
-       (let ((port-name (cadr (cadr sexp)))
-             (var-name (cadr (caddr sexp))))
+      ((recv? sexp)
+       (let ((pname (id-name (recv-port sexp)))
+             (var-name (id-name (recv-var sexp))))
          (string-append indent "let " (lean-ident var-name)
-                        " := inp." (lean-ident port-name) nl)))
+                        " := inp." (lean-ident pname) nl)))
 
       ;; Send: bind an output variable
-      ((eq? (car sexp) 'send)
-       (let ((port-name (cadr (cadr sexp)))
-             (val-expr (caddr sexp)))
-         (string-append indent "let " (lean-ident port-name) "_out"
+      ((send? sexp)
+       (let ((pname (id-name (send-port sexp)))
+             (val-expr (send-val sexp)))
+         (string-append indent "let " (lean-ident pname) "_out"
                         " := " (lean-exec-expr val-expr vars) nl)))
 
       ;; Assignment: rebind the variable
-      ((eq? (car sexp) 'assign)
-       (let ((lhs (cadr sexp))
-             (rhs (caddr sexp)))
-         (if (and (pair? lhs) (eq? (car lhs) 'id))
-             (let ((n (cadr lhs)))
+      ((assign? sexp)
+       (let ((lhs (assign-lhs sexp))
+             (rhs (assign-rhs sexp)))
+         (if (id? lhs)
+             (let ((n (id-name lhs)))
                (string-append indent "let " (lean-ident (symbol->string n))
                               " := " (lean-exec-expr rhs vars) nl))
              ;; Array assignment or complex lvalue
              (string-append indent "-- complex assign: " (symbol->string (car lhs)) nl))))
 
       ;; Selection: if-then-else
-      ((memq (car sexp) '(sel det-sel nondet-if if))
-       (let ((guards (cdr sexp)))
-         (emit-step-guards guards vars in-names out-names indent)))
-
-      ;; Simple-if
-      ((eq? (car sexp) 'simple-if)
-       (let ((guards (cdr sexp)))
-         (emit-step-guards guards vars in-names out-names indent)))
+      ((any-sel? sexp)
+       (emit-step-guards (sel-guards sexp) vars in-names out-names indent))
 
       ;; Skip, var1: no-op
       ((memq (car sexp) '(skip var1 ghost-var-decl ghost-var-decl-init))

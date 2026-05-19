@@ -288,9 +288,8 @@
                   ;; (derived-interface "MipsArith" (instantiated-type (ident "ArithOps") (actuals ...)))
                   ;; Demand-load the generic source from the instantiated-type
                   (let ((parent-type (caddr decl)))
-                    (if (and (pair? parent-type)
-                             (eq? (car parent-type) 'instantiated-type))
-                        (resolve-import-name! (sexp-name (cadr parent-type)) global-env))))
+                    (if (instantiated-type? parent-type)
+                        (resolve-import-name! (sexp-name (instantiated-type-base parent-type)) global-env))))
                  ((interface generic-interface module generic-module derived-interface)
                   ;; Process imports nested inside bodies
                   (for-each
@@ -312,17 +311,17 @@
                (let ((tag (car decl)))
                  (cond
                   ((eq? tag 'generic-interface)
-                   (if (decl-name-matches-import? (cadr decl) import-name)
+                   (if (decl-name-matches-import? (generic-interface-name decl) import-name)
                        (begin
                          (env-bind! global-env
-                                    (cons 'generic-interface (cadr decl)) decl)
-                         (env-bind! global-env (cadr decl) decl))))
+                                    (cons 'generic-interface (generic-interface-name decl)) decl)
+                         (env-bind! global-env (generic-interface-name decl) decl))))
                   ((eq? tag 'generic-module)
-                   (if (decl-name-matches-import? (cadr decl) import-name)
+                   (if (decl-name-matches-import? (generic-module-name decl) import-name)
                        (begin
                          (env-bind! global-env
-                                    (cons 'generic-module (cadr decl)) decl)
-                         (env-bind! global-env (cadr decl) decl))))
+                                    (cons 'generic-module (generic-module-name decl)) decl)
+                         (env-bind! global-env (generic-module-name decl) decl))))
                   ;; New parser: (interface "Name" (params ...) body...)
                   ;; Treat as generic-interface if it has a (params ...) child
                   ((and (memq tag '(interface module))
@@ -362,11 +361,10 @@
                       (let* ((inst-name (cadr decl))
                              (parent (caddr decl))
                              (body (cdddr decl)))
-                        (if (and (pair? parent)
-                                 (eq? (car parent) 'instantiated-type))
+                        (if (instantiated-type? parent)
                             ;; Has actuals: convert to interface-inst
-                            (let* ((gen-name (symbol->string (sexp-name (cadr parent))))
-                                   (actuals-clause (caddr parent))
+                            (let* ((gen-name (symbol->string (sexp-name (instantiated-type-base parent))))
+                                   (actuals-clause (instantiated-type-actuals-clause parent))
                                    (inst-decl `(interface-inst ,inst-name ,gen-name ,actuals-clause)))
                               (process-interface-inst! inst-decl global-env))
                             ;; No actuals: just an alias — register the
@@ -388,13 +386,13 @@
            (if (pair? decl)
                (case (car decl)
                  ((interface)
-                  (if (decl-name-matches-import? (cadr decl) import-name)
+                  (if (decl-name-matches-import? (interface-name decl) import-name)
                       (let ((ir (build-interface-record decl global-env)))
-                        (env-bind! global-env (sexp-name (cadr decl)) ir)
+                        (env-bind! global-env (sexp-name (interface-name decl)) ir)
                         (env-import! global-env ir))))
                  ((module)
-                  (if (decl-name-matches-import? (cadr decl) import-name)
-                      (let ((mod-name (symbol->string (sexp-name (cadr decl)))))
+                  (if (decl-name-matches-import? (module-name decl) import-name)
+                      (let ((mod-name (symbol->string (sexp-name (module-name decl)))))
                         (*elab-module-cache* 'add-entry! mod-name decl))))
                  (else #f))))
          (cdr file-sexp))))))
@@ -435,11 +433,11 @@
          ;;   (interface-inst "name" "gen" (actuals ...))  — 4 elements
          ;;   (interface-inst "name" (instantiated-type (ident "gen") (actuals ...))) — 3 elements
          (third (caddr decl))
-         (gen-name (if (and (pair? third) (eq? (car third) 'instantiated-type))
-                       (symbol->string (sexp-name (cadr third)))
+         (gen-name (if (instantiated-type? third)
+                       (symbol->string (sexp-name (instantiated-type-base third)))
                        (symbol->string (sexp-name third))))
-         (actuals-clause (if (and (pair? third) (eq? (car third) 'instantiated-type))
-                             (caddr third)
+         (actuals-clause (if (instantiated-type? third)
+                             (instantiated-type-actuals-clause third)
                              (cadddr decl)))
          (raw-actuals (if (and (pair? actuals-clause) (eq? (car actuals-clause) 'actuals))
                           (cdr actuals-clause)
@@ -456,7 +454,7 @@
     (if (not generic)
         (display (string-append "elaborate: generic not found for inst: "
                                 gen-name NL-elab))
-        (let* ((params-clause (caddr generic))
+        (let* ((params-clause (generic-interface-params-clause generic))
                (formals (cdr params-clause))
                (n-formals (length formals))
                (n-actuals (length raw-actuals))
@@ -497,11 +495,11 @@
                        (let ((name (sexp-name (cadr formal))))
                          (env-bind! subst-env name actual))))
                  bound-formals evaled-actuals)
-                (let* ((body (cdddr generic))
+                (let* ((body (generic-interface-body generic))
                        (resolved-body (resolve-generic-body body subst-env))
-                       (curried `(generic-interface ,inst-name
-                                  (params ,@remaining-formals)
-                                  ,@resolved-body)))
+                       (curried (apply make-generic-interface inst-name
+                                  (cons 'params remaining-formals)
+                                  resolved-body)))
                   (env-bind! global-env inst-name curried)
                   (env-bind! global-env
                              (string-append "generic-interface:" inst-name) curried)))
@@ -536,7 +534,7 @@
                                  (interface-record-name actual) "'.")))
                             (env-bind! subst-env name actual))))))
                  formals evaled-actuals)
-                (let* ((body (cdddr generic))
+                (let* ((body (generic-interface-body generic))
                        (resolved-body (resolve-generic-body body subst-env))
                        (inst-sexp `(interface ,inst-name ,@resolved-body))
                        (ir (build-interface-record inst-sexp global-env)))

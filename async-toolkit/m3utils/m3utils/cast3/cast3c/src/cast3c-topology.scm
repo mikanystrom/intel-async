@@ -296,9 +296,9 @@
        (if st
            (cast3c-expand-named-type st)
            ty)))
-    ((eq? (sexp-tag ty) 'qualified-type)
-     (let* ((mod-name (cadr ty))
-            (type-name (caddr ty))
+    ((qualified-type? ty)
+     (let* ((mod-name (qualified-type-intf ty))
+            (type-name (qualified-type-name ty))
             (mod-sym (if (symbol? mod-name) mod-name (string->symbol mod-name)))
             (type-sym (if (symbol? type-name) type-name (string->symbol type-name)))
             (st (symtab-lookup-qualified mod-sym type-sym 0)))
@@ -391,8 +391,8 @@
                   (get-record-type-items ty))))
 
       ;; Set: normalize base type
-      ((eq? (sexp-tag ty) 'set-type)
-       (list 'set-type (cast3c-normalize-type (cadr ty))))
+      ((set-type? ty)
+       (make-set-type (cast3c-normalize-type (set-type-base-type ty))))
 
       ;; Array: normalize element type, resolve bounds
       ;; Old format: (array-type lo hi elem-type) — 4 elements
@@ -472,8 +472,8 @@
      (string-append "enum{" (stringify (get-enum-values ty)) "}"))
     ((eq? (sexp-tag ty) 'record-type) "record{...}")
     ((eq? (sexp-tag ty) 'named-type) (stringify (get-named-value ty)))
-    ((eq? (sexp-tag ty) 'qualified-type)
-     (string-append (stringify (cadr ty)) "." (stringify (caddr ty))))
+    ((qualified-type? ty)
+     (string-append (stringify (qualified-type-intf ty)) "." (stringify (qualified-type-name ty))))
     (else (stringify ty))))
 
 ;; Check that all ports connected to each channel have identical types.
@@ -805,7 +805,7 @@
                    (slack-clause (if is-chan
                                     (get-chan-decl-rest item)
                                     ;; no type: (chan-decl name (slack N))
-                                    (cddr item)))
+                                    (get-chan-decl-rest item)))
                    (slack (if (and (not (null? slack-clause))
                                    (pair? (car slack-clause))
                                    (eq? (sexp-tag (car slack-clause)) 'slack))
@@ -854,20 +854,16 @@
                    ;;   OR extract actuals from (instantiated-type ... (actuals ...))
                    ;; For (new-instance): 3rd element directly
                    (bindings-clause
-                    (let find-bindings ((r (if (eq? (sexp-tag item) 'new-instance)
-                                              (cdr (cddr item))
-                                              ;; (instance name type (actuals) (bindings))
-                                              ;; has 5+ elements; short instances from
-                                              ;; parser may have only 3 (name + type-expr).
-                                              (if (> (length item) 4)
-                                                  (cdr (cdddr item))
-                                                  '()))))
-                      (cond
-                        ((null? r) #f)
-                        ((and (pair? (car r))
-                              (eq? (sexp-tag (car r)) 'bindings))
-                         (car r))
-                        (else (find-bindings (cdr r))))))
+                    (if (instance? item)
+                        (instance-bindings-clause item)
+                        ;; new-instance: search tail after 3rd element
+                        (let find-bindings ((r (cdr (cddr item))))
+                          (cond
+                            ((null? r) #f)
+                            ((and (pair? (car r))
+                                  (eq? (sexp-tag (car r)) 'bindings))
+                             (car r))
+                            (else (find-bindings (cdr r)))))))
                    ;; If no non-empty (bindings ...), try extracting from
                    ;; (instantiated-type type (actuals arg1 arg2 ...))
                    (binding-exprs

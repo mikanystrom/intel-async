@@ -243,10 +243,10 @@
                                 (chain (cdr rs) exit (or first-entry prev-exit)))
                          (chain (cdr rs) exit (or first-entry entry))))))))))
 
-    ((eq? (car stmt) 'send)
+    ((send? stmt)
      ;; Send: one transition
-     (let* ((port-name (if (id? (cadr stmt))
-                           (symbol->string (id-name (cadr stmt))) "?"))
+     (let* ((port-name (if (id? (send-port stmt))
+                           (symbol->string (id-name (send-port stmt))) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "send:" port-name)))
@@ -255,12 +255,12 @@
        (mg-add-arc! mg t p-out)
        (list p-in p-out)))
 
-    ((eq? (car stmt) 'recv)
+    ((recv? stmt)
      ;; Recv: one transition
-     (let* ((port-name (if (id? (cadr stmt))
-                           (symbol->string (id-name (cadr stmt))) "?"))
-            (var-name  (if (id? (caddr stmt))
-                           (symbol->string (id-name (caddr stmt))) "?"))
+     (let* ((port-name (if (id? (recv-port stmt))
+                           (symbol->string (id-name (recv-port stmt))) "?"))
+            (var-name  (if (id? (recv-var stmt))
+                           (symbol->string (id-name (recv-var stmt))) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "recv:" port-name "->" var-name)))
@@ -269,10 +269,10 @@
        (mg-add-arc! mg t p-out)
        (list p-in p-out)))
 
-    ((eq? (car stmt) 'assign)
+    ((assign? stmt)
      ;; Assign: one transition
-     (let* ((lhs-name (if (id? (cadr stmt))
-                          (symbol->string (id-name (cadr stmt))) "?"))
+     (let* ((lhs-name (if (id? (assign-lhs stmt))
+                          (symbol->string (id-name (assign-lhs stmt))) "?"))
             (p-in  (mg-add-place! mg (mg-fresh-id "p")))
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "assign:" lhs-name)))
@@ -362,10 +362,10 @@
 (define (stmt-writes s)
   (if (not (pair? s)) '()
       (case (car s)
-        ((recv) (list (if (id? (caddr s))
-                         (let ((n (cadr (caddr s)))) (symbol->string n)) "?")))
-        ((assign) (list (if (id? (cadr s))
-                            (symbol->string (id-name (cadr s))) "?")))
+        ((recv) (list (if (id? (recv-var s))
+                         (symbol->string (id-name (recv-var s))) "?")))
+        ((assign) (list (if (id? (assign-lhs s))
+                            (symbol->string (id-name (assign-lhs s))) "?")))
         ((var-decl var-decl-init var1) (list (cadr s)))
         (else '()))))
 
@@ -373,8 +373,8 @@
 (define (stmt-reads s)
   (if (not (pair? s)) '()
       (case (car s)
-        ((send) (expr-reads (caddr s)))
-        ((assign) (expr-reads (caddr s)))
+        ((send) (expr-reads (send-val s)))
+        ((assign) (expr-reads (assign-rhs s)))
         (else '()))))
 
 ;; Read variables from a group of statements
@@ -385,7 +385,7 @@
 (define (expr-reads expr)
   (cond
     ((not (pair? expr)) '())
-    ((eq? (car expr) 'id)
+    ((id? expr)
      (list (symbol->string (id-name expr))))
     (else (apply append (map expr-reads (cdr expr))))))
 
@@ -822,8 +822,8 @@
 
 ;; Extract a name from a pragma argument: (id X) → "X", bare number → N
 (define (pragma-arg-value arg)
-  (cond ((and (pair? arg) (eq? (car arg) 'id))
-         (let ((n (cadr arg))) (symbol->string n)))
+  (cond ((id? arg)
+         (symbol->string (id-name arg)))
         ((and (pair? arg) (memq (car arg) '(int-lit hex-lit))) (cadr arg))
         ((string? arg) arg)
         ((number? arg) arg)

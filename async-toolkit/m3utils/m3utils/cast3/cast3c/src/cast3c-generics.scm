@@ -188,14 +188,14 @@
 
    ;; (named-type "X") — rare: value-formal used as a type position.
    ;; We conservatively do nothing here; value types use (ident ...).
-   ((eq? (car sexp) 'named-type)
-    (let ((p (assoc (cadr sexp) value-subst)))
+   ((named-type? sexp)
+    (let ((p (assoc (named-type-name sexp) value-subst)))
       (if p (cdr p) sexp)))
 
    ;; (qualified-type "I" "t")
-   ((eq? (car sexp) 'qualified-type)
-    (let* ((intf-name (cadr sexp))
-           (member    (caddr sexp))
+   ((qualified-type? sexp)
+    (let* ((intf-name (qualified-type-intf sexp))
+           (member    (qualified-type-name sexp))
            (actual    (assoc intf-name iface-subst)))
       (if actual
           (or (cast3c-iface-type-body (cdr actual) member)
@@ -233,10 +233,9 @@
   (let loop ((rest (cddr iface-sexp)))
     (cond
      ((null? rest) #f)
-     ((and (pair? (car rest))
-           (eq? (car (car rest)) 'const-def)
-           (equal? (cadr (car rest)) name))
-      (caddr (car rest)))
+     ((and (const-def? (car rest))
+           (equal? (const-def-name (car rest)) name))
+      (const-def-expr (car rest)))
      (else (loop (cdr rest))))))
 
 ;; ===================================================================
@@ -399,11 +398,9 @@
          (raw-gen       (caddr inst-sexp))
          (gen-name      (cond
                          ((string? raw-gen) raw-gen)
-                         ((and (pair? raw-gen)
-                               (eq? (car raw-gen) 'instantiated-type)
-                               (pair? (cadr raw-gen))
-                               (id? (cadr raw-gen)))
-                          (let ((n (id-name (cadr raw-gen))))
+                         ((and (instantiated-type? raw-gen)
+                               (id? (instantiated-type-base raw-gen)))
+                          (let ((n (id-name (instantiated-type-base raw-gen))))
                             (symbol->string n)))
                          (else (error "cast3c-expand-inst: unexpected generic format: " raw-gen))))
          (actuals-clause (cond
@@ -413,10 +410,9 @@
                                 (eq? (car (cadddr inst-sexp)) 'actuals))
                            (cadddr inst-sexp))
                           ;; New format: actuals inside instantiated-type
-                          ((and (pair? raw-gen)
-                                (eq? (car raw-gen) 'instantiated-type)
+                          ((and (instantiated-type? raw-gen)
                                 (> (length raw-gen) 2))
-                           (caddr raw-gen))
+                           (instantiated-type-actuals-clause raw-gen))
                           (else '(actuals))))
          (actuals       (cdr actuals-clause))   ;; skip 'actuals tag
          (actual-vals   (map cast3c-eval-actual actuals))

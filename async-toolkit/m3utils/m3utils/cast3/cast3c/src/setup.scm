@@ -184,6 +184,14 @@
 ;; No deps on cspc or elaborator — load before both.
 (load (string-append *m3utils* "/cast3/elaborate/src/node-id.scm"))
 
+;; process-type accessors — loaded inline because node-process-type.scm
+;; conflicts with types.scm (port-name/port-dir/port-type clash).
+(define (process-type? x) (and (pair? x) (eq? (car x) 'process-type)))
+(define (process-type-children node)
+  (if (not (process-type? node))
+      (error "process-type-children: not a process-type" node)
+      (cdr node)))
+
 ;; Elaborator modules are loaded on demand by cast3c-compile-one!
 ;; (not at startup — they conflict with some cspc definitions).
 (define *elaborator-loaded* #f)

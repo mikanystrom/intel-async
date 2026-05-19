@@ -261,7 +261,7 @@
 (define (cast3c-extract-type-defs sexp)
   (cond
     ((not (pair? sexp)) '())
-    ((eq? (car sexp) 'type-def)
+    ((type-def? sexp)
      (list sexp))
     (else
      (apply append (map cast3c-extract-type-defs (cdr sexp))))))
@@ -335,16 +335,16 @@
   (define (walk node)
     (cond
       ((not (pair? node)) #f)
-      ((eq? (car node) 'module)
-       (set! mod-name (cadr node))
+      ((module? node)
+       (set! mod-name (module-name node))
        ;; Recurse into module children to find chp, reveal, etc.
        (for-each (lambda (child)
                    (if (pair? child) (walk child)))
                  (cdr node)))
-      ((eq? (car node) 'process-type)
+      ((process-type? node)
        (set! ports (filter (lambda (p)
                              (and (pair? p) (eq? (car p) 'port)))
-                           (cdr node))))
+                           (process-type-children node))))
       ((eq? (car node) 'chp)
        (set! chp-body (cadr node)))
       ;; CHP-3 mode: recognize external-process reveals
@@ -377,10 +377,8 @@
 ;; func-external: (func-external "name" (formals ...) ret-type (binding "lang" "M3.Proc"))
 ;; proc-table entry: (name formals-node ret-type body)
 
-(define (get-func-def-name fd)      (cadr fd))      ;; "name" string
-(define (get-func-def-formals fd)   (caddr fd))      ;; (formals (formal ...) ...)
-(define (get-func-def-ret-type fd)  (cadddr fd))     ;; return type node or ()
-(define (get-func-def-body fd)      (car (cddddr fd))) ;; body node
+;; func-def accessors: use node-func-def.scm (func-def-name,
+;; func-def-formals, func-def-ret-type, func-def-body).
 
 ;; proc-table entry: (name formals-node ret-type body)
 (define (get-proc-entry-name pe)    (car pe))
@@ -396,7 +394,7 @@
 (define (cast3c-extract-proc-defs sexp)
   (cond
     ((not (pair? sexp)) '())
-    ((eq? (car sexp) 'func-def) (list sexp))
+    ((func-def? sexp) (list sexp))
     (else (apply append (map cast3c-extract-proc-defs (cdr sexp))))))
 
 ;; Extract func-external nodes (with binding) from a sexp tree
@@ -404,7 +402,7 @@
 (define (cast3c-extract-proc-externals sexp)
   (cond
     ((not (pair? sexp)) '())
-    ((eq? (car sexp) 'func-external) (list sexp))
+    ((func-external? sexp) (list sexp))
     (else (apply append (map cast3c-extract-proc-externals (cdr sexp))))))
 
 ;; External procedure table: name → ("lang" "Module.Proc" formals ret-type)
@@ -424,10 +422,10 @@
         (begin
           (for-each
            (lambda (fd)
-             (let* ((name (get-func-def-name fd))
+             (let* ((name (func-def-name fd))
                     (sym-name (if (symbol? name) name (string->symbol name)))
-                    (formals (get-func-def-formals fd))
-                    (ret-type-raw (get-func-def-ret-type fd))
+                    (formals (func-def-formals fd))
+                    (ret-type-raw (func-def-ret-type fd))
                     (is-void-raw (or (null? ret-type-raw)
                                     (and (pair? ret-type-raw)
                                          (eq? (car ret-type-raw) 'void-type))))
@@ -447,9 +445,9 @@
     (let ((ext-defs (cast3c-extract-proc-externals sexp)))
       (for-each
        (lambda (fd)
-         (let* ((name (get-func-def-name fd))
-                (formals-node (get-func-def-formals fd))
-                (ret-type (get-func-def-ret-type fd))
+         (let* ((name (func-def-name fd))
+                (formals-node (func-def-formals fd))
+                (ret-type (func-def-ret-type fd))
                 (rest (cddddr fd))
                 ;; Look for (binding "lang" "Module.Proc") in the rest
                 (binding-node (if (and (pair? rest) (pair? (car rest))
@@ -546,9 +544,9 @@
 (define (cast3c-register-iface-constants! sexp)
   (cond
     ((not (pair? sexp)) #f)
-    ((eq? (car sexp) 'interface)
-     (let* ((name (cadr sexp))
-            (body (cddr sexp))
+    ((interface? sexp)
+     (let* ((name (interface-name sexp))
+            (body (interface-body sexp))
             (consts (filter const-def? body))
             ;; Build alist iteratively: each const can reference earlier ones.
             (alist (let loop ((remaining consts) (acc '()))
@@ -603,8 +601,8 @@
                      (if (pair? items)
                          (let ((item (car items)))
                            (if (and (pair? item)
-                                    (or (eq? (car item) 'interface)
-                                        (eq? (car item) 'module)))
+                                    (or (interface? item)
+                                        (module? item)))
                                (for-each
                                 (lambda (decl)
                                   (if (const-def? decl)
@@ -677,13 +675,12 @@
            val
            sexp)))
     ;; (member-access (id Intf) field) — qualified constant
-    ((and (eq? (car sexp) 'member-access)
-          (pair? (cadr sexp))
-          (id? (cadr sexp))
-          (id-name (cadr sexp))
-          (caddr sexp))
-     (let* ((intf-name (id-name (cadr sexp)))
-            (member    (let ((m (caddr sexp)))
+    ((and (member-access? sexp)
+          (id? (member-access-base sexp))
+          (id-name (member-access-base sexp))
+          (member-access-field sexp))
+     (let* ((intf-name (id-name (member-access-base sexp)))
+            (member    (let ((m (member-access-field sexp)))
                          (if (string? m) (string->symbol m) m)))
             (val (symtab-qualified-const-value intf-name member 0)))
        (if (and val (number? val))
@@ -707,13 +704,12 @@
   (cond
     ((not (pair? sexp)) sexp)
     ;; (member-access (id T) value) — qualified enum access
-    ((and (eq? (car sexp) 'member-access)
-          (pair? (cadr sexp))
-          (id? (cadr sexp))
-          (id-name (cadr sexp))
-          (caddr sexp))
-     (let* ((type-name (id-name (cadr sexp)))
-            (value-name (caddr sexp))
+    ((and (member-access? sexp)
+          (id? (member-access-base sexp))
+          (id-name (member-access-base sexp))
+          (member-access-field sexp))
+     (let* ((type-name (id-name (member-access-base sexp)))
+            (value-name (member-access-field sexp))
             ;; If this is a T_enum type and there's a T_repr with
             ;; explicit encoding, use the repr's encoding value
             ;; (the hardware value) rather than the ordinal.
@@ -847,16 +843,16 @@
     ;; Walk the CHP body tree collecting chp-task-def and chp-proc-def.
     (cond
      ((not (pair? node)) '())
-     ((eq? (car node) 'chp-task-def) (list node))
-     ((eq? (car node) 'chp-proc-def) (list node))
+     ((chp-task-def? node) (list node))
+     ((chp-proc-def? node) (list node))
      (else (apply append (map extract-tasks (cdr node))))))
 
   (define (strip-tasks node)
     ;; Remove chp-task-def and chp-proc-def nodes from the tree.
     (cond
      ((not (pair? node)) node)
-     ((eq? (car node) 'chp-task-def) #f)
-     ((eq? (car node) 'chp-proc-def) #f)
+     ((chp-task-def? node) #f)
+     ((chp-proc-def? node) #f)
      (else
       (let ((children (filter identity
                               (map strip-tasks (cdr node)))))
@@ -879,13 +875,21 @@
           ;; chp-task-def: register with real body (inlined)
           (for-each
            (lambda (td)
-             (let* ((is-proc (eq? (car td) 'chp-proc-def))
-                    (name (cadr td))
+             (let* ((is-proc (chp-proc-def? td))
+                    (name (if is-proc
+                              (chp-proc-def-name td)
+                              (chp-task-def-name td)))
                     (sym-name (if (string? name)
                                   (string->symbol name) name))
-                    (formals-node (caddr td))
-                    (ret-type-raw (cadddr td))
-                    (body-raw (car (cddddr td)))
+                    (formals-node (if is-proc
+                                     (chp-proc-def-formals td)
+                                     (chp-task-def-formals td)))
+                    (ret-type-raw (if is-proc
+                                     (chp-proc-def-ret-type td)
+                                     (chp-task-def-ret-type td)))
+                    (body-raw (if is-proc
+                                  (chp-proc-def-body td)
+                                  (chp-task-def-body td)))
                     ;; Convert formals to cspc format
                     (cspc-formals
                      (if (and (pair? formals-node)
@@ -961,7 +965,7 @@
           ;; Save chp-proc-def nodes for compilation by the
           ;; per-procedure compilation loop.
           (set! *chp-local-proc-defs*
-                (filter (lambda (td) (eq? (car td) 'chp-proc-def))
+                (filter chp-proc-def?
                         tasks))
           ;; Return body with tasks/procs stripped
           (strip-tasks chp-body)))))
@@ -1056,8 +1060,8 @@
     (define (walk node)
       (cond
         ((not (pair? node)) #f)
-        ((eq? (car node) 'named-type)
-         (let ((n (cadr node)))
+        ((named-type? node)
+         (let ((n (named-type-name node)))
            (set! refs (cons n refs))))
         ((id? node)
          (let ((n (id-name node)))
@@ -1093,10 +1097,10 @@
     ;; Direct captures: free vars that are process-level.
     (for-each
      (lambda (fd)
-       (let* ((name (get-func-def-name fd))
+       (let* ((name (func-def-name fd))
               (sym (if (string? name) (string->symbol name) name))
-              (formals-node (get-func-def-formals fd))
-              (body (get-func-def-body fd))
+              (formals-node (func-def-formals fd))
+              (body (func-def-body fd))
               (formal-names (cast3c-formal-names formals-node))
               (local-names (cast3c-body-locals body))
               (all-refs (cast3c-body-refs body))
@@ -1118,10 +1122,10 @@
           (let ((new-changed #f))
             (for-each
              (lambda (fd)
-               (let* ((name (get-func-def-name fd))
-                      (body (get-func-def-body fd))
+               (let* ((name (func-def-name fd))
+                      (body (func-def-body fd))
                       (my-captures (cdr (assoc name *procedure-captures*)))
-                      (formal-names (cast3c-formal-names (get-func-def-formals fd)))
+                      (formal-names (cast3c-formal-names (func-def-formals fd)))
                       (local-names (cast3c-body-locals body))
                       (bound (append formal-names local-names
                                      (list (if (string? name)
@@ -1153,10 +1157,15 @@
     (define (walk node)
       (cond
         ((not (pair? node)) #f)
-        ((memq (car node) '(apply proc-call))
-         (let* ((raw (cadr node))
-                (target (if (and (pair? raw) (memq (car raw) '(id ident)))
-                            (cadr raw) raw)))
+        ((or (apply? node)
+             (eq? (car node) 'proc-call))
+         (let* ((raw (if (apply? node)
+                         (apply-callee node)
+                         (cadr node)))
+                (target (cond ((id? raw) (id-name raw))
+                              ((and (pair? raw) (eq? (car raw) 'ident))
+                               (cadr raw))
+                              (else raw))))
            (set! procs (cons target procs))))
         (else (for-each walk (cdr node)))))
     (walk body)
@@ -1164,7 +1173,7 @@
 
 ;; Phase 2a: extend formals with captured variables.
 (define (cast3c-lift-formals fd captures)
-  (let* ((formals-node (get-func-def-formals fd))
+  (let* ((formals-node (func-def-formals fd))
          (extra-formals
           (map (lambda (cap)
                  (let ((ty (cdr (assq cap *procedure-capture-types*))))
@@ -1174,8 +1183,9 @@
           (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
               (append formals-node extra-formals)
               (cons 'formals extra-formals))))
-    ;; Return modified func-def: (func-def name new-formals ret-type body ...)
-    (cons (car fd) (cons (get-func-def-name fd) (cons new-formals (cdddr fd))))))
+    ;; Return modified func-def: (func-def name new-formals ret-type body)
+    (make-func-def (func-def-name fd) new-formals
+                   (func-def-ret-type fd) (func-def-body fd))))
 
 ;; Phase 2b: update func-tbl skeleton with extended formals.
 ;; Skeleton format: (function sym-name formals ret-type body)
@@ -1192,8 +1202,8 @@
 (define (cast3c-rewrite-proc-calls tree)
   (cond
     ((not (pair? tree)) tree)
-    ((memq (car tree) '(apply proc-call))
-     (let* ((raw (cadr tree))
+    ((or (apply? tree) (eq? (car tree) 'proc-call))
+     (let* ((raw (if (apply? tree) (apply-callee tree) (cadr tree)))
             (target (cond ((id? raw) (id-name raw))
                           ((and (pair? raw) (eq? (car raw) 'ident)) (cadr raw))
                           (else raw)))
@@ -1231,7 +1241,7 @@
     (let ((seen '()))
       (set! func-defs
             (filter (lambda (fd)
-                      (let ((name (get-func-def-name fd)))
+                      (let ((name (func-def-name fd)))
                         (if (member name seen)
                             #f
                             (begin (set! seen (cons name seen)) #t))))
@@ -1245,12 +1255,12 @@
           ;; Lift formals and update skeletons.
           (set! func-defs
                 (map (lambda (fd)
-                       (let* ((name (get-func-def-name fd))
+                       (let* ((name (func-def-name fd))
                               (caps-entry (assoc name *procedure-captures*))
                               (caps (if caps-entry (cdr caps-entry) '())))
                          (if (null? caps) fd
                              (let ((lifted (cast3c-lift-formals fd caps)))
-                               (cast3c-update-skeleton! name (get-func-def-formals lifted))
+                               (cast3c-update-skeleton! name (func-def-formals lifted))
                                (display (string-append "cast3c: lambda-lift "
                                  name " captures "
                                  (number->string (length caps)) " var(s): "
@@ -1263,15 +1273,15 @@
                 (map (lambda (fd)
                        (if (null? *procedure-captures*)
                            fd
-                           (let* ((name (get-func-def-name fd))
-                                  (body (get-func-def-body fd))
+                           (let* ((name (func-def-name fd))
+                                  (body (func-def-body fd))
                                   (new-body (cast3c-rewrite-proc-calls body)))
                              (if (eq? body new-body) fd
                                  ;; Reconstruct func-def with new body
-                                 (list (car fd)
-                                       (get-func-def-name fd)
-                                       (get-func-def-formals fd)
-                                       (get-func-def-ret-type fd)
+                                 (make-func-def
+                                       (func-def-name fd)
+                                       (func-def-formals fd)
+                                       (func-def-ret-type fd)
                                        new-body)))))
                      func-defs)))
         ;; Rewrite call sites in the process body (sexp) will happen
@@ -1280,8 +1290,8 @@
           (if (null? defs)
               acc
               (let* ((fd (car defs))
-                     (name (get-func-def-name fd))
-                     (formals-node-raw (get-func-def-formals fd))
+                     (name (func-def-name fd))
+                     (formals-node-raw (func-def-formals fd))
                      ;; Resolve named types in formals so the pipeline sees
                      ;; concrete types (e.g., bits[32]) instead of (id word).
                      ;; This enables propose-types! to narrow temporaries
@@ -1304,11 +1314,11 @@
                                          f)))
                                  (cdr formals-node-raw)))
                           formals-node-raw))
-                     (ret-type-raw (get-func-def-ret-type fd))
+                     (ret-type-raw (func-def-ret-type fd))
                      (ret-type (if (pair? ret-type-raw)
                                    (convert-type-to-csp ret-type-raw)
                                    ret-type-raw))
-                     (body-raw (get-func-def-body fd))
+                     (body-raw (func-def-body fd))
                      (body-const (cast3c-substitute-constants body-raw))
                      (cspc-body (chp3-lower body-const name))
                      )
@@ -1993,7 +2003,7 @@
   (let* ((expanded (cast3c-expand-generics sexp))
          (decls    (cdr expanded))
          (modules  (filter (lambda (d)
-                             (and (pair? d) (eq? (car d) 'module)))
+                             (and (pair? d) (module? d)))
                            decls))
          (count    (length modules)))
     (display (string-append
@@ -2002,7 +2012,7 @@
     (newline)
     (for-each
      (lambda (mod)
-       (let ((mod-name (cadr mod)))
+       (let ((mod-name (module-name mod)))
          (display (string-append "cast3c: compiling " mod-name))
          (newline)
          ;; Wrap the single module (with all its matching concrete
@@ -2017,14 +2027,14 @@
 ;; const-def, func-def, task-def).  Skips other modules so that
 ;; cast3c-extract-process returns the one we want.
 (define (cast3c-wrap-module-as-file mod full-file)
-  (let* ((mod-name (cadr mod))
+  (let* ((mod-name (module-name mod))
          (decls    (cdr full-file))
          (iface    (let loop ((rest decls))
                      (cond
                        ((null? rest) #f)
                        ((and (pair? (car rest))
-                             (eq? (car (car rest)) 'interface)
-                             (equal? (cadr (car rest)) mod-name))
+                             (interface? (car rest))
+                             (equal? (interface-name (car rest)) mod-name))
                         (car rest))
                        (else (loop (cdr rest))))))
          ;; Include ALL interfaces (not just the matching one) so
@@ -2033,7 +2043,7 @@
          ;; DIFFERENT interface in the same file.
          (all-ifaces (filter
                       (lambda (d)
-                        (and (pair? d) (eq? (car d) 'interface)))
+                        (and (pair? d) (interface? d)))
                       decls))
          (shared   (filter
                     (lambda (d)
@@ -2441,11 +2451,11 @@
 (define (cast3c-save-proc-call-args tree)
   (cond
    ((not (pair? tree)) '())
-   ((eq? (car tree) 'apply)
+   ((apply? tree)
     ;; (apply (id name) arg1 arg2 ...)
-    (let ((name-node (cadr tree)))
+    (let ((name-node (apply-callee tree)))
       (if (id? name-node)
-          (list (cons (id-name name-node) (cddr tree)))
+          (list (cons (id-name name-node) (apply-args tree)))
           '())))
    (else
     (apply append (map cast3c-save-proc-call-args (cdr tree))))))
@@ -2489,18 +2499,18 @@
   (cond
    ((not (pair? tree)) '())
    ((or (eq? (car tree) 'proc-call)
-        (eq? (car tree) 'apply))
+        (apply? tree))
     ;; Extract ident arguments from args
-    (let ((args (if (eq? (car tree) 'apply)
-                    (cddr tree)   ;; (apply (id name) arg1 arg2 ...)
-                    (cddr tree)))) ;; (proc-call name arg1 arg2 ...)
+    (let ((args (if (apply? tree)
+                    (apply-args tree)   ;; (apply (id name) arg1 arg2 ...)
+                    (cddr tree))))      ;; (proc-call name arg1 arg2 ...)
       (apply append
              (map (lambda (a)
                     (cond ((id? a)
                            (list (id-name a)))
-                          ((and (pair? a) (eq? (car a) 'array-access)
-                                (id? (cadr a)))
-                           (list (id-name (cadr a))))
+                          ((and (array-access? a)
+                                (id? (array-access-base a)))
+                           (list (id-name (array-access-base a))))
                           (else (cast3c-extract-proc-call-vars a))))
                   args))))
    (else

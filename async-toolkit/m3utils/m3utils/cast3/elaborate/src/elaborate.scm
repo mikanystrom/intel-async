@@ -78,7 +78,7 @@
                        (pair? (caddr decl))
                        (eq? (sexp-tag (caddr decl)) 'params))
                   ;; Treat as generic-interface
-                  (let ((gen-decl (cons 'generic-interface (cdr decl))))
+                  (let ((gen-decl (apply make-generic-interface (cdr decl))))
                     ;; Check for duplicate parameter names
                     (let* ((params (cdr (caddr decl)))
                            (intf-params
@@ -96,16 +96,16 @@
                       (for-each
                        (lambda (item)
                          (if (and (pair? item) (eq? (sexp-tag item) 'const-def))
-                             (let ((val-expr (caddr item)))
-                               (if (and (pair? val-expr) (eq? (sexp-tag val-expr) 'id))
-                                   (let ((ref-name (cadr val-expr)))
+                             (let ((val-expr (const-def-expr item)))
+                               (if (id? val-expr)
+                                   (let ((ref-name (id-name val-expr)))
                                      (if (find (lambda (ip) (eq? (cadr ip) ref-name))
                                                intf-params)
                                          (elab-error (string-append
                                           "Semantic error: '" (symbol->string ref-name)
                                           "' is an interface parameter, not a value. "
                                           "Cannot use interface parameter as value in const '"
-                                          (symbol->string (sexp-name (cadr item))) "'."))))))))
+                                          (symbol->string (sexp-name (const-def-name item))) "'."))))))))
                        (cdddr decl)))
                     (env-bind! global-env
                                (cons 'generic-interface (sexp-name (cadr decl))) gen-decl)
@@ -118,15 +118,15 @@
              ((generic-interface)
               ;; Register the generic interface template
               ;; Use a prefixed key so it doesn't collide with generic-module
-              (env-bind! global-env (cons 'generic-interface (sexp-name (cadr decl))) decl)
+              (env-bind! global-env (cons 'generic-interface (sexp-name (generic-interface-name decl))) decl)
               ;; Also register under the bare name (may be overwritten by module)
-              (env-bind! global-env (sexp-name (cadr decl)) decl))
+              (env-bind! global-env (sexp-name (generic-interface-name decl)) decl))
 
              ((generic-module)
               ;; Register the generic module template under a prefixed key
-              (env-bind! global-env (cons 'generic-module (sexp-name (cadr decl))) decl)
+              (env-bind! global-env (cons 'generic-module (sexp-name (generic-module-name decl))) decl)
               ;; Also register under bare name
-              (env-bind! global-env (sexp-name (cadr decl)) decl))
+              (env-bind! global-env (sexp-name (generic-module-name decl)) decl))
 
              ((interface-inst)
               ;; Defer — handled in pass 2
@@ -149,20 +149,18 @@
                   ;;   (interface-inst "Name" "GenName" (actuals ...))    — old format
                   ;;   (interface-inst "Name" (instantiated-type (ident "GenName") (actuals ...)))
                   (raw-third (caddr decl))
-                  (gen-name (if (and (pair? raw-third)
-                                     (eq? (sexp-tag raw-third) 'instantiated-type))
+                  (gen-name (if (instantiated-type? raw-third)
                                 ;; New format: extract from (instantiated-type (ident "X") (actuals ...))
                                 ;; or (instantiated-type (id X) (actuals ...))
-                                (let ((id-node (cadr raw-third)))
-                                  (cond ((and (pair? id-node) (eq? (sexp-tag id-node) 'id))
-                                         (sexp-name (cadr id-node)))
+                                (let ((id-node (instantiated-type-base raw-third)))
+                                  (cond ((id? id-node)
+                                         (sexp-name (id-name id-node)))
                                         (else (sexp-name id-node))))
                                 ;; Old format: gen-name may be a string; normalize to symbol
                                 (sexp-name raw-third)))
-                  (actuals-clause (if (and (pair? raw-third)
-                                           (eq? (sexp-tag raw-third) 'instantiated-type))
+                  (actuals-clause (if (instantiated-type? raw-third)
                                      ;; New format: actuals from instantiated-type
-                                     (caddr raw-third)
+                                     (instantiated-type-actuals-clause raw-third)
                                      ;; Old format: fourth element of decl
                                      (cadddr decl)))
                   (raw-actuals (cdr actuals-clause))
@@ -268,11 +266,10 @@
        (if (and (pair? decl) (eq? (sexp-tag decl) 'derived-interface))
            (let* ((inst-name (sexp-name (cadr decl)))
                   (parent (caddr decl)))
-             (if (and (pair? parent)
-                      (eq? (sexp-tag parent) 'instantiated-type))
+             (if (instantiated-type? parent)
                  ;; Has actuals: convert to interface-inst and process
-                 (let* ((gen-name (sexp-name (cadr parent)))
-                        (actuals-clause (caddr parent))
+                 (let* ((gen-name (sexp-name (instantiated-type-base parent)))
+                        (actuals-clause (instantiated-type-actuals-clause parent))
                         (inst-decl `(interface-inst ,inst-name ,gen-name
                                                     ,actuals-clause)))
                    ;; Demand-load the generic source if not yet available
@@ -293,7 +290,7 @@
     (for-each
      (lambda (decl)
        (if (and (pair? decl) (eq? (sexp-tag decl) 'module))
-           (let* ((mod-name (sexp-name (cadr decl)))
+           (let* ((mod-name (sexp-name (module-name decl)))
                   ;; Skip generic modules — Pass 4.3 handles them
                   ;; with proper parameter substitution
                   (is-generic (not (null? (filter
@@ -406,8 +403,8 @@
                       ((reveal)
                        ;; (reveal "T" (process block ...))
                        ;; New parser may emit (reveal (ident "T") ...); use sexp-name.
-                       (let* ((type-name (sexp-name (cadr item)))
-                              (body (caddr item)))
+                       (let* ((type-name (sexp-name (reveal-name item)))
+                              (body (reveal-body item)))
                          ;; Check: type-name must be declared in an exported interface
                          (check-reveal-in-exports! type-name mod-name
                                                    decl global-env)
@@ -439,12 +436,12 @@
                       ;; Records subtype relationship for CDB-3 / proof chain.
                       ;; No code generation — it's a refinement claim.
                       ((reveal-partial)
-                       (let* ((type-name (sexp-name (cadr item)))
-                              (super-type-raw (caddr item))
+                       (let* ((type-name (sexp-name (reveal-partial-name item)))
+                              (super-type-raw (reveal-partial-super-type item))
                               ;; Resolve the super-type so inst-type gets
                               ;; expanded if the generic is available.
                               (super-type (resolve-type super-type-raw mod-env))
-                              (port-map (if (> (length item) 3) (cadddr item) '())))
+                              (port-map (if (reveal-partial-has-port-map? item) (reveal-partial-port-map item) '())))
                          ;; Store the refinement claim in the module env
                          (env-bind! mod-env
                                     (cons '__subtype__ type-name)
@@ -452,8 +449,8 @@
                                                     ,port-map))))
 
                       ((const-def)
-                       (let* ((cname (cadr item))
-                              (val (eval-const (caddr item) mod-env)))
+                       (let* ((cname (const-def-name item))
+                              (val (eval-const (const-def-expr item) mod-env)))
                          (env-bind! mod-env (sexp-name cname)
                                     `(const-def ,cname ,val))
                          (set! const-defs
@@ -461,7 +458,7 @@
                                      const-defs))))
 
                       ((type-def)
-                       (env-bind! mod-env (sexp-name (cadr item)) item)
+                       (env-bind! mod-env (sexp-name (type-def-name item)) item)
                        (set! type-defs (cons item type-defs)))
 
                       ;; External procedure: preserve in flat-design for FFI
@@ -472,10 +469,10 @@
                       ;; (func-def "name" (formals ...) return-type body)
                       ;; Resolve types in formals, return type, and body.
                       ((func-def)
-                       (let* ((fname (cadr item))
-                              (formals (caddr item))
-                              (ret-type (cadddr item))
-                              (body (if (> (length item) 4) (car (cddddr item)) '()))
+                       (let* ((fname (func-def-name item))
+                              (formals (func-def-formals item))
+                              (ret-type (func-def-ret-type item))
+                              (body (func-def-body item))
                               ;; Resolve types in formals
                               (resolved-formals
                                (if (and (pair? formals) (eq? (sexp-tag formals) 'formals))
@@ -595,9 +592,9 @@
     ;; emit one process per instantiation with the actual parameter
     ;; values bound in the environment.
     (let ((local-mod-names
-           (map (lambda (d) (sexp-name (cadr d)))
+           (map (lambda (d) (sexp-name (module-name d)))
                 (filter (lambda (d)
-                          (and (pair? d) (eq? (sexp-tag d) 'module)))
+                          (and (pair? d) (module? d)))
                         decls))))
       (for-each
        (lambda (mod-name)
@@ -652,26 +649,21 @@
                         ;; Instantiate each subcell process
                         (for-each
                          (lambda (item)
-                           (if (and (pair? item) (eq? (sexp-tag item) 'instance))
-                               (let* ((inst-name (cadr item))
-                                      (proc-type (caddr item))
-                                      (actuals-clause (cadddr item))
-                                      (actuals (if (and (pair? actuals-clause)
-                                                        (eq? (sexp-tag actuals-clause) 'actuals))
-                                                   (cdr actuals-clause) '()))
+                           (if (instance? item)
+                               (let* ((inst-name (instance-name item))
+                                      (proc-type (instance-proc-type item))
+                                      (actuals (instance-actuals item))
                                       (intf-name
                                        (let ((raw
-                                              (or (if (and (pair? proc-type)
-                                                          (eq? (sexp-tag proc-type) 'qualified-type))
-                                                     (cadr proc-type) #f)
+                                              (or (if (qualified-type? proc-type)
+                                                     (qualified-type-intf proc-type) #f)
                                                   ;; inst-type: (inst-type name actuals ...)
                                                   (if (and (pair? proc-type)
                                                            (eq? (sexp-tag proc-type) 'inst-type))
                                                       (cadr proc-type) #f)
                                                   ;; named-type: (named-type name)
-                                                  (if (and (pair? proc-type)
-                                                           (eq? (sexp-tag proc-type) 'named-type))
-                                                      (cadr proc-type) #f)
+                                                  (if (named-type? proc-type)
+                                                      (named-type-name proc-type) #f)
                                                   ;; (ident name) or (id name) — direct AST node
                                                   (if (and (pair? proc-type)
                                                            (eq? (sexp-tag proc-type) 'id))
@@ -700,8 +692,8 @@
     ;; names; use qname-base-name to extract the base name.
     (for-each
      (lambda (decl)
-       (if (and (pair? decl) (eq? (sexp-tag decl) 'module))
-           (let* ((mod-name (sexp-name (cadr decl)))
+       (if (module? decl)
+           (let* ((mod-name (sexp-name (module-name decl)))
                   (exports-clause (find-exports decl)))
              (if exports-clause
                  (let ((exported-base-names
@@ -716,14 +708,14 @@
     ;; === Pass 4.9: Completeness check ===
     ;; Verify every reachable interface has a backing module.
     (let ((module-names
-           (map (lambda (d) (sexp-name (cadr d)))
+           (map (lambda (d) (sexp-name (module-name d)))
                 (filter (lambda (d)
-                          (and (pair? d) (eq? (sexp-tag d) 'module)))
+                          (and (pair? d) (module? d)))
                         decls)))
           (interface-names
-           (map (lambda (d) (sexp-name (cadr d)))
+           (map (lambda (d) (sexp-name (interface-name d)))
                 (filter (lambda (d)
-                          (and (pair? d) (eq? (sexp-tag d) 'interface)))
+                          (and (pair? d) (interface? d)))
                         decls))))
       (for-each
        (lambda (intf-name)
@@ -738,8 +730,8 @@
     ;; module body.  Every exported procedure must have a body.
     (for-each
      (lambda (decl)
-       (if (and (pair? decl) (eq? (sexp-tag decl) 'module))
-           (let* ((mod-name (sexp-name (cadr decl)))
+       (if (module? decl)
+           (let* ((mod-name (sexp-name (module-name decl)))
                   (exports-clause (find-exports decl))
                   (intf-names (if exports-clause
                                   (map qname-base-name (cdr exports-clause))
@@ -750,8 +742,8 @@
                    (let loop ((items body-items) (acc '()))
                      (if (null? items) acc
                          (let ((item (car items)))
-                           (if (and (pair? item) (eq? (sexp-tag item) 'reveal))
-                               (loop (cdr items) (cons (sexp-name (cadr item)) acc))
+                           (if (reveal? item)
+                               (loop (cdr items) (cons (sexp-name (reveal-name item)) acc))
                                (loop (cdr items) acc)))))))
              (for-each
               (lambda (intf-name)
@@ -817,10 +809,9 @@
                                 ;; Collect them into const-defs for the flat-design.
                                 (dummy2 (for-each
                                          (lambda (mi)
-                                           (if (and (pair? mi)
-                                                    (eq? (sexp-tag mi) 'const-def))
-                                               (let* ((cname (cadr mi))
-                                                      (cval (eval-const (caddr mi) mod-env)))
+                                           (if (const-def? mi)
+                                               (let* ((cname (const-def-name mi))
+                                                      (cval (eval-const (const-def-expr mi) mod-env)))
                                                  (env-bind! mod-env (sexp-name cname)
                                                             `(const-def ,cname ,cval))
                                                  (set! const-defs
@@ -829,29 +820,26 @@
                                          (cddr item))))
                            (for-each
                             (lambda (mi)
-                              (if (and (pair? mi) (eq? (sexp-tag mi) 'func-def)
+                              (if (and (func-def? mi)
                                        ;; Don't re-add if already present in
                                        ;; externals OR processes (the latter
                                        ;; has resolved func-defs from generic
                                        ;; module instantiation).
-                                       (let ((fname (cadr mi)))
+                                       (let ((fname (func-def-name mi)))
                                          (not (or (member fname
                                                     (map (lambda (e)
-                                                           (if (and (pair? e)
-                                                                    (eq? (sexp-tag e) 'func-def))
-                                                               (cadr e) ""))
+                                                           (if (func-def? e)
+                                                               (func-def-name e) ""))
                                                          externals))
                                                   (member fname
                                                     (map (lambda (e)
-                                                           (if (and (pair? e)
-                                                                    (eq? (sexp-tag e) 'func-def))
-                                                               (cadr e) ""))
+                                                           (if (func-def? e)
+                                                               (func-def-name e) ""))
                                                          processes))))))
-                                  (let* ((fname (cadr mi))
-                                         (formals (caddr mi))
-                                         (ret-type (cadddr mi))
-                                         (body (if (> (length mi) 4)
-                                                   (car (cddddr mi)) '()))
+                                  (let* ((fname (func-def-name mi))
+                                         (formals (func-def-formals mi))
+                                         (ret-type (func-def-ret-type mi))
+                                         (body (func-def-body mi))
                                          (resolved-formals
                                           (if (and (pair? formals)
                                                    (eq? (sexp-tag formals) 'formals))
@@ -911,14 +899,14 @@
                   (let ((name (car binding))
                         (val  (cdr binding)))
                     ;; const-def: (const-def "name" value)
-                    (if (and (pair? val) (eq? (sexp-tag val) 'const-def)
-                             (> (length val) 2) (number? (caddr val)))
+                    (if (and (const-def? val)
+                             (> (length val) 2) (number? (const-def-expr val)))
                         (if (not (member name imported-const-names))
                             (begin
                               (set! imported-const-names
                                     (cons name imported-const-names))
                               (set! const-defs
-                                    (cons `(const-def ,name ,(caddr val))
+                                    (cons `(const-def ,name ,(const-def-expr val))
                                           const-defs))
                               ;; Also add qualified: Intf.name
                               (let ((qname (string-append filename "." name)))
@@ -927,7 +915,7 @@
                                       (set! imported-const-names
                                             (cons qname imported-const-names))
                                       (set! const-defs
-                                            (cons `(const-def ,qname ,(caddr val))
+                                            (cons `(const-def ,qname ,(const-def-expr val))
                                                   const-defs))))))))
                     ;; type-def: record-type, enum-type, represents-type, etc.
                     (if (and (pair? val)
@@ -954,14 +942,13 @@
                 (memq (car decl) '(interface generic-interface)))
            (for-each
             (lambda (item)
-              (if (and (pair? item) (eq? (car item) 'func-def))
-                  (let ((fname (cadr item)))
+              (if (func-def? item)
+                  (let ((fname (func-def-name item)))
                     ;; Only add if not already present in externals
                     (if (not (member fname
                               (map (lambda (e)
-                                     (if (and (pair? e)
-                                              (eq? (sexp-tag e) 'func-def))
-                                         (cadr e) ""))
+                                     (if (func-def? e)
+                                         (func-def-name e) ""))
                                    externals)))
                         (set! externals (cons item externals))))))
             (cddr decl))))
@@ -1022,9 +1009,9 @@
     ;; Process reveals
     (for-each
      (lambda (item)
-       (if (and (pair? item) (eq? (sexp-tag item) 'reveal))
-           (let* ((type-name (sexp-name (cadr item)))
-                  (body (caddr item)))
+       (if (reveal? item)
+           (let* ((type-name (sexp-name (reveal-name item)))
+                  (body (reveal-body item)))
              (if (and (pair? body) (eq? (sexp-tag body) 'process))
                  (let* ((blocks (cdr body))
                         (resolved-blocks
@@ -1085,11 +1072,11 @@
     ;; params and interface constants like MASK, SIGN_BIT).
     (for-each
      (lambda (item)
-       (if (and (pair? item) (eq? (car item) 'func-def))
-           (let* ((fname (cadr item))
-                  (formals (caddr item))
-                  (ret-type (cadddr item))
-                  (body (if (> (length item) 4) (car (cddddr item)) '()))
+       (if (func-def? item)
+           (let* ((fname (func-def-name item))
+                  (formals (func-def-formals item))
+                  (ret-type (func-def-ret-type item))
+                  (body (func-def-body item))
                   (resolved-formals
                    (if (and (pair? formals) (eq? (sexp-tag formals) 'formals))
                        (cons 'formals
@@ -1114,9 +1101,9 @@
     ;; Process reveals — emit process under the INSTANCE name.
     (for-each
      (lambda (item)
-       (if (and (pair? item) (eq? (sexp-tag item) 'reveal))
-           (let* ((type-name (sexp-name (cadr item)))
-                  (body (caddr item)))
+       (if (reveal? item)
+           (let* ((type-name (sexp-name (reveal-name item)))
+                  (body (reveal-body item)))
              (if (and (pair? body) (eq? (sexp-tag body) 'process))
                  (let* ((blocks (cdr body))
                         (resolved-blocks (resolve-process-body blocks mod-env))
@@ -1126,8 +1113,8 @@
                                (if (and td (pair? td)
                                         (memq (car td) '(type-opaque type-def))
                                         (pair? (caddr td))
-                                        (eq? (car (caddr td)) 'process-type))
-                                   `(ports ,@(cdr (caddr td)))
+                                        (process-type? (caddr td)))
+                                   `(ports ,@(process-type-children (caddr td)))
                                    (get-port-info inst-name type-name
                                                   global-env mod-decl)))
                              (get-port-info inst-name type-name
