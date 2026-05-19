@@ -1545,13 +1545,13 @@
              (begin (vec-array-set! arr i (car vs))
                     (loop (+ i 1) (cdr vs)))))))
 
-    ((eq? (car expr) 'apply)
-     (let* ((callee (cadr expr))
+    ((apply? expr)
+     (let* ((callee (apply-callee expr))
             (proc-name (if (id? callee)
                            (id-name callee)
                            (if (string? callee) callee
                                (error "apply: callee must be (id name)"))))
-            (raw-args (cddr expr))
+            (raw-args (apply-args expr))
             (builtin (ghost-builtin proc-name raw-args env channels)))
        (if builtin
            builtin
@@ -2357,15 +2357,15 @@
              ;; Process one declaration
              (let ((d (car decls)))
                (cond
-                 ((and (pair? d) (memq (car d) '(var-decl)))
-                  (let* ((name (cadr d))
-                         (ty (caddr d)))
+                 ((var-decl? d)
+                  (let* ((name (var-decl-name d))
+                         (ty (var-decl-type d)))
                     (process-decls (cdr decls)
                                     (env-set e name (type-default ty)))))
-                 ((and (pair? d) (memq (car d) '(var-decl-init)))
-                  (let* ((name (cadr d))
-                         (ty (caddr d))
-                         (raw-val (eval-expr (cadddr d) e channels))
+                 ((var-decl-init? d)
+                  (let* ((name (var-decl-init-name d))
+                         (ty (var-decl-init-type d))
+                         (raw-val (eval-expr (var-decl-init-expr d) e channels))
                          (val (resolve-unpack raw-val ty)))
                     (process-decls (cdr decls)
                                     (env-set e name (type-check-assign ty val)))))
@@ -2439,18 +2439,18 @@
        (list 'done env trace)))
 
     ;; Variable declaration: (var-decl name type)
-    ((memq (car stmt) '(var-decl))
-     (let* ((name (cadr stmt))
-            (ty (caddr stmt))
+    ((var-decl? stmt)
+     (let* ((name (var-decl-name stmt))
+            (ty (var-decl-type stmt))
             (init (type-default ty)))
        (var-type-set! name ty)
        (list 'done (env-set env name init) trace)))
 
     ;; Variable declaration with init: (var-decl-init name type val)
-    ((memq (car stmt) '(var-decl-init))
-     (let* ((name (cadr stmt))
-            (ty (caddr stmt))
-            (init-expr (cadddr stmt))
+    ((var-decl-init? stmt)
+     (let* ((name (var-decl-init-name stmt))
+            (ty (var-decl-init-type stmt))
+            (init-expr (var-decl-init-expr stmt))
             (raw-val (eval-expr init-expr env channels))
             (val (resolve-unpack raw-val ty)))
        (list 'done (env-set env name (type-check-assign ty val)) trace)))
@@ -2702,13 +2702,13 @@
     ;; for the body, so any selection with no true guard aborts.
     ;; Task (kind = 'task): inlined. Sets *call-context* to 'task,
     ;; so selection with no true guard waits/blocks.
-    ((eq? (car stmt) 'apply)
-     (let* ((callee (cadr stmt))
+    ((apply? stmt)
+     (let* ((callee (apply-callee stmt))
             (proc-name (if (id? callee)
                            (id-name callee)
                            (if (string? callee) callee
                                (error "apply: callee must be (id name)"))))
-            (raw-args (cddr stmt))
+            (raw-args (apply-args stmt))
             (proc-info (proc-table-lookup proc-name))
             (proc-kind (proc-table-lookup-kind proc-name)))
        (if proc-info
@@ -2888,16 +2888,16 @@
                    (let ((d (car ds)))
                      (cond
                        ;; var-decl: bind with default value
-                       ((and (pair? d) (memq (car d) '(var-decl)))
-                        (let ((init (type-default (caddr d))))
-                          (decl-loop (cdr ds) (env-set e (cadr d) init))))
+                       ((var-decl? d)
+                        (let ((init (type-default (var-decl-type d))))
+                          (decl-loop (cdr ds) (env-set e (var-decl-name d) init))))
                        ;; var-decl-init: bind with evaluated init
-                       ((and (pair? d) (memq (car d) '(var-decl-init)))
-                        (let* ((raw-val (eval-expr (cadddr d) e channels))
-                               (val (resolve-unpack raw-val (caddr d))))
+                       ((var-decl-init? d)
+                        (let* ((raw-val (eval-expr (var-decl-init-expr d) e channels))
+                               (val (resolve-unpack raw-val (var-decl-init-type d))))
                           (decl-loop (cdr ds)
-                                     (env-set e (cadr d)
-                                              (type-check-assign (caddr d) val)))))
+                                     (env-set e (var-decl-init-name d)
+                                              (type-check-assign (var-decl-init-type d) val)))))
                        ;; New format: (var1 (decl1 (id name) type init-or-none))
                        ((and (pair? d) (eq? (car d) 'var1))
                         (let* ((decl1 (cadr d))
@@ -3983,22 +3983,21 @@
           (cond
             ((null? ps)
              (error (string-append "No leaf process for instance: "
-                                   (cadr inst) " (source: " source-name ")")))
+                                   (instance-name inst) " (source: " source-name ")")))
             ((and (pair? (car ps)) (eq? (car (car ps)) 'process)
                   (string=? (cadr (car ps)) source-name)
                   (find-tagged-child (car ps) 'chp))
              (car ps))
             (else (loop (cdr ps)))))
         ;; Fallback: match by port signature
-        (let* ((inst-ptype (caddr inst))
-               (inst-ports (if (and (pair? inst-ptype)
-                                    (eq? (car inst-ptype) 'process-type))
-                               (cdr inst-ptype) '())))
+        (let* ((inst-ptype (instance-proc-type inst))
+               (inst-ports (if (process-type? inst-ptype)
+                               (process-type-children inst-ptype) '())))
           (let loop ((ps procs))
             (cond
               ((null? ps)
                (error (string-append "No leaf process for instance: "
-                                     (cadr inst))))
+                                     (instance-name inst))))
               (else
                (let* ((proc (car ps))
                       (proc-ports-node (find-tagged-child proc 'ports))
@@ -4189,9 +4188,9 @@
          (subcells-node (find-tagged-child top-proc 'subcells))
          (subcells-items (cdr subcells-node))
          ;; Separate chan-decls from instances
-         (chan-decls (filter (lambda (x) (and (pair? x) (eq? (car x) 'chan-decl)))
+         (chan-decls (filter (lambda (x) (and (pair? x) (chan-decl? x)))
                             subcells-items))
-         (instances (filter (lambda (x) (and (pair? x) (eq? (car x) 'instance)))
+         (instances (filter (lambda (x) (and (pair? x) (instance? x)))
                             subcells-items))
          ;; Parent port names (for auto-accept)
          (parent-port-names (map (lambda (p)
@@ -4199,12 +4198,12 @@
                                       (if (string? n) (string->symbol n) n)))
                                   top-ports))
          ;; Internal channel names
-         (chan-names (map cadr chan-decls)))
+         (chan-names (map chan-decl-name chan-decls)))
     ;; Build sprocs from instances
     (let ((sprocs
            (map
             (lambda (inst)
-              (let* ((inst-name (cadr inst))
+              (let* ((inst-name (instance-name inst))
                      ;; Find the leaf process with matching ports
                      (leaf-proc (find-leaf-proc procs inst))
                      (leaf-ports-node (find-tagged-child leaf-proc 'ports))
@@ -4242,7 +4241,7 @@
                              (else (bloop (cdr bs)))))))
                    (loop (cdr insts)
                          (if has-parent
-                             (cons (cadr inst) acc)
+                             (cons (instance-name inst) acc)
                              acc)))))))
       (display (string-append "=== Multi-process: "
                               (number->string (length sprocs))
@@ -4508,12 +4507,12 @@
 (define (register-func-defs-from-parsed! sexp)
   (cond
     ((not (pair? sexp)) '())
-    ((eq? (car sexp) 'func-def)
-     (let* ((name (cadr sexp))
-            (formals-node (caddr sexp))
+    ((func-def? sexp)
+     (let* ((name (func-def-name sexp))
+            (formals-node (func-def-formals sexp))
             (params (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
                         (cdr formals-node) '()))
-            (body (last-elem (cdr sexp))))
+            (body (func-def-body sexp)))
        (proc-table-add! name params body)))
     (else
      (for-each (lambda (child)
@@ -4680,10 +4679,10 @@
         (begin
           (cond
             ;; func-def: register procedure
-            ((eq? (car node) 'func-def)
-             (let* ((name (cadr node))
-                    (formals-node (caddr node))
-                    (body (car (cddddr node)))
+            ((func-def? node)
+             (let* ((name (func-def-name node))
+                    (formals-node (func-def-formals node))
+                    (body (func-def-body node))
                     (params (if (and (pair? formals-node)
                                      (eq? (car formals-node) 'formals))
                                 (cdr formals-node) '()))
@@ -4799,10 +4798,10 @@
                             (type-alias-register! name texpr))))))
                ;; func-def: register in proc-table
                ((func-def)
-                (let ((fname (cadr item))
-                      (formals (caddr item))
-                      (ret-type (cadddr item))
-                      (body (if (> (length item) 4) (car (cddddr item)) '(skip))))
+                (let ((fname (func-def-name item))
+                      (formals (func-def-formals item))
+                      (ret-type (func-def-ret-type item))
+                      (body (func-def-body item)))
                   (if (not (proc-table-lookup fname))
                       (let ((formal-list
                              (if (and (pair? formals)
