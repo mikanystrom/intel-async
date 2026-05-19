@@ -173,17 +173,17 @@
 
           ;; --- Communication ---
           ((send)
-           `(send ,(convert-expr-to-csp (stmt-arg1 stmt))
-                  ,(convert-expr-to-csp (stmt-arg2 stmt))))
+           `(send ,(convert-expr-to-csp (send-port stmt))
+                  ,(convert-expr-to-csp (send-val stmt))))
 
           ((recv)
-           `(recv ,(convert-expr-to-csp (stmt-arg1 stmt))
-                  ,(convert-expr-to-csp (stmt-arg2 stmt))))
+           `(recv ,(convert-expr-to-csp (recv-port stmt))
+                  ,(convert-expr-to-csp (recv-var stmt))))
 
           ;; --- Assignment ---
           ((assign)
-           `(assign ,(convert-expr-to-csp (stmt-arg1 stmt))
-                    ,(convert-expr-to-csp (stmt-arg2 stmt))))
+           `(assign ,(convert-expr-to-csp (assign-lhs stmt))
+                    ,(convert-expr-to-csp (assign-rhs stmt))))
 
           ;; --- Variable declarations (new format: var1/decl1) ---
           ((var1)
@@ -264,11 +264,11 @@
 
           ;; --- Assert: convert to eval of assertion check ---
           ((assert)
-           `(eval ,(convert-expr-to-csp (stmt-arg1 stmt))))
+           `(eval ,(convert-expr-to-csp (assert-expr stmt))))
 
           ;; --- Print ---
           ((print)
-           `(eval (apply (id print) ,(convert-expr-to-csp (stmt-arg1 stmt)))))
+           `(eval (apply (id print) ,(convert-expr-to-csp (print-expr stmt)))))
 
           ;; --- Elab loops ---
           ((elab-loop)
@@ -398,7 +398,7 @@
          ;; (call-qualified "Intf" "func" arg ...)
          ;;   → (apply (id Intf.func) arg ...)
          `(apply (id ,(string->symbol
-                       (string-append (call-qualified-intf expr) "." (call-qualified-func expr))))
+                       (string-append (call-qualified-module expr) "." (call-qualified-proc expr))))
                  ,@(map convert-expr-to-csp (call-qualified-args expr))))
 
         ;; --- Reduce loops ---
@@ -431,8 +431,8 @@
     ((string? ty-expr) (string->symbol ty-expr))
     ((symbol? ty-expr) ty-expr)
     ((not (pair? ty-expr)) #f)
-    ((eq? (car ty-expr) 'named-type) (cadr ty-expr))
-    ((eq? (car ty-expr) 'id) (cadr ty-expr))
+    ((named-type? ty-expr) (named-type-name ty-expr))
+    ((id? ty-expr) (id-name ty-expr))
     (else #f)))
 
 ;; Evaluate a constant expression from a type range.
@@ -519,13 +519,13 @@
 
           ;; (id sym) as type reference → treat as named-type
           ((id)
-           (let ((n (cadr ty)))
+           (let ((n (id-name ty)))
              (convert-type-to-csp
-              (list 'named-type (if (string? n) (string->symbol n) n)))))
+              (make-named-type (if (string? n) (string->symbol n) n)))))
 
           ;; Named type: look up in symtab
           ((named-type)
-           (let* ((raw-name (cadr ty))
+           (let* ((raw-name (named-type-name ty))
                   (name (if (string? raw-name) (string->symbol raw-name) raw-name)))
              (cond
               ;; Record type — use mangled name for scope-unique M3 modules
@@ -546,7 +546,7 @@
 
           ;; Qualified type: resolve by unqualified name
           ((qualified-type)
-           (let ((name (let ((n (caddr ty)))
+           (let ((name (let ((n (qualified-type-name ty)))
                          (if (string? n) (string->symbol n) n))))
              (cond
               ((symtab-record-fields name 0)
@@ -580,7 +580,7 @@
                  (let ((fields (map (lambda (f)
                                      (if (and (pair? f) (eq? (car f) 'field))
                                          (list (list 'decl1
-                                                     (list 'id (string->symbol (cadr f)))
+                                                     (make-id (string->symbol (cadr f)))
                                                      (convert-type-to-csp (caddr f))
                                                      'none))
                                          f))
@@ -600,20 +600,20 @@
 
           ;; Enum type: width = ceil-log2(count)
           ((enum-type)
-           (let ((count (length (cdr ty))))
+           (let ((count (length (enum-type-vals ty))))
              (list 'integer #f #f
                    (if (= count 0) 1 (bits-needed-unsigned (- count 1)))
                    '())))
 
           ;; Represents type: width from encoding
           ((represents-type)
-           (let* ((inner (cadr ty))
-                  (encoding (caddr ty))
+           (let* ((inner (represents-type-abs ty))
+                  (encoding (represents-type-encoding ty))
                   (enc-name (if (and (pair? encoding)
                                      (eq? (car encoding) 'encoding-named))
                                 (cadr encoding) #f))
-                  (count (if (and (pair? inner) (eq? (car inner) 'enum-type))
-                             (length (cdr inner)) 0))
+                  (count (if (enum-type? inner)
+                             (length (enum-type-vals inner)) 0))
                   (width (cond
                           ((and (equal? enc-name "onehot") (> count 0)) count)
                           ((and (or (equal? enc-name "ord") (equal? enc-name "gray"))
@@ -636,7 +636,7 @@
 
           ;; Channel type: convert data type
           ((channel-type)
-           (convert-type-to-csp (cadr ty)))
+           (convert-type-to-csp (channel-type-data-type ty)))
 
           ;; Process type: not a data type
           ((process-type) ty)
@@ -646,16 +646,16 @@
 
           ;; member-access as type reference
           ((member-access)
-           (let ((member (caddr ty)))
+           (let ((member (member-access-field ty)))
              (convert-type-to-csp
-              (list 'named-type member))))
+              (make-named-type member))))
 
           ;; Ghost types: option, map, seq
           ((option-type map-type seq-type) '(integer #f #f () ()))
 
           ;; Set type: bits[N] where N = enum member count
           ((set-type)
-           (let* ((base-ty (cadr ty))
+           (let* ((base-ty (set-type-base-type ty))
                   (type-name (csp-resolve-type-name base-ty))
                   (enum-info (if type-name (symtab-enum-info type-name 0) #f))
                   (count (if enum-info (length enum-info) 0)))
