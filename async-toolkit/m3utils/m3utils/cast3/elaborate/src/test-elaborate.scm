@@ -84,8 +84,8 @@
     (test-assert "set-base is enum" (enum-type? (set-base-type st))))
 
   (test-section "Array type")
-  (let ((arr (make-array-type 0 7 (make-bits-type 8))))
-    (test-assert "array-type?" (array-type? arr))
+  (let ((arr (make-array-t 0 7 (make-bits-type 8))))
+    (test-assert "array-t?" (array-t? arr))
     (test-equal "array-lo" 0 (array-lo arr))
     (test-equal "array-hi" 7 (array-hi arr))
     (test-assert "array-elem is bits" (bits-type? (array-elem-type arr))))
@@ -131,7 +131,7 @@
          (st (make-set-type en)))
     (test-equal "bitsize set of enum{3}" 3 (bitsize st)))
 
-  (let ((arr (make-array-type 0 3 (make-bits-type 8))))
+  (let ((arr (make-array-t 0 3 (make-bits-type 8))))
     (test-equal "bitsize array[0..3] of bits[8]" 32 (bitsize arr)))
 
   (let ((rec (make-record-type

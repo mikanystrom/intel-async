@@ -484,14 +484,14 @@
                                           (resolve-type-fully atype type-env))))
                                     ;; Open array formal: check element type
                                     (cond
-                                     ((open-array-type? resolved-ftype)
+                                     ((open-array-t? resolved-ftype)
                                       (let ((felem (open-array-elem-type
                                                     resolved-ftype))
                                             (aelem
                                              (cond
-                                              ((array-type? resolved-atype)
+                                              ((array-t? resolved-atype)
                                                (array-elem-type resolved-atype))
-                                              ((open-array-type? resolved-atype)
+                                              ((open-array-t? resolved-atype)
                                                (open-array-elem-type resolved-atype))
                                               (else #f))))
                                         (if aelem
@@ -1753,9 +1753,9 @@
            (if (not arr-type) #f
                (let ((resolved (resolve-type-fully arr-type type-env)))
                  (cond
-                  ((array-type? resolved)
+                  ((array-t? resolved)
                    (resolve-type-fully (array-elem-type resolved) type-env))
-                  ((open-array-type? resolved)
+                  ((open-array-t? resolved)
                    (resolve-type-fully (open-array-elem-type resolved) type-env))
                   (else #f))))))
 
@@ -1765,10 +1765,10 @@
            (if (not arr-type) #f
                (let ((resolved (resolve-type-fully arr-type type-env)))
                  (cond
-                  ((array-type? resolved)
+                  ((array-t? resolved)
                    `(open-array-type ,(resolve-type-fully
                                       (array-elem-type resolved) type-env)))
-                  ((open-array-type? resolved)
+                  ((open-array-t? resolved)
                    resolved)   ;; slice of open array is still open array
                   (else #f))))))
 

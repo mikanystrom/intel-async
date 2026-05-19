@@ -71,7 +71,7 @@
 (define (make-set-type base)       `(set-type ,base))
 
 ;; array[lo..hi] of T
-(define (make-array-type lo hi elem)  `(array-type ,lo ,hi ,elem))
+(define (make-array-t lo hi elem)  `(array-type ,lo ,hi ,elem))
 
 ;; channel(T)
 (define (make-channel-type data)   `(channel-type ,data))
@@ -156,8 +156,8 @@
 (define (map-type? t)      (eq? (type-tag t) 'map-type))
 (define (seq-type? t)      (eq? (type-tag t) 'seq-type))
 (define (set-type? t)      (eq? (type-tag t) 'set-type))
-(define (array-type? t)    (eq? (type-tag t) 'array-type))
-(define (open-array-type? t) (eq? (type-tag t) 'open-array-type))
+(define (array-t? t)    (eq? (type-tag t) 'array-type))
+(define (open-array-t? t) (eq? (type-tag t) 'open-array-type))
 (define (channel-type? t)  (eq? (type-tag t) 'channel-type))
 (define (process-type? t)  (eq? (type-tag t) 'process-type))
 (define (represents-type? t) (eq? (type-tag t) 'represents-type))
@@ -347,7 +347,7 @@
               #f)))
        (else #f))))
 
-   ((array-type? t)
+   ((array-t? t)
     (let ((lo (array-lo t)) (hi (array-hi t))
           (ebs (bitsize (array-elem-type t))))
       (if (and (number? lo) (number? hi) ebs)
@@ -446,7 +446,7 @@
    ((set-type? a)
     (type-equal? (set-base-type a) (set-base-type b)))
 
-   ((array-type? a)
+   ((array-t? a)
     (and (equal? (array-lo a) (array-lo b))
          (equal? (array-hi a) (array-hi b))
          (type-equal? (array-elem-type a) (array-elem-type b))))
@@ -647,10 +647,10 @@
    ((map-type? t) (format "map from ~a to ~a" (type->string (map-key-type t)) (type->string (map-value-type t))))
    ((seq-type? t) (format "seq of ~a" (type->string (seq-elem-type t))))
    ((set-type? t) (format "set of ~a" (type->string (set-base-type t))))
-   ((array-type? t)
+   ((array-t? t)
     (format "array[~a..~a] of ~a"
             (array-lo t) (array-hi t) (type->string (array-elem-type t))))
-   ((open-array-type? t)
+   ((open-array-t? t)
     (format "array of ~a" (type->string (open-array-elem-type t))))
    ((channel-type? t)
     (format "channel(~a)" (type->string (channel-data-type t))))
@@ -785,7 +785,7 @@
      (else 'error)))
 
    ;; Array types: element-wise compatibility
-   ;; Use explicit tag check (not array-type? predicate) to avoid
+   ;; Use explicit tag check (not array-t? predicate) to avoid
    ;; conflicts with cspc's restored predicates in setup.scm.
    ((and (eq? (type-tag target-type) 'array-type)
          (eq? (type-tag source-type) 'array-type))

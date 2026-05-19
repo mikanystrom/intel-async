@@ -35,17 +35,17 @@
 ;; Predicates
 ;; ===================================================================
 
-(define (array-type? x)
+(define (array-t? x)
   (and (pair? x) (eq? (car x) 'array-type)))
 
-(define (open-array-type? x)
+(define (open-array-t? x)
   (and (pair? x) (eq? (car x) 'open-array-type)))
 
 ;; ===================================================================
 ;; Constructors
 ;; ===================================================================
 
-(define (make-array-type lo hi elem-type)
+(define (make-array-t lo hi elem-type)
   (list 'array-type lo hi elem-type))
 
 (define (make-open-array-type elem-type)
@@ -81,17 +81,17 @@
 ;; Return the field value, or call error if the node is wrong type.
 
 (define (array-type-lo node)
-  (if (not (array-type? node))
+  (if (not (array-t? node))
       (error "array-type-lo: not an array-type" node)
       (cadr node)))
 
 (define (array-type-hi node)
-  (if (not (array-type? node))
+  (if (not (array-t? node))
       (error "array-type-hi: not an array-type" node)
       (caddr node)))
 
 (define (array-type-elem node)
-  (if (not (array-type? node))
+  (if (not (array-t? node))
       (error "array-type-elem: not an array-type" node)
       (cadddr node)))
 
@@ -100,6 +100,6 @@
 ;; ===================================================================
 
 (define (open-array-type-elem node)
-  (if (not (open-array-type? node))
+  (if (not (open-array-t? node))
       (error "open-array-type-elem: not an open-array-type" node)
       (cadr node)))
