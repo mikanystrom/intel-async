@@ -220,7 +220,7 @@
     ((and (pair? sexp) (eq? (car sexp) 'sbits-type))
      (string-append "(TypeExpr.sbitsType " (emit-expr-parens (cadr sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'bool-type))
+    ((and (pair? sexp) (eq? (car sexp) 'boolean))
      "TypeExpr.boolType")
 
     ((and (pair? sexp) (eq? (car sexp) 'int-unbounded))
@@ -1234,7 +1234,7 @@
            "Nat")))
     ((and (pair? ty) (eq? (car ty) 'nat-unbounded)) "Nat")
     ((and (pair? ty) (eq? (car ty) 'int-unbounded)) "Int")
-    ((and (pair? ty) (eq? (car ty) 'bool-type)) "Bool")
+    ((and (pair? ty) (eq? (car ty) 'boolean)) "Bool")
     (else "Nat")))
 
 ;; Get modulus for a Fin type (0 if unbounded).

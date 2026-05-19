@@ -119,7 +119,7 @@
    ((sbits-type-node? ty)
     (let ((w (unwrap-int-lit (sbits-type-node-width ty))))
       (if (number? w) (max 1 w) 8)))
-   ((and (pair? ty) (eq? (car ty) 'bool-type)) 1)
+   ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
    ((and (pair? ty) (eq? (car ty) 'int-type))
     ;; Two's complement encoding
     (let ((lo (cadr ty)) (hi (caddr ty)))
@@ -188,7 +188,7 @@
                32)))  ;; fallback for truly unbounded
         (else 32))))
    ;; Bool type: (bool-type #f) → 1 bit
-   ((and (pair? ty) (eq? (car ty) 'bool-type)) 1)
+   ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
    ;; Process-type (appears in port declarations): default to 0
    ((and (pair? ty) (memq (car ty) '(process-type open-array-type)))
     0)

@@ -117,7 +117,7 @@
 ;; Predicates
 ;; ===================================================================
 
-(define (bool-type? t)     (eq? (type-tag t) 'bool-type))
+(define (bool-type? t)     (eq? (type-tag t) 'boolean))
 (define (string-type? t)   (eq? (type-tag t) 'string))
 
 ;; Integer type accessors

@@ -850,7 +850,7 @@
               (if (<= n 0) (max w 1) (bw (arithmetic-shift n -1) (+ w 1))))))
          (else 32))))
     ;; Bool: 1 bit
-    ((eq? (car ty) 'bool-type) 1)
+    ((eq? (car ty) 'boolean) 1)
     ((named-type? ty)
      (type-expr-bit-width-named (named-type-name ty)))
     ((id? ty)
@@ -1025,7 +1025,7 @@
                 trunc)))
          ;; unbounded: pass through
          (else val))))
-    ((eq? (car ty) 'bool-type)
+    ((eq? (car ty) 'boolean)
      (if (or (eqv? val 0) (eqv? val 1)) val
          (if val 1 0)))
     (else val)))
@@ -1376,7 +1376,7 @@
             (ty (bit-not-operand-type operand)))
        (cond
          ;; Bool: logical negation — returns 0/1 (integer)
-         ((and (pair? ty) (eq? (car ty) 'bool-type))
+         ((and (pair? ty) (eq? (car ty) 'boolean))
           (cond ((eq? v #t) 0) ((eq? v #f) 1)
                 ((number? v) (if (= v 0) 1 0))
                 (else (if v 0 1))))
@@ -1477,7 +1477,7 @@
           (let ((w (cadddr ty)))
             (random (expt 2 w))))
          ;; boolean
-         ((and (pair? ty) (eq? (car ty) 'bool-type))
+         ((and (pair? ty) (eq? (car ty) 'boolean))
           (random 2))
          (else
           (error "Cannot simulate nondeterministic choice on unbounded type")))))
@@ -1937,7 +1937,7 @@
                (caddr ty) (number? (cadddr ty))
                (null? (car (cddddr ty))))
           (- (expt 2 (- (cadddr ty) 1))))
-         ((and (pair? ty) (eq? (car ty) 'bool-type))  0)
+         ((and (pair? ty) (eq? (car ty) 'boolean))  0)
          ((and (pair? ty) (enum-type? ty))  0)
          ;; first on open-array or plain array identifier
          ((and (pair? ty) (eq? (car ty) 'open-array)) (cadr ty))
@@ -1968,7 +1968,7 @@
                (caddr ty) (number? (cadddr ty))
                (null? (car (cddddr ty))))
           (- (expt 2 (- (cadddr ty) 1)) 1))
-         ((and (pair? ty) (eq? (car ty) 'bool-type))  1)
+         ((and (pair? ty) (eq? (car ty) 'boolean))  1)
          ((and (pair? ty) (enum-type? ty))
           (- (length (enum-type-vals ty)) 1))
          ;; last on open-array or plain array identifier
@@ -2128,7 +2128,7 @@
          ((and (pair? ty) (eq? (car ty) 'integer)
                (number? (cadddr ty)) (null? (car (cddddr ty))))
           (cadddr ty))
-         ((and (pair? ty) (eq? (car ty) 'bool-type))  1)
+         ((and (pair? ty) (eq? (car ty) 'boolean))  1)
          ((and (pair? ty) (enum-type? ty))
           (interp-ceiling-log2 (length (enum-type-vals ty))))
          ;; If it's already a number (pre-folded by elaborator), return it
@@ -3106,7 +3106,7 @@
                 lo)))
          ;; bits/sbits/unbounded: all include 0
          (else 0))))
-    ((eq? (car ty) 'bool-type) 0)            ; false
+    ((eq? (car ty) 'boolean) 0)            ; false
     ;; Enum types: default is first value (ordinal 0)
     ((enum-type? ty) 0)
     ;; Record types: default is alist of field defaults (string keys)

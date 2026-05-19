@@ -388,8 +388,8 @@
                                `(field ,(field-name f) ,(normalize-type (field-type f)))
                                f))
                          (record-type-fields t))))
-   ;; Normalize bool-type → unified (bool-type #f)
-   ((eq? (car t) 'bool-type) '(bool-type #f))
+   ;; Normalize boolean → unified (boolean #f)
+   ((eq? (car t) 'boolean) '(boolean #f))
    ((eq? (car t) 'string-type) '(string #f))
    (else t)))
 

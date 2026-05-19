@@ -35,7 +35,7 @@
         ((eq? (car ty) 'integer)
          (let ((w (cadddr ty)))
            (if (number? w) w #f)))
-        ((eq? (car ty) 'bool-type) 1)
+        ((eq? (car ty) 'boolean) 1)
         ((record-type? ty) #f)
         ((eq? (car ty) 'process-type) #f)
         ((enum-type? ty)
