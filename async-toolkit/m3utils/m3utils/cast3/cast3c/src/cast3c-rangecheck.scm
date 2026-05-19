@@ -159,9 +159,8 @@
 ;; lhs-sexp: the LHS expression S-expression (e.g., (ident "x"))
 ;; Returns: range-check M3 text or #f if no check needed.
 (define (cast3c-maybe-range-check lhs-sexp indent)
-  (if (and (pair? lhs-sexp) (eq? (car lhs-sexp) 'id))
-      (let* ((var-name (let ((n (cadr lhs-sexp)))
-                         (symbol->string n)))
+  (if (id? lhs-sexp)
+      (let* ((var-name (symbol->string (id-name lhs-sexp)))
              (ty (cast3c-lookup-proc-var-type var-name)))
         (if (and ty (cast3c-checked-type? ty))
             (let ((range (cast3c-type-range ty)))
