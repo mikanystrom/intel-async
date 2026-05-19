@@ -31,13 +31,8 @@
 ;; (get-bounds-hi b) = (cadr b) for (lo HI)
 (define (get-bounds-hi b) (cadr b))
 
-;; id node: (id sym)
-;; (get-id-name node) = (cadr node) for (id SYM)
-(define (get-id-name node) (cadr node))
-
-;; assign node: (assign lhs rhs)
-;; (get-assign-lhs s) = (cadr s) for (assign LHS rhs)
-(define (get-assign-lhs s) (cadr s))
+;; id node: use id?, id-name, make-id from node-id.scm
+;; assign node: use assign?, assign-lhs, assign-rhs from node-assign.scm
 
 ;; Compound statement children: (sequence s1 s2 ...), (parallel s1 s2 ...)
 ;; (get-compound-stmts s) = (cdr s) for (sequence S1 S2 ...)
@@ -117,8 +112,8 @@
      (let* ((bounds (get-check-bounds tgt-type))
             (lo (get-bounds-lo bounds))
             (hi (get-bounds-hi bounds))
-            (var-name (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
-                         (symbol->string (get-id-name lhs))
+            (var-name (if (id? lhs)
+                         (symbol->string (id-name lhs))
                          "?")))
        (m3-range-check-assign var-name lhs-m3 rhs-m3 lo hi)))
 
@@ -194,10 +189,10 @@
     ((not (pair? stmt)) stmt)
 
     ;; Assignment: check if LHS is a checked type
-    ((eq? (sexp-tag stmt) 'assign)
-     (let* ((lhs (get-assign-lhs stmt))
-            (var-name (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
-                         (get-id-name lhs)
+    ((assign? stmt)
+     (let* ((lhs (assign-lhs stmt))
+            (var-name (if (id? lhs)
+                         (id-name lhs)
                          #f))
             (ty (if var-name
                     (type-tbl-lookup type-tbl var-name)
@@ -208,7 +203,7 @@
              (list 'sequence
                    stmt
                    (list 'eval
-                         (list 'apply (list 'id '_range_check)
+                         (list 'apply (make-id '_range_check)
                                lhs
                                (get-bounds-lo bounds)
                                (get-bounds-hi bounds)))))
@@ -265,9 +260,8 @@
     ((eq? (sexp-tag stmt) 'var1)
      (let* ((decl (get-var1-decl stmt))
             (name (if (and (pair? decl) (eq? (sexp-tag decl) 'decl1)
-                           (pair? (get-decl1-id-node decl))
-                           (eq? (sexp-tag (get-decl1-id-node decl)) 'id))
-                      (get-id-name (get-decl1-id-node decl))
+                           (id? (get-decl1-id-node decl)))
+                      (id-name (get-decl1-id-node decl))
                       #f))
             (ty   (if (and (pair? decl) (eq? (sexp-tag decl) 'decl1)
                            (> (length decl) 2))
