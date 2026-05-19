@@ -53,6 +53,14 @@ coding practices for all code in this repository. Key rules:
 - **Use the libraries.** `visit-stmt`, `find-stmts`,
   `set-union`, hash tables, M3 bindings via SchemeStubs.
 - **Short procedures.** 30-40 lines max. Factor into helpers.
+- **Meaningful variable names.** Name variables for their ROLE,
+  not their representation. `stmt` not `sexp`. `type-expr` not
+  `node`. `decl` not `x`. `port-name` not `n`. If the variable
+  holds a statement, call it `stmt`. If it holds a type, call
+  it `type` or `ty`. The name `sexp` or `x` is fine in
+  predicates and generic dispatchers where the type is unknown
+  (e.g., `(define (assign? sexp) ...)`), but once you're inside
+  a branch that knows the type, use a specific name.
 - **Verify before committing.** Run `verify-minimips.sh` for
   any code change. No exceptions.
 
