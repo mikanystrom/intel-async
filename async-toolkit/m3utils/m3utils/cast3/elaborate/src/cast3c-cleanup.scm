@@ -111,11 +111,11 @@
   ;; Guards are bare pairs (EXPR BODY) or (else BODY).
   (cond
     ((and (pair? g) (memq (car g) '(else-guard else)))
-     (let ((body (cast3c-strip-ghosts (cadr g))))
+     (let ((body (cast3c-strip-ghosts (get-else-guard-body-stmt g))))
        (list (car g) (or body '(skip)))))
     ((pair? g)
      ;; Bare pair: (expr body...)
-     (let ((body (cast3c-strip-ghosts (cadr g))))
+     (let ((body (cast3c-strip-ghosts (get-guard-body-stmt g))))
        (list (car g) (or body '(skip)))))
     (else g)))
 
