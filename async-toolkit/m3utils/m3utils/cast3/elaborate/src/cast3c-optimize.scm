@@ -35,9 +35,7 @@
 (define (integer-signed? ty) (caddr ty))
 (define (integer-width ty) (cadddr ty))
 
-;; id node: (id NAME)
-;; (id-name e) = (cadr e) for (id NAME)
-(define (id-name e) (cadr e))
+;; id node: use id?, id-name, make-id from node-id.scm
 
 ;; guard-body pair in do/local-if: (GUARD BODY)
 ;; (guard-body-guard gb) = (car gb) for (GUARD body)
@@ -178,7 +176,7 @@
     ((not (pair? stmt)) stmt)
 
     ;; Identifier → check if it's a strap port
-    ((eq? (car stmt) 'id)
+    ((id? stmt)
      (let ((entry (assq (id-name stmt) strap-bindings)))
        (if entry (cdr entry) stmt)))
 
