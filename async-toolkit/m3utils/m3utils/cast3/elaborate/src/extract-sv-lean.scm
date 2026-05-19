@@ -43,7 +43,7 @@
                      ;; or (port input logic (id name))
                      (dir (cadr p))
                      (name-id (find-id p))
-                     (raw-name (if name-id (cadr name-id) "?"))
+                     (raw-name (if name-id (id-name name-id) "?"))
                      (name raw-name)
                      (width (extract-port-width p)))
                 (loop (cdr ps)
@@ -56,7 +56,7 @@
   (let loop ((items (cddr p)))  ;; skip 'port' and direction
     (cond
      ((null? items) 1)
-     ((and (pair? (car items)) (eq? (car (car items)) 'id)) 1)
+     ((id? (car items)) 1)
      ((symbol? (car items))
       ;; might be 'logic' or '[7:0]' encoded as symbol
       (let ((s (symbol->string (car items))))
@@ -74,7 +74,7 @@
 (define (find-id lst)
   (cond
    ((null? lst) #f)
-   ((and (pair? (car lst)) (eq? (car (car lst)) 'id)) (car lst))
+   ((id? (car lst)) (car lst))
    (else (find-id (cdr lst)))))
 
 ;; Find a tagged element in a list: (tag ...)
@@ -131,15 +131,13 @@
           (if (and (pair? item) (eq? (car item) 'decl))
               (let* ((type-spec (cadr item))
                      (width (extract-decl-width type-spec))
-                     (ids (filter (lambda (x)
-                                    (and (pair? x) (eq? (car x) 'id)))
-                                  (cddr item)))
+                     (ids (filter id? (cddr item)))
                      ;; Keep only _r registers (not _n, not state)
                      (reg-names (filter
                                  (lambda (name)
                                    (and (string-suffix? name "_r")
                                         (not (string=? name "state_r"))))
-                                 (map (lambda (id) (symbol->string (cadr id))) ids))))
+                                 (map (lambda (id) (symbol->string (id-name id))) ids))))
                 (loop (cdr items)
                       (append acc
                               (map (lambda (n) (list n width)) reg-names))))
@@ -195,8 +193,8 @@
                             (if (and (pair? s) (eq? (car s) '<=))
                                 (let* ((lhs (cadr s))
                                        (rhs (caddr s))
-                                       (name (if (and (pair? lhs) (eq? (car lhs) 'id))
-                                                 (symbol->string (cadr lhs))
+                                       (name (if (id? lhs)
+                                                 (symbol->string (id-name lhs))
                                                  "?"))
                                        (val (sv-literal-to-nat rhs)))
                                   (loop (cdr stmts)
@@ -225,9 +223,9 @@
            ((char=? fmt #\h) (string->number val-str 16))
            (else 0))))
        (else 0))))
-   ((and (pair? lit) (eq? (car lit) 'id))
+   ((id? lit)
     ;; State name reference — return as string
-    (symbol->string (cadr lit)))
+    (symbol->string (id-name lit)))
    (else 0)))
 
 ;; string->number with optional radix (mscheme may not have this)
@@ -437,8 +435,8 @@
   (cond ((string? x) x)
         ((symbol? x) (symbol->string x))
         ((number? x) (number->string x))
-        ((and (pair? x) (eq? (car x) 'id))
-         (stringify-val (cadr x)))
+        ((id? x)
+         (stringify-val (id-name x)))
         (else "?")))
 
 ;; Extract internal wire declarations from a hierarchical module.
@@ -450,9 +448,8 @@
           (if (and (pair? item) (eq? (car item) 'decl))
               (let* ((type-spec (cadr item))
                      (width (extract-decl-width type-spec))
-                     (ids (filter (lambda (x) (and (pair? x) (eq? (car x) 'id)))
-                                  (cddr item)))
-                     (names (map (lambda (id) (symbol->string (cadr id))) ids))
+                     (ids (filter id? (cddr item)))
+                     (names (map (lambda (id) (symbol->string (id-name id))) ids))
                      ;; Keep only non-port names
                      (wire-names (filter (lambda (n) (not (member n port-names))) names)))
                 (loop (cdr items)
