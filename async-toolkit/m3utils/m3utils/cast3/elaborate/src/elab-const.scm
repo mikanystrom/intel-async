@@ -30,7 +30,7 @@
 
        ;; Identifier lookup: try env, unwrap const-def
        ((eq? tag 'id)
-        (let* ((raw-name (get-id-name expr))
+        (let* ((raw-name (id-name expr))
                (v (env-lookup env raw-name)))
           (if v
               (cond
@@ -94,7 +94,7 @@
        ((eq? tag 'apply)
         (let* ((proc-expr (get-apply-proc expr))
                (proc-key (if (id? proc-expr)
-                             (get-id-name proc-expr)
+                             (id-name proc-expr)
                              (if (string? proc-expr) (string->symbol proc-expr) #f)))
                (actuals (get-apply-actuals expr))
                (n-actuals (length actuals))
@@ -248,7 +248,7 @@
   (let* ((base (get-member-access-base expr))
          (raw-field (get-member-access-field expr))
          (field (if (string? raw-field) (string->symbol raw-field) raw-field))
-         (base-key (and (id? base) (get-id-name base)))
+         (base-key (and (id? base) (id-name base)))
          (base-name (and base-key (symbol->string base-key)))
          (ir (and base-key (env-lookup env base-key))))
     (cond
@@ -267,7 +267,7 @@
      ;; Enum type: T.value → ordinal or encoding
      ((and ir (type-def? ir)
            (pair? (get-type-def-type ir))
-           (eq? (node-tag (get-type-def-type ir)) 'enum-type))
+           (enum-type? (get-type-def-type ir)))
       (let* ((enum-ty (get-type-def-type ir))
              (vals (get-enum-type-vals enum-ty))
              ;; Check for _repr represents type with explicit encoding
