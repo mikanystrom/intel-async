@@ -78,23 +78,8 @@
     ((eq? (car ty) 'boolean) 1)
     ;; cspc format: (string _)
     ((eq? (car ty) 'string) #f)
-    ;; bits[N] / sbits[N]
-    ((memq (car ty) '(bits-type sbits-type))
-     (let ((w (cadr ty))) (if (number? w) w #f)))
     ;; nil (sync-only)
     ((eq? (car ty) 'nil-type) 0)
-    ;; nat[N] / int[N] sugar
-    ((memq (car ty) '(nat-sugar-type int-sugar-type))
-     (let ((w (cadr ty))) (if (number? w) w #f)))
-    ;; nat[lo..hi]
-    ((eq? (car ty) 'nat-type)
-     (let ((hi (caddr ty)))
-       (if (number? hi) (cast3c-ceiling-log2 (+ hi 1)) #f)))
-    ;; int[lo..hi]
-    ((eq? (car ty) 'int-type)
-     (let ((lo (cadr ty)) (hi (caddr ty)))
-       (if (and (number? lo) (number? hi))
-           (cast3c-signed-width lo hi) #f)))
     ;; enum-type: ceil(log2(count))
     ((enum-type? ty)
      (cast3c-ceiling-log2 (length (enum-type-vals ty))))
@@ -119,8 +104,6 @@
             (w (lower-type-width name)))
        (or w (let ((td (lower-type-def name)))
                (if td (lower-bitsize-of-type td) #f)))))
-    ;; unbounded
-    ((memq (car ty) '(nat-unbounded int-unbounded)) #f)
     (else #f)))
 
 ;; Width extraction for sized-integer types.
@@ -326,12 +309,6 @@
      (let ((signed (caddr ty)) (width (cadddr ty)))
        (if (and signed (number? width)) (- (expt 2 (- width 1))) 0)))
     ((eq? (car ty) 'boolean) #f)
-    ((memq (car ty) '(nat-sugar-type bits-type)) 0)
-    ((eq? (car ty) 'sbits-type)
-     (let ((w (lower-type-width-of ty)))
-       (if (number? w) (- (expt 2 (- w 1))) 0)))
-    ((memq (car ty) '(nat-type int-type))
-     (lower-lit-value (cadr ty) 0))
     ((enum-type? ty)
      (let ((vals (enum-type-vals ty)))
        (if (null? vals) 0
@@ -356,14 +333,6 @@
            (if signed (- (expt 2 (- width 1)) 1) (- (expt 2 width) 1))
            0)))
     ((eq? (car ty) 'boolean) #t)
-    ((memq (car ty) '(nat-sugar-type bits-type))
-     (let ((w (lower-type-width-of ty)))
-       (if (number? w) (- (expt 2 w) 1) 0)))
-    ((eq? (car ty) 'sbits-type)
-     (let ((w (lower-type-width-of ty)))
-       (if (number? w) (- (expt 2 (- w 1)) 1) 0)))
-    ((memq (car ty) '(nat-type int-type))
-     (lower-lit-value (caddr ty) 0))
     ((enum-type? ty)
      (let ((vals (enum-type-vals ty)))
        (if (null? vals) 0
@@ -836,9 +805,7 @@
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
        ;; Register checked-type range for runtime range checks.
-       ;; Handles both CHP-3 format (int-type lo hi) / (nat-type lo hi)
-       ;; and cspc format (integer #f #t W (lo hi)).
-       ;; Register checked-type range for runtime range checks.
+       ;; Handles cspc format (integer #f #t W (lo hi)).
        (if (cast3c-checked-type? ty)
            (let ((range (cast3c-type-range ty)))
              (if (and range (number? (car range)) (cadr range) (number? (cadr range)))
@@ -846,8 +813,7 @@
                  ;; codegen can check (number? (car ranges)).
                  (let* ((lo (car range))
                         (hi (cadr range))
-                        (signed? (or (eq? (car ty) 'int-type)
-                                     (and (eq? (car ty) 'integer) (caddr ty))))
+                        (signed? (and (eq? (car ty) 'integer) (caddr ty)))
                         (width (or (lower-bitsize-of-type ty) 32)))
                    (cast3c-range-types-register! name-sym
                      (list 'integer #f signed? width (list lo hi)))))))
@@ -1141,8 +1107,7 @@
            #t)
           ;; CHP-3 types that should have been lowered
           ((memq tag '(enum-type set-type represents-type named-type
-                       nat-type int-type bits-type sbits-type
-                       nat-sugar-type int-sugar-type boolean
+                       boolean
                        nil-type record-type channel-type process-type
                        shared-type port-type subrange-type option-type
                        map-type seq-type))

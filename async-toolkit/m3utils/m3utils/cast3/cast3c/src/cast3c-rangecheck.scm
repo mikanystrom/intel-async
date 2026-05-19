@@ -1,8 +1,8 @@
 ;; cast3c-rangecheck.scm — Range-check insertion for checked types
 ;;
-;; Phase B3: CHP-3 has two categories of integer types:
-;;   - Unchecked: bits[W], sbits[W], nat[N] (sugar) — wrapping, no checks
-;;   - Checked:   nat[lo..hi], int[lo..hi] — must stay in range
+;; Phase B3: CHP-3 integer types map to (integer ...) with two categories:
+;;   - Unchecked: empty ranges — wrapping, no checks
+;;   - Checked:   explicit (lo hi) ranges — must stay in range
 ;;
 ;; For checked types, insert runtime range checks after arithmetic
 ;; in the generated M3 code.  For unchecked types, just mask (existing
@@ -22,9 +22,7 @@
 ;; redundant but harmless (never triggers since masking keeps values in range).
 (define (cast3c-checked-type? ty)
   (and (pair? ty)
-       (or (eq? (car ty) 'nat-type)
-           (eq? (car ty) 'int-type)
-           ;; cspc format with explicit ranges: (integer _ _ _ (lo hi))
+       (or ;; cspc format with explicit ranges: (integer _ _ _ (lo hi))
            (and (eq? (car ty) 'integer)
                 (>= (length ty) 5)
                 (pair? (car (cddddr ty))))
@@ -35,35 +33,19 @@
                 (null? (cadddr ty))    ;; no width
                 (null? (car (cddddr ty)))))))
 
-;; Returns #t for unchecked types: bits[W], sbits[W], nat[N] (sugar).
+;; Returns #t for unchecked types: integer types with no range constraints.
 ;; These use wrapping arithmetic (mask to width), no runtime checks.
 (define (cast3c-unchecked-type? ty)
   (and (pair? ty)
-       (or (eq? (car ty) 'bits-type)
-           (eq? (car ty) 'sbits-type)
-           (eq? (car ty) 'nat-sugar-type))))
+       (eq? (car ty) 'integer)
+       (>= (length ty) 5)
+       (null? (car (cddddr ty)))))
 
 ;; Returns (lo hi) for a checked type, or #f for unchecked types.
 ;; lo and hi are Scheme integers (extracted from int-lit wrappers).
 (define (cast3c-type-range ty)
   (cond
     ((not (pair? ty)) #f)
-
-    ;; nat[lo..hi]: (nat-type lo-expr hi-expr)
-    ((eq? (car ty) 'nat-type)
-     (let ((lo (cast3c-unwrap-int-lit (cadr ty)))
-           (hi (cast3c-unwrap-int-lit (caddr ty))))
-       (if (and (number? lo) (number? hi))
-           (list lo hi)
-           #f)))
-
-    ;; int[lo..hi]: (int-type lo-expr hi-expr)
-    ((eq? (car ty) 'int-type)
-     (let ((lo (cast3c-unwrap-int-lit (cadr ty)))
-           (hi (cast3c-unwrap-int-lit (caddr ty))))
-       (if (and (number? lo) (number? hi))
-           (list lo hi)
-           #f)))
 
     ;; cspc format with explicit ranges: (integer _ _ _ (lo hi))
     ((and (eq? (car ty) 'integer)

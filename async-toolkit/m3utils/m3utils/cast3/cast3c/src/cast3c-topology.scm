@@ -345,38 +345,6 @@
       ;; Nil (synchronization-only channel)
       ((eq? (sexp-tag ty) 'nil-type) '(nil-type))
 
-      ;; Unbounded types
-      ((eq? (sexp-tag ty) 'nat-unbounded)
-       (list 'integer #f 'unbounded))
-      ((eq? (sexp-tag ty) 'int-unbounded)
-       (list 'integer #t 'unbounded))
-
-      ;; Unsigned fixed-width: bits[N], nat[N]
-      ((memq (sexp-tag ty) '(bits-type nat-sugar-type))
-       (let ((w (cast3c-resolve-type-param (get-type-param ty))))
-         (list 'integer #f w)))
-
-      ;; Signed fixed-width: sbits[N], int[N]
-      ((memq (sexp-tag ty) '(sbits-type int-sugar-type))
-       (let ((w (cast3c-resolve-type-param (get-type-param ty))))
-         (list 'integer #t w)))
-
-      ;; Unsigned range: nat[lo..hi]
-      ((eq? (sexp-tag ty) 'nat-type)
-       (let ((lo (cast3c-resolve-type-param (get-range-type-lo ty)))
-             (hi (cast3c-resolve-type-param (get-range-type-hi ty))))
-         (if (and (number? lo) (number? hi))
-             (list 'integer #f (cast3c-ceiling-log2 (+ hi 1)))
-             ty)))
-
-      ;; Signed range: int[lo..hi]
-      ((eq? (sexp-tag ty) 'int-type)
-       (let ((lo (cast3c-resolve-type-param (get-range-type-lo ty)))
-             (hi (cast3c-resolve-type-param (get-range-type-hi ty))))
-         (if (and (number? lo) (number? hi))
-             (list 'integer #t (cast3c-signed-width lo hi))
-             ty)))
-
       ;; Enum: values are part of the identity
       ((eq? (sexp-tag ty) 'enum-type)
        (cons 'enum-type (get-enum-values ty)))
@@ -446,28 +414,6 @@
          (else
           (string-append "bits[" (number->string width) "]")))))
     ((eq? (sexp-tag ty) 'nil-type)  "nil")
-    ((eq? (sexp-tag ty) 'nat-unbounded) "nat")
-    ((eq? (sexp-tag ty) 'int-unbounded) "int")
-    ((eq? (sexp-tag ty) 'bits-type)
-     (string-append "bits[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
-    ((eq? (sexp-tag ty) 'sbits-type)
-     (string-append "sbits[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
-    ((eq? (sexp-tag ty) 'nat-sugar-type)
-     (string-append "nat[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
-    ((eq? (sexp-tag ty) 'int-sugar-type)
-     (string-append "int[" (stringify (cast3c-resolve-type-param (get-type-param ty))) "]"))
-    ((eq? (sexp-tag ty) 'nat-type)
-     (string-append "nat["
-       (stringify (cast3c-resolve-type-param (get-range-type-lo ty)))
-       ".."
-       (stringify (cast3c-resolve-type-param (get-range-type-hi ty)))
-       "]"))
-    ((eq? (sexp-tag ty) 'int-type)
-     (string-append "int["
-       (stringify (cast3c-resolve-type-param (get-range-type-lo ty)))
-       ".."
-       (stringify (cast3c-resolve-type-param (get-range-type-hi ty)))
-       "]"))
     ((eq? (sexp-tag ty) 'enum-type)
      (string-append "enum{" (stringify (get-enum-values ty)) "}"))
     ((eq? (sexp-tag ty) 'record-type) "record{...}")

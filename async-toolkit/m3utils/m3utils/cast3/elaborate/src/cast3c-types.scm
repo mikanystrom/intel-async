@@ -129,52 +129,9 @@
   (cond
     ((not (pair? ty)) ty)
 
-    ;; nat[W] sugar: (nat-sugar-type (int-lit W))
-    ((nat-sugar-type? ty)
-     (let ((width (extract-int-lit (nat-sugar-type-width ty))))
-       (if width
-           (make-nat-sugar-type width)
-           (make-unbounded-nat-type))))
-
-    ;; bits[W]: (bits-type (int-lit W))
-    ((legacy-bits-type? ty)
-     (let ((width (extract-int-lit (legacy-bits-type-width ty))))
-       (if width
-           (make-bits-type width)
-           (make-unbounded-nat-type))))
-
-    ;; sbits[W]: (sbits-type (int-lit W))
-    ((sbits-type-node? ty)
-     (let ((width (extract-int-lit (sbits-type-node-width ty))))
-       (if width
-           (make-sbits-type width)
-           (make-unbounded-int-type))))
-
-    ;; nat[lo..hi]: (nat-type lo hi)
-    ((nat-type-node? ty)
-     (let ((lo (extract-value (nat-type-node-lo ty)))
-           (hi (extract-value (nat-type-node-hi ty))))
-       (if (and (number? lo) (number? hi))
-           (make-nat-range-type lo hi)
-           (make-unbounded-nat-type))))
-
-    ;; int[lo..hi]: (int-type lo hi)
-    ((legacy-int-type? ty)
-     (let ((lo (extract-value (legacy-int-type-lo ty)))
-           (hi (extract-value (legacy-int-type-hi ty))))
-       (if (and (number? lo) (number? hi))
-           (make-int-range-type lo hi)
-           (make-unbounded-int-type))))
-
     ;; bool: (boolean)
     ((eq? (car ty) 'boolean)
      (make-bool-type))
-
-    ;; Unbounded
-    ((eq? (car ty) 'nat-unbounded)
-     (make-unbounded-nat-type))
-    ((eq? (car ty) 'int-unbounded)
-     (make-unbounded-int-type))
 
     ;; Named/qualified types: resolved by elaborator
     ((named-type? ty)

@@ -198,36 +198,31 @@
 
 (define (emit-type-expr sexp)
   (cond
-    ((and (pair? sexp) (eq? (car sexp) 'nat-type))
-     (string-append "(TypeExpr.natType "
-                    (emit-expr-parens (cadr sexp)) " "
-                    (emit-expr-parens (caddr sexp)) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'nat-sugar-type))
-     (string-append "(TypeExpr.natSugar " (emit-expr-parens (cadr sexp)) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'int-type))
-     (string-append "(TypeExpr.intType "
-                    (emit-expr-parens (cadr sexp)) " "
-                    (emit-expr-parens (caddr sexp)) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'int-sugar-type))
-     (string-append "(TypeExpr.intSugar " (emit-expr-parens (cadr sexp)) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'bits-type))
-     (string-append "(TypeExpr.bitsType " (emit-expr-parens (cadr sexp)) ")"))
-
-    ((and (pair? sexp) (eq? (car sexp) 'sbits-type))
-     (string-append "(TypeExpr.sbitsType " (emit-expr-parens (cadr sexp)) ")"))
+    ((and (pair? sexp) (eq? (car sexp) 'integer))
+     (let ((signed? (caddr sexp))
+           (width   (cadddr sexp))
+           (ranges  (car (cddddr sexp))))
+       (cond
+         ;; Unbounded
+         ((and (null? width) (null? ranges))
+          (if signed? "TypeExpr.intUnbounded" "TypeExpr.natUnbounded"))
+         ;; Fixed width with ranges (nat/int subrange)
+         ((pair? ranges)
+          (if signed?
+              (string-append "(TypeExpr.intType "
+                             (emit-expr-parens (car ranges)) " "
+                             (emit-expr-parens (cadr ranges)) ")")
+              (string-append "(TypeExpr.natType "
+                             (emit-expr-parens (car ranges)) " "
+                             (emit-expr-parens (cadr ranges)) ")")))
+         ;; Fixed width without ranges (bits/sbits)
+         (signed?
+          (string-append "(TypeExpr.sbitsType " (emit-expr-parens width) ")"))
+         (else
+          (string-append "(TypeExpr.bitsType " (emit-expr-parens width) ")")))))
 
     ((and (pair? sexp) (eq? (car sexp) 'boolean))
      "TypeExpr.boolType")
-
-    ((and (pair? sexp) (eq? (car sexp) 'int-unbounded))
-     "TypeExpr.intUnbounded")
-
-    ((and (pair? sexp) (eq? (car sexp) 'nat-unbounded))
-     "TypeExpr.natUnbounded")
 
     ((named-type? sexp)
      (string-append "(TypeExpr.namedType " (lean-string (named-type-name sexp)) ")"))
@@ -1227,22 +1222,24 @@
 ;; Map a CAST-3 type to a Lean type name (for alpha/gamma signatures).
 (define (sexp-type-to-lean ty)
   (cond
-    ((and (pair? ty) (eq? (car ty) 'bits-type))
-     (let ((raw (cadr ty)))
-       (if (number? raw)
-           (string-append "(Fin " (number->string (expt 2 raw)) ")")
-           "Nat")))
-    ((and (pair? ty) (eq? (car ty) 'nat-unbounded)) "Nat")
-    ((and (pair? ty) (eq? (car ty) 'int-unbounded)) "Int")
+    ((and (pair? ty) (eq? (car ty) 'integer))
+     (let ((signed? (caddr ty))
+           (width   (cadddr ty)))
+       (cond
+         ((and (not signed?) (number? width))
+          (string-append "(Fin " (number->string (expt 2 width)) ")"))
+         ((null? width)
+          (if signed? "Int" "Nat"))
+         (else "Nat"))))
     ((and (pair? ty) (eq? (car ty) 'boolean)) "Bool")
     (else "Nat")))
 
 ;; Get modulus for a Fin type (0 if unbounded).
 (define (sexp-type-mod ty)
   (cond
-    ((and (pair? ty) (eq? (car ty) 'bits-type))
-     (let ((raw (cadr ty)))
-       (if (number? raw) (expt 2 raw) 0)))
+    ((and (pair? ty) (eq? (car ty) 'integer))
+     (let ((width (cadddr ty)))
+       (if (number? width) (expt 2 width) 0)))
     (else 0)))
 
 ;; Translate simple alpha/gamma bodies to Lean expressions.

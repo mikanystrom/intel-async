@@ -610,26 +610,17 @@
   ;; Produce compact type string: "nat[32]", "bits[8]", "bool", etc.
   (cond
    ((not (pair? texpr)) (stringify texpr))
-   ((eq? (sexp-tag texpr) 'nat-type)
-    (let ((lo (get-range-type-lo texpr)) (hi (get-range-type-hi texpr)))
-      (if (= lo 0)
-          ;; Check if hi = 2^w - 1 for some w
-          (let check-pow ((w 1))
-            (cond
-             ((> (expt 2 w) (+ hi 1))
-              ;; Not a power of 2 range
-              (string-append "nat[" (number->string lo) ".." (number->string hi) "]"))
-             ((= (expt 2 w) (+ hi 1))
-              (string-append "nat[" (number->string w) "]"))
-             (else (check-pow (+ w 1)))))
-          (string-append "nat[" (number->string lo) ".." (number->string hi) "]"))))
-   ((eq? (sexp-tag texpr) 'bits-type)
-    (string-append "bits[" (number->string (get-type-param texpr)) "]"))
-   ((eq? (sexp-tag texpr) 'int-type)
-    (string-append "int[" (number->string (get-type-param texpr)) "]"))
    ((eq? (sexp-tag texpr) 'boolean) "bool")
-   ((eq? (sexp-tag texpr) 'nat-sugar-type)
-    (string-append "nat[" (stringify (get-type-param texpr)) "]"))
+   ((eq? (sexp-tag texpr) 'integer)
+    (let ((signed? (caddr texpr))
+          (width   (cadddr texpr)))
+      (cond
+       ((or (null? width) (eq? width '()))
+        (if signed? "int" "nat"))
+       (signed?
+        (string-append "sbits[" (number->string width) "]"))
+       (else
+        (string-append "bits[" (number->string width) "]")))))
    ((eq? (sexp-tag texpr) 'channel-type)
     (string-append "channel(" (format-type-short (get-channel-type-inner texpr)) ")"))
    ((eq? (sexp-tag texpr) 'enum-type)

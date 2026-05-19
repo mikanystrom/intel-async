@@ -108,30 +108,21 @@
 
 (define (type-width ty)
   (cond
-   ((and (pair? ty) (eq? (car ty) 'nat-type))
-    (let ((lo (cadr ty)) (hi (caddr ty)))
-      (if (and (number? lo) (number? hi))
-          (max 1 (ceiling-log2 (+ (- hi lo) 1)))
-          1)))
-   ((legacy-bits-type? ty)
-    (let ((w (unwrap-int-lit (legacy-bits-type-width ty))))
-      (if (number? w) (max 1 w) 8)))
-   ((sbits-type-node? ty)
-    (let ((w (unwrap-int-lit (sbits-type-node-width ty))))
-      (if (number? w) (max 1 w) 8)))
+   ;; (integer CONST? SIGNED? WIDTH (LO HI))
+   ((and (pair? ty) (eq? (car ty) 'integer))
+    (let ((w (cadddr ty)))
+      (cond
+        ((number? w) (max 1 w))
+        ((null? w)
+         ;; Unbounded — check for range in 5th element
+         (let ((ranges (if (> (length ty) 4) (car (cddddr ty)) '())))
+           (if (and (pair? ranges)
+                    (number? (car ranges))
+                    (number? (cadr ranges)))
+               (max 1 (ceiling-log2 (+ (- (cadr ranges) (car ranges)) 1)))
+               (error "synth-rtl: unbounded integer cannot be synthesized — use a concrete range"))))
+        (else 32))))
    ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
-   ((and (pair? ty) (eq? (car ty) 'int-type))
-    ;; Two's complement encoding
-    (let ((lo (cadr ty)) (hi (caddr ty)))
-      (if (and (number? lo) (number? hi))
-          (let ((bits-lo (if (>= lo 0)
-                             (+ (ceiling-log2 (+ lo 1)) 1)
-                             (+ (ceiling-log2 (- lo)) 1)))
-                (bits-hi (if (>= hi 0)
-                             (+ (ceiling-log2 (+ hi 1)) 1)
-                             (+ (ceiling-log2 (- hi)) 1))))
-            (max 1 (max bits-lo bits-hi)))
-          32)))
    ;; Enum: ceil-log2 of element count
    ((enum-type? ty)
     (max 1 (ceiling-log2 (length (enum-type-vals ty)))))
@@ -158,37 +149,8 @@
    ;; Channel: width of data type
    ((channel-type? ty)
     (type-width (channel-type-data-type ty)))
-   ;; Sugar types
-   ((and (pair? ty) (eq? (car ty) 'nat-sugar-type))
-    (let ((w (cadr ty)))
-      (if (number? w) w 8)))
-   ((and (pair? ty) (eq? (car ty) 'int-sugar-type))
-    (let ((w (cadr ty)))
-      (if (number? w) w 8)))
    ((named-type? ty)
     (let ((r (synth-resolve-named-type (named-type-name ty)))) (if r (type-width r) 32)))
-   ;; Unbounded nat/int: cannot synthesize without concrete width
-   ((and (pair? ty) (eq? (car ty) 'nat-unbounded))
-    (error "synth-rtl: unbounded nat cannot be synthesized — use nat[lo..hi] for concrete width"))
-   ((and (pair? ty) (eq? (car ty) 'int-unbounded))
-    (error "synth-rtl: unbounded int cannot be synthesized — use int[lo..hi] for concrete width"))
-   ;; New elaborator format: (integer CONST? SIGNED? WIDTH (LO HI))
-   ;; WIDTH is a number or () for unbounded.
-   ((and (pair? ty) (eq? (car ty) 'integer))
-    (let ((w (cadddr ty)))
-      (cond
-        ((number? w) (max 1 w))
-        ((null? w)
-         ;; Unbounded — check for range in 5th element
-         (let ((ranges (if (> (length ty) 4) (car (cddddr ty)) '())))
-           (if (and (pair? ranges)
-                    (number? (car ranges))
-                    (number? (cadr ranges)))
-               (max 1 (ceiling-log2 (+ (- (cadr ranges) (car ranges)) 1)))
-               32)))  ;; fallback for truly unbounded
-        (else 32))))
-   ;; Bool type: (bool-type #f) → 1 bit
-   ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
    ;; Process-type (appears in port declarations): default to 0
    ((and (pair? ty) (memq (car ty) '(process-type open-array-type)))
     0)

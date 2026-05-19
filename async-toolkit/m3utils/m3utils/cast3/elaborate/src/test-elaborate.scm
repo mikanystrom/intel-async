@@ -394,14 +394,15 @@
     (env-bind! env "WordData" elem-ir)
     (let ((result (instantiate-generic gen-sexp '("WordData") env)))
       (test-assert "intf-param result kind" (interface? result))
-      ;; The qualified-type "Elem" "T" should resolve to (bits-type 32)
+      ;; The qualified-type "Elem" "T" should resolve to bits[32]
+      ;; In unified format: (integer #f #f 32 ())
       (let* ((type-decl (car (interface-body result)))
              (proc-type (caddr type-decl))
              (ports (process-type-children proc-type))
              (enq-port (car ports))
              (enq-type (port-type enq-port)))
         (test-assert "resolved Elem.T to bits[32]"
-          (and (pair? enq-type) (eq? (car enq-type) 'bits-type))))))
+          (bits-type? enq-type)))))
 
   (test-section "Memoization")
   (memo-clear!)

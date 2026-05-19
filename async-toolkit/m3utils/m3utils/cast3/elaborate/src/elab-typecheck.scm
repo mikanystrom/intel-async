@@ -313,9 +313,7 @@
 ;;; ================================================================
 ;;; Normalize sugar types for comparison
 ;;; ================================================================
-;;; nat-sugar-type W → nat-type 0 (2^W - 1)
-;;; int-sugar-type W → int-type -(2^(W-1)) (2^(W-1) - 1)
-;;; subrange-type lo hi → nat-type lo hi (if both non-negative)
+;;; subrange-type lo hi → integer with ranges
 
 (define (normalize-type t)
   (cond
@@ -333,29 +331,6 @@
                 ,(if (pair? ranges)
                      (map unwrap-lit ranges)
                      ranges))))
-   ;; Legacy type tags — keep for transition
-   ((eq? (car t) 'nat-sugar-type)
-    (let ((w (unwrap-lit (cadr t))))
-      (if (number? w)
-          `(integer #f #f ,w (0 ,(- (expt 2 w) 1)))
-          t)))
-   ((eq? (car t) 'int-sugar-type)
-    (let ((w (unwrap-lit (cadr t))))
-      (if (number? w)
-          `(integer #f #t ,w (,(- (expt 2 (- w 1))) ,(- (expt 2 (- w 1)) 1)))
-          t)))
-   ((legacy-bits-type? t)
-    `(integer #f #f ,(unwrap-lit (legacy-bits-type-width t)) ()))
-   ((sbits-type-node? t)
-    `(integer #f #t ,(unwrap-lit (sbits-type-node-width t)) ()))
-   ((eq? (car t) 'nat-type)
-    `(integer #f #f () (,(unwrap-lit (cadr t)) ,(unwrap-lit (caddr t)))))
-   ((eq? (car t) 'int-type)
-    `(integer #f #t () (,(unwrap-lit (cadr t)) ,(unwrap-lit (caddr t)))))
-   ((eq? (car t) 'nat-unbounded)
-    `(integer #f #f () ()))
-   ((eq? (car t) 'int-unbounded)
-    `(integer #f #t () ()))
    ((eq? (car t) 'subrange-type)
     (let ((lo (unwrap-lit (cadr t))) (hi (unwrap-lit (caddr t))))
       (if (and (number? lo) (number? hi))
@@ -785,11 +760,8 @@
                   (if is-neg-const
                       (let ((lt (unwrap-type lhs-info)))
                         (if (and lt (pair? lt)
-                                 (or (eq? (car lt) 'nat-sugar-type)
-                                     (eq? (car lt) 'nat-type)
-                                     ;; New format: unsigned integer with ranges
-                                     (and (eq? (car lt) 'integer)
-                                          (not (caddr lt)))))
+                                 (and (eq? (car lt) 'integer)
+                                      (not (caddr lt))))
                             (elab-error (string-append
                              "Semantic error: negative value assigned to nat variable '"
                              lhs-name "' in module " mod-name
@@ -1533,14 +1505,6 @@
         `(integer ,branded ,signed
                   ,(unwrap-lit width)
                   ,(if (pair? ranges) (map unwrap-lit ranges) ranges))))
-     ;; Legacy type tags
-     ((and (pair? resolved)
-           (memq (car resolved) '(nat-type int-type nat-sugar-type)))
-      (cons (car resolved) (map unwrap-lit (cdr resolved))))
-     ((legacy-bits-type? resolved)
-      (make-legacy-bits-type (unwrap-lit (legacy-bits-type-width resolved))))
-     ((sbits-type-node? resolved)
-      (make-sbits-type-node (unwrap-lit (sbits-type-node-width resolved))))
      ;; New boolean/string
      ((and (pair? resolved) (memq (car resolved) '(bool-type string)))
       resolved)
@@ -2096,16 +2060,10 @@
                 (hi-val (cond ((number? hi-expr) hi-expr)
                               (else #f)))
                 (width (cond
-                        ;; New format: (integer branded? signed? W ())
+                        ;; (integer branded? signed? W ())
                         ((and btype (pair? btype) (eq? (car btype) 'integer)
                               (number? (integer-width btype)))
                          (integer-width btype))
-                        ;; Legacy: (bits-type N) where N is number
-                        ;; (bits-type (int-lit N)) form removed
-                        ;; Legacy: (bits-type N)
-                        ((and btype (legacy-bits-type? btype)
-                              (number? (legacy-bits-type-width btype)))
-                         (legacy-bits-type-width btype))
                         (else #f))))
            (if (and hi-val width (number? hi-val) (number? width)
                     (>= hi-val width))
@@ -2251,23 +2209,12 @@
             " in module " mod-name ".")))))))
 ;; Check range for var-decl-init
 (define (check-range-init! var-name var-type init-val mod-name)
-  (let ((has-range (cond
-                    ;; New format: (integer branded? signed? width (lo hi))
-                    ((and (pair? var-type) (eq? (car var-type) 'integer)
-                          (pair? (car (cddddr var-type))))
-                     #t)
-                    ;; Legacy: (nat-type lo hi) or (int-type lo hi)
-                    ((and (pair? var-type)
-                          (memq (car var-type) '(nat-type int-type)))
-                     #t)
-                    (else #f))))
+  (let ((has-range (and (pair? var-type) (eq? (car var-type) 'integer)
+                       (>= (length var-type) 5)
+                       (pair? (car (cddddr var-type))))))
     (if has-range
-        (let* ((lo (cond
-                    ((eq? (car var-type) 'integer) (car (car (cddddr var-type))))
-                    (else (cadr var-type))))
-               (hi (cond
-                    ((eq? (car var-type) 'integer) (cadr (car (cddddr var-type))))
-                    (else (caddr var-type))))
+        (let* ((lo (car (car (cddddr var-type))))
+               (hi (cadr (car (cddddr var-type))))
                ;; Try to constant-fold the init value
                (v (cond
                    ((number? init-val) init-val)
@@ -2392,13 +2339,6 @@
      ((channel-type-typed? chan-type)
       (let ((data-ty (channel-type-data-type chan-type)))
         ;; Reject unbounded types — channels are wires, wires have fixed widths
-        (if (and (pair? data-ty)
-                 (memq (car data-ty) '(nat-unbounded int-unbounded)))
-            (elab-error (string-append
-              "Semantic error: channel '"
-              chan-key
-              "' has unbounded type. Channels must have fixed width.")))
-        ;; Reject unbounded unified integer format: (integer _ _ () ())
         (if (and (pair? data-ty)
                  (eq? (car data-ty) 'integer)
                  (>= (length data-ty) 4)
@@ -2865,10 +2805,8 @@
     (let ((tag (car sexp)))
       (case tag
         ;; Type expressions: resolve via resolve-type
-        ;; New: integer, boolean, string
         ((integer boolean string
-          bits-type sbits-type nat-sugar-type int-sugar-type
-          nat-type int-type record-type array-type set-type
+          record-type array-type set-type
           channel-type)
          (resolve-type sexp env))
         ;; New AST: (id name) — try to resolve to a value
