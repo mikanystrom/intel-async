@@ -197,16 +197,7 @@
 (define *elaborator-loaded* #f)
 (define (ensure-elaborator-loaded!)
   (if (not *elaborator-loaded*)
-      (let (;; Save cspc type functions before the elaborator clobbers them.
-            ;; elaborate/src/types.scm redefines struct-type?,
-            ;; boolean-type?, integer-type?, string-type?
-            ;; with incompatible signatures.  array-type? and
-            ;; make-array-type no longer collide (renamed to array-t?
-            ;; and make-array-t in the elaborator).
-            (saved-struct-type?    struct-type?)
-            (saved-boolean-type?   boolean-type?)
-            (saved-integer-type?   integer-type?)
-            (saved-string-type?    string-type?))
+      (begin
         (load (string-append *m3utils* "/cast3/elaborate/src/types.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/env.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/generics.scm"))
@@ -262,11 +253,6 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/cast3-to-csp.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/cast3c-types.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/serialize-env.scm"))
-        ;; Restore cspc type functions that were clobbered.
-        (set! struct-type?    saved-struct-type?)
-        (set! boolean-type?   saved-boolean-type?)
-        (set! integer-type?   saved-integer-type?)
-        (set! string-type?    saved-string-type?)
         (set! *elaborator-loaded* #t))))
 
 ;; Symbol table accessors (no deps on elaborator).
