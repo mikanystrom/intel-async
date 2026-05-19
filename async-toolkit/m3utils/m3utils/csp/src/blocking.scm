@@ -412,7 +412,7 @@
 
 (define (skip? x) (eq? 'skip x))
 
-(define (sequence? x) (and (pair? x) (member (car x) '(seq sequence))))
+(define (sequence? x) (and (pair? x) (eq? (car x) 'sequence)))
 
 (define (parallel? x) (and (pair? x) (member (car x) '(parallel pll))))
 
