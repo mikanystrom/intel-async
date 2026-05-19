@@ -19,6 +19,10 @@
 ;;
 ;; See coding-practices.tex: use accessors, not bare car/cdr.
 
+;; --- id: (id NAME) ---
+;; Same as node-id.scm; defined here for standalone use.
+(define (id? x) (and (pair? x) (eq? (car x) 'id)))
+(define (id-name x) (cadr x))
 ;; --- Literal: (int-lit VALUE) / (hex-lit VALUE) / (bool-lit VALUE) / (string-lit VALUE) ---
 (define (lit-value e) (cadr e))
 ;; --- Binary expression: (OP LEFT RIGHT) ---
@@ -41,7 +45,8 @@
 ;; callee is (id name) or a string
 (define (apply-callee-name e)
   (let ((c (cadr e)))
-    (cond ((and (pair? c) (memq (car c) '(id ident))) (symbol->string (cadr c)))
+    (cond ((id? c) (symbol->string (id-name c)))
+          ((and (pair? c) (eq? (car c) 'ident)) (symbol->string (cadr c)))
           ((string? c) c)
           ((symbol? c) (symbol->string c))
           (else "?"))))
@@ -60,9 +65,10 @@
 ;; --- send: (send CHAN VAL) ---
 (define (send-chan s) (cadr s))
 (define (send-val s) (caddr s))
-;; --- recv: (recv CHAN VAR) ---
+;; --- recv: (recv CHAN VAR) / (recv-discard CHAN) ---
 (define (recv-chan s) (cadr s))
 (define (recv-var s) (caddr s))
+(define (recv-discard-port s) (cadr s))
 ;; --- var-decl: (var-decl NAME ...) ---
 (define (var-decl-name s) (cadr s))
 ;; --- var-decl-init: (var-decl-init NAME TYPE INIT) ---
@@ -205,7 +211,7 @@
            (string-append (pp-expr (recv-chan stmt)) "?"
                           (pp-lhs (recv-var stmt))))
           ((recv-discard)
-           (string-append (pp-expr (cadr stmt)) "?"))
+           (string-append (pp-expr (recv-discard-port stmt)) "?"))
           ((skip) "skip")
           ((abort) "abort")
           ((print)
@@ -301,8 +307,8 @@
   ;; After an assign, show the resulting value
   (if (and *debug-trace-on* (pair? stmt) (eq? (car stmt) 'assign))
       (let* ((lhs (assign-lhs stmt))
-             (name (cond ((and (pair? lhs) (eq? (car lhs) 'id))
-                          (let ((n (cadr lhs))) (symbol->string n)))
+             (name (cond ((id? lhs)
+                          (symbol->string (id-name lhs)))
                          (else #f))))
         (if name
             (let ((val (env-lookup-or-not-found env name)))
@@ -441,9 +447,8 @@
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'assign)
-          (pair? (assign-lhs stmt)) (eq? (car (assign-lhs stmt)) 'id)
-          (let ((n (cadr (assign-lhs stmt))))
-            (equal? (symbol->string n) varname))))
+          (id? (assign-lhs stmt))
+          (equal? (symbol->string (id-name (assign-lhs stmt))) varname)))
    (string-append "write " varname)))
 
 (define (debug-break-at-step n)
@@ -462,18 +467,16 @@
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'send)
-          (pair? (send-chan stmt)) (eq? (car (send-chan stmt)) 'id)
-          (let ((n (cadr (send-chan stmt))))
-            (equal? (symbol->string n) chan))))
+          (id? (send-chan stmt))
+          (equal? (symbol->string (id-name (send-chan stmt))) chan)))
    (string-append "send " chan)))
 
 (define (debug-break-on-recv chan)
   (debug-break
    (lambda (stmt env)
      (and (pair? stmt) (eq? (car stmt) 'recv)
-          (pair? (recv-chan stmt)) (eq? (car (recv-chan stmt)) 'id)
-          (let ((n (cadr (recv-chan stmt))))
-            (equal? (symbol->string n) chan))))
+          (id? (recv-chan stmt))
+          (equal? (symbol->string (id-name (recv-chan stmt))) chan)))
    (string-append "recv " chan)))
 
 (define (debug-check-breakpoints stmt env)
