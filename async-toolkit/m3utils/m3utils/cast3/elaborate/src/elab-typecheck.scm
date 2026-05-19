@@ -390,7 +390,6 @@
                          (record-type-fields t))))
    ;; Normalize boolean → unified (boolean #f)
    ((eq? (car t) 'boolean) '(boolean #f))
-   ((eq? (car t) 'string-type) '(string #f))
    (else t)))
 
 ;;; ================================================================
