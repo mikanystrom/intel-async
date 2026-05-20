@@ -221,6 +221,25 @@
              ((param-function)
               ;; Function params are passed through as-is
               actual)
+             ((param-enum)
+              ;; Enum params: the actual must be an enum type.
+              ;; Accept: (enum-type ...) directly, or a name that
+              ;; resolves to a type-def of an enum type in env.
+              (cond
+               ((enum-type? actual) actual)
+               ((or (string? actual) (symbol? actual))
+                (let* ((key (if (string? actual) (string->symbol actual) actual))
+                       (v (env-lookup env key)))
+                  (cond
+                   ((enum-type? v) v)
+                   ((and (type-def? v) (enum-type? (type-def-type v)))
+                    (type-def-type v))
+                   (else (error "prepare-actuals: expected enum type for param"
+                                name actual)))))
+               ((and (type-def? actual) (enum-type? (type-def-type actual)))
+                (type-def-type actual))
+               (else (error "prepare-actuals: expected enum type for param"
+                            name actual))))
              (else
               (error "prepare-actuals: unknown formal kind"
                      kind name)))))
@@ -288,7 +307,7 @@
   (let ((formal (find-formal name formals)))
     (if (and formal
              (memq (get-formal-kind formal) '(param-nat param-int param-bool
-                                              param-function)))
+                                              param-function param-enum)))
         (env-lookup subst-env name)
         #f)))
 
