@@ -818,6 +818,18 @@
         'ok
         'error))
 
+   ;; Set := integer — set operations lower to bitmask arithmetic,
+   ;; producing integer results. These are assignable to the set type
+   ;; since the integer IS the set's bitmask representation.
+   ((and (eq? (type-tag target-type) 'set-type)
+         (integer-type? source-type))
+    'ok)
+
+   ;; Integer := set — reading a set as its bitmask integer
+   ((and (integer-type? target-type)
+         (eq? (type-tag source-type) 'set-type))
+    'ok)
+
    ;; Everything else
    (else 'error)))
 
