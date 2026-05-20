@@ -4,6 +4,6 @@ end TypeBoundConstBitwiseTest.
 module TypeBoundConstBitwiseTest;
   import TypeBoundConstBitwise;
   reveal T = process () =
-  subcells { var p := new(TypeBoundConstBitwise.T); }
+  subcells { var p := new(TypeBoundConstBitwise.P); }
   end;
 begin end TypeBoundConstBitwiseTest.

@@ -4,6 +4,6 @@ end TypeBoundConstChainTest.
 module TypeBoundConstChainTest;
   import TypeBoundConstChain;
   reveal T = process () =
-  subcells { var p := new(TypeBoundConstChain.T); }
+  subcells { var p := new(TypeBoundConstChain.P); }
   end;
 begin end TypeBoundConstChainTest.

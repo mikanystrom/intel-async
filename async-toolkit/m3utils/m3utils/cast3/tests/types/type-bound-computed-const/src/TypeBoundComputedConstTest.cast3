@@ -4,6 +4,6 @@ end TypeBoundComputedConstTest.
 module TypeBoundComputedConstTest;
   import TypeBoundComputedConst;
   reveal T = process () =
-  subcells { var p := new(TypeBoundComputedConst.T); }
+  subcells { var p := new(TypeBoundComputedConst.P); }
   end;
 begin end TypeBoundComputedConstTest.

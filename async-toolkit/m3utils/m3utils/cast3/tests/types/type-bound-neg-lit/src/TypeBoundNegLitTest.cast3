@@ -7,7 +7,7 @@ module TypeBoundNegLitTest;
 
   reveal T = process () =
   subcells {
-    var p := new(TypeBoundNegLit.T);
+    var p := new(TypeBoundNegLit.P);
   }
   end;
 begin

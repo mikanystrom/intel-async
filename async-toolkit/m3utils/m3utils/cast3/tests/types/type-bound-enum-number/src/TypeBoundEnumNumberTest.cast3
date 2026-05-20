@@ -4,6 +4,6 @@ end TypeBoundEnumNumberTest.
 module TypeBoundEnumNumberTest;
   import TypeBoundEnumNumber;
   reveal T = process () =
-  subcells { var p := new(TypeBoundEnumNumber.T); }
+  subcells { var p := new(TypeBoundEnumNumber.P); }
   end;
 begin end TypeBoundEnumNumberTest.

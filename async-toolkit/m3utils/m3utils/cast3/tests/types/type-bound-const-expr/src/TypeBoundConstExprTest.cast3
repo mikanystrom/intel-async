@@ -4,6 +4,6 @@ end TypeBoundConstExprTest.
 module TypeBoundConstExprTest;
   import TypeBoundConstExpr;
   reveal T = process () =
-  subcells { var p := new(TypeBoundConstExpr.T); }
+  subcells { var p := new(TypeBoundConstExpr.P); }
   end;
 begin end TypeBoundConstExprTest.

@@ -4,6 +4,6 @@ end TypeBoundEnumBitsizeTest.
 module TypeBoundEnumBitsizeTest;
   import TypeBoundEnumBitsize;
   reveal T = process () =
-  subcells { var p := new(TypeBoundEnumBitsize.T); }
+  subcells { var p := new(TypeBoundEnumBitsize.P); }
   end;
 begin end TypeBoundEnumBitsizeTest.
