@@ -1348,10 +1348,13 @@
                        ;; Check task/proc bodies for var references
                        (dummy (for-each
                         (lambda (item)
-                          (if (and (pair? item)
-                                   (memq (car item) '(chp-task-def chp-proc-def)))
-                              (let ((name (chp-proc-def-name item))
-                                    (body (chp-proc-def-body item)))
+                          (if (or (chp-proc-def? item) (chp-task-def? item))
+                              (let ((name (if (chp-proc-def? item)
+                                              (chp-proc-def-name item)
+                                              (chp-task-def-name item)))
+                                    (body (if (chp-proc-def? item)
+                                              (chp-proc-def-body item)
+                                              (chp-task-def-body item))))
                                 (check-no-var-refs! name
                                                     body var-names))))
                         resolved)))
