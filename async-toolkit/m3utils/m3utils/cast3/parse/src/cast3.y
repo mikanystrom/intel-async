@@ -183,6 +183,7 @@ param:
   int                      T_IDENT ':' T_INT
   bool                     T_IDENT ':' T_BOOL
   intf                     T_IDENT ':' T_INTERFACE
+  enum                     T_IDENT ':' T_ENUM
   nat_bounded              T_IDENT ':' T_NAT '[' expr T_DOTDOT expr ']'
   int_bounded              T_IDENT ':' T_INT '[' expr T_DOTDOT expr ']'
 

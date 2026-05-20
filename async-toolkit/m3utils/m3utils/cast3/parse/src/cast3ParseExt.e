@@ -439,6 +439,7 @@ param: { val : SchemeObject.T; }
   int  { $$.val := List2(Sym("param-int"), Sym($1)) }
   bool { $$.val := List2(Sym("param-bool"), Sym($1)) }
   intf { $$.val := List2(Sym("param-interface"), Sym($1)) }
+  enum { $$.val := List2(Sym("param-enum"), Sym($1)) }
   nat_bounded { $$.val := List4(Sym("param-nat-bounded"), Sym($1), $2, $3) }
   int_bounded { $$.val := List4(Sym("param-int-bounded"), Sym($1), $2, $3) }
 
