@@ -113,6 +113,7 @@ package_item: { val : TEXT; cnt : INTEGER; }
   dpi_import    { $$.val := $1 }
   extern_item   { $$.val := $1 }
   timeunit_item { $$.val := $1 }
+  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & " " & $2 & ")" }
 
 import_declaration: { val : TEXT; cnt : INTEGER; }
   x  { $$.val := "(import " & $1 & ")" }
@@ -841,6 +842,7 @@ interface_item: { val : TEXT; cnt : INTEGER; }
   task_item      { $$.val := $1 }
   extern_item    { $$.val := $1 }
   timeunit_item  { $$.val := $1 }
+  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & " " & $2 & ")" }
 
 modport_declaration: { val : TEXT; cnt : INTEGER; }
   x  { $$.val := "(modport " & $1 & " " & $2 & ")" }

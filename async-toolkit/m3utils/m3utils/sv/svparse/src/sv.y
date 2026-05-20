@@ -53,6 +53,7 @@ package_item:
   dpi_import                dpi_import_declaration ';'
   extern_item               extern_declaration ';'
   timeunit_item             timeunit_declaration
+  annotation                T_ANNOTATION package_item
 
 
 import_declaration:
@@ -788,6 +789,7 @@ interface_item:
   task_item                 task_declaration
   extern_item               extern_declaration ';'
   timeunit_item             timeunit_declaration
+  annotation                T_ANNOTATION interface_item
 
 modport_declaration:
   x                         T_MODPORT T_IDENT '(' modport_port_list ')'

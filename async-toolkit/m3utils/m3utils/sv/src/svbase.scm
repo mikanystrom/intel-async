@@ -131,15 +131,26 @@
                (loop))))
   (loop))
 
+;; (strip-@ tree) -- recursively remove (@ LINE body) wrappers from
+;; an AST tree.  svfe emits (@ N ...) nodes to record source line
+;; numbers; Scheme analysis scripts do not use them, so we strip
+;; them at read time to keep all downstream code simple.
+(define (strip-@ tree)
+  (cond
+    ((not (pair? tree)) tree)
+    ((eq? '@ (car tree)) (strip-@ (caddr tree)))
+    (else (map strip-@ tree))))
+
 ;; (read-sv-file filename) -- read all S-expressions from a file.
 ;; This is the main entry point for loading svfe output.
+;; Line-number wrappers (@ N ...) are stripped automatically.
 ;;
 ;; Example: (define ast (read-sv-file "/tmp/mymodule_ast.scm"))
 (define (read-sv-file filename)
   (define port (open-input-file filename))
   (define result (read-all port))
   (close-input-port port)
-  result)
+  (map strip-@ result))
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
