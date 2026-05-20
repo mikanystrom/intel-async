@@ -70,6 +70,14 @@ coding practices for all code in this repository. Key rules:
   eq?, defensive conversions, compatibility layers). Workarounds
   become permanent, mislead future readers, and poison the
   codebase. We own the compiler — if it's broken, we fix it.
+- **Booleans are NOT integers.** There is NO implicit conversion
+  between bool and int. EVER. `b2i()` and `i2b()` are the ONLY
+  way to convert, and they are EXPLICIT. The operators `&` `|` `^`
+  are OVERLOADED: on integers they are bitwise, on booleans they
+  are logical (AND, OR, XOR). The compiler dispatches on operand
+  type — it does NOT convert bools to ints and use bitwise ops.
+  Do NOT represent booleans as 0/1 integers internally. Do NOT
+  add implicit bool→int or int→bool conversions anywhere.
 
 ## Worktree Setup (one-time)
 
