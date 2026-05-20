@@ -1,0 +1,21 @@
+(* Imported enum used as array index *)
+interface EnumArrayImported;
+  type T <: process ();
+end EnumArrayImported.
+
+module EnumArrayImported;
+  import EnumArrayDefs;
+
+  reveal T = process
+    chp {
+      var tbl : array EnumArrayDefs.dir of nat[8];
+      begin
+        tbl[EnumArrayDefs.dir.north] := 11;
+        tbl[EnumArrayDefs.dir.south] := 22;
+        print(tbl[EnumArrayDefs.dir.north]);
+        print(tbl[EnumArrayDefs.dir.south])
+      end
+    }
+  end;
+begin
+end EnumArrayImported.

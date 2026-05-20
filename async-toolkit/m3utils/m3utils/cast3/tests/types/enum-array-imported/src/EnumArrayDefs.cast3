@@ -1,0 +1,8 @@
+(* Shared enum type for import test *)
+interface EnumArrayDefs;
+  type dir = { north, south, east, west };
+end EnumArrayDefs.
+
+module EnumArrayDefs;
+begin
+end EnumArrayDefs.

@@ -1,0 +1,20 @@
+(* Basic enum-indexed array: declare, assign, read *)
+interface EnumArrayBasic;
+  type color = { red, green, blue };
+  type T <: process ();
+end EnumArrayBasic.
+
+module EnumArrayBasic;
+  reveal T = process
+    chp {
+      var palette : array color of nat[8];
+      begin
+        palette[color.red] := 10;
+        palette[color.green] := 20;
+        palette[color.blue] := 30;
+        print(palette[color.green])
+      end
+    }
+  end;
+begin
+end EnumArrayBasic.

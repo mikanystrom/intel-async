@@ -1,0 +1,9 @@
+% m3makefile -- enum-array-scope
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumArrayScope")
+cast3_topology("EnumArrayScopeTest")
+cast3_simulation("test")

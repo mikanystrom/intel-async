@@ -1,0 +1,21 @@
+(* Block-scoped enum as array index *)
+interface EnumArrayScope;
+  type state = { idle, running, done };
+  type T <: process ();
+end EnumArrayScope.
+
+module EnumArrayScope;
+  reveal T = process
+    chp {
+      var counts : array state of nat[16];
+      begin
+        counts[state.idle] := 100;
+        counts[state.running] := 200;
+        counts[state.done] := 300;
+        print(counts[state.idle]);
+        print(counts[state.done])
+      end
+    }
+  end;
+begin
+end EnumArrayScope.

@@ -1,0 +1,19 @@
+(* ERROR: two different enums — arrays must be type-incompatible *)
+interface TypeerrEnumArrayCross;
+  type color = { red, green, blue };
+  type fruit = { apple, banana, cherry };
+  type T <: process ();
+end TypeerrEnumArrayCross.
+
+module TypeerrEnumArrayCross;
+  reveal T = process
+    chp {
+      var a : array color of nat[8];
+      var b : array fruit of nat[8];
+      begin
+        a := b   (* ERROR: incompatible enum index types *)
+      end
+    }
+  end;
+begin
+end TypeerrEnumArrayCross.

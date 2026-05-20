@@ -1,0 +1,26 @@
+(* Iterate over enum-indexed array using enum variable *)
+interface EnumArrayLoop;
+  type color = { red, green, blue };
+  type T <: process ();
+end EnumArrayLoop.
+
+module EnumArrayLoop;
+  reveal T = process
+    chp {
+      var a : array color of nat[8];
+      var c : color;
+      begin
+        a[color.red] := 1;
+        a[color.green] := 2;
+        a[color.blue] := 3;
+        c := color.red;
+        *[ c # color.blue ->
+          print(a[c]);
+          c := succ(c)
+        ];
+        print(a[c])
+      end
+    }
+  end;
+begin
+end EnumArrayLoop.

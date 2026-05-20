@@ -1,0 +1,14 @@
+interface EnumArrayScopeTest;
+  type T <: process ();
+end EnumArrayScopeTest.
+
+module EnumArrayScopeTest;
+  import EnumArrayScope;
+
+  reveal T = process () =
+  subcells {
+    var p := new(EnumArrayScope.T);
+  }
+  end;
+begin
+end EnumArrayScopeTest.

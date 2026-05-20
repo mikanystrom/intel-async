@@ -1,0 +1,9 @@
+% m3makefile -- enum-array-loop
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("EnumArrayLoop")
+cast3_topology("EnumArrayLoopTest")
+cast3_simulation("test")
