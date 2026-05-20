@@ -1,0 +1,17 @@
+(* Generic: count enum values via number(E.color) *)
+interface GenEnumCounter(E : interface);
+  type T <: process ();
+end GenEnumCounter.
+
+module GenEnumCounter;
+  reveal T = process
+    chp {
+      var n : nat[8];
+      begin
+        n := number(E.color);
+        print(n)
+      end
+    }
+  end;
+begin
+end GenEnumCounter.

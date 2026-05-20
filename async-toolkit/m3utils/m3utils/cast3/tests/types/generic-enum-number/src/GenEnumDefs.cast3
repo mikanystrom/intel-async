@@ -1,0 +1,8 @@
+(* Enum type definition for generic enum test *)
+interface GenEnumDefs;
+  type color = { red, green, blue, yellow };
+end GenEnumDefs.
+
+module GenEnumDefs;
+begin
+end GenEnumDefs.

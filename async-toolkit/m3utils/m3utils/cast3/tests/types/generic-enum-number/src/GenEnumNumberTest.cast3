@@ -1,0 +1,13 @@
+interface GenEnumNumberTest;
+  type T <: process ();
+end GenEnumNumberTest.
+
+module GenEnumNumberTest;
+  import GenEnumNumber;
+  reveal T = process () =
+  subcells {
+    var p := new(GenEnumNumber.T);
+  }
+  end;
+begin
+end GenEnumNumberTest.

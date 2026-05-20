@@ -1,0 +1,12 @@
+% m3makefile -- generic-enum-number
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_interface("GenEnumDefs")
+cast3_interface("GenEnumNumber")
+cast3_process("GenEnumCounter")
+cast3_topology("GenEnumNumberTest")
+cast3_simulation("test")

@@ -1,0 +1,3 @@
+(* Instantiate GenEnumCounter with GenEnumDefs *)
+interface GenEnumNumber = GenEnumCounter(GenEnumDefs);
+end GenEnumNumber.
