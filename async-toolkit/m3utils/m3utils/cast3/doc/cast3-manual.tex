@@ -1220,11 +1220,28 @@ A subset of an ordinal type (enumeration or integer subrange) (cf.\ M3 Reference
 Operations: \op{+}~(union), \op{-}~(difference),
 \op{*}~(intersection), \op{=} and \op{\#}~(comparison),
 \texttt{in}~(membership test), \texttt{\{\}}~(empty set).
-All array/record/set type combinations are legal.
+
+The binary set operators \op{+}, \op{-}, \op{*} require both
+operands to have the same base type and return the same set type.
+The comparison operators \op{=} and \op{\#} return \keyword{bool}.
+The membership operator \texttt{in} returns \keyword{bool}.
+If the operands have different base types, it is a type error
+(following M3, SRC-RR-52~\cite{srcrr52}~\S2.2.4).
+
 The base type of a set must be an ordinal type (enumeration
 or integer subrange) whose bounds are known at elaboration time.
+The maximum cardinality of the base type is implementation
+defined (following M3).
 Sets are static subsets of their base type, not runtime-computed
 collections.
+
+Set literals use the syntax \texttt{set of T \{ v1, v2, ... \}},
+where the base type \texttt{T} is always explicit:
+
+\begin{lstlisting}
+var s : set of color;
+s := set of color { color.red, color.blue };
+\end{lstlisting}
 
 \subsection{Set constants for opcode classification}
 
@@ -1264,6 +1281,28 @@ Access: \texttt{mem[i]}.  Out-of-bounds access is a checked
 runtime error.  Empty arrays (zero-length) are legal.
 The \emph{rank} of an array is its number of dimensions.
 The \emph{shape} is the sequence of lengths in each dimension.
+
+\paragraph{Enum-indexed arrays.}
+\leavevmode
+
+The index type may be an enumeration type:
+
+\begin{lstlisting}
+var palette : array [color] of bits[8];
+\end{lstlisting}
+
+The index range is \texttt{0..number(color)-1} (ordinal values).
+The \keyword{represents} encoding (if any) does not affect the
+index range --- indexing always uses ordinal position.
+Access uses enum values: \texttt{palette[color.red]}.
+Integer indexing is also valid: \texttt{palette[0]} is the same
+as \texttt{palette[first(color)]}.
+
+Arrays indexed on different enum types are incompatible, even
+if the enums have the same cardinality.
+\texttt{array [color] of bits[8]} and
+\texttt{array [fruit] of bits[8]} are distinct types
+(\S\ref{sec:type-equiv}).
 
 Open arrays (M3 \S2.2.3): \texttt{array of T} declares an array
 whose bounds are determined at runtime.  Use \texttt{first(a)} and
@@ -1895,7 +1934,8 @@ Syntax & Kind & Example \\
 \texttt{N : int} & Integer & Signed constant \\
 \texttt{N : int[-128..127]} & Bounded integer & Constrained range \\
 \texttt{B : bool} & Boolean & Feature flag \\
-\texttt{E : interface} & Interface & Element type \\
+\texttt{T : enum} & Enumeration type & Index type \\
+\texttt{E : interface} & Interface & Element ADT \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -1905,6 +1945,56 @@ are elaboration-time constants.  Interface parameters carry types
 and operations: when a generic is parameterized on an interface,
 the generic body can use that interface's exported types,
 constants, and procedures.
+
+\paragraph{Enum parameters.}
+\leavevmode
+
+An \keyword{enum} parameter carries a type that must be an
+enumeration type.  The actual parameter may be a bare enum type
+name, a qualified name, or a generic instantiation that
+evaluates to an enum type.
+
+Enumeration types are the one case where a bare type parameter
+is useful without an accompanying interface.  The operations on
+enumerations --- \texttt{first(T)}, \texttt{last(T)},
+\texttt{number(T)}, \texttt{ord(e)}, \texttt{val(n,T)},
+\texttt{succ(e)}, \texttt{pred(e)}, \texttt{T.\textit{value}},
+\texttt{bitsize(T)} --- are built into the language, not
+defined by the programmer.  For all other types, the interface
+parameter is the right mechanism: it carries the type and its
+operations together as an ADT.
+
+\begin{lstlisting}
+interface Lookup(T : enum);
+  type table = array [T] of bits[8];
+  procedure index(-v : T) : nat;
+end Lookup.
+\end{lstlisting}
+
+Within the generic body, \texttt{T} may be used as an array
+index type, a set base type, a variable type, a
+\keyword{represents} base type, or anywhere an enum type is
+valid.
+
+\paragraph{Why not general type parameters.}
+\leavevmode
+
+CHP-3 does not provide a general \texttt{T~:~type} parameter
+kind.  A type without operations is rarely useful: the generic
+body cannot index, enumerate, or compute with a value of unknown
+type.  In practice, a parameterized component needs not just a
+type but also the operations on that type --- it needs an
+abstract data type.  The interface parameter (\texttt{E~:~interface})
+serves this role: it carries the type and its operations
+together, so the generic body can call procedures, access
+constants, and use types exported by the interface.
+
+Enumeration types are the exception.  Their operations
+(\texttt{first}, \texttt{last}, \texttt{ord}, \texttt{val},
+\texttt{succ}, \texttt{pred}, \texttt{number}) are built into
+the language, so no interface is needed to supply them.  This
+is why \texttt{T~:~enum} exists as a parameter kind and
+\texttt{T~:~type} does not.
 
 \section{Derived Interfaces}
 
@@ -4348,6 +4438,7 @@ non-terminals in \nonterminal{italic}.
 <param\_list> ::= <param> \{ `;' <param> \}
 
 <param> ::= <ident> `:' `interface'
+\alt <ident> `:' `enum'
 \alt <ident> `:' `nat' [ `[' <expr> `..' <expr> `]' ]
 \alt <ident> `:' `int' [ `[' <expr> `..' <expr> `]' ]
 \alt <ident> `:' `bool'
