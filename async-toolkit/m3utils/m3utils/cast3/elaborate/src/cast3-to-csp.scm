@@ -630,7 +630,7 @@
                              (bits-needed-unsigned max-val)))
                           (else (let ((inner-ty (convert-type-to-csp inner)))
                                   (if (integer-type? inner-ty)
-                                      (integer-type-signed? inner-ty) '()))))))
+                                      (integer-type-width inner-ty) '()))))))
              (make-integer #f #f width '())))
 
           ;; Channel type: convert data type
