@@ -5,12 +5,11 @@ end ReplLoopDetN0rProc.
 module ReplLoopDetN0rProc;
   reveal T = process
     chp {
-      begin
-        procedure f(-x : bits[8]) : bits[8] = begin f := x end f;
-        var hi : bits[8]; var x : bits[8]; begin
-        hi := 0; x := 66;
-        *[ ([] i : 1..hi : false -> x := f(0)) ];
-        print(x)
+      procedure f(-x : bits[8]) : bits[8] = begin f := x end f;
+      var hi : bits[8]; var x : bits[8]; begin
+      hi := 0; x := 66;
+      *[ ([] i : 1..hi : false -> x := f(0)) ];
+      print(x)
       end
     }
   end;

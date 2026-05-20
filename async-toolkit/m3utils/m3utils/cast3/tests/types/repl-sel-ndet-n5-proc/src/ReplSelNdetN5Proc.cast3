@@ -5,12 +5,11 @@ end ReplSelNdetN5Proc.
 module ReplSelNdetN5Proc;
   reveal T = process
     chp {
-      begin
-        procedure triple(-x : bits[8]) : bits[8] = begin triple := x * 3 end triple;
-        var x : bits[8]; var r : bits[8]; begin
-        x := 3;
-        (: i : 0..4 : i = x -> r := triple(i));
-        print(r)
+      procedure triple(-x : bits[8]) : bits[8] = begin triple := x * 3 end triple;
+      var x : bits[8]; var r : bits[8]; begin
+      x := 3;
+      (: i : 0..4 : i = x -> r := triple(i));
+      print(r)
       end
     }
   end;

@@ -5,12 +5,11 @@ end ReplLoopDetN5Proc.
 module ReplLoopDetN5Proc;
   reveal T = process
     chp {
-      begin
-        procedure dec(-x : bits[8]) : bits[8] = begin dec := x - 1 end dec;
-        var x : bits[8]; var sum : bits[16]; begin
-        x := 4; sum := 0;
-        *[ ([] i : 0..0 : x > 0 -> sum := sum + dec(x) + 1; x := dec(x)) ];
-        print(sum)
+      procedure dec(-x : bits[8]) : bits[8] = begin dec := x - 1 end dec;
+      var x : bits[8]; var sum : bits[16]; begin
+      x := 4; sum := 0;
+      *[ ([] i : 0..0 : x > 0 -> sum := sum + dec(x) + 1; x := dec(x)) ];
+      print(sum)
       end
     }
   end;

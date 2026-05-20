@@ -5,19 +5,18 @@ end ProcSel.
 module ProcSel;
   reveal T = process
     chp {
+      procedure classify(-x : bits[8]) : bits[8] =
       begin
-        procedure classify(-x : bits[8]) : bits[8] =
-        begin
-          [ x < 10 -> classify := 0
-          [] x >= 10 -> classify := 1 ]
-        end classify;
-        
-        var r : bits[8];
-        begin
-          r := classify(5);
-          print(r);
-          r := classify(15);
-          print(r)
+        [ x < 10 -> classify := 0
+        [] x >= 10 -> classify := 1 ]
+      end classify;
+      
+      var r : bits[8];
+      begin
+        r := classify(5);
+        print(r);
+        r := classify(15);
+        print(r)
       end
     }
   end;

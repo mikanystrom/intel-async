@@ -5,16 +5,15 @@ end ReplNondetProc.
 module ReplNondetProc;
   reveal T = process
     chp {
+      procedure dbl(-n : bits[8]) : bits[8] =
+      begin dbl := n + n end dbl;
+      
+      var x : bits[8];
+      var r : bits[8];
       begin
-        procedure dbl(-n : bits[8]) : bits[8] =
-        begin dbl := n + n end dbl;
-        
-        var x : bits[8];
-        var r : bits[8];
-        begin
-          x := 3;
-          (: i : 0..7 : i = x -> r := dbl(i));
-          print(r)
+        x := 3;
+        (: i : 0..7 : i = x -> r := dbl(i));
+        print(r)
       end
     }
   end;

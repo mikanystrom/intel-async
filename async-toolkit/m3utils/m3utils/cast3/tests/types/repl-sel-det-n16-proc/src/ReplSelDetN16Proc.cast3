@@ -5,12 +5,11 @@ end ReplSelDetN16Proc.
 module ReplSelDetN16Proc;
   reveal T = process
     chp {
-      begin
-        procedure cube(-x : bits[8]) : bits[16] = begin cube := x * x * x end cube;
-        var x : bits[8]; var r : bits[16]; begin
-        x := 5;
-        ([] i : 0..15 : i = x -> r := cube(i));
-        print(r)
+      procedure cube(-x : bits[8]) : bits[16] = begin cube := x * x * x end cube;
+      var x : bits[8]; var r : bits[16]; begin
+      x := 5;
+      ([] i : 0..15 : i = x -> r := cube(i));
+      print(r)
       end
     }
   end;

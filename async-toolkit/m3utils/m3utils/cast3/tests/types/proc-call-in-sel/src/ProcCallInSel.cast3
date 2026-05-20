@@ -5,17 +5,16 @@ end ProcCallInSel.
 module ProcCallInSel;
   reveal T = process
     chp {
+      procedure double(-x : bits[8]) : bits[8] =
+      begin double := x + x end double;
+      
+      var x : bits[8];
+      var r : bits[8];
       begin
-        procedure double(-x : bits[8]) : bits[8] =
-        begin double := x + x end double;
-        
-        var x : bits[8];
-        var r : bits[8];
-        begin
-          x := 3;
-          [ x > 2 -> r := double(x)
-          [] else -> r := 0 ];
-          print(r)
+        x := 3;
+        [ x > 2 -> r := double(x)
+        [] else -> r := 0 ];
+        print(r)
       end
     }
   end;

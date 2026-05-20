@@ -5,14 +5,13 @@ end NondetProcCall.
 module NondetProcCall;
   reveal T = process
     chp {
+      procedure f(-x : bits[8]) : bits[8] =
+      begin f := x * 2 end f;
+      
+      var r : bits[8];
       begin
-        procedure f(-x : bits[8]) : bits[8] =
-        begin f := x * 2 end f;
-        
-        var r : bits[8];
-        begin
-          [ true -> r := f(21) : false -> r := 0 ];
-          print(r)
+        [ true -> r := f(21) : false -> r := 0 ];
+        print(r)
       end
     }
   end;

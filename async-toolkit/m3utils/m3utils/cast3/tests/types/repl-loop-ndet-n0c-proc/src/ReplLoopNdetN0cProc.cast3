@@ -6,12 +6,11 @@ end ReplLoopNdetN0cProc.
 module ReplLoopNdetN0cProc;
   reveal T = process
     chp {
-      begin
-        procedure f(-x : bits[8]) : bits[8] = begin f := x end f;
-        var x : bits[8]; begin
-        x := 22;
-        *[ (: i : 1..HI : false -> x := f(0)) ];
-        print(x)
+      procedure f(-x : bits[8]) : bits[8] = begin f := x end f;
+      var x : bits[8]; begin
+      x := 22;
+      *[ (: i : 1..HI : false -> x := f(0)) ];
+      print(x)
       end
     }
   end;

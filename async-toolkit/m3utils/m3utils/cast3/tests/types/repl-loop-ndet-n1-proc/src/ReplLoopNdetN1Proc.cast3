@@ -5,12 +5,11 @@ end ReplLoopNdetN1Proc.
 module ReplLoopNdetN1Proc;
   reveal T = process
     chp {
-      begin
-        procedure dec(-x : bits[8]) : bits[8] = begin dec := x - 1 end dec;
-        var x : bits[8]; begin
-        x := 6;
-        *[ (: i : 0..0 : x > 0 -> x := dec(x)) ];
-        print(x)
+      procedure dec(-x : bits[8]) : bits[8] = begin dec := x - 1 end dec;
+      var x : bits[8]; begin
+      x := 6;
+      *[ (: i : 0..0 : x > 0 -> x := dec(x)) ];
+      print(x)
       end
     }
   end;

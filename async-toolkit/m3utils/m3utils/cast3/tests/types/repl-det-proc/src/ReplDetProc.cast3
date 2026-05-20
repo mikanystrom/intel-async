@@ -5,16 +5,15 @@ end ReplDetProc.
 module ReplDetProc;
   reveal T = process
     chp {
+      procedure sq(-n : bits[8]) : bits[16] =
+      begin sq := n * n end sq;
+      
+      var x : bits[8];
+      var r : bits[16];
       begin
-        procedure sq(-n : bits[8]) : bits[16] =
-        begin sq := n * n end sq;
-        
-        var x : bits[8];
-        var r : bits[16];
-        begin
-          x := 5;
-          ([] i : 0..7 : i = x -> r := sq(i));
-          print(r)
+        x := 5;
+        ([] i : 0..7 : i = x -> r := sq(i));
+        print(r)
       end
     }
   end;
