@@ -1631,6 +1631,12 @@
    ;; instantiated-type: G(args) used as a type
    ((instantiated-type? ty)
     (resolve-type ty env))
+   ;; set-type: resolve the base type
+   ((set-type? ty)
+    (list 'set-type (resolve-type-fully (set-type-base-type ty) env)))
+   ;; channel-type: resolve the data type
+   ((channel-type? ty)
+    (list 'channel-type (resolve-type-fully (channel-type-data-type ty) env)))
    (else ty)))
 
 ;;; ================================================================
@@ -1677,17 +1683,31 @@
         ;; --- Arithmetic / bitwise ---
         ;; FCSP §5.6: & | ^ on (bool, bool) → bool; on (int, int) → int.
         ;; ~ on bool → bool; on int → int.
-        ;; New operators: + - * / % ** << >>
-        ((+ * / % ** << >>
-          add mul div mod exp lshift rshift)
+        ;; +/*/ - are overloaded: on sets they mean union/intersect/diff.
+        ((+ add)
+         (let ((lt (static-type-of (cadr expr) type-env)))
+           (if (and lt (set-type? lt)) lt
+               (make-integer #f #t '() '()))))
+        ((* mul)
+         (let ((lt (static-type-of (cadr expr) type-env)))
+           (if (and lt (set-type? lt)) lt
+               (make-integer #f #t '() '()))))
+        ((/ % ** << >>
+          div mod exp lshift rshift)
          (make-integer #f #t '() '()))
-        ;; - can be unary (neg) or binary (sub)
+        ;; - can be unary (neg) or binary (sub/set-diff)
         ((-)
          (if (null? (cddr expr))
              (make-integer #f #t '() '())   ;; unary minus
-             (make-integer #f #t '() '())))  ;; binary subtract
+             (let ((lt (static-type-of (cadr expr) type-env)))
+               (if (and lt (set-type? lt)) lt
+                   (make-integer #f #t '() '())))))
         ;; Legacy sub/neg
-        ((sub neg) (make-integer #f #t '() '()))
+        ((sub)
+         (let ((lt (static-type-of (cadr expr) type-env)))
+           (if (and lt (set-type? lt)) lt
+               (make-integer #f #t '() '()))))
+        ((neg) (make-integer #f #t '() '()))
         ;; & | ^ — bitwise on ints, logical on bools
         ((& | ^)
          (let ((lt (static-type-of (cadr expr) type-env))
@@ -1886,7 +1906,14 @@
 
         ;; --- Set operations ---
         ((set-member)     '(bool-type #f))
-        ((set-literal)    #f)  ;; set type needs element type context
+        ((set-union set-intersect set-diff)
+         ;; Binary set ops: result type = type of first operand
+         (static-type-of (cadr expr) type-env))
+        ((set-literal)
+         ;; (set-literal TYPE-EXPR MEMBER ...) → (set-type TYPE-EXPR)
+         (if (and (pair? (cdr expr)) (pair? (cadr expr)))
+             (list 'set-type (cadr expr))
+             #f))
 
         ;; --- Conditional: type of first alternative (conservative) ---
         ((conditional)
