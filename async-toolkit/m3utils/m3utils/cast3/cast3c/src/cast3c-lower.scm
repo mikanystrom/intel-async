@@ -720,6 +720,47 @@
      (list (car g) (chp3-lower-stmt (cadr g) repr-env)))
     (else (list #t (chp3-lower-stmt g repr-env)))))
 
+;; Insert re-initialization assignments for var1 declarations inside
+;; a do/nondet-do guard body.  Each var1 in the guard body gets an
+;; (assign id default-value) immediately after, so loop-scoped
+;; variables reset to their type's default on each iteration.
+;; Guard format: (guard-expr body-stmt).
+(define (chp3-reinit-guard-vars guard)
+  (if (not (and (pair? guard) (pair? (cdr guard))))
+      guard
+      (let ((gexpr (car guard))
+            (body (cadr guard)))
+        (list gexpr (chp3-insert-var-reinits body)))))
+
+;; Walk a statement and insert (assign id 0) after each var1 decl.
+;; Only touches sequences; var1 at top level is wrapped in a sequence.
+(define (chp3-insert-var-reinits stmt)
+  (cond
+    ((not (pair? stmt)) stmt)
+    ((eq? (car stmt) 'sequence)
+     (let loop ((items (cdr stmt)) (acc '()))
+       (if (null? items)
+           (cons 'sequence (reverse acc))
+           (let ((item (car items)))
+             (if (and (pair? item) (eq? (car item) 'var1))
+                 ;; After var1, insert assign to default (0 for integer/bool)
+                 (let* ((decl (cadr item))
+                        (id-node (cadr decl))
+                        (ty (caddr decl))
+                        (init (if (> (length decl) 3) (cadddr decl) 'none))
+                        (default (cond
+                                   ((and (not (eq? init 'none)) (number? init)) init)
+                                   ((integer-type? ty) 0)
+                                   ((and (pair? ty) (eq? (car ty) 'boolean)) 0)
+                                   (else #f))))
+                   (if default
+                       (loop (cdr items)
+                             (cons (make-assign id-node default)
+                                   (cons item acc)))
+                       (loop (cdr items) (cons item acc))))
+                 (loop (cdr items) (cons item acc)))))))
+    (else stmt)))
+
 ;; Expand replicated guards, lowering each instance.
 (define (chp3-expand-and-lower-guards guard-list repr-env)
   (let loop ((gs guard-list) (acc '()))
@@ -987,11 +1028,13 @@
      (cons 'parallel (map (lambda (s) (chp3-lower-stmt s repr-env)) (cdr stmt))))
 
     ;; do/nondet-do: expand replicated guards, then lower all guards.
+    ;; Insert re-initialization assignments for var1 declarations in
+    ;; guard bodies so loop-scoped variables reset each iteration.
     ((memq (car stmt) '(do nondet-do))
      (let ((guards (chp3-expand-and-lower-guards (cdr stmt) repr-env)))
        (if (null? guards)
-           'skip   ;; empty guard list (e.g., replicated with 0 iterations) → exit immediately
-           (cons (car stmt) guards))))
+           'skip   ;; empty guard list → exit immediately
+           (cons (car stmt) (map chp3-reinit-guard-vars guards)))))
 
     ;; Sequential loop: idx string→symbol, recurse
     ((memq (car stmt) '(elab-loop sequential-loop))
