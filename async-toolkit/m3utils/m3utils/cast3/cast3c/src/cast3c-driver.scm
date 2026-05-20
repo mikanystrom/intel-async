@@ -849,6 +849,9 @@
 
   (define (strip-tasks node)
     ;; Remove chp-task-def and chp-proc-def nodes from the tree.
+    ;; Stripped nodes become #f (filtered from children), but if
+    ;; the top-level node itself is stripped, return 'skip so
+    ;; the caller gets a valid statement (not #f).
     (cond
      ((not (pair? node)) node)
      ((chp-task-def? node) #f)
@@ -967,8 +970,10 @@
           (set! *chp-local-proc-defs*
                 (filter chp-proc-def?
                         tasks))
-          ;; Return body with tasks/procs stripped
-          (strip-tasks chp-body)))))
+          ;; Return body with tasks/procs stripped.
+          ;; If the entire body was proc/task defs (no executable code),
+          ;; strip-tasks returns #f — convert to 'skip.
+          (or (strip-tasks chp-body) 'skip)))))
 
 ;; Extract PROCEDURE signatures from generated M3 text.
 ;; Finds lines starting with "PROCEDURE" and ending before "=",
