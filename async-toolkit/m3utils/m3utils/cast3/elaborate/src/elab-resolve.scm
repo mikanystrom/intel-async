@@ -520,15 +520,34 @@
                            ,(resolve-expr (var-decl-init-expr expr) env))))
 
         ;; var1: parser-emitted variable declaration.
-        ;; (var1 (decl1 (id name) type-expr init))
-        ;; Check that any qualified name in the type references an
-        ;; imported interface.  Do NOT resolve the type — that's
-        ;; done by cast3-to-csp and the lowering pass.
+        ;; (var1 (decl1 (id name) type-expr [init]))
+        ;; Resolve block-scoped type aliases (e.g., (id narrow) →
+        ;; (integer #f #f 4 ())).  Full type resolution is deferred to
+        ;; cast3-to-csp, but local aliases must be expanded here since
+        ;; they're not in the symtab.
         ((var1)
          (let* ((decl (cadr expr))
-                (decl-type (caddr decl)))
-           (check-type-imports! decl-type env)
-           expr))
+                (id-node (cadr decl))
+                (decl-type (caddr decl))
+                (init (if (> (length decl) 3) (cadddr decl) 'none))
+                ;; Expand local type aliases: if decl-type is (id name)
+                ;; and name resolves to a type-def in env, substitute.
+                (resolved-type
+                 (if (id? decl-type)
+                     (let* ((key (let ((n (id-name decl-type)))
+                                   (if (symbol? n) n (string->symbol n))))
+                            (v (env-lookup env key)))
+                       (cond
+                        ((and v (type-def? v)) (type-def-type v))
+                        ((and v (pair? v) (eq? (sexp-tag v) 'type-opaque))
+                         (caddr v))
+                        ((and v (pair? v) (concrete-type? v)) v)
+                        (else decl-type)))
+                     decl-type)))
+           (check-type-imports! resolved-type env)
+           (list 'var1 (if (eq? init 'none)
+                           (list 'decl1 id-node resolved-type)
+                           (list 'decl1 id-node resolved-type init)))))
 
         ;; const-def inside CHP: evaluate at elaboration time, bind read-only
         ;; New format: (const (id name) value) — extract name from (id ...)
@@ -588,7 +607,20 @@
          `(print ,(resolve-expr (print-expr expr) env)))
 
         ((seq sequence)
-         `(,(car expr) ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
+         ;; Process items left-to-right, binding type-defs into a
+         ;; child env so later items see block-scoped type aliases.
+         (let ((seq-env (make-env env)))
+           (let loop ((items (cdr expr)) (acc '()))
+             (if (null? items)
+                 `(,(car expr) ,@(reverse acc))
+                 (let ((s (car items)))
+                   (if (and (pair? s) (eq? (sexp-tag s) 'type-def))
+                       (begin
+                         (env-bind! seq-env (sexp-name (type-def-name s))
+                                    s)
+                         (loop (cdr items) (cons s acc)))
+                       (loop (cdr items)
+                             (cons (resolve-expr s seq-env) acc))))))))
 
         ((par parallel)
          `(,(car expr) ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))

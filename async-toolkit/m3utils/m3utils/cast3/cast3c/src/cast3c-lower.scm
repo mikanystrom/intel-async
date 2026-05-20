@@ -66,6 +66,29 @@
         (list (cadr first-child) (caddr first-child) (caddr ty))
         (list (cadr ty) (caddr ty) (cadddr ty)))))
 
+;; Bit-width masking for unchecked integer types (bits[N], sbits[N]).
+;; If lhs is an identifier whose declared type has a known width and
+;; no range constraints, wrap rhs in (& rhs MASK) where MASK = 2^N - 1.
+;; This implements wrapping arithmetic for bits[N].
+(define (chp3-maybe-mask-rhs lhs rhs)
+  (if (not (id? lhs)) rhs
+      (let* ((name (id-name lhs))
+             (ty (cast3c-lookup-proc-var-type name)))
+        (if (and ty (integer-type? ty)
+                 (number? (integer-type-width ty))
+                 (null? (integer-type-interval ty)))
+            ;; Unchecked type with known width — mask to N bits
+            (let ((w (integer-type-width ty)))
+              (if (integer-type-signed? ty)
+                  ;; sbits[N]: cspc handles sign extension via sint(N),
+                  ;; but we still need to mask to prevent overflow.
+                  ;; The compiled codegen's sint assignment already masks;
+                  ;; only wrap unsigned for now.
+                  rhs
+                  ;; bits[N]: mask to N bits
+                  (list '& rhs (- (expt 2 w) 1))))
+            rhs))))
+
 ;; Compute bit-width directly from a type expression (#124).
 ;; Handles both cspc-format and raw CHP-3 type expressions.
 (define (lower-bitsize-of-type ty)
@@ -792,9 +815,13 @@
                            (list 'eval (list 'call-intrinsic 'assert #f))))
                      ;; Runtime value: pass through (validation at runtime)
                      (make-assign lhs v)))))
-         ;; Normal assign — recurse
-         (else (make-assign (lower-e (assign-lhs stmt))
-                     (lower-e (assign-rhs stmt)))))))
+         ;; Normal assign — recurse, with bit-width masking for bits[N]
+         (else
+          (let* ((lowered-lhs (lower-e (assign-lhs stmt)))
+                 (lowered-rhs (lower-e (assign-rhs stmt)))
+                 ;; Check if LHS is an ident with a known-width unchecked type
+                 (masked-rhs (chp3-maybe-mask-rhs lowered-lhs lowered-rhs)))
+            (make-assign lowered-lhs masked-rhs))))))
 
     ;; --- var1: track set-type, register checked ranges, convert type ---
     ;; Note: repr-env is extended in the sequence handler (below),
@@ -804,19 +831,24 @@
             (name-sym (id-name id-node)) (ty (caddr decl))
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
-       ;; Register checked-type range for runtime range checks.
-       ;; Handles cspc format (integer #f #t W (lo hi)).
-       (if (cast3c-checked-type? ty)
-           (let ((range (cast3c-type-range ty)))
-             (if (and range (number? (car range)) (cadr range) (number? (cadr range)))
-                 ;; Store in cspc format with bare numbers so compiled
-                 ;; codegen can check (number? (car ranges)).
-                 (let* ((lo (car range))
-                        (hi (cadr range))
-                        (signed? (and (integer-type? ty) (integer-type-signed? ty)))
-                        (width (or (lower-bitsize-of-type ty) 32)))
-                   (cast3c-range-types-register! name-sym
-                     (make-integer #f signed? width (list lo hi)))))))
+       ;; Register type info for runtime range checks and bit-width masking.
+       (cond
+        ;; Checked type (has explicit ranges): register for range checks.
+        ((cast3c-checked-type? ty)
+         (let ((range (cast3c-type-range ty)))
+           (if (and range (number? (car range)) (cadr range) (number? (cadr range)))
+               (let* ((lo (car range))
+                      (hi (cadr range))
+                      (signed? (and (integer-type? ty) (integer-type-signed? ty)))
+                      (width (or (lower-bitsize-of-type ty) 32)))
+                 (cast3c-range-types-register! name-sym
+                   (make-integer #f signed? width (list lo hi)))))))
+        ;; Unchecked integer with known width (bits[N], sbits[N]):
+        ;; register so assignments can mask to width.
+        ((and (integer-type? ty)
+              (number? (integer-type-width ty))
+              (null? (integer-type-interval ty)))
+         (cast3c-range-types-register! name-sym ty)))
        (let ((cspc-ty (convert-type-to-csp ty)))
          (validate-cspc-type cspc-ty
            (string-append "var1 " (symbol->string name-sym)))
