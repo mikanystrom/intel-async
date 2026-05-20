@@ -346,7 +346,14 @@
                              (and (pair? p) (eq? (car p) 'port)))
                            (process-type-children node))))
       ((eq? (car node) 'chp)
-       (set! chp-body (cadr node)))
+       ;; CHP block may have multiple children: declarations (type-def,
+       ;; const-def, chp-proc-def) followed by the executable body.
+       ;; Collect all children; if more than one, wrap in a sequence.
+       (let ((children (cdr node)))
+         (set! chp-body
+               (if (null? (cdr children))
+                   (car children)
+                   (cons 'sequence children)))))
       ;; CHP-3 mode: recognize external-process reveals
       ;; (external-process (binding "lang" "entry-name"))
       ((and (eq? (car node) 'external-process) (chp3-mode?))
