@@ -910,9 +910,35 @@
     ;; Skip
     ((eq? (car stmt) 'skip) 'skip)
 
+    ;; Declarations that produce no runtime code but must register
+    ;; their information so subsequent statements can reference them.
+    ((const-def? stmt)
+     (let* ((raw-name (const-def-name stmt))
+            (name (cond ((id? raw-name) (id-name raw-name))
+                        ((string? raw-name) (string->symbol raw-name))
+                        ((symbol? raw-name) raw-name)
+                        (else raw-name)))
+            (val (const-def-expr stmt)))
+       (symtab-set! name 0 'const-def
+                    (if (number? val) val
+                        (if (and (pair? val) (memq (car val) '(int-lit hex-lit)))
+                            (cadr val) val)))
+       'skip))
+    ((type-def? stmt)
+     ;; Type aliases inside CHP blocks: register in symtab so
+     ;; subsequent var-decl type references can resolve the name.
+     (let* ((raw-name (type-def-name stmt))
+            (name (cond ((id? raw-name) (id-name raw-name))
+                        ((string? raw-name) (string->symbol raw-name))
+                        ((symbol? raw-name) raw-name)
+                        (else raw-name)))
+            (ty (type-def-type stmt)))
+       (symtab-set! name *lower-scope-id* 'type-def
+                    `((source ,ty) (cspc #f) (width #f)))
+       'skip))
+
     ;; Dead declarations: skip
-    ((memq (car stmt) '(procedure-skeleton func-def func-forward
-                        type-def const-def task-def))
+    ((memq (car stmt) '(procedure-skeleton func-def func-forward task-def))
      'skip)
 
     ;; CHP block: unwrap (wrap multiple children in a sequence)

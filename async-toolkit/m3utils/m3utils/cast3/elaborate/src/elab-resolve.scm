@@ -1398,6 +1398,22 @@
            `(block (decls ,@resolved-decls)
                    (body ,@resolved-body))))
 
+        ;; const-def: bind value in scope for subsequent resolution
+        ((const-def)
+         (let* ((raw-name (const-def-name item))
+                (name (sexp-name raw-name))
+                (val (const-def-expr item)))
+           (env-bind! env name val)
+           item))
+
+        ;; type-def: bind in scope for subsequent var-decl resolution
+        ((type-def)
+         (let* ((raw-name (type-def-name item))
+                (name (sexp-name raw-name))
+                (ty (type-def-type item)))
+           (env-bind! env name ty)
+           item))
+
         (else
          (resolve-expr item env)))))
 
