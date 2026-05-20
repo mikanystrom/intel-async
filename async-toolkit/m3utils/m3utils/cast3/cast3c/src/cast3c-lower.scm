@@ -856,16 +856,23 @@
        (chp3-register-set-typed-var! name-sym ty)
        ;; Register type info for runtime range checks and bit-width masking.
        (cond
-        ;; Checked type (has explicit ranges): register for range checks.
+        ;; Checked type (has explicit ranges or unbounded nat):
+        ;; register for range checks.
         ((cast3c-checked-type? ty)
          (let ((range (cast3c-type-range ty)))
-           (if (and range (number? (car range)) (cadr range) (number? (cadr range)))
-               (let* ((lo (car range))
-                      (hi (cadr range))
-                      (signed? (and (integer-type? ty) (integer-type-signed? ty)))
-                      (width (or (lower-bitsize-of-type ty) 32)))
-                 (cast3c-range-types-register! name-sym
-                   (make-integer #f signed? width (list lo hi)))))))
+           (cond
+            ;; Bounded range: both lo and hi are numbers
+            ((and range (number? (car range)) (number? (cadr range)))
+             (let* ((lo (car range))
+                    (hi (cadr range))
+                    (signed? (and (integer-type? ty) (integer-type-signed? ty)))
+                    (width (or (lower-bitsize-of-type ty) 32)))
+               (cast3c-range-types-register! name-sym
+                 (make-integer #f signed? width (list lo hi)))))
+            ;; Unbounded nat: lo=0, hi=#f — register with the original type
+            ;; so range check emits non-negative check only
+            ((and range (number? (car range)) (not (cadr range)))
+             (cast3c-range-types-register! name-sym ty)))))
         ;; Unchecked integer with known width (bits[N], sbits[N]):
         ;; register so assignments can mask to width.
         ((and (integer-type? ty)

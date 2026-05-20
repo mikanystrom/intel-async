@@ -141,18 +141,46 @@
 ;; lhs-sexp: the LHS expression S-expression (e.g., (ident "x"))
 ;; Returns: range-check M3 text or #f if no check needed.
 (define (cast3c-maybe-range-check lhs-sexp indent)
-  (if (id? lhs-sexp)
-      (let* ((var-name (symbol->string (id-name lhs-sexp)))
-             (ty (cast3c-lookup-proc-var-type var-name)))
-        (if (and ty (cast3c-checked-type? ty))
-            (let ((range (cast3c-type-range ty)))
-              (if range
-                  (cast3c-emit-range-check var-name
-                                           (car range) (cadr range)
-                                           indent)
-                  #f))
-            #f))
-      #f))
+  (cond
+   ;; Simple variable: (id name)
+   ((id? lhs-sexp)
+    (let* ((var-name (symbol->string (id-name lhs-sexp)))
+           (ty (cast3c-lookup-proc-var-type var-name)))
+      (if (and ty (cast3c-checked-type? ty))
+          (let ((range (cast3c-type-range ty)))
+            (if range
+                (cast3c-emit-range-check var-name
+                                         (car range) (cadr range)
+                                         indent)
+                #f))
+          #f)))
+   ;; Record field: (member-access base field)
+   ;; Look up the base variable's type, find the field type.
+   ((member-access? lhs-sexp)
+    (let* ((base (member-access-base lhs-sexp))
+           (field (member-access-field lhs-sexp))
+           (base-name (if (id? base) (symbol->string (id-name base)) #f))
+           (base-ty (if base-name (cast3c-lookup-proc-var-type base-name) #f))
+           ;; For record fields, the field type is determined by the
+           ;; record's struct layout in cspc. We don't have that here,
+           ;; so we check if the compiled LHS name maps to a checked type.
+           ;; The field name forms "base.field" in M3.
+           (field-str (if (symbol? field) (symbol->string field)
+                          (if (string? field) field #f)))
+           (lhs-name (if (and base-name field-str)
+                         (string-append base-name "." field-str) #f))
+           ;; Check if the field has a registered type
+           (field-ty (if field-str
+                        (cast3c-lookup-proc-var-type field-str) #f)))
+      (if (and field-ty (cast3c-checked-type? field-ty))
+          (let ((range (cast3c-type-range field-ty)))
+            (if (and range lhs-name)
+                (cast3c-emit-range-check lhs-name
+                                         (car range) (cadr range)
+                                         indent)
+                #f))
+          #f)))
+   (else #f)))
 
 
 (display "cast3c-rangecheck.scm loaded.")

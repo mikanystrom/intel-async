@@ -184,6 +184,7 @@
 ;; No deps on cspc or elaborator — load before both.
 (load (string-append *m3utils* "/cast3/elaborate/src/node-id.scm"))
 (load (string-append *m3utils* "/cast3/elaborate/src/node-integer.scm"))
+(load (string-append *m3utils* "/cast3/elaborate/src/node-member-access.scm"))
 
 ;; process-type accessors — loaded inline because node-process-type.scm
 ;; conflicts with types.scm (port-name/port-dir/port-type clash).
