@@ -96,7 +96,21 @@
     ((not (pair? ty)) #f)
     ;; cspc format: (integer CONST? SIGNED? WIDTH INTERVAL)
     ((integer-type? ty)
-     (let ((w (integer-type-width ty))) (if (number? w) w #f)))
+     (let ((w (integer-type-width ty)))
+       (cond
+         ;; Width is a number — use it directly
+         ((number? w) w)
+         ;; No width but has interval — compute from range bounds
+         ((pair? (integer-type-interval ty))
+          (let* ((interval (integer-type-interval ty))
+                 (lo (lower-lit-value (car interval) #f))
+                 (hi (lower-lit-value (cadr interval) #f)))
+            (if (and (number? lo) (number? hi))
+                (if (integer-type-signed? ty)
+                    (cast3c-signed-width lo hi)
+                    (cast3c-ceiling-log2 (+ (- hi lo) 1)))
+                #f)))
+         (else #f))))
     ;; bool
     ((eq? (car ty) 'boolean) 1)
     ;; cspc format: (string _)
@@ -141,6 +155,12 @@
 (define (lower-lit-value x default)
   (cond
     ((number? x) x)
+    ;; Unary negation: (- N) or (neg N) with one operand
+    ((and (pair? x) (memq (car x) '(sub - neg))
+          (pair? (cdr x)) (null? (cddr x)))
+     (let ((a (lower-lit-value (cadr x) #f)))
+       (if a (- a) default)))
+    ;; Binary subtraction: (- A B) or (sub A B)
     ((and (pair? x) (memq (car x) '(sub -)))
      (let ((a (lower-lit-value (cadr x) #f))
            (b (lower-lit-value (caddr x) #f)))
