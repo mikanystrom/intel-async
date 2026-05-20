@@ -875,7 +875,20 @@
        (let ((cspc-ty (convert-type-to-csp ty)))
          (validate-cspc-type cspc-ty
            (string-append "var1 " (symbol->string name-sym)))
-         (list 'var1 (list 'decl1 id-node cspc-ty init)))))
+         ;; If no explicit init and the type has a non-zero lower bound,
+         ;; emit (sequence (var1 ...) (assign id lo)) so the variable
+         ;; starts at first(T) instead of cspc's default 0.
+         (if (and (eq? init 'none)
+                  (integer-type? ty)
+                  (pair? (integer-type-interval ty)))
+             (let ((lo (lower-lit-value
+                        (car (integer-type-interval ty)) #f)))
+               (if (and (number? lo) (not (= lo 0)))
+                   (list 'sequence
+                         (list 'var1 (list 'decl1 id-node cspc-ty 'none))
+                         (make-assign id-node lo))
+                   (list 'var1 (list 'decl1 id-node cspc-ty init))))
+             (list 'var1 (list 'decl1 id-node cspc-ty init))))))
 
     ;; --- Replicated selections ---
     ((memq (car stmt) '(repl-sel repl-if))
