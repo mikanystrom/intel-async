@@ -47,17 +47,17 @@
   (let ((w (if (and (number? lo) (number? hi))
                (ceiling-log2-for-type (+ (- hi lo) 1))
                '())))
-    `(integer #f #f ,w (,lo ,hi))))
+    (make-integer #f #f w (list lo hi))))
 ;; int[lo..hi]
 (define (make-int-type lo hi)
   (let ((w (if (and (number? lo) (number? hi))
                (signed-width-for-type lo hi)
                '())))
-    `(integer #f #t ,w (,lo ,hi))))
+    (make-integer #f #t w (list lo hi))))
 ;; bits[W]  — unsigned ring mod 2^W
-(define (make-bits-type w)         `(integer #f #f ,w ()))
+(define (make-bits-type w)         (make-integer #f #f w '()))
 ;; sbits[W] — signed ring (two's complement)
-(define (make-sbits-type w)        `(integer #f #t ,w ()))
+(define (make-sbits-type w)        (make-integer #f #t w '()))
 
 ;; --- Compound types ---
 

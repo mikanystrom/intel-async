@@ -84,10 +84,10 @@
 
         ((integer)
          ;; All integer types: evaluate width and range expressions
-         (let* ((branded (cadr texpr))
-                (signed (caddr texpr))
-                (width (cadddr texpr))
-                (ranges (car (cddddr texpr)))
+         (let* ((branded (integer-type-const? texpr))
+                (signed (integer-type-signed? texpr))
+                (width (integer-type-width texpr))
+                (ranges (integer-type-interval texpr))
                 (w (if (or (number? width) (null? width)) width
                        (eval-const width env)))
                 (resolved-ranges
@@ -102,7 +102,7 @@
                               (number->string lo) ".." (number->string hi) "] (lo > hi)."))
                              (list lo hi))
                            (list lo hi))))))
-           `(integer ,branded ,signed ,w ,resolved-ranges)))
+           (make-integer branded signed w resolved-ranges)))
 
         ((record-type)
          `(record-type ,@(map (lambda (f)

@@ -32,8 +32,8 @@
 ;; Returns integer or #f for unbounded/unknown.
 (define (elab-type-width-simple ty)
   (cond ((not (pair? ty)) #f)
-        ((eq? (car ty) 'integer)
-         (let ((w (cadddr ty)))
+        ((integer-type? ty)
+         (let ((w (integer-type-width ty)))
            (if (number? w) w #f)))
         ((eq? (car ty) 'boolean) 1)
         ((record-type? ty) #f)

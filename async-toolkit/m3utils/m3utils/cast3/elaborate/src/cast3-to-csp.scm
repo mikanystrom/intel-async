@@ -463,12 +463,12 @@
           ;; nat[N]: (nat-sugar-type N) → (integer #f #f N ())
           ((nat-sugar-type)
            (let ((w (if (number? (cadr ty)) (cadr ty) '())))
-             (list 'integer #f #f w '())))
+             (make-integer #f #f w '())))
 
           ;; int[N]: (int-sugar-type N) → (integer #f #t N ())
           ((int-sugar-type)
            (let ((w (if (number? (cadr ty)) (cadr ty) '())))
-             (list 'integer #f #t w '())))
+             (make-integer #f #t w '())))
 
           ;; nat[lo..hi]: (nat-type lo hi) — checked type, preserve ranges
           ((nat-type)
@@ -479,7 +479,7 @@
                              '()))
                   (ranges (if (and (number? lo) (number? hi))
                               (list lo hi) '())))
-             (list 'integer #f #f width ranges)))
+             (make-integer #f #f width ranges)))
 
           ;; int[lo..hi]: (int-type lo hi) — checked type, preserve ranges
           ((int-type)
@@ -490,29 +490,29 @@
                              '()))
                   (ranges (if (and (number? lo) (number? hi))
                               (list lo hi) '())))
-             (list 'integer #f #t width ranges)))
+             (make-integer #f #t width ranges)))
 
           ;; bits[W]: (bits-type W) → (integer #f #f W (0 2^W-1))
           ((bits-type)
            (let ((w (unary-type-arg ty)))
              (if (number? w)
-                 `(integer #f #f ,w (0 ,(- (expt 2 w) 1)))
-                 `(integer #f #f ,w ()))))
+                 (make-integer #f #f w (list 0 (- (expt 2 w) 1)))
+                 (make-integer #f #f w '()))))
 
           ;; sbits[W]: (sbits-type W) → (integer #f #t W (...))
           ((sbits-type)
            (let ((w (unary-type-arg ty)))
              (if (number? w)
-                 `(integer #f #t ,w (,(- (expt 2 (- w 1)))
-                                     ,(- (expt 2 (- w 1)) 1)))
-                 `(integer #f #t ,w ()))))
+                 (make-integer #f #t w (list (- (expt 2 (- w 1)))
+                                             (- (expt 2 (- w 1)) 1)))
+                 (make-integer #f #t w '()))))
 
           ;; bool-type → (boolean #f)
           ((boolean) '(boolean #f))
 
           ;; Unbounded nat/int
-          ((nat-unbounded) '(integer #f #f () ()))
-          ((int-unbounded) '(integer #f #t () ()))
+          ((nat-unbounded) (make-integer #f #f '() '()))
+          ((int-unbounded) (make-integer #f #t '() '()))
 
           ;; shared-type: unwrap to inner type
           ((shared-type) (convert-type-to-csp (cadr ty)))
@@ -541,8 +541,8 @@
               ;; Known type alias (width from symtab)
               ((symtab-type-width name 0)
                => (lambda (w)
-                    (list 'integer #f #f w '())))
-              (else '(integer #f #f () ())))))
+                    (make-integer #f #f w '())))
+              (else (make-integer #f #f '() '())))))
 
           ;; Qualified type: resolve by unqualified name
           ((qualified-type)
@@ -554,11 +554,11 @@
                  (list 'structure #f (if mn (string->symbol mn) name))))
               ((symtab-type-width name 0)
                => (lambda (w)
-                    (list 'integer #f #f w '())))
-              (else '(integer #f #f () ())))))
+                    (make-integer #f #f w '())))
+              (else (make-integer #f #f '() '())))))
 
           ;; Instantiated/inst types (should be resolved by elaborator)
-          ((instantiated-type inst-type) '(integer #f #f () ()))
+          ((instantiated-type inst-type) (make-integer #f #f '() '()))
 
           ;; Record type → structure
           ((record-type)
@@ -596,12 +596,12 @@
              (list 'array (list 'range lo hi) elem)))
 
           ;; Open array: placeholder
-          ((open-array-type) '(integer #f #f () ()))
+          ((open-array-type) (make-integer #f #f '() '()))
 
           ;; Enum type: width = ceil-log2(count)
           ((enum-type)
            (let ((count (length (enum-type-vals ty))))
-             (list 'integer #f #f
+             (make-integer #f #f
                    (if (= count 0) 1 (bits-needed-unsigned (- count 1)))
                    '())))
 
@@ -629,10 +629,9 @@
                                                  (cdr encoding)))))
                              (bits-needed-unsigned max-val)))
                           (else (let ((inner-ty (convert-type-to-csp inner)))
-                                  (if (and (pair? inner-ty)
-                                           (eq? (car inner-ty) 'integer))
-                                      (caddr inner-ty) '()))))))
-             (list 'integer #f #f width '())))
+                                  (if (integer-type? inner-ty)
+                                      (integer-type-signed? inner-ty) '()))))))
+             (make-integer #f #f width '())))
 
           ;; Channel type: convert data type
           ((channel-type)
@@ -651,7 +650,7 @@
               (make-named-type member))))
 
           ;; Ghost types: option, map, seq
-          ((option-type map-type seq-type) '(integer #f #f () ()))
+          ((option-type map-type seq-type) (make-integer #f #f '() '()))
 
           ;; Set type: bits[N] where N = enum member count
           ((set-type)
@@ -660,18 +659,18 @@
                   (enum-info (if type-name (symtab-enum-info type-name 0) #f))
                   (count (if enum-info (length enum-info) 0)))
              (if (> count 0)
-                 (list 'integer #f #f count '())
-                 '(integer #f #f () ()))))
+                 (make-integer #f #f count '())
+                 (make-integer #f #f '() '()))))
 
           ;; integer: already in cspc format. If width is empty but
           ;; ranges are present with unevaluated expressions like
           ;; (- 128), evaluate them and compute the width.
           ;; This handles int[-128..127] from the parser.
           ((integer)
-           (let* ((branded (cadr ty))
-                  (signed  (caddr ty))
-                  (width   (cadddr ty))
-                  (ranges  (if (>= (length ty) 5) (car (cddddr ty)) '())))
+           (let* ((branded (integer-type-const? ty))
+                  (signed  (integer-type-signed? ty))
+                  (width   (integer-type-width ty))
+                  (ranges  (if (>= (length ty) 5) (integer-type-interval ty) '())))
              (if (and (or (null? width) (not (number? width)))
                       (pair? ranges))
                  ;; Evaluate range bounds and compute width
@@ -681,7 +680,7 @@
                        (let ((w (if signed
                                     (bits-needed-signed lo hi)
                                     (bits-needed-unsigned hi))))
-                         (list 'integer branded signed w (list lo hi)))
+                         (make-integer branded signed w (list lo hi)))
                        ;; Can't evaluate — pass through
                        ty))
                  ;; Width already set or no ranges — pass through
@@ -751,10 +750,9 @@
                                           ((+-) 'inout)
                                           (else 'none)))
                                ;; cspc wants (node #f width) for port types
-                               (width (if (and (pair? ty)
-                                               (eq? (car ty) 'integer)
-                                               (number? (cadddr ty)))
-                                          (cadddr ty)
+                               (width (if (and (integer-type? ty)
+                                               (number? (integer-type-width ty)))
+                                          (integer-type-width ty)
                                           1)))
                           `(port-definition ,pname ,csp-dir (node #f ,width)))
                         '()))

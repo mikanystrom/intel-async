@@ -319,22 +319,22 @@
   (cond
    ((not (pair? t)) t)
    ;; New unified integer type: (integer branded? signed? width ranges)
-   ((eq? (car t) 'integer)
-    (let* ((branded (cadr t))
-           (signed  (caddr t))
-           (width   (cadddr t))
-           (ranges  (car (cddddr t)))
+   ((integer-type? t)
+    (let* ((branded (integer-type-const? t))
+           (signed  (integer-type-signed? t))
+           (width   (integer-type-width t))
+           (ranges  (integer-type-interval t))
            (w (if (pair? width) (unwrap-lit width) width)))
       ;; Unwrap any int-lit wrappers in width and ranges
-      `(integer ,branded ,signed
-                ,(if (number? w) w w)
-                ,(if (pair? ranges)
+      (make-integer branded signed
+                (if (number? w) w w)
+                (if (pair? ranges)
                      (map unwrap-lit ranges)
                      ranges))))
    ((eq? (car t) 'subrange-type)
     (let ((lo (unwrap-lit (cadr t))) (hi (unwrap-lit (caddr t))))
       (if (and (number? lo) (number? hi))
-          `(integer #f #f () (,lo ,hi))
+          (make-integer #f #f '() (list lo hi))
           t)))
    ;; Recursively normalize compound types
    ;; For array-type, normalize element type and unwrap index bounds
@@ -409,7 +409,7 @@
   (cond ((not (pair? ty)) (if ty (stringify ty) "unknown"))
         ((bool-type? ty) "bool")
         ((integer-type? ty)
-         (let ((w (cadddr ty)))
+         (let ((w (integer-type-width ty)))
            (if (number? w)
                (string-append "integer[" (number->string w) "]")
                "integer")))
@@ -760,8 +760,8 @@
                   (if is-neg-const
                       (let ((lt (unwrap-type lhs-info)))
                         (if (and lt (pair? lt)
-                                 (and (eq? (car lt) 'integer)
-                                      (not (caddr lt))))
+                                 (and (integer-type? lt)
+                                      (not (integer-type-signed? lt))))
                             (elab-error (string-append
                              "Semantic error: negative value assigned to nat variable '"
                              lhs-name "' in module " mod-name
@@ -964,10 +964,10 @@
                             (if (and (not (equal? ct vt))
                                      (pair? ct) (pair? vt)
                                      (bits-type? ct) (bits-type? vt)
-                                     (let ((cw (if (eq? (car ct) 'integer)
+                                     (let ((cw (if (integer-type? ct)
                                                    (integer-width ct)
                                                    (if (number? (cadr ct)) (cadr ct) #f)))
-                                           (vw (if (eq? (car vt) 'integer)
+                                           (vw (if (integer-type? vt)
                                                    (integer-width vt)
                                                    (if (number? (cadr vt)) (cadr vt) #f))))
                                        (and cw vw (number? cw) (number? vw)
@@ -1223,7 +1223,7 @@
            ((counted-loop)
             (let ((loop-env (make-env type-env)))
               ;; Register loop variable as nat (read-only, scoped)
-              (env-bind! loop-env (sexp-name (cadr stmt)) '(integer #f #f () ()))
+              (env-bind! loop-env (sexp-name (cadr stmt)) (make-integer #f #f '() '()))
               (type-check-chp! (cdddr stmt) loop-env mod-name)))
            ;; sel/det-sel/ndet-sel/if/nondet-if: each guard branch has its own scope
            ((sel det-sel ndet-sel if nondet-if)
@@ -1497,14 +1497,14 @@
     ;; Post-process: unwrap (int-lit N) in type bounds
     (cond
      ;; New unified integer: (integer branded? signed? width ranges)
-     ((and (pair? resolved) (eq? (car resolved) 'integer))
-      (let* ((branded (cadr resolved))
-             (signed  (caddr resolved))
-             (width   (cadddr resolved))
-             (ranges  (car (cddddr resolved))))
-        `(integer ,branded ,signed
-                  ,(unwrap-lit width)
-                  ,(if (pair? ranges) (map unwrap-lit ranges) ranges))))
+     ((integer-type? resolved)
+      (let* ((branded (integer-type-const? resolved))
+             (signed  (integer-type-signed? resolved))
+             (width   (integer-type-width resolved))
+             (ranges  (integer-type-interval resolved)))
+        (make-integer branded signed
+                  (unwrap-lit width)
+                  (if (pair? ranges) (map unwrap-lit ranges) ranges))))
      ;; New boolean/string
      ((and (pair? resolved) (memq (car resolved) '(bool-type string)))
       resolved)
@@ -1644,7 +1644,7 @@
 (define (static-type-of expr type-env)
   (cond
    ;; New AST: bare literals
-   ((number? expr) '(integer #f #t () ()))
+   ((number? expr) (make-integer #f #t '() '()))
    ((boolean? expr) '(bool-type #f))
    ((string? expr)  '(string #f))
    ((not (pair? expr)) #f)
@@ -1670,7 +1670,7 @@
                   (else (resolve-type-fully unwrapped type-env)))))))
 
         ;; --- Literals (legacy tags) ---
-        ((int-lit hex-lit) '(integer #f #t () ()))
+        ((int-lit hex-lit) (make-integer #f #t '() '()))
         ((bool-lit)        '(bool-type #f))
         ((string-lit)      '(string #f))
 
@@ -1680,40 +1680,40 @@
         ;; New operators: + - * / % ** << >>
         ((+ * / % ** << >>
           add mul div mod exp lshift rshift)
-         '(integer #f #t () ()))
+         (make-integer #f #t '() '()))
         ;; - can be unary (neg) or binary (sub)
         ((-)
          (if (null? (cddr expr))
-             '(integer #f #t () ())   ;; unary minus
-             '(integer #f #t () ())))  ;; binary subtract
+             (make-integer #f #t '() '())   ;; unary minus
+             (make-integer #f #t '() '())))  ;; binary subtract
         ;; Legacy sub/neg
-        ((sub neg) '(integer #f #t () ()))
+        ((sub neg) (make-integer #f #t '() '()))
         ;; & | ^ — bitwise on ints, logical on bools
         ((& | ^)
          (let ((lt (static-type-of (cadr expr) type-env))
                (rt (static-type-of (caddr expr) type-env)))
            (if (and (bool-type? lt) (bool-type? rt))
                '(bool-type #f)
-               '(integer #f #t () ()))))
+               (make-integer #f #t '() '()))))
         ;; Legacy bit-and/bit-or/bit-xor
         ((bit-and bit-or bit-xor)
          (let ((lt (static-type-of (cadr expr) type-env))
                (rt (static-type-of (caddr expr) type-env)))
            (if (and (bool-type? lt) (bool-type? rt))
                '(bool-type #f)
-               '(integer #f #t () ()))))
+               (make-integer #f #t '() '()))))
         ;; not — can be logical or bitwise depending on type
         ((not)
          (let ((ot (static-type-of (cadr expr) type-env)))
            (if (bool-type? ot)
                '(bool-type #f)
-               '(integer #f #t () ()))))
+               (make-integer #f #t '() '()))))
         ;; Legacy bit-not
         ((bit-not)
          (let ((ot (static-type-of (cadr expr) type-env)))
            (if (bool-type? ot)
                '(bool-type #f)
-               '(integer #f #t () ()))))
+               (make-integer #f #t '() '()))))
         ((pos)         (static-type-of (cadr expr) type-env))
 
         ;; --- Comparison / logical → bool ---
@@ -1773,7 +1773,7 @@
                   (else #f))))))
 
         ;; --- number(expr) → nat-unbounded ---
-        ((number) '(integer #f #f () ()))
+        ((number) (make-integer #f #f '() '()))
 
         ;; --- Bit range/extraction: e{hi:lo} → bits[hi-lo+1] ---
         ;; New: (bits e hi lo), Legacy: (bit-range e hi lo)
@@ -1785,8 +1785,8 @@
                  (lo-val (cond ((number? lo-expr) lo-expr)
                                (else #f))))
              (if (and hi-val lo-val)
-                 `(integer #f #f ,(+ (- hi-val lo-val) 1) ())
-                 '(integer #f #t () ())))))
+                 (make-integer #f #f (+ (- hi-val lo-val) 1) '())
+                 (make-integer #f #t '() '())))))
 
         ;; --- Function / procedure call → return type ---
         ;; New: (apply (id name) args ...), Legacy: (call "name" args ...)
@@ -1803,7 +1803,7 @@
            ;; Intrinsic return types: b2i → integer, i2b → bool
            (cond
             ((and proc-name (eq? proc-name 'b2i))
-             '(integer #f #f 1 ()))
+             (make-integer #f #f 1 '()))
             ((and proc-name (eq? proc-name 'i2b))
              '(bool-type #f))
             ((not info) #f)
@@ -1873,13 +1873,13 @@
              (resolve-type-fully (caddr expr) type-env)
              #f))
         ((succ pred)      (static-type-of (cadr expr) type-env))
-        ((ord)            '(integer #f #t () ()))
+        ((ord)            (make-integer #f #t '() '()))
         ((abstract)
          (let ((t (static-type-of (cadr expr) type-env)))
            (if (and t (represents-type? t))
                (resolve-type-fully (represents-type-abs t) type-env)  ;; abs type
                #f)))
-        ((bitsize bytesize) '(integer #f #f () ()))
+        ((bitsize bytesize) (make-integer #f #f '() '()))
 
         ;; --- Probe: bool ---
         ((probe)          '(bool-type #f))
@@ -1896,7 +1896,7 @@
 
         ;; --- Reduce operations → int ---
         ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
-         '(integer #f #t () ()))
+         (make-integer #f #t '() '()))
 
         ;; --- Default: unknown ---
         (else #f))))))
@@ -2061,7 +2061,7 @@
                               (else #f)))
                 (width (cond
                         ;; (integer branded? signed? W ())
-                        ((and btype (pair? btype) (eq? (car btype) 'integer)
+                        ((and btype (integer-type? btype)
                               (number? (integer-width btype)))
                          (integer-width btype))
                         (else #f))))
@@ -2115,7 +2115,7 @@
         ((reduce-add reduce-mul reduce-and reduce-or reduce-xor)
          (if (> (length expr) 3)
              (let ((reduce-env (make-env type-env)))
-               (env-bind! reduce-env (cadr expr) '(integer #f #f () ()))
+               (env-bind! reduce-env (cadr expr) (make-integer #f #f '() '()))
                (check-expr-names! (cadddr expr) reduce-env mod-name))))
         ;; set-member: check value expr + element type vs set base type
         ((set-member)
@@ -2209,12 +2209,12 @@
             " in module " mod-name ".")))))))
 ;; Check range for var-decl-init
 (define (check-range-init! var-name var-type init-val mod-name)
-  (let ((has-range (and (pair? var-type) (eq? (car var-type) 'integer)
-                       (>= (length var-type) 5)
-                       (pair? (car (cddddr var-type))))))
+  (let ((has-range (and (integer-type? var-type)
+                       (pair? (integer-type-interval var-type)))))
     (if has-range
-        (let* ((lo (car (car (cddddr var-type))))
-               (hi (cadr (car (cddddr var-type))))
+        (let* ((interval (integer-type-interval var-type))
+               (lo (car interval))
+               (hi (cadr interval))
                ;; Try to constant-fold the init value
                (v (cond
                    ((number? init-val) init-val)
@@ -2339,10 +2339,8 @@
      ((channel-type-typed? chan-type)
       (let ((data-ty (channel-type-data-type chan-type)))
         ;; Reject unbounded types — channels are wires, wires have fixed widths
-        (if (and (pair? data-ty)
-                 (eq? (car data-ty) 'integer)
-                 (>= (length data-ty) 4)
-                 (null? (cadddr data-ty)))
+        (if (and (integer-type? data-ty)
+                 (null? (integer-type-width data-ty)))
             (elab-error (string-append
               "Semantic error: channel '"
               chan-key

@@ -72,8 +72,8 @@
   (cond
     ((not (pair? ty)) #f)
     ;; cspc format: (integer CONST? SIGNED? WIDTH INTERVAL)
-    ((eq? (car ty) 'integer)
-     (let ((w (cadddr ty))) (if (number? w) w #f)))
+    ((integer-type? ty)
+     (let ((w (integer-type-width ty))) (if (number? w) w #f)))
     ;; bool
     ((eq? (car ty) 'boolean) 1)
     ;; cspc format: (string _)
@@ -110,8 +110,8 @@
 (define (lower-type-width-of ty)
   (cond
     ((not (pair? ty)) #f)
-    ((eq? (car ty) 'integer)
-     (let ((w (cadddr ty))) (if (number? w) w #f)))
+    ((integer-type? ty)
+     (let ((w (integer-type-width ty))) (if (number? w) w #f)))
     (else (let ((w (cadr ty))) (if (number? w) w #f)))))
 
 ;; Extract numeric value, evaluating simple arithmetic.
@@ -305,8 +305,8 @@
 (define (lower-type-first ty)
   (cond
     ((not (pair? ty)) 0)
-    ((eq? (car ty) 'integer)
-     (let ((signed (caddr ty)) (width (cadddr ty)))
+    ((integer-type? ty)
+     (let ((signed (integer-type-signed? ty)) (width (integer-type-width ty)))
        (if (and signed (number? width)) (- (expt 2 (- width 1))) 0)))
     ((eq? (car ty) 'boolean) #f)
     ((enum-type? ty)
@@ -327,8 +327,8 @@
 (define (lower-type-last ty)
   (cond
     ((not (pair? ty)) 0)
-    ((eq? (car ty) 'integer)
-     (let ((signed (caddr ty)) (width (cadddr ty)))
+    ((integer-type? ty)
+     (let ((signed (integer-type-signed? ty)) (width (integer-type-width ty)))
        (if (number? width)
            (if signed (- (expt 2 (- width 1)) 1) (- (expt 2 width) 1))
            0)))
@@ -813,10 +813,10 @@
                  ;; codegen can check (number? (car ranges)).
                  (let* ((lo (car range))
                         (hi (cadr range))
-                        (signed? (and (eq? (car ty) 'integer) (caddr ty)))
+                        (signed? (and (integer-type? ty) (integer-type-signed? ty)))
                         (width (or (lower-bitsize-of-type ty) 32)))
                    (cast3c-range-types-register! name-sym
-                     (list 'integer #f signed? width (list lo hi)))))))
+                     (make-integer #f signed? width (list lo hi)))))))
        (let ((cspc-ty (convert-type-to-csp ty)))
          (validate-cspc-type cspc-ty
            (string-append "var1 " (symbol->string name-sym)))

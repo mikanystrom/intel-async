@@ -34,12 +34,12 @@
 ;; Unchecked unsigned: bits[W]
 ;; Same semantics as cspc's int(W) — overflow wraps silently.
 (define (make-bits-type width)
-  (list 'integer #f #f width '()))
+  (make-integer #f #f width '()))
 
 ;; Unchecked signed: sbits[W]
 ;; Same semantics as cspc's sint(W) — two's complement wrap.
 (define (make-sbits-type width)
-  (list 'integer #f #t width '()))
+  (make-integer #f #t width '()))
 
 ;; Checked unsigned subrange: nat[lo..hi]
 ;; Overflow is a runtime error.  Width computed from range.
@@ -48,7 +48,7 @@
   (let ((width (if (and (number? lo) (number? hi))
                    (max 1 (ceiling-log2-safe (+ hi 1)))
                    '())))
-    (list 'integer #f #f width (list lo hi #t))))
+    (make-integer #f #f width (list lo hi #t))))
 
 ;; Checked signed subrange: int[lo..hi]
 ;; Overflow is a runtime error.
@@ -57,7 +57,7 @@
                    (max 1 (+ 1 (ceiling-log2-safe
                                 (+ 1 (max (abs lo) (abs hi))))))
                    '())))
-    (list 'integer #f #t width (list lo hi #t))))
+    (make-integer #f #t width (list lo hi #t))))
 
 ;; Sugar: nat[W] = nat[0..2^W-1]
 ;; This is the common case: nat[8] = nat[0..255].
@@ -65,7 +65,7 @@
 ;; so at runtime it behaves like bits[W] for non-negative values.
 (define (make-nat-sugar-type width)
   (let ((hi (- (expt 2 width) 1)))
-    (list 'integer #f #f width (list 0 hi #t))))
+    (make-integer #f #f width (list 0 hi #t))))
 
 ;; Boolean
 (define (make-bool-type)
@@ -77,10 +77,10 @@
 
 ;; Unbounded integer (infinite precision)
 (define (make-unbounded-nat-type)
-  '(integer #f #f () ()))
+  (make-integer #f #f '() '()))
 
 (define (make-unbounded-int-type)
-  '(integer #f #t () ()))
+  (make-integer #f #t '() '()))
 
 ;; Helper: ceiling of log2(n), safe for n <= 0
 (define (ceiling-log2-safe n)
@@ -97,8 +97,7 @@
 ;; Is this a checked (subrange) type?
 ;; Returns #t if the constraints field has the checked? flag.
 (define (checked-type? ty)
-  (and (pair? ty)
-       (eq? (car ty) 'integer)
+  (and (integer-type? ty)
        (let ((constraints (list-ref-safe ty 4)))
          (and (pair? constraints)
               (>= (length constraints) 3)

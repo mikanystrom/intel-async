@@ -611,9 +611,9 @@
   (cond
    ((not (pair? texpr)) (stringify texpr))
    ((eq? (sexp-tag texpr) 'boolean) "bool")
-   ((eq? (sexp-tag texpr) 'integer)
-    (let ((signed? (caddr texpr))
-          (width   (cadddr texpr)))
+   ((integer-type? texpr)
+    (let ((signed? (integer-type-signed? texpr))
+          (width   (integer-type-width texpr)))
       (cond
        ((or (null? width) (eq? width '()))
         (if signed? "int" "nat"))

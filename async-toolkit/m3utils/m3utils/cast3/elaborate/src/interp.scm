@@ -838,9 +838,9 @@
   (cond
     ((not (pair? ty)) 32)  ; default guess
     ;; New format: (integer #f signed? W (lo hi)) or (integer #f signed? W ())
-    ((eq? (car ty) 'integer)
-     (let ((w (cadddr ty))
-           (ranges (car (cddddr ty))))
+    ((integer-type? ty)
+     (let ((w (integer-type-width ty))
+           (ranges (integer-type-interval ty)))
        (cond
          ((number? w) w)
          ((and (pair? ranges) (number? (cadr ranges)))
@@ -997,10 +997,10 @@
   ;; Returns the (possibly truncated) value, or raises error
   (cond
     ((not (pair? ty)) val)  ; unknown type, pass through
-    ((eq? (car ty) 'integer)
-     (let ((signed (caddr ty))
-           (w (cadddr ty))
-           (ranges (car (cddddr ty))))
+    ((integer-type? ty)
+     (let ((signed (integer-type-signed? ty))
+           (w (integer-type-width ty))
+           (ranges (integer-type-interval ty)))
        (cond
          ;; nat/int with range: checked
          ((pair? ranges)
@@ -1381,15 +1381,15 @@
                 ((number? v) (if (= v 0) 1 0))
                 (else (if v 0 1))))
          ;; integer type with numeric width: flip W bits
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (number? (cadddr ty)))
-          (let* ((w (cadddr ty))
+         ((and (integer-type? ty)
+               (number? (integer-type-width ty)))
+          (let* ((w (integer-type-width ty))
                  (mask (- (expt 2 w) 1)))
             (bitwise-and (bitwise-not v) mask)))
          ;; integer type with ranges: compute width from hi bound
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (pair? (car (cddddr ty))))
-          (let* ((ranges (car (cddddr ty)))
+         ((and (integer-type? ty)
+               (pair? (integer-type-interval ty)))
+          (let* ((ranges (integer-type-interval ty))
                  (hi (cadr ranges))
                  (w (if (= hi 0) 1
                         (let wloop ((k 1) (p 2))
@@ -1466,15 +1466,15 @@
      (let ((ty (cadr expr)))
        (cond
          ;; integer type with ranges: nat or int
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (pair? (car (cddddr ty))))
-          (let* ((ranges (car (cddddr ty)))
+         ((and (integer-type? ty)
+               (pair? (integer-type-interval ty)))
+          (let* ((ranges (integer-type-interval ty))
                  (lo (car ranges)) (hi (cadr ranges)))
             (+ lo (random (+ (- hi lo) 1)))))
          ;; integer type with width, no ranges: bits/sbits
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (number? (cadddr ty)) (null? (car (cddddr ty))))
-          (let ((w (cadddr ty)))
+         ((and (integer-type? ty)
+               (number? (integer-type-width ty)) (null? (integer-type-interval ty)))
+          (let ((w (integer-type-width ty)))
             (random (expt 2 w))))
          ;; boolean
          ((and (pair? ty) (eq? (car ty) 'boolean))
@@ -1924,19 +1924,19 @@
      (let ((ty (cadr expr)))
        (cond
          ;; integer type with ranges: lo
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (pair? (car (cddddr ty))))
-          (car (car (cddddr ty))))
+         ((and (integer-type? ty)
+               (pair? (integer-type-interval ty)))
+          (car (integer-type-interval ty)))
          ;; bits[W] (unsigned, no ranges): 0
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (not (caddr ty)) (number? (cadddr ty))
-               (null? (car (cddddr ty))))
+         ((and (integer-type? ty)
+               (not (integer-type-signed? ty)) (number? (integer-type-width ty))
+               (null? (integer-type-interval ty)))
           0)
          ;; sbits[W] (signed, no ranges): -2^(W-1)
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (caddr ty) (number? (cadddr ty))
-               (null? (car (cddddr ty))))
-          (- (expt 2 (- (cadddr ty) 1))))
+         ((and (integer-type? ty)
+               (integer-type-signed? ty) (number? (integer-type-width ty))
+               (null? (integer-type-interval ty)))
+          (- (expt 2 (- (integer-type-width ty) 1))))
          ((and (pair? ty) (eq? (car ty) 'boolean))  0)
          ((and (pair? ty) (enum-type? ty))  0)
          ;; first on open-array or plain array identifier
@@ -1955,19 +1955,19 @@
      (let ((ty (cadr expr)))
        (cond
          ;; integer type with ranges: hi
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (pair? (car (cddddr ty))))
-          (cadr (car (cddddr ty))))
+         ((and (integer-type? ty)
+               (pair? (integer-type-interval ty)))
+          (cadr (integer-type-interval ty)))
          ;; bits[W] (unsigned, no ranges): 2^W-1
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (not (caddr ty)) (number? (cadddr ty))
-               (null? (car (cddddr ty))))
-          (- (expt 2 (cadddr ty)) 1))
+         ((and (integer-type? ty)
+               (not (integer-type-signed? ty)) (number? (integer-type-width ty))
+               (null? (integer-type-interval ty)))
+          (- (expt 2 (integer-type-width ty)) 1))
          ;; sbits[W] (signed, no ranges): 2^(W-1)-1
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (caddr ty) (number? (cadddr ty))
-               (null? (car (cddddr ty))))
-          (- (expt 2 (- (cadddr ty) 1)) 1))
+         ((and (integer-type? ty)
+               (integer-type-signed? ty) (number? (integer-type-width ty))
+               (null? (integer-type-interval ty)))
+          (- (expt 2 (- (integer-type-width ty) 1)) 1))
          ((and (pair? ty) (eq? (car ty) 'boolean))  1)
          ((and (pair? ty) (enum-type? ty))
           (- (length (enum-type-vals ty)) 1))
@@ -2109,12 +2109,12 @@
      (let ((ty (cadr expr)))
        (cond
          ;; integer type with ranges (nat/int)
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (pair? (car (cddddr ty))))
-          (let* ((ranges (car (cddddr ty)))
+         ((and (integer-type? ty)
+               (pair? (integer-type-interval ty)))
+          (let* ((ranges (integer-type-interval ty))
                  (lo (car ranges)) (hi (cadr ranges)))
             (if (and (number? lo) (number? hi))
-                (if (caddr ty)
+                (if (integer-type-signed? ty)
                     ;; signed int
                     (let ((bits-lo (if (>= lo 0) (+ (interp-ceiling-log2 (+ lo 1)) 1)
                                        (+ (interp-ceiling-log2 (- lo)) 1)))
@@ -2125,9 +2125,9 @@
                     (interp-ceiling-log2 (+ (- hi lo) 1)))
                 (error "bitsize: non-constant range"))))
          ;; integer type with width, no ranges (bits/sbits)
-         ((and (pair? ty) (eq? (car ty) 'integer)
-               (number? (cadddr ty)) (null? (car (cddddr ty))))
-          (cadddr ty))
+         ((and (integer-type? ty)
+               (number? (integer-type-width ty)) (null? (integer-type-interval ty)))
+          (integer-type-width ty))
          ((and (pair? ty) (eq? (car ty) 'boolean))  1)
          ((and (pair? ty) (enum-type? ty))
           (interp-ceiling-log2 (length (enum-type-vals ty))))
@@ -3091,10 +3091,10 @@
   (cond
     ((not (pair? ty)) 0)
     ;; New format integer types
-    ((eq? (car ty) 'integer)
-     (let ((signed (caddr ty))
-           (w (cadddr ty))
-           (ranges (car (cddddr ty))))
+    ((integer-type? ty)
+     (let ((signed (integer-type-signed? ty))
+           (w (integer-type-width ty))
+           (ranges (integer-type-interval ty)))
        (cond
          ;; nat/int with ranges
          ((pair? ranges)
@@ -3159,10 +3159,9 @@
             ;; Extract lo/hi from index type
             ;; New format: index type is (integer #f #f W (lo hi)) or plain number
             (lo (cond
-                 ((and (pair? idx-type)
-                       (eq? (car idx-type) 'integer)
-                       (pair? (car (cddddr idx-type))))
-                  (car (car (cddddr idx-type))))
+                 ((and (integer-type? idx-type)
+                       (pair? (integer-type-interval idx-type)))
+                  (car (integer-type-interval idx-type)))
                  ((and (pair? idx-type)
                        (memq (car idx-type) '(subrange-type)))
                   (let ((v (cadr idx-type)))
@@ -3170,10 +3169,9 @@
                  ((number? idx-type) idx-type)
                  (else 0)))
             (hi (cond
-                 ((and (pair? idx-type)
-                       (eq? (car idx-type) 'integer)
-                       (pair? (car (cddddr idx-type))))
-                  (cadr (car (cddddr idx-type))))
+                 ((and (integer-type? idx-type)
+                       (pair? (integer-type-interval idx-type)))
+                  (cadr (integer-type-interval idx-type)))
                  ((and (pair? idx-type)
                        (memq (car idx-type) '(subrange-type)))
                   (let ((v (caddr idx-type)))

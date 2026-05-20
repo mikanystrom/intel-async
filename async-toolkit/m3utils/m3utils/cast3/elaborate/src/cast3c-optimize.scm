@@ -27,13 +27,11 @@
 (define (decl1-type d) (caddr d))
 (define (decl1-dir d) (cadddr d))
 
-;; integer type: (integer BRANDED? SIGNED? WIDTH CONSTRAINTS)
-;; (integer-branded ty) = (cadr ty) for (integer BRANDED? ...)
-;; (integer-signed? ty) = (caddr ty) for (integer branded? SIGNED? ...)
-;; (integer-width ty) = (cadddr ty) for (integer branded? signed? WIDTH ...)
-(define (integer-branded ty) (cadr ty))
-(define (integer-signed? ty) (caddr ty))
-(define (integer-width ty) (cadddr ty))
+;; integer type: (integer CONST? SIGNED? WIDTH INTERVAL)
+;; integer-type?, integer-signed?, integer-width from types.scm.
+;; integer-const and integer-interval defined locally (not in types.scm).
+(define (integer-const ty) (cadr ty))
+(define (integer-interval ty) (car (cddddr ty)))
 
 ;; id node: use id?, id-name, make-id from node-id.scm
 
@@ -115,17 +113,15 @@
   ;; If the type has no explicit width, assign one.
   (cond
     ((not (pair? ty)) ty)
-    ((not (eq? (car ty) 'integer)) ty)
+    ((not (integer-type? ty)) ty)
     ;; Check if width is specified
     ((and (> (length ty) 3)
           (or (null? (integer-width ty))
               (not (number? (integer-width ty)))))
      ;; Unbounded or non-numeric width → assign default
      (let ((signed (integer-signed? ty))
-           (constraints (if (> (length ty) 4) (list-ref ty 4) '())))
-       (if signed
-           (list 'integer (integer-branded ty) #t *default-native-width* constraints)
-           (list 'integer (integer-branded ty) #f *default-native-width* constraints))))
+           (interval (integer-interval ty)))
+       (list 'integer (integer-const ty) signed *default-native-width* interval)))
     (else ty)))
 
 
@@ -237,7 +233,7 @@
          (cond
            ((not ty) #f)
            ((not (pair? ty)) #f)
-           ((not (eq? (car ty) 'integer)) #f)
+           ((not (integer-type? ty)) #f)
            ((and (> (length ty) 3) (number? (integer-width ty)))
             (if (<= (integer-width ty) 63)
                 (set! native (+ native 1))

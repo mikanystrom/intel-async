@@ -198,10 +198,10 @@
 
 (define (emit-type-expr sexp)
   (cond
-    ((and (pair? sexp) (eq? (car sexp) 'integer))
-     (let ((signed? (caddr sexp))
-           (width   (cadddr sexp))
-           (ranges  (car (cddddr sexp))))
+    ((integer-type? sexp)
+     (let ((signed? (integer-type-signed? sexp))
+           (width   (integer-type-width sexp))
+           (ranges  (integer-type-interval sexp)))
        (cond
          ;; Unbounded
          ((and (null? width) (null? ranges))
@@ -1222,9 +1222,9 @@
 ;; Map a CAST-3 type to a Lean type name (for alpha/gamma signatures).
 (define (sexp-type-to-lean ty)
   (cond
-    ((and (pair? ty) (eq? (car ty) 'integer))
-     (let ((signed? (caddr ty))
-           (width   (cadddr ty)))
+    ((integer-type? ty)
+     (let ((signed? (integer-type-signed? ty))
+           (width   (integer-type-width ty)))
        (cond
          ((and (not signed?) (number? width))
           (string-append "(Fin " (number->string (expt 2 width)) ")"))
@@ -1237,8 +1237,8 @@
 ;; Get modulus for a Fin type (0 if unbounded).
 (define (sexp-type-mod ty)
   (cond
-    ((and (pair? ty) (eq? (car ty) 'integer))
-     (let ((width (cadddr ty)))
+    ((integer-type? ty)
+     (let ((width (integer-type-width ty)))
        (if (number? width) (expt 2 width) 0)))
     (else 0)))
 
