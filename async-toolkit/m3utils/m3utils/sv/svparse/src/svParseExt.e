@@ -93,7 +93,11 @@ description: { val : TEXT; cnt : INTEGER; }
   param      { $$.val := WrapLine(self, $1, $2) }
   localparam { $$.val := WrapLine(self, $1, $2) }
   null       { $$.val := "" }
-  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & " " & $2 & ")" }
+  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & $2 & ")" }
+
+opt_description: { val : TEXT; cnt : INTEGER; }
+  yes   { $$.val := " " & $1 }
+  empty { $$.val := "" }
 
 package_declaration: { val : TEXT; cnt : INTEGER; }
   x  { $$.val := "(package " & $1 & " " & $2 & " " & $3 & ")" }
@@ -113,7 +117,11 @@ package_item: { val : TEXT; cnt : INTEGER; }
   dpi_import    { $$.val := $1 }
   extern_item   { $$.val := $1 }
   timeunit_item { $$.val := $1 }
-  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & " " & $2 & ")" }
+  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & $2 & ")" }
+
+opt_package_item: { val : TEXT; cnt : INTEGER; }
+  yes   { $$.val := " " & $1 }
+  empty { $$.val := "" }
 
 import_declaration: { val : TEXT; cnt : INTEGER; }
   x  { $$.val := "(import " & $1 & ")" }
@@ -333,12 +341,16 @@ module_item: { val : TEXT; cnt : INTEGER; }
   begin_block     { $$.val := WrapLine(self, $1, "(begin " & $2 & " " & $3 & " " & $4 & ")") }
   property_decl   { $$.val := WrapLine(self, $1, "(property-decl " & $2 & " " & $3 & " " & $4 & ")") }
   sequence_decl   { $$.val := WrapLine(self, $1, "(sequence-decl " & $2 & " " & $3 & " " & $4 & ")") }
-  annotation      { $$.val := "(annotation " & QuoteAnnotation($1) & " " & $2 & ")" }
+  annotation      { $$.val := "(annotation " & QuoteAnnotation($1) & $2 & ")" }
   translate_off   { $$.val := WrapLine(self, $1, "(translate_off " & $3 & ")") }
 
 translate_off_body: { val : TEXT; cnt : INTEGER; }
   empty  { $$.val := "" }
   cons   { $$.val := Seq($1, $2) }
+
+opt_module_item: { val : TEXT; cnt : INTEGER; }
+  yes   { $$.val := " " & $1 }
+  empty { $$.val := "" }
 
 ident_item_tail: { val : TEXT; cnt : INTEGER; }
   inst_hash        { $$.val := "(instance (params " & $1 & ") " & $2 & ")" }
@@ -565,7 +577,7 @@ statement: { val : TEXT; cnt : INTEGER; }
   force_stmt      { $$.val := "(force " & $1 & " " & $2 & ")" }
   void_cast      { $$.val := Wrap("void-cast", $1) }
   null_stmt      { $$.val := "(null)" }
-  annotation     { $$.val := "(annotation " & QuoteAnnotation($1) & " " & $2 & ")" }
+  annotation     { $$.val := "(annotation " & QuoteAnnotation($1) & $2 & ")" }
   labeled_assert_property { $$.val := "(labeled " & $1 & " (assert-property " & $2 & " " & $3 & "))" }
   labeled_assume_property { $$.val := "(labeled " & $1 & " (assume-property " & $2 & " " & $3 & "))" }
   labeled_cover_property  { $$.val := "(labeled " & $1 & " (cover-property " & $2 & "))" }
@@ -583,6 +595,10 @@ opt_block_name: { val : TEXT; cnt : INTEGER; }
 opt_end_name: { val : TEXT; cnt : INTEGER; }
   yes    { $$.val := "" }
   empty  { $$.val := "" }
+
+opt_statement: { val : TEXT; cnt : INTEGER; }
+  yes   { $$.val := " " & $1 }
+  empty { $$.val := "" }
 
 opt_else: { val : TEXT; cnt : INTEGER; }
   yes    { $$.val := $1 }
@@ -842,7 +858,11 @@ interface_item: { val : TEXT; cnt : INTEGER; }
   task_item      { $$.val := $1 }
   extern_item    { $$.val := $1 }
   timeunit_item  { $$.val := $1 }
-  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & " " & $2 & ")" }
+  annotation { $$.val := "(annotation " & QuoteAnnotation($1) & $2 & ")" }
+
+opt_interface_item: { val : TEXT; cnt : INTEGER; }
+  yes   { $$.val := " " & $1 }
+  empty { $$.val := "" }
 
 modport_declaration: { val : TEXT; cnt : INTEGER; }
   x  { $$.val := "(modport " & $1 & " " & $2 & ")" }

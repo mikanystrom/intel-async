@@ -32,7 +32,11 @@ description:
   param                     mark parameter_declaration ';'
   localparam                mark localparam_declaration ';'
   null                      mark ';'
-  annotation                T_ANNOTATION description
+  annotation                T_ANNOTATION opt_description
+
+opt_description:
+  yes                       description
+  empty
 
 
 package_declaration:
@@ -53,7 +57,11 @@ package_item:
   dpi_import                dpi_import_declaration ';'
   extern_item               extern_declaration ';'
   timeunit_item             timeunit_declaration
-  annotation                T_ANNOTATION package_item
+  annotation                T_ANNOTATION opt_package_item
+
+opt_package_item:
+  yes                       package_item
+  empty
 
 
 import_declaration:
@@ -274,12 +282,16 @@ module_item:
   begin_block               mark T_BEGIN opt_block_name generate_body T_END opt_end_name
   property_decl             mark T_PROPERTY T_IDENT opt_port_list ';' property_expr ';' T_ENDPROPERTY opt_end_name
   sequence_decl             mark T_SEQUENCE T_IDENT opt_port_list ';' property_expr ';' T_ENDSEQUENCE opt_end_name
-  annotation                T_ANNOTATION module_item
+  annotation                T_ANNOTATION opt_module_item
   translate_off             mark T_TRANSLATE_OFF translate_off_body T_TRANSLATE_ON
 
 translate_off_body:
   empty
   cons                      translate_off_body module_item
+
+opt_module_item:
+  yes                       module_item
+  empty
 
 ident_item_tail:
   inst_hash                 '#' '(' arg_list ')' inst_list ';'
@@ -510,7 +522,7 @@ statement:
   force_stmt                T_FORCE lvalue '=' expression ';'
   void_cast                 T_VOID '\'' '(' expression ')' ';'
   null_stmt                 ';'
-  annotation                T_ANNOTATION statement
+  annotation                T_ANNOTATION opt_statement
   labeled_assert_property   T_IDENT ':' T_ASSERT T_PROPERTY '(' property_expr ')' opt_assert_else
   labeled_assume_property   T_IDENT ':' T_ASSUME T_PROPERTY '(' property_expr ')' opt_assert_else
   labeled_cover_property    T_IDENT ':' T_COVER T_PROPERTY '(' property_expr ')' ';'
@@ -520,6 +532,10 @@ statement:
   labeled_assert_deferred   T_IDENT ':' T_ASSERT '#' T_NUMBER '(' expression ')' opt_assert_else
   labeled_assert_final      T_IDENT ':' T_ASSERT T_FINAL '(' expression ')' opt_assert_else
   translate_off_stmt        T_TRANSLATE_OFF statement_list T_TRANSLATE_ON
+
+opt_statement:
+  yes                       statement
+  empty
 
 opt_block_name:
   yes                       ':' T_IDENT
@@ -789,7 +805,11 @@ interface_item:
   task_item                 task_declaration
   extern_item               extern_declaration ';'
   timeunit_item             timeunit_declaration
-  annotation                T_ANNOTATION interface_item
+  annotation                T_ANNOTATION opt_interface_item
+
+opt_interface_item:
+  yes                       interface_item
+  empty
 
 modport_declaration:
   x                         T_MODPORT T_IDENT '(' modport_port_list ')'
