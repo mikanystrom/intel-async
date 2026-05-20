@@ -78,23 +78,32 @@
 ;; Checked accessors — func-def
 ;; ===================================================================
 
+;; All procedure-like nodes share the same layout:
+;;   (TAG NAME FORMALS RET-TYPE BODY)
+;; The accessors accept func-def, func-external, chp-proc-def,
+;; and chp-task-def — they're structurally identical.
+(define (proc-like? node)
+  (and (pair? node)
+       (memq (car node) '(func-def func-external chp-proc-def chp-task-def
+                          task-def proc-def))))
+
 (define (func-def-name node)
-  (if (not (func-def? node))
-      (error "func-def-name: not a func-def" node)
+  (if (not (proc-like? node))
+      (error "func-def-name: not a procedure-like node" node)
       (cadr node)))
 
 (define (func-def-formals node)
-  (if (not (func-def? node))
-      (error "func-def-formals: not a func-def" node)
+  (if (not (proc-like? node))
+      (error "func-def-formals: not a procedure-like node" node)
       (caddr node)))
 
 (define (func-def-ret-type node)
-  (if (not (func-def? node))
+  (if (not (proc-like? node))
       (error "func-def-ret-type: not a func-def" node)
       (cadddr node)))
 
 (define (func-def-body node)
-  (if (not (func-def? node))
+  (if (not (proc-like? node))
       (error "func-def-body: not a func-def" node)
       (car (cddddr node))))
 
