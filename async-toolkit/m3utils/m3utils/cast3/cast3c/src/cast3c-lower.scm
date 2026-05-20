@@ -726,7 +726,7 @@
 
 ;; Emit a runtime replicated selection IR node.
 (define (chp3-emit-runtime-repl idx-name range-node guard-template repr-env)
-  (let* ((idx-sym (string->symbol idx-name))
+  (let* ((idx-sym (sexp-name idx-name))
          (lo (chp3-lower-expr (cadr range-node) repr-env))
          (hi (chp3-lower-expr (caddr range-node) repr-env))
          (converted (chp3-lower-guard guard-template repr-env)))

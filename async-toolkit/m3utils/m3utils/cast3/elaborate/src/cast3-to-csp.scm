@@ -563,9 +563,8 @@
           ;; Record type → structure
           ((record-type)
            (let* ((field-names (map (lambda (f)
-                                     (if (and (pair? f) (eq? (car f) 'field))
-                                         (cadr f) ""))
-                                   (cdr ty)))
+                                     (if (field? f) (field-name f) ""))
+                                   (record-type-fields ty)))
                   (match (let loop ((recs (symtab-all-record-types)))
                            (cond ((null? recs) #f)
                                  ((equal? (map car (cdr (car recs)))
@@ -578,13 +577,14 @@
              (if match
                  (list 'structure #f struct-name)
                  (let ((fields (map (lambda (f)
-                                     (if (and (pair? f) (eq? (car f) 'field))
-                                         (list (list 'decl1
-                                                     (make-id (string->symbol (cadr f)))
-                                                     (convert-type-to-csp (caddr f))
-                                                     'none))
+                                     (if (field? f)
+                                         (let ((fn (field-name f)))
+                                           (list (list 'decl1
+                                                       (make-id (if (string? fn) (string->symbol fn) fn))
+                                                       (convert-type-to-csp (field-type f))
+                                                       'none)))
                                          f))
-                                   (cdr ty))))
+                                   (record-type-fields ty))))
                    (list 'structure #f 'anon fields)))))
 
           ;; Array type
