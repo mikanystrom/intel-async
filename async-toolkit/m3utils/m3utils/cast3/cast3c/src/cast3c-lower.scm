@@ -56,15 +56,31 @@
      (cadr ty-expr))
     (else #f)))
 
-;; Normalize array type bounds.  The parser emits two formats:
+;; Normalize array type bounds.  The parser emits three formats:
 ;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
+;;   ENUM: (array-type (id EnumName) elem-type) — 2 children (enum index)
 ;;   OLD: (array-type lo hi elem-type) — 3 children (elaborated output)
 ;; Returns (lo hi elem) regardless of format.
+;; For enum-indexed arrays, resolves the enum to (0 N-1) bounds.
 (define (array-type-bounds ty)
   (let ((first-child (cadr ty)))
-    (if (and (pair? first-child) (eq? (car first-child) 'subrange-type))
-        (list (cadr first-child) (caddr first-child) (caddr ty))
-        (list (cadr ty) (caddr ty) (cadddr ty)))))
+    (cond
+      ;; NEW format: (subrange-type lo hi) + elem
+      ((and (pair? first-child) (eq? (car first-child) 'subrange-type))
+       (list (cadr first-child) (caddr first-child) (caddr ty)))
+      ;; ENUM format: (id Name) or (named-type Name) + elem
+      ;; Resolve enum cardinality from symtab.
+      ((and (pair? first-child)
+            (memq (car first-child) '(id named-type)))
+       (let* ((name (cadr first-child))
+              (count (lower-enum-count name)))
+         (if (and count (> count 0))
+             (list 0 (- count 1) (caddr ty))
+             ;; Fallback: treat as subrange [0..0] (shouldn't happen)
+             (list 0 0 (caddr ty)))))
+      ;; OLD format: lo hi elem (3 children after tag)
+      (else
+       (list (cadr ty) (caddr ty) (cadddr ty))))))
 
 ;; Bit-width masking for unchecked integer types (bits[N], sbits[N]).
 ;; If lhs is an identifier whose declared type has a known width and
