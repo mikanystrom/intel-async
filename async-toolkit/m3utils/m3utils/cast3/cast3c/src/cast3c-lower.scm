@@ -489,6 +489,7 @@
                  (let ((enc (assoc v table))) (if enc (cdr enc) v))
                  (lower-encoding-chain v table))))))
     ;; abstract(expr): infer type from expr's declaration via repr-env.
+    ;; Maps encoding value → ordinal for non-ordinal encodings.
     ((eq? (car expr) 'abstract)
      (let ((v (lower (cadr expr))))
        (let ((tn (if (> (length expr) 2)
@@ -499,7 +500,9 @@
                (if (number? v)
                    (let ((ord (lower-enum-encoding-to-ordinal tn v)))
                      (if ord ord v))
-                   v))))))
+                   ;; Runtime value: generate decoding chain
+                   ;; table is ((ordinal . encoding) ...)
+                   (lower-decoding-chain v table)))))))
     ;; decode(expr, T): validate bit pattern is a valid encoding value.
     ;; The result is the encoding value itself (stored in T-typed var).
     ((eq? (car expr) 'decode)
