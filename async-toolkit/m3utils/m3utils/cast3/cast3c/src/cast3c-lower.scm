@@ -946,7 +946,10 @@
 
     ;; do/nondet-do: expand replicated guards, then lower all guards.
     ((memq (car stmt) '(do nondet-do))
-     (cons (car stmt) (chp3-expand-and-lower-guards (cdr stmt) repr-env)))
+     (let ((guards (chp3-expand-and-lower-guards (cdr stmt) repr-env)))
+       (if (null? guards)
+           'skip   ;; empty guard list (e.g., replicated with 0 iterations) → exit immediately
+           (cons (car stmt) guards))))
 
     ;; Sequential loop: idx string→symbol, recurse
     ((memq (car stmt) '(elab-loop sequential-loop))
