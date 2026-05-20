@@ -336,12 +336,23 @@
 ;; repr-env is an alist of (var-name . enum-type-name) built from
 ;; var1 declarations encountered in the current scope.
 (define (lower-lookup-repr-type var-expr repr-env)
-  (if (id? var-expr)
-      (let* ((sym (id-name var-expr))
-             (name (if (string? sym) (string->symbol sym) sym)))
-        (let ((e (assoc name repr-env)))
-          (if e (cdr e) #f)))
-      #f))
+  (cond
+   ((id? var-expr)
+    (let* ((sym (id-name var-expr))
+           (name (if (string? sym) (string->symbol sym) sym)))
+      (let ((e (assoc name repr-env)))
+        (if e (cdr e) #f))))
+   ;; member-access: look up (var . field) key for record field types
+   ((and (pair? var-expr) (eq? (sexp-tag var-expr) 'member-access))
+    (let* ((base (member-access-base var-expr))
+           (field (member-access-field var-expr))
+           (base-sym (if (id? base) (sexp-name (id-name base)) #f))
+           (field-sym (sexp-name field)))
+      (if base-sym
+          (let ((e (assoc (cons base-sym field-sym) repr-env)))
+            (if e (cdr e) #f))
+          #f)))
+   (else #f)))
 
 ;; Emit an encoding chain: ordinal → encoded value.
 (define (lower-encoding-chain val-expr table)
@@ -952,8 +963,23 @@
                        (let* ((decl (cadr item))
                               (name-sym (cadr (cadr decl)))
                               (ty (caddr decl))
-                              (tname (lower-resolve-repr-type ty)))
-                         (if tname (cons (cons name-sym tname) env) env))
+                              (tname (lower-resolve-repr-type ty))
+                              ;; Also register record fields with represents-types
+                              (field-entries
+                               (if (and (pair? ty) (eq? (car ty) 'record-type))
+                                   (let loop ((fs (cdr ty)) (acc '()))
+                                     (if (null? fs) acc
+                                         (let* ((f (car fs))
+                                                (fname (if (field? f) (field-name f) #f))
+                                                (ftype (if (field? f) (field-type f) #f))
+                                                (ftname (if ftype (lower-resolve-repr-type ftype) #f)))
+                                           (loop (cdr fs)
+                                                 (if (and fname ftname)
+                                                     (cons (cons (cons name-sym fname) ftname) acc)
+                                                     acc)))))
+                                   '())))
+                         (let ((e1 (if tname (cons (cons name-sym tname) env) env)))
+                           (append field-entries e1)))
                        env)))
              (seq-loop (cdr items) new-env
                        (cons (chp3-lower-stmt item new-env) acc))))))
