@@ -1637,6 +1637,19 @@
    ;; channel-type: resolve the data type
    ((channel-type? ty)
     (list 'channel-type (resolve-type-fully (channel-type-data-type ty) env)))
+   ;; integer: evaluate width and range expressions that may contain
+   ;; const references like (id W) or (apply (id f) N)
+   ((integer-type? ty)
+    (let* ((branded (integer-type-const? ty))
+           (signed  (integer-type-signed? ty))
+           (width   (integer-type-width ty))
+           (ranges  (integer-type-interval ty))
+           (w (if (or (number? width) (null? width)) width
+                  (eval-const width env)))
+           (resolved-ranges
+            (if (null? ranges) '()
+                (map (lambda (r) (eval-const r env)) ranges))))
+      (make-integer branded signed w resolved-ranges)))
    (else ty)))
 
 ;;; ================================================================

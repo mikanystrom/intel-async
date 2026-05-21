@@ -202,6 +202,43 @@
      (let ((w (integer-type-width ty))) (if (number? w) w #f)))
     (else (let ((w (cadr ty))) (if (number? w) w #f)))))
 
+;; Resolve a const expression to a number using the symtab.
+;; Handles (id W) → lookup W in symtab, and simple arithmetic
+;; on const references: (sub (id N) 1), (add (id A) (id B)), etc.
+(define (lower-resolve-const-expr expr)
+  (cond
+    ((number? expr) expr)
+    ((not (pair? expr)) expr)
+    ;; (id Name): look up as const in symtab
+    ((id? expr)
+     (let ((v (symtab-const-value (id-name expr) *lower-scope-id*)))
+       (if (and v (number? v)) v expr)))
+    ;; Arithmetic on const expressions
+    ((memq (car expr) '(add +))
+     (let ((a (lower-resolve-const-expr (cadr expr)))
+           (b (lower-resolve-const-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (+ a b) expr)))
+    ((memq (car expr) '(sub -))
+     (if (null? (cddr expr))
+         ;; Unary: (- X)
+         (let ((a (lower-resolve-const-expr (cadr expr))))
+           (if (number? a) (- a) expr))
+         ;; Binary: (- A B)
+         (let ((a (lower-resolve-const-expr (cadr expr)))
+               (b (lower-resolve-const-expr (caddr expr))))
+           (if (and (number? a) (number? b)) (- a b) expr))))
+    ((memq (car expr) '(mul *))
+     (let ((a (lower-resolve-const-expr (cadr expr)))
+           (b (lower-resolve-const-expr (caddr expr))))
+       (if (and (number? a) (number? b)) (* a b) expr)))
+    ;; number(EnumType): look up enum count
+    ((eq? (car expr) 'number)
+     (let ((tn (lower-resolve-type-name (cadr expr))))
+       (if tn (let ((c (lower-enum-count tn)))
+                (if (> c 0) c expr))
+           expr)))
+    (else expr)))
+
 ;; Extract numeric value, evaluating simple arithmetic.
 (define (lower-lit-value x default)
   (cond
@@ -965,7 +1002,30 @@
     ;; not here. This handler just emits the converted var1 node.
     ((eq? (car stmt) 'var1)
      (let* ((decl (cadr stmt)) (id-node (cadr decl))
-            (name-sym (id-name id-node)) (ty (caddr decl))
+            (raw-ty (caddr decl))
+            ;; Resolve const references in integer type width/range fields.
+            ;; Parser emits (integer #f #f (id W) ()) when W is a const;
+            ;; substitute to (integer #f #f 16 ()) using symtab lookup.
+            (ty (if (integer-type? raw-ty)
+                    (let* ((w (integer-type-width raw-ty))
+                           (rng (integer-type-interval raw-ty))
+                           (resolved-w
+                            (if (number? w) w
+                                (if (null? w) w
+                                    (let ((v (lower-resolve-const-expr w)))
+                                      (if (number? v) v w)))))
+                           (resolved-rng
+                            (if (null? rng) rng
+                                (map (lambda (r)
+                                       (if (number? r) r
+                                           (let ((v (lower-resolve-const-expr r)))
+                                             (if (number? v) v r))))
+                                     rng))))
+                      (make-integer (integer-type-const? raw-ty)
+                                    (integer-type-signed? raw-ty)
+                                    resolved-w resolved-rng))
+                    raw-ty))
+            (name-sym (id-name id-node))
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
        ;; Register type info for runtime range checks and bit-width masking.
