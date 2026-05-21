@@ -2714,7 +2714,7 @@
          (cnt-stmt  (if lhs-dyn
                         (sa "  Mpz.set_si(" m3-lhs ", NUMBER(hexArr_^));")
                         (sa "  " m3-lhs " := NUMBER(hexArr_^);"))))
-    (sa "WITH hexArr_ = CspIntrinsics.readHexInts(" (if *procedure-codegen-mode* "NIL" "frame") ", "
+    (sa "WITH hexArr_ = CspIntrinsics.readHexInts(" "frame" ", "
         m3-path ", " m3-maxN ") DO" dnl
         "  FOR i_ := 0 TO LAST(hexArr_^) DO" dnl
         copy-stmt dnl
@@ -2850,11 +2850,12 @@
                   (m3-args (map (lambda (a)
                                  (m3-format-designator pc a))
                                 args))
-                  ;; CHP-3: prepend bindings construction as first actual
+                  ;; CHP-3: prepend frame and bindings as first actuals
                   (pfx (m3-scratch-prefix))
                   (all-args (if (chp3-mode?)
-                                (cons (sa "CastChpBindings.T { " pfx "a, " pfx "b, " pfx "c }")
-                                      m3-args)
+                                (cons "frame"
+                                      (cons (sa "CastChpBindings.T { " pfx "a, " pfx "b, " pfx "c }")
+                                            m3-args))
                                 m3-args)))
              (sa (m3-format-designator pc lhs) " := "
                  proc-name "("
@@ -3123,11 +3124,12 @@
                (m3-args (map (lambda (a)
                                (m3-format-designator pc a))
                              args))
-               ;; CHP-3: prepend bindings construction as first actual
+               ;; CHP-3: prepend frame and bindings as first actuals
                (pfx (m3-scratch-prefix))
                (all-args (if (chp3-mode?)
-                             (cons (sa "CastChpBindings.T { " pfx "a, " pfx "b, " pfx "c }")
-                                   m3-args)
+                             (cons "frame"
+                                   (cons (sa "CastChpBindings.T { " pfx "a, " pfx "b, " pfx "c }")
+                                         m3-args))
                              m3-args)))
           (sa proc-name "("
               (let loop ((as all-args) (acc ""))
@@ -3211,7 +3213,7 @@
     (case in-sym
       ((print)
        (sa "CspIntrinsics.print("
-           (if *procedure-codegen-mode* "NIL" "frame")
+           "frame"
            ", "
            (m3-compile-print-value pc (caddr expr))
            ")")
@@ -3232,7 +3234,7 @@
            
       ((walltime simtime)
        (sa  "CspIntrinsics." (symbol->string in-sym) "("
-            (if *procedure-codegen-mode* "NIL" "frame")
+            "frame"
             ")"))
 
       ((unpack)
@@ -3256,14 +3258,14 @@
               (base        (cadddr expr))
               (native-base (m3-compile-value pc 'native base)))
          (cond ((native-integer-value? pc val)
-                (sa "CspIntrinsics.string_native(" (if *procedure-codegen-mode* "NIL" "frame") ", "
+                (sa "CspIntrinsics.string_native(" "frame" ", "
                     (m3-compile-value pc 'native val) " , "
                     native-base
                     ")" )
                 )
 
                ((dynamic-integer-value? pc val)
-                (sa "CspIntrinsics.string_dynamic(" (if *procedure-codegen-mode* "NIL" "frame") ", "
+                (sa "CspIntrinsics.string_dynamic(" "frame" ", "
                     (m3-compile-value pc 'dynamic val) " , "
                     native-base
                     ")" )
@@ -4836,9 +4838,9 @@
 
     ;; PROCEDURE header with formals
     (w "PROCEDURE " m3-name "(")
-    ;; CHP-3: first formal is READONLY bindings (scratch Mpz pool)
+    ;; CHP-3: first formals are frame (for intrinsics) and bindings (scratch Mpz pool)
     (if (chp3-mode?)
-        (w "READONLY bindings : CastChpBindings.T"))
+        (w "frame : Process.Frame; READONLY bindings : CastChpBindings.T"))
     ;; Emit formal parameters from cast3fe formals node
     ;; Format: (formals (formal "x" type) ...) or
     ;;         (formals (formal "x" dir type) ...)
