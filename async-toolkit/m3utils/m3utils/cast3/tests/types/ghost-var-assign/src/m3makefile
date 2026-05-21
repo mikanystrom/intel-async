@@ -1,0 +1,9 @@
+% m3makefile -- ghost-var-assign
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostVarAssign")
+cast3_topology("GhostVarAssignTest")
+cast3_simulation("test")

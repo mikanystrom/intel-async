@@ -1,0 +1,14 @@
+interface GhostMapGetTest;
+  type T <: process ();
+end GhostMapGetTest.
+
+module GhostMapGetTest;
+  import GhostMapGet;
+
+  reveal T = process () =
+  subcells {
+    var p := new(GhostMapGet.T);
+  }
+  end;
+begin
+end GhostMapGetTest.

@@ -1,0 +1,9 @@
+% m3makefile -- ghost-map-put
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostMapPut")
+cast3_topology("GhostMapPutTest")
+cast3_simulation("test")

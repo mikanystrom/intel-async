@@ -1,0 +1,14 @@
+interface GhostSetInsertTest;
+  type T <: process ();
+end GhostSetInsertTest.
+
+module GhostSetInsertTest;
+  import GhostSetInsert;
+
+  reveal T = process () =
+  subcells {
+    var p := new(GhostSetInsert.T);
+  }
+  end;
+begin
+end GhostSetInsertTest.

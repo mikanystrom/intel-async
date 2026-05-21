@@ -1,0 +1,9 @@
+% m3makefile -- ghost-seq-length
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostSeqLength")
+cast3_topology("GhostSeqLengthTest")
+cast3_simulation("test")

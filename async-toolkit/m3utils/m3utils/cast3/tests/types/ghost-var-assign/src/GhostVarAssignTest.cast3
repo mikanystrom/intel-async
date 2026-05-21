@@ -1,0 +1,14 @@
+interface GhostVarAssignTest;
+  type T <: process ();
+end GhostVarAssignTest.
+
+module GhostVarAssignTest;
+  import GhostVarAssign;
+
+  reveal T = process () =
+  subcells {
+    var p := new(GhostVarAssign.T);
+  }
+  end;
+begin
+end GhostVarAssignTest.

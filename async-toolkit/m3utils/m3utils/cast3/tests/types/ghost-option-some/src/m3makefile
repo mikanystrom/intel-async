@@ -1,0 +1,9 @@
+% m3makefile -- ghost-option-some
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostOptionSome")
+cast3_topology("GhostOptionSomeTest")
+cast3_simulation("test")

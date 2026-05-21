@@ -1,0 +1,9 @@
+% m3makefile -- ghost-set-insert
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostSetInsert")
+cast3_topology("GhostSetInsertTest")
+cast3_simulation("test")

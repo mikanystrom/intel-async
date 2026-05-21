@@ -1,0 +1,14 @@
+interface GhostOptionNoneTest;
+  type T <: process ();
+end GhostOptionNoneTest.
+
+module GhostOptionNoneTest;
+  import GhostOptionNone;
+
+  reveal T = process () =
+  subcells {
+    var p := new(GhostOptionNone.T);
+  }
+  end;
+begin
+end GhostOptionNoneTest.

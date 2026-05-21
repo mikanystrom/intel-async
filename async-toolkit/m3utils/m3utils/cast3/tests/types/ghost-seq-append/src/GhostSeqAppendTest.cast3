@@ -1,0 +1,14 @@
+interface GhostSeqAppendTest;
+  type T <: process ();
+end GhostSeqAppendTest.
+
+module GhostSeqAppendTest;
+  import GhostSeqAppend;
+
+  reveal T = process () =
+  subcells {
+    var p := new(GhostSeqAppend.T);
+  }
+  end;
+begin
+end GhostSeqAppendTest.

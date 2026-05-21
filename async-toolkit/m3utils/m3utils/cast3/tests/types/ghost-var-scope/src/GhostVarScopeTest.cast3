@@ -1,0 +1,14 @@
+interface GhostVarScopeTest;
+  type T <: process ();
+end GhostVarScopeTest.
+
+module GhostVarScopeTest;
+  import GhostVarScope;
+
+  reveal T = process () =
+  subcells {
+    var p := new(GhostVarScope.T);
+  }
+  end;
+begin
+end GhostVarScopeTest.

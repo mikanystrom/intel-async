@@ -1,0 +1,9 @@
+% m3makefile -- ghost-set-ops
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostSetOps")
+cast3_topology("GhostSetOpsTest")
+cast3_simulation("test")

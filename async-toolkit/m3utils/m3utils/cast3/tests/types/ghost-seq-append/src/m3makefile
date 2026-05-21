@@ -1,0 +1,9 @@
+% m3makefile -- ghost-seq-append
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostSeqAppend")
+cast3_topology("GhostSeqAppendTest")
+cast3_simulation("test")
