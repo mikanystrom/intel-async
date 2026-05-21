@@ -105,6 +105,41 @@
                   (list '& rhs (- (expt 2 w) 1))))
             rhs))))
 
+;; Range check assertion for checked types (nat[lo..hi], unbounded nat).
+;; If lhs is an identifier whose declared type is a checked integer,
+;; emit (eval (call-intrinsic assert CONDITION)) that aborts on violation.
+;; Returns the assert statement or #f if no check needed.
+(define (chp3-maybe-range-assert lhs)
+  (let* ((name (cond
+                ((id? lhs) (id-name lhs))
+                ;; member-access: look up "var.field" composite key
+                ((and (pair? lhs) (eq? (sexp-tag lhs) 'member-access))
+                 (let ((base (member-access-base lhs))
+                       (field (member-access-field lhs)))
+                   (if (id? base)
+                       (string->symbol
+                        (string-append (symbol->string (id-name base))
+                                       "." (symbol->string (sexp-name field))))
+                       #f)))
+                (else #f)))
+         (ty (if name (cast3c-lookup-proc-var-type name) #f)))
+        (if (not (and ty (cast3c-checked-type? ty))) #f
+            (let ((range (cast3c-type-range ty)))
+              (if (not range) #f
+                  (let ((lo (car range))
+                        (hi (cadr range)))
+                    (cond
+                     ;; Bounded range: lo <= x <= hi
+                     ((and (number? lo) (number? hi))
+                      (list 'eval (list 'call-intrinsic 'assert
+                                        (list '&& (list '>= lhs lo)
+                                                  (list '<= lhs hi)))))
+                     ;; Unbounded nat: x >= 0 (no upper bound)
+                     ((and (number? lo) (not hi))
+                      (list 'eval (list 'call-intrinsic 'assert
+                                        (list '>= lhs lo))))
+                     (else #f))))))))
+
 ;; Compute bit-width directly from a type expression (#124).
 ;; Handles both cspc-format and raw CHP-3 type expressions.
 (define (lower-bitsize-of-type ty)
@@ -907,12 +942,18 @@
                      ;; Runtime value: pass through (validation at runtime)
                      (make-assign lhs v)))))
          ;; Normal assign — recurse, with bit-width masking for bits[N]
+         ;; and range checking for nat[lo..hi] / unbounded nat
          (else
           (let* ((lowered-lhs (lower-e (assign-lhs stmt)))
                  (lowered-rhs (lower-e (assign-rhs stmt)))
                  ;; Check if LHS is an ident with a known-width unchecked type
-                 (masked-rhs (chp3-maybe-mask-rhs lowered-lhs lowered-rhs)))
-            (make-assign lowered-lhs masked-rhs))))))
+                 (masked-rhs (chp3-maybe-mask-rhs lowered-lhs lowered-rhs))
+                 (the-assign (make-assign lowered-lhs masked-rhs))
+                 ;; Check if LHS needs a range check (checked type)
+                 (range-check (chp3-maybe-range-assert lowered-lhs)))
+            (if range-check
+                (list 'sequence the-assign range-check)
+                the-assign))))))
 
     ;; --- var1: track set-type, register checked ranges, convert type ---
     ;; Note: repr-env is extended in the sequence handler (below),
@@ -946,7 +987,21 @@
         ((and (integer-type? ty)
               (number? (integer-type-width ty))
               (null? (integer-type-interval ty)))
-         (cast3c-range-types-register! name-sym ty)))
+         (cast3c-range-types-register! name-sym ty))
+        ;; Record type: register checked field types for field-level range checks.
+        ((and (pair? ty) (eq? (car ty) 'record-type))
+         (for-each
+          (lambda (f)
+            (if (field? f)
+                (let ((fty (field-type f)))
+                  (if (cast3c-checked-type? fty)
+                      (let ((range (cast3c-type-range fty)))
+                        (if range
+                            (cast3c-range-types-register!
+                             (string->symbol (string-append (symbol->string name-sym)
+                                                            "." (symbol->string (field-name f))))
+                             fty)))))))
+          (record-type-fields ty))))
        (let ((cspc-ty (convert-type-to-csp ty)))
          (validate-cspc-type cspc-ty
            (string-append "var1 " (symbol->string name-sym)))
