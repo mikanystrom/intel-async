@@ -1,0 +1,10 @@
+interface ScopeParallelSameSource;
+  type T <: process (+A : port bits[8]; +B : port bits[8]);
+end ScopeParallelSameSource.
+
+module ScopeParallelSameSource;
+  reveal T = process
+    chp { A!10, B!20 }
+  end;
+begin
+end ScopeParallelSameSource.
