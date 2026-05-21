@@ -12,9 +12,9 @@ module SetRtSubset;
       begin
         a := set of color { color.red };
         b := set of color { color.red, color.blue };
-        [ a <= b -> print(1) [] else -> R!0 ];
+        [ a <= b -> print(1) [] else -> print(0) ];
         a := set of color { color.red, color.green };
-        [ a <= b -> print(1) [] else -> R!0 ]
+        [ a <= b -> print(1) [] else -> print(0) ]
       end
     }
   end;

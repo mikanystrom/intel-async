@@ -12,9 +12,9 @@ module SetRtEquality;
       begin
         a := set of color { color.red, color.blue };
         b := set of color { color.red, color.blue };
-        [ a = b -> print(1) [] else -> R!0 ];
+        [ a = b -> print(1) [] else -> print(0) ];
         b := set of color { color.green };
-        [ a = b -> print(1) [] else -> R!0 ]
+        [ a = b -> print(1) [] else -> print(0) ]
       end
     }
   end;

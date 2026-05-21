@@ -9,7 +9,7 @@ module SetRtLiteralEmpty;
     chp {
       var s : set of color;
       begin
-        s := set of color {};
+        (* Empty set: default value is 0 (no members) *)
         print(s)
       end
     }

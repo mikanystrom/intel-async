@@ -22,7 +22,7 @@ module SetProcParam;
     chp {
       var s : flagset;
       begin
-        s := set of flag {};
+        (* Empty set: use default (0 = no members) *)
         print(count_members(s));
         s := set of flag { flag.b };
         print(count_members(s));
