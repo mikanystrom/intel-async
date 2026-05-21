@@ -6,8 +6,9 @@ end ScopeProcLocalType.
 
 module ScopeProcLocalType;
   procedure compute(-x : bits[8]) : bits[8] =
-  type narrow = bits[4];
-  var lo : narrow;
+  var
+    type narrow = bits[4];
+    lo : narrow;
   begin
     lo := x & 15;
     compute := lo

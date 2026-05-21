@@ -1,25 +1,25 @@
 (* Three levels of type shadowing *)
 interface ScopeShadowDeep;
-  type val = bits[32];
+  type wide = bits[32];
   type T <: process ();
 end ScopeShadowDeep.
 
 module ScopeShadowDeep;
   reveal T = process
     chp {
-      var a : val;  (* bits[32] *)
+      var a : wide;  (* bits[32] *)
       begin
         a := 100000;
         print(a);
         var
-          type val = bits[16];  (* shadow to 16 *)
-          b : val;
+          type wide = bits[16];  (* shadow to 16 *)
+          b : wide;
         begin
           b := 50000;
           print(b);
           var
-            type val = bits[8];  (* shadow to 8 *)
-            c : val;
+            type wide = bits[8];  (* shadow to 8 *)
+            c : wide;
           begin
             c := 200;
             print(c)
