@@ -513,9 +513,14 @@
             (is-proc (and name *the-proc-tbl*
                           (not (eq? (*the-proc-tbl* 'retrieve name)
                                     '*hash-table-search-failed*)))))
-       (if is-proc
-           (cons 'proc-call (cons name (map lower (cddr expr))))
-           (cons 'apply (map lower (cdr expr))))))
+       (cond
+        ;; abort: convert to assert(false) since cspc codegen emits
+        ;; Process.Halt which doesn't exist in CspCompiledProcess.
+        ((eq? name 'abort) (list 'call-intrinsic 'assert #f))
+        (is-proc
+         (cons 'proc-call (cons name (map lower (cddr expr)))))
+        (else
+         (cons 'apply (map lower (cdr expr)))))))
 
     ;; --- Pack/unpack intrinsics ---
     ((eq? (car expr) 'pack)
@@ -1187,8 +1192,13 @@
     ((memq (car stmt) '(call call-lvalue apply))
      (list 'eval (lower-e stmt)))
 
+    ;; abort: convert to assert(false) since cspc codegen emits
+    ;; Process.Halt which doesn't exist in CspCompiledProcess.
+    ((eq? (car stmt) 'abort)
+     (list 'eval (list 'call-intrinsic 'assert #f)))
+
     ;; cspc-native statements: recurse into children
-    ((memq (car stmt) '(wait assert print abort simple-if
+    ((memq (car stmt) '(wait assert print simple-if
                         counted-loop var-decl var-decl-init var1
                         ghost-seq-push ghost-seq-pop
                         ghost-map-put ghost-set-add))
