@@ -1006,7 +1006,7 @@
             ;; Resolve const references in integer type width/range fields.
             ;; Parser emits (integer #f #f (id W) ()) when W is a const;
             ;; substitute to (integer #f #f 16 ()) using symtab lookup.
-            (ty (if (integer-type? raw-ty)
+            (ty (if (and (integer-type? raw-ty) (>= (length raw-ty) 5))
                     (let* ((w (integer-type-width raw-ty))
                            (rng (integer-type-interval raw-ty))
                            (resolved-w
@@ -1229,7 +1229,8 @@
        'skip))
 
     ;; Dead declarations: skip
-    ((memq (car stmt) '(procedure-skeleton func-def func-forward task-def))
+    ((memq (car stmt) '(procedure-skeleton func-def func-forward task-def
+                        chp-proc-def chp-task-def))
      'skip)
 
     ;; CHP block: unwrap (wrap multiple children in a sequence)
