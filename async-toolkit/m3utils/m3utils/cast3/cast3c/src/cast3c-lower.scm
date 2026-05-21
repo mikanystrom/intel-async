@@ -724,10 +724,11 @@
                                (if (null? rest) acc
                                    (fold (cdr rest) (list '| acc (car rest))))))))))))
 
-    ;; --- Set operators: + * - on set-typed operands → | & (& ~) ---
-    ;; The parser uses + for union, * for intersect, - for diff.
+    ;; --- Set operators: + * - <= >= on set-typed operands ---
+    ;; The parser uses + for union, * for intersect, - for diff,
+    ;; <= for subset, >= for superset.
     ;; Detect by checking if either operand is a set-typed variable.
-    ((and (memq (car expr) '(+ * -))
+    ((and (memq (car expr) '(+ * - <= >=))
           (= (length expr) 3)
           (or (chp3-is-set-expr? (cadr expr))
               (chp3-is-set-expr? (caddr expr))))
@@ -736,7 +737,11 @@
        (case (car expr)
          ((+) (list '| a b))
          ((*) (list '& a b))
-         ((-) (list '& a (list 'not b))))))
+         ((-) (list '& a (list 'not b)))
+         ;; subset: a <= b ⟺ (a & b) = a
+         ((<=) (list '== (list '& a b) a))
+         ;; superset: a >= b ⟺ (a & b) = b
+         ((>=) (list '== (list '& a b) b)))))
 
     ;; --- cspc-native expressions: recurse into children ---
     ((memq (car expr) '(
