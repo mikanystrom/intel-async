@@ -854,17 +854,18 @@
      ((chp-proc-def? node) (list node))
      (else (apply append (map extract-tasks (cdr node))))))
 
+  (define *strip-sentinel* (list 'STRIPPED))  ;; unique sentinel
+
   (define (strip-tasks node)
     ;; Remove chp-task-def and chp-proc-def nodes from the tree.
-    ;; Stripped nodes become #f (filtered from children), but if
-    ;; the top-level node itself is stripped, return 'skip so
-    ;; the caller gets a valid statement (not #f).
+    ;; Uses a unique sentinel (not #f) so filter doesn't remove
+    ;; legitimate #f values in type fields like (integer #f #f 8 ()).
     (cond
      ((not (pair? node)) node)
-     ((chp-task-def? node) #f)
-     ((chp-proc-def? node) #f)
+     ((chp-task-def? node) *strip-sentinel*)
+     ((chp-proc-def? node) *strip-sentinel*)
      (else
-      (let ((children (filter identity
+      (let ((children (filter (lambda (c) (not (eq? c *strip-sentinel*)))
                               (map strip-tasks (cdr node)))))
         (cons (car node) children)))))
 
@@ -980,7 +981,8 @@
           ;; Return body with tasks/procs stripped.
           ;; If the entire body was proc/task defs (no executable code),
           ;; strip-tasks returns #f — convert to 'skip.
-          (or (strip-tasks chp-body) 'skip)))))
+          (let ((result (strip-tasks chp-body)))
+            (if (eq? result *strip-sentinel*) 'skip result))))))
 
 ;; Extract PROCEDURE signatures from generated M3 text.
 ;; Finds lines starting with "PROCEDURE" and ending before "=",
@@ -1464,7 +1466,6 @@
 
     (display (string-append "cast3c: compiling " proc-name))
     (newline)
-
     ;; --- DIAGNOSTIC: dump strings in chp-body ---
     (if chp-body
         (begin
@@ -1543,7 +1544,6 @@
     ;; Must run before Step 1b so chp-proc-def nodes are available
     ;; for the per-procedure compilation loop.
     (let ((chp-body (cast3c-register-and-strip-tasks! chp-body)))
-
     ;; Step 1b: Compile CHP-3 procedure declarations.
     ;; Each procedure body is compiled as a separate cspc compilation
     ;; unit (see procedure-compilation.tex, Section 2).
