@@ -952,17 +952,25 @@
            (string-append "var1 " (symbol->string name-sym)))
          ;; If no explicit init and the type has a non-zero lower bound,
          ;; emit (sequence (var1 ...) (assign id lo)) so the variable
-         ;; starts at first(T) instead of cspc's default 0.
+         ;; starts at the LRM-specified default instead of cspc's default 0.
+         ;; LRM §Default Initializers: 0 if type includes 0, else first(T).
          (if (and (eq? init 'none)
                   (integer-type? ty)
                   (pair? (integer-type-interval ty)))
-             (let ((lo (lower-lit-value
-                        (car (integer-type-interval ty)) #f)))
-               (if (and (number? lo) (not (= lo 0)))
+             (let* ((interval (integer-type-interval ty))
+                    (lo (lower-lit-value (car interval) #f))
+                    (hi (if (pair? (cdr interval))
+                            (lower-lit-value (cadr interval) #f)
+                            #f))
+                    (includes-zero (and (number? lo) (number? hi)
+                                        (<= lo 0) (>= hi 0))))
+               (if (or (not (number? lo)) (= lo 0) includes-zero)
+                   ;; 0 is in the range (or lo=0): cspc's default is correct
+                   (list 'var1 (list 'decl1 id-node cspc-ty init))
+                   ;; 0 is NOT in the range: default to first(T) = lo
                    (list 'sequence
                          (list 'var1 (list 'decl1 id-node cspc-ty 'none))
-                         (make-assign id-node lo))
-                   (list 'var1 (list 'decl1 id-node cspc-ty init))))
+                         (make-assign id-node lo))))
              (list 'var1 (list 'decl1 id-node cspc-ty init))))))
 
     ;; --- Replicated selections ---
