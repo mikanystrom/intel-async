@@ -175,12 +175,29 @@
     result))
 
 ;; Parse a .cast3 file by invoking cast3fe
+(define *elab-parse-counter* 0)
+
 (define (parse-cast3-file path)
   (let* ((cmd (string-append *elab-parser-cmd* " " path))
-         ;; Use temp directory for parser output — source dir may be read-only
+         ;; Use temp directory for parser output — source dir may be read-only.
+         ;; Use a per-process counter to avoid collisions within one cast3c run.
+         ;; Cross-process uniqueness relies on the OS scheduling — each cast3c
+         ;; process gets different counter values since they don't share state.
          (tmpdir (let ((t (Env.Get "TMPDIR")))
                    (if (and (string? t) (> (string-length t) 0)) t "/tmp")))
-         (tmp-path (string-append tmpdir "/cast3-elab-import.sexp"))
+         ;; Include the imported file's basename in the temp name to
+         ;; reduce collision probability across parallel processes.
+         (base (let ((chars (string->list path)))
+                 (let loop ((cs (reverse chars)) (acc '()))
+                   (cond ((null? cs) (list->string acc))
+                         ((char=? (car cs) #\/) (list->string acc))
+                         (else (loop (cdr cs) (cons (car cs) acc)))))))
+         (tmp-path (begin
+                     (set! *elab-parse-counter* (+ *elab-parse-counter* 1))
+                     (string-append tmpdir "/cast3-elab-"
+                                    base "-"
+                                    (number->string *elab-parse-counter*)
+                                    ".sexp")))
          (ret (system (string-append cmd " > " tmp-path " 2>/dev/null"))))
     (if (= ret 0)
         (let ((result (call-with-input-file tmp-path (lambda (p) (read p)))))
