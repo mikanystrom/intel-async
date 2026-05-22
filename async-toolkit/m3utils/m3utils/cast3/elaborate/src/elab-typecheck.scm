@@ -199,14 +199,26 @@
          (blocks (cddddr proc)))
     ;; Build a type environment from port declarations
     (let ((type-env (make-env global-env)))
-      ;; Make exported interface names visible (for type resolution)
-      ;; Look up the interface with the same name as the module
-      (let ((ir (env-lookup global-env mod-key)))
-        (if (and ir (interface-record? ir))
-            (for-each
-             (lambda (binding)
-               (env-bind! type-env (sexp-name (car binding)) (cdr binding)))
-             (interface-record-bindings ir))))
+      ;; Make exported interface names visible (for type resolution).
+      ;; Bind ALL interface exports from the global-env into the type-env.
+      ;; For subcell instances, the module name is the instance name (e.g., "p"),
+      ;; not the original interface — so we bind exports from ALL available
+      ;; interface-records rather than just the one matching the module name.
+      (for-each
+       (lambda (name-val)
+         (let ((val (cdr name-val)))
+           (if (interface-record? val)
+               (for-each
+                (lambda (binding)
+                  (let ((bkey (sexp-name (car binding)))
+                        (bval (cdr binding)))
+                    ;; Only bind type-defs and type-opaques, not functions etc.
+                    (if (and (pair? bval)
+                             (memq (car bval) '(type-def type-opaque)))
+                        (if (not (env-lookup-local type-env bkey))
+                            (env-bind! type-env bkey bval)))))
+                (interface-record-bindings val)))))
+       (env-bindings global-env))
       ;; Register port types — resolve through type-env.
       ;; Also enforce D8: port directions must be - or +, NOT +- (VAR).
       ;; +- is only legal in procedure parameters.
