@@ -4647,18 +4647,31 @@
 ;; Parse a M3 type string like "UInt4.T" → (UInt . 4), "SInt8.T" → (SInt . 8).
 ;; Returns #f for unrecognized patterns.
 (define (m3-type-string-to-import s)
-  (cond
-    ((and (> (Text.Length s) 6)
-          (string=? (Text.Sub s 0 4) "UInt")
-          (string=? (Text.Sub s (- (Text.Length s) 2) 2) ".T"))
-     (let ((n (string->number (Text.Sub s 4 (- (Text.Length s) 6)))))
-       (if n (cons 'UInt n) #f)))
-    ((and (> (Text.Length s) 6)
-          (string=? (Text.Sub s 0 4) "SInt")
-          (string=? (Text.Sub s (- (Text.Length s) 2) 2) ".T"))
-     (let ((n (string->number (Text.Sub s 4 (- (Text.Length s) 6)))))
-       (if n (cons 'SInt n) #f)))
-    (else #f)))
+  ;; Extract UIntN or SIntN import from an M3 type string.
+  ;; Handles both direct types (UInt8.T) and compound types
+  ;; (ARRAY [0..3] OF UInt8.T) by searching for the pattern.
+  (define (find-sized-type prefix)
+    ;; Search for prefix followed by digits and ".T" in s.
+    (let ((plen (Text.Length prefix))
+          (slen (Text.Length s)))
+      (let loop ((i 0))
+        (if (> (+ i plen 3) slen) #f  ;; need at least prefix+digit+".T"
+            (if (string=? (Text.Sub s i plen) prefix)
+                ;; Found prefix — extract the number before ".T"
+                (let num-loop ((j (+ i plen)) (digits ""))
+                  (cond
+                    ((>= j slen) #f)
+                    ((char-numeric? (string-ref s j))
+                     (num-loop (+ j 1) (string-append digits (string (string-ref s j)))))
+                    ((and (> (Text.Length digits) 0)
+                          (<= (+ j 1) slen)
+                          (string=? (Text.Sub s j 2) ".T"))
+                     (let ((n (string->number digits)))
+                       (if n (cons (string->symbol prefix) n) #f)))
+                    (else #f)))
+                (loop (+ i 1)))))))
+  (or (find-sized-type "UInt")
+      (find-sized-type "SInt")))
 
 (define (m3-write-debug-template di3wr)
   (define (intf . x) (Wr.PutText di3wr (apply string-append x)))
