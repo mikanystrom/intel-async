@@ -82,6 +82,28 @@
       (else
        (list (cadr ty) (caddr ty) (cadddr ty))))))
 
+;; Counter for generating unique temp variable names in range checks.
+(define *chp3-range-tmp-counter* 0)
+(define (chp3-make-range-tmp!)
+  (set! *chp3-range-tmp-counter* (+ *chp3-range-tmp-counter* 1))
+  (string->symbol
+   (string-append "chk_" (number->string *chp3-range-tmp-counter*))))
+
+;; Extract the variable name from an LHS expression for type lookup.
+;; Returns a symbol (simple or composite "var.field") or #f.
+(define (lhs-var-name lhs)
+  (cond
+    ((id? lhs) (id-name lhs))
+    ((and (pair? lhs) (eq? (sexp-tag lhs) 'member-access))
+     (let ((base (member-access-base lhs))
+           (field (member-access-field lhs)))
+       (if (id? base)
+           (string->symbol
+            (string-append (symbol->string (id-name base))
+                           "." (symbol->string (sexp-name field))))
+           #f)))
+    (else #f)))
+
 ;; Bit-width masking for unchecked integer types (bits[N], sbits[N]).
 ;; If lhs is an identifier whose declared type has a known width and
 ;; no range constraints, wrap rhs in (& rhs MASK) where MASK = 2^N - 1.
@@ -1001,19 +1023,45 @@
                            (list 'eval (list 'call-intrinsic 'assert #f))))
                      ;; Runtime value: pass through (validation at runtime)
                      (make-assign lhs v)))))
-         ;; Normal assign — recurse, with bit-width masking for bits[N]
-         ;; and range checking for nat[lo..hi] / unbounded nat
+         ;; Normal assign — recurse.
+         ;; For CHECKED types (nat[lo..hi]): pre-assignment range check.
+         ;;   Compute RHS into temp → assert temp in range → assign temp.
+         ;;   No mask — the assert enforces the range.
+         ;; For UNCHECKED types (bits[N]): bit-width masking (existing).
          (else
           (let* ((lowered-lhs (lower-e (assign-lhs stmt)))
                  (lowered-rhs (lower-e (assign-rhs stmt)))
-                 ;; Check if LHS is an ident with a known-width unchecked type
-                 (masked-rhs (chp3-maybe-mask-rhs lowered-lhs lowered-rhs))
-                 (the-assign (make-assign lowered-lhs masked-rhs))
-                 ;; Check if LHS needs a range check (checked type)
-                 (range-check (chp3-maybe-range-assert lowered-lhs)))
-            (if range-check
-                (list 'sequence the-assign range-check)
-                the-assign))))))
+                 (name (lhs-var-name lowered-lhs))
+                 (ty (if name (cast3c-lookup-proc-var-type name) #f)))
+            (cond
+              ;; CHECKED type: pre-assign range check via temp
+              ((and ty (cast3c-checked-type? ty))
+               (let ((range (cast3c-type-range ty)))
+                 (if (not range)
+                     (make-assign lowered-lhs lowered-rhs)
+                     (let* ((lo (car range))
+                            (hi (cadr range))
+                            (tmp-sym (chp3-make-range-tmp!))
+                            (tmp-id (make-id tmp-sym))
+                            (assert-cond
+                             (cond
+                               ((and (number? lo) (number? hi))
+                                (list '&& (list '>= tmp-id lo)
+                                          (list '<= tmp-id hi)))
+                               ((and (number? lo) (not hi))
+                                (list '>= tmp-id lo))
+                               (else #f))))
+                       (if assert-cond
+                           (list 'sequence
+                                 (make-assign tmp-id lowered-rhs)
+                                 (list 'eval (list 'call-intrinsic
+                                                   'assert assert-cond))
+                                 (make-assign lowered-lhs tmp-id))
+                           (make-assign lowered-lhs lowered-rhs))))))
+              ;; UNCHECKED type: bit-width masking
+              (else
+               (let ((masked-rhs (chp3-maybe-mask-rhs lowered-lhs lowered-rhs)))
+                 (make-assign lowered-lhs masked-rhs)))))))))
 
     ;; --- var1: track set-type, register checked ranges, convert type ---
     ;; Note: repr-env is extended in the sequence handler (below),
