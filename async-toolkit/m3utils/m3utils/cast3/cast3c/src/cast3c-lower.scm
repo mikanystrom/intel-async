@@ -413,26 +413,51 @@
 ;; not arithmetic addition.
 (define *chp3-set-typed-vars* '())
 
+(define (chp3-is-set-type? type-expr)
+  ;; Check if type-expr is or resolves to a set type.
+  (cond
+    ((and (pair? type-expr) (eq? (car type-expr) 'set-type)) #t)
+    (else
+     (let ((n (lower-resolve-type-name type-expr)))
+       (if n
+           (let ((td (lower-type-def n)))
+             (and td (pair? td) (eq? (car td) 'set-type)))
+           #f)))))
+
 (define (chp3-register-set-typed-var! var-name type-expr)
-  ;; Check if type-expr resolves to a set type (set-type ...)
-  ;; or a named type that is a set type.
-  (let ((is-set
-         (cond
-           ((and (pair? type-expr) (eq? (car type-expr) 'set-type)) #t)
-           (else
-            (let ((n (lower-resolve-type-name type-expr)))
-              (if n
-                  (let ((td (lower-type-def n)))
-                    (and td (pair? td) (eq? (car td) 'set-type)))
-                  #f))))))
-    (if is-set
-        (set! *chp3-set-typed-vars*
-              (cons var-name *chp3-set-typed-vars*)))))
+  ;; Register simple set-typed variable.
+  (if (chp3-is-set-type? type-expr)
+      (set! *chp3-set-typed-vars*
+            (cons var-name *chp3-set-typed-vars*)))
+  ;; Also register record fields that are set-typed.
+  (if (and (pair? type-expr) (eq? (car type-expr) 'record-type))
+      (for-each
+       (lambda (f)
+         (if (field? f)
+             (let ((fty (field-type f)))
+               (if (chp3-is-set-type? fty)
+                   (set! *chp3-set-typed-vars*
+                         (cons (string->symbol
+                                (string-append (symbol->string var-name)
+                                               "." (symbol->string (field-name f))))
+                               *chp3-set-typed-vars*))))))
+       (record-type-fields type-expr))))
 
 (define (chp3-is-set-expr? expr)
-  ;; Returns #t if expr is a set-typed variable reference.
-  (and (id? expr)
-       (memq (id-name expr) *chp3-set-typed-vars*)))
+  ;; Returns #t if expr is a set-typed variable or record field reference.
+  (cond
+   ((id? expr)
+    (memq (id-name expr) *chp3-set-typed-vars*))
+   ;; member-access: check "var.field" composite key
+   ((and (pair? expr) (eq? (sexp-tag expr) 'member-access))
+    (let ((base (member-access-base expr))
+          (field (member-access-field expr)))
+      (and (id? base)
+           (memq (string->symbol
+                  (string-append (symbol->string (id-name base))
+                                 "." (symbol->string (sexp-name field))))
+                 *chp3-set-typed-vars*))))
+   (else #f)))
 
 ;; Look up a variable's represents-type in the local repr-env.
 ;; repr-env is an alist of (var-name . enum-type-name) built from
