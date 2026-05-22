@@ -538,7 +538,10 @@
                       (eq? (car st) 'array-type)
                       st))
                => convert-type-to-csp)
-              ;; Known type alias (width from symtab)
+              ;; Type alias: resolve source type and convert recursively
+              ((symtab-source-type name 0)
+               => (lambda (st) (convert-type-to-csp st)))
+              ;; Fallback: width from symtab
               ((symtab-type-width name 0)
                => (lambda (w)
                     (make-integer #f #f w '())))

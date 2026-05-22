@@ -53,10 +53,22 @@
                 interval)))
       (if (and (equal? w resolved-w) (equal? interval resolved-interval))
           ty
-          (make-integer (integer-type-const? ty)
-                        (integer-type-signed? ty)
-                        resolved-w
-                        resolved-interval))))
+          ;; Compute width from resolved interval if width is still empty
+          (let ((final-w
+                 (if (and (null? resolved-w)
+                          (pair? resolved-interval)
+                          (number? (car resolved-interval))
+                          (number? (cadr resolved-interval)))
+                     (let ((lo (car resolved-interval))
+                           (hi (cadr resolved-interval)))
+                       (if (integer-type-signed? ty)
+                           (signed-width-for-type lo hi)
+                           (ceiling-log2-for-type (+ (- hi lo) 1))))
+                     resolved-w)))
+            (make-integer (integer-type-const? ty)
+                          (integer-type-signed? ty)
+                          final-w
+                          resolved-interval)))))
    ;; Array type: resolve bounds
    ((and (eq? (car ty) 'array-type) (>= (length ty) 4))
     (let* ((lo (cadr ty))
