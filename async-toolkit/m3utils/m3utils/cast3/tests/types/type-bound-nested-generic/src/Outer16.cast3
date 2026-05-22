@@ -1,3 +1,12 @@
 (* Instantiate Outer with N=8 → bits[16] *)
 interface Outer16 = Outer(8);
 end Outer16.
+
+module Outer16 exports Outer16;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 40000; print(x) end
+    }
+  end;
+begin end Outer16.

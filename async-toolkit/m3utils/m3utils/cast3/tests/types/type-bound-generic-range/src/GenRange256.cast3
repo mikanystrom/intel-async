@@ -1,3 +1,12 @@
 (* LRM Section 8.3: derived interfaces — nat[0..255] *)
 interface GenRange256 = GenRange(256);
 end GenRange256.
+
+module GenRange256 exports GenRange256;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 200; print(x) end
+    }
+  end;
+begin end GenRange256.

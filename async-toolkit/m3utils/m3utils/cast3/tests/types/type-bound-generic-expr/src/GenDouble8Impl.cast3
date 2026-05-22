@@ -1,8 +1,0 @@
-module GenDouble8 exports GenDouble8;
-  reveal P = process
-    chp {
-      var x : T;
-      begin x := 60000; print(x) end
-    }
-  end;
-begin end GenDouble8.

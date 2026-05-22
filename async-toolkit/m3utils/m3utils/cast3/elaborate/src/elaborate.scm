@@ -378,6 +378,10 @@
                       ;;   (inst-qualified "I" (actuals ...) "T")
                       ;; Extract the base interface name for lookup.
                       (let ((intf-key (sexp-name export-entry)))
+                        ;; Resolve the exported interface from the search
+                        ;; path if not yet loaded (e.g., generic instantiations
+                        ;; in separate files like GenWidth8.cast3).
+                        (resolve-import-name! intf-key global-env)
                         (let ((ir (env-lookup global-env intf-key)))
                           (if (and ir (interface-record? ir))
                               ;; Bind each name from the interface into mod-env
@@ -999,6 +1003,10 @@
           (for-each
            (lambda (export-entry)
              (let ((intf-key (sexp-name export-entry)))
+               ;; Resolve the exported interface from the search path
+               ;; if not yet loaded (e.g., generic instantiations in
+               ;; separate files).
+               (resolve-import-name! intf-key global-env)
                (let ((ir (env-lookup global-env intf-key)))
                  (if (and ir (interface-record? ir))
                      (for-each

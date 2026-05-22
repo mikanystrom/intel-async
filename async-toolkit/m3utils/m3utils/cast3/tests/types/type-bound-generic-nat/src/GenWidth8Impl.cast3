@@ -1,8 +1,0 @@
-module GenWidth8 exports GenWidth8;
-  reveal P = process
-    chp {
-      var x : T;
-      begin x := 200; print(x) end
-    }
-  end;
-begin end GenWidth8.

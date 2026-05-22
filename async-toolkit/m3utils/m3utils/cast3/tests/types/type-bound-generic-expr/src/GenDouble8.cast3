@@ -1,3 +1,12 @@
 (* LRM Section 8.3: derived interfaces — 2*8 = 16 bit width *)
 interface GenDouble8 = GenDouble(8);
 end GenDouble8.
+
+module GenDouble8 exports GenDouble8;
+  reveal P = process
+    chp {
+      var x : T;
+      begin x := 60000; print(x) end
+    }
+  end;
+begin end GenDouble8.
