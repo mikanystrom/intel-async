@@ -365,17 +365,25 @@
 ;; Returns the enum type name (symbol) or #f.
 (define (lower-resolve-repr-type type-expr)
   (cond
+    ;; Direct enum name with non-ordinal encoding
     ((let ((n (lower-resolve-type-name type-expr)))
        (and n (lower-enum-info n)
             (not (lower-enum-is-ordinal? n)) n))
      => (lambda (n) n))
+    ;; Inline represents-type expression
     ((represents-type? type-expr)
      (let* ((inner (represents-type-abs type-expr))
             (names (if (enum-type? inner)
                        (map (lambda (v) (if (string? v) (string->symbol v) v))
                             (enum-type-vals inner)) '())))
-       ;; Search all symtab frames for an enum type with matching value names
        (symtab-find-enum-by-values names)))
+    ;; Named type alias that resolves to a represents-type (e.g., (id ch_oh))
+    ;; Return the represents-type name itself — the encoding is stored under
+    ;; that name in the symtab, not under the base enum name.
+    ((let ((n (lower-resolve-type-name type-expr)))
+       (and n (let ((td (lower-type-def n)))
+                (and td (represents-type? td) n))))
+     => (lambda (n) n))
     (else #f)))
 
 ;; Track set-typed variables for operator disambiguation.
