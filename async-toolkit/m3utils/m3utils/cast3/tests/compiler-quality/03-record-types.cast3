@@ -17,7 +17,7 @@ module RecordQuality;
       begin
         h.src := 1;
         h.dst := 2;
-        h.data := 16#DEAD;
+        h.data := 16_DEAD;
         print(h.src);
         print(h.dst);
         print(h.data)

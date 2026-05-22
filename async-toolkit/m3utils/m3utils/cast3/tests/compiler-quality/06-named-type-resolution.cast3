@@ -14,7 +14,7 @@ module NamedTypeQuality;
       var b : byte;
       begin
         L?w;
-        b := w & 16#FF;
+        b := w & 16_FF;
         R!b
       end
     }

@@ -10,7 +10,7 @@ module ProcValBits8;
       begin print(x) end show;
       var b : bits[8];
       begin
-        b := 16#AB;
+        b := 16_AB;
         show(b)
       end
     }

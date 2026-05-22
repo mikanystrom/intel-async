@@ -11,7 +11,7 @@ module TypeBoundConstWidthExpr;
   reveal P = process
     chp {
       var x : T;
-      begin x := 16#DEADBEEF; print(x) end
+      begin x := 16_DEADBEEF; print(x) end
     }
   end;
 begin end TypeBoundConstWidthExpr.
