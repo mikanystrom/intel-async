@@ -1,0 +1,23 @@
+(* A CHP procedure that calls another CHP procedure *)
+interface ProcCallProc;
+  type T <: process ();
+end ProcCallProc.
+
+module ProcCallProc;
+  reveal T = process
+    chp {
+      procedure double(-x : bits[8]) : bits[8] =
+      begin double := x + x end double;
+
+      procedure quadruple(-x : bits[8]) : bits[8] =
+      begin quadruple := double(double(x)) end quadruple;
+
+      var r : bits[8];
+      begin
+        r := quadruple(10);
+        print(r)
+      end
+    }
+  end;
+begin
+end ProcCallProc.

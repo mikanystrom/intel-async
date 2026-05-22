@@ -1,0 +1,28 @@
+(* Mutual recursion — from LRM Section Mutual Recursion *)
+(* All declarations visible throughout their scope, no forward decl needed *)
+interface ProcMutualCall;
+  type T <: process ();
+end ProcMutualCall.
+
+module ProcMutualCall;
+  reveal T = process
+    chp {
+      procedure is_even(-n : nat[8]) : bool =
+      begin
+        is_even := (? n = 0 -> true : is_odd(n - 1))
+      end is_even;
+
+      procedure is_odd(-n : nat[8]) : bool =
+      begin
+        is_odd := (? n = 0 -> false : is_even(n - 1))
+      end is_odd;
+
+      begin
+        print(b2i(is_even(4)));
+        print(b2i(is_odd(3)));
+        print(b2i(is_even(7)))
+      end
+    }
+  end;
+begin
+end ProcMutualCall.

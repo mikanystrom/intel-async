@@ -1,0 +1,8 @@
+% m3makefile -- proc-nested-def
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("ProcNestedDef")
+cast3_topology("ProcNestedDefTest")
+cast3_simulation("test")

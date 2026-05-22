@@ -1,0 +1,8 @@
+% m3makefile -- proc-multiple
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("ProcMultiple")
+cast3_topology("ProcMultipleTest")
+cast3_simulation("test")

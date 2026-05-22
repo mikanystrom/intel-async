@@ -1,0 +1,32 @@
+(* Multiple procedures in the same CHP block, called in sequence *)
+interface ProcMultiple;
+  type T <: process ();
+end ProcMultiple.
+
+module ProcMultiple;
+  reveal T = process
+    chp {
+      procedure add3(-x : bits[8]) : bits[8] =
+      begin add3 := x + 3 end add3;
+
+      procedure mul2(-x : bits[8]) : bits[8] =
+      begin mul2 := x + x end mul2;
+
+      procedure sub1(-x : bits[8]) : bits[8] =
+      begin sub1 := x - 1 end sub1;
+
+      var a : bits[8];
+      var b : bits[8];
+      var c : bits[8];
+      begin
+        a := add3(10);
+        b := mul2(a);
+        c := sub1(b);
+        print(a);
+        print(b);
+        print(c)
+      end
+    }
+  end;
+begin
+end ProcMultiple.

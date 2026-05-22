@@ -1,0 +1,27 @@
+(* A procedure defined inside another procedure *)
+interface ProcNestedDef;
+  type T <: process ();
+end ProcNestedDef.
+
+module ProcNestedDef;
+  reveal T = process
+    chp {
+      procedure apply_twice(-x : bits[8]) : bits[8] =
+      var
+        procedure inc(-v : bits[8]) : bits[8] =
+        begin inc := v + 1 end inc;
+        r : bits[8];
+      begin
+        r := inc(inc(x));
+        apply_twice := r
+      end apply_twice;
+
+      var result : bits[8];
+      begin
+        result := apply_twice(5);
+        print(result)
+      end
+    }
+  end;
+begin
+end ProcNestedDef.

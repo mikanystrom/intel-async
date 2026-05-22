@@ -1,0 +1,9 @@
+interface ProcMultipleTest;
+  type T <: process ();
+end ProcMultipleTest.
+module ProcMultipleTest;
+  import ProcMultiple;
+  reveal T = process () =
+  subcells { var p := new(ProcMultiple.T); }
+  end;
+begin end ProcMultipleTest.

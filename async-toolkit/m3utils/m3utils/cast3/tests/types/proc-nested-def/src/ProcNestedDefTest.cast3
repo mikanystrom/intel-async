@@ -1,0 +1,9 @@
+interface ProcNestedDefTest;
+  type T <: process ();
+end ProcNestedDefTest.
+module ProcNestedDefTest;
+  import ProcNestedDef;
+  reveal T = process () =
+  subcells { var p := new(ProcNestedDef.T); }
+  end;
+begin end ProcNestedDefTest.

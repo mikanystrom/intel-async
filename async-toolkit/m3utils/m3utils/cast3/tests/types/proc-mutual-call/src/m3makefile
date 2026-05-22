@@ -1,0 +1,8 @@
+% m3makefile -- proc-mutual-call
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("ProcMutualCall")
+cast3_topology("ProcMutualCallTest")
+cast3_simulation("test")

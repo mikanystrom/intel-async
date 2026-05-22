@@ -1,0 +1,9 @@
+interface ProcMutualCallTest;
+  type T <: process ();
+end ProcMutualCallTest.
+module ProcMutualCallTest;
+  import ProcMutualCall;
+  reveal T = process () =
+  subcells { var p := new(ProcMutualCall.T); }
+  end;
+begin end ProcMutualCallTest.
