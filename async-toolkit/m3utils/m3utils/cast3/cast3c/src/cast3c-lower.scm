@@ -922,19 +922,15 @@
     ;; --- Ghost nodes → lower as regular statements for simulation ---
     ;; Ghost variables exist only for verification but must be
     ;; materialized at runtime for simulation (e.g., set membership tests).
-    ((eq? (car stmt) 'ghost-var-decl)
-     (let ((name (cadr stmt)))
-       (chp3-lower-stmt
-        (list 'var1 (list 'decl1 (make-id name) (caddr stmt) 'none)))))
-    ((eq? (car stmt) 'ghost-var-decl-init)
-     (let ((name (cadr stmt))
-           (ty (caddr stmt)) (init (cadddr stmt)))
-       (chp3-lower-stmt
-        (list 'sequence
-              (list 'var1 (list 'decl1 (make-id name) ty 'none))
-              (list 'assign (make-id name) init)))))
-    ((ghost-assign? stmt)
-     (chp3-lower-stmt (make-assign (ghost-assign-lhs stmt) (ghost-assign-rhs stmt))))
+    ;; Ghost variable declarations are specification-only — compile away.
+    ;; Ghost state is stripped before synthesis; the interpreter handles
+    ;; ghost-var-decl and ghost-var-decl-init directly.
+    ((eq? (car stmt) 'ghost-var-decl) 'skip)
+    ((eq? (car stmt) 'ghost-var-decl-init) 'skip)
+    ;; Ghost assignments are specification-only — compile away to skip.
+    ;; Ghost state is stripped before synthesis; for simulation, the
+    ;; interpreter handles ghost-assign directly.
+    ((ghost-assign? stmt) 'skip)
     ((eq? (car stmt) 'pragma) 'skip)
 
     ;; --- Post-increment/decrement: pass through to cspc ---

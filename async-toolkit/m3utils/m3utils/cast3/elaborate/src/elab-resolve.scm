@@ -571,7 +571,7 @@
 
         ((assign ghost-assign)
          ;; Check: assignment to const is an error
-         (let ((lhs (assign-lhs expr)))
+         (let ((lhs (if (assign? expr) (assign-lhs expr) (ghost-assign-lhs expr))))
            (if (and (pair? lhs) (eq? (sexp-tag lhs) 'id))
                (let* ((raw-n (id-name lhs))
                       (nkey (if (symbol? raw-n) raw-n (string->symbol raw-n)))
@@ -580,8 +580,10 @@
                      (elab-error (string-append
                       "Semantic error: assignment to constant '"
                       (symbol->string nkey) "'."))))))
-         `(,tag ,(resolve-expr (assign-lhs expr) env)
-                ,(resolve-expr (assign-rhs expr) env)))
+         (let ((lhs (if (assign? expr) (assign-lhs expr) (ghost-assign-lhs expr)))
+               (rhs (if (assign? expr) (assign-rhs expr) (ghost-assign-rhs expr))))
+           `(,tag ,(resolve-expr lhs env)
+                  ,(resolve-expr rhs env))))
 
         ((send)
          `(send ,(resolve-expr (send-port expr) env)
