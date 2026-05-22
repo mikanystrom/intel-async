@@ -751,6 +751,15 @@
          ;; superset: a >= b ⟺ (a & b) = b
          ((>=) (list '== (list '& a b) b)))))
 
+    ;; cond-expr: (cond-expr COND THEN ELSE) — conditional expression.
+    ;; cspc doesn't handle cond-expr; lower to boolean logic:
+    ;; (C && T) || (!C && E) — valid since T and E are boolean guards.
+    ((eq? (car expr) 'cond-expr)
+     (let ((c (lower (cadr expr)))
+           (t (lower (caddr expr)))
+           (e (lower (cadddr expr))))
+       (list '|| (list '&& c t) (list '&& (list 'not c) e))))
+
     ;; --- cspc-native expressions: recurse into children ---
     ((memq (car expr) '(
         ;; Identifiers and literals
@@ -767,8 +776,8 @@
         && || and or
         ;; Channel ops
         probe recv-expr peek-expr
-        ;; Conditional expression
-        cond-expr if-expr
+        ;; Conditional expression (if-expr passes through; cond-expr handled above)
+        if-expr
         ;; Array/record access
         array-access array-slice
         ;; Bit range
