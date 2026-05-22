@@ -32,6 +32,49 @@
     (caddr tree))
    (else (map strip-enum-vals tree))))
 
+;; Resolve const references in a type expression.
+;; Walks the type body and evaluates any (id NAME) references that
+;; resolve to constants in the env.  Handles:
+;; - Integer type intervals: (integer #f #t W ((id LO) (id HI)))
+;; - Array type bounds: (array-type LO HI ELEM)
+;; - Subrange types: (subrange-type LO HI)
+;; - Width expressions: (integer #f #f (id W) ())
+(define (resolve-type-consts ty env)
+  (cond
+   ((not (pair? ty)) ty)
+   ;; Integer type: resolve width and interval fields
+   ((integer-type? ty)
+    (let* ((w (integer-type-width ty))
+           (interval (integer-type-interval ty))
+           (resolved-w (if (pair? w) (eval-const w env) w))
+           (resolved-interval
+            (if (pair? interval)
+                (map (lambda (x) (eval-const x env)) interval)
+                interval)))
+      (if (and (equal? w resolved-w) (equal? interval resolved-interval))
+          ty
+          (make-integer (integer-type-const? ty)
+                        (integer-type-signed? ty)
+                        resolved-w
+                        resolved-interval))))
+   ;; Array type: resolve bounds
+   ((and (eq? (car ty) 'array-type) (>= (length ty) 4))
+    (let* ((lo (cadr ty))
+           (hi (caddr ty))
+           (elem (cadddr ty))
+           (resolved-lo (eval-const lo env))
+           (resolved-hi (eval-const hi env))
+           (resolved-elem (resolve-type-consts elem env)))
+      (list 'array-type resolved-lo resolved-hi resolved-elem)))
+   ;; Subrange type
+   ((eq? (car ty) 'subrange-type)
+    (let ((lo (eval-const (cadr ty) env))
+          (hi (eval-const (caddr ty) env)))
+      (list 'subrange-type lo hi)))
+   ;; Other types: pass through (record-type, enum-type, etc.
+   ;; don't have const references in their bodies)
+   (else ty)))
+
 ;; ===================================================================
 ;; Post-elaboration env — stored for symbol-table serialization.
 ;; Set by elaborate after all passes complete.  Read by serialize-env.
@@ -462,8 +505,16 @@
                                      const-defs))))
 
                       ((type-def)
-                       (env-bind! mod-env (sexp-name (type-def-name item)) item)
-                       (set! type-defs (cons item type-defs)))
+                       ;; Resolve const references in the type body so
+                       ;; (integer #f #t () ((id LO) (id HI))) becomes
+                       ;; (integer #f #t () (-128 127)) when LO=-128, HI=127.
+                       (let* ((ty (type-def-type item))
+                              (resolved-ty (resolve-type-consts ty mod-env))
+                              (resolved-item
+                               (if (equal? ty resolved-ty) item
+                                   (make-type-def (type-def-name item) resolved-ty))))
+                         (env-bind! mod-env (sexp-name (type-def-name resolved-item)) resolved-item)
+                         (set! type-defs (cons resolved-item type-defs))))
 
                       ;; External procedure: preserve in flat-design for FFI
                       ((func-external)

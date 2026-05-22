@@ -575,7 +575,10 @@
             (frame-id (symtab-scope-for name)))
        (if (and frame-id (not (null? alist)))
            (for-each (lambda (entry)
-                       (symtab-set! (car entry) frame-id 'const-def (cdr entry)))
+                       (symtab-set! (car entry) frame-id 'const-def (cdr entry))
+                       ;; Also register in frame 0 so cast3c-substitute-constants
+                       ;; can resolve bare (id NAME) references in type expressions.
+                       (symtab-set! (car entry) 0 'const-def (cdr entry)))
                      alist))
        (if (not (null? alist))
            (length alist)
