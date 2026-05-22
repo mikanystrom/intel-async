@@ -701,10 +701,17 @@
         (if (> v max-val) n
             (loop (+ n 1) (* v 2))))))
 
+;; Signed bit width using two's complement: the number of bits needed
+;; to represent all values in [lo..hi] as signed two's complement.
+;; Uses the same formula as types.scm's signed-width-for-type.
 (define (bits-needed-signed lo hi)
-  (let ((abs-max (max (if (< lo 0) (- lo) lo)
-                      (if (< hi 0) (- hi) hi))))
-    (+ 1 (bits-needed-unsigned abs-max))))
+  (let ((bits-lo (cond ((>= lo 0) (+ (bits-needed-unsigned lo) 1))
+                       ((= lo -1) 1)
+                       (else (+ (bits-needed-unsigned (- (+ lo 1))) 1))))
+        (bits-hi (cond ((>= hi 0) (+ (bits-needed-unsigned hi) 1))
+                       ((= hi -1) 1)
+                       (else (+ (bits-needed-unsigned (- (+ hi 1))) 1)))))
+    (max 1 (max bits-lo bits-hi))))
 
 
 ;; ===================================================================
