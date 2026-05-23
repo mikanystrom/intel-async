@@ -478,7 +478,7 @@
                              (bits-needed-unsigned hi)
                              '()))
                   (ranges (if (and (number? lo) (number? hi))
-                              (list lo hi) '())))
+                              (list 'range lo hi) '())))
              (make-integer #f #f width ranges)))
 
           ;; int[lo..hi]: (int-type lo hi) — checked type, preserve ranges
@@ -489,21 +489,22 @@
                              (bits-needed-signed lo hi)
                              '()))
                   (ranges (if (and (number? lo) (number? hi))
-                              (list lo hi) '())))
+                              (list 'range lo hi) '())))
              (make-integer #f #t width ranges)))
 
-          ;; bits[W]: (bits-type W) → (integer #f #f W (0 2^W-1))
+          ;; bits[W]: (bits-type W) → (integer #f #f W (range 0 2^W-1))
           ((bits-type)
            (let ((w (unary-type-arg ty)))
              (if (number? w)
-                 (make-integer #f #f w (list 0 (- (expt 2 w) 1)))
+                 (make-integer #f #f w (list 'range 0 (- (expt 2 w) 1)))
                  (make-integer #f #f w '()))))
 
-          ;; sbits[W]: (sbits-type W) → (integer #f #t W (...))
+          ;; sbits[W]: (sbits-type W) → (integer #f #t W (range lo hi))
           ((sbits-type)
            (let ((w (unary-type-arg ty)))
              (if (number? w)
-                 (make-integer #f #t w (list (- (expt 2 (- w 1)))
+                 (make-integer #f #t w (list 'range
+                                             (- (expt 2 (- w 1)))
                                              (- (expt 2 (- w 1)) 1)))
                  (make-integer #f #t w '()))))
 
@@ -673,7 +674,13 @@
            (let* ((branded (integer-type-const? ty))
                   (signed  (integer-type-signed? ty))
                   (width   (integer-type-width ty))
-                  (ranges  (if (>= (length ty) 5) (integer-type-interval ty) '())))
+                  (ranges  (if (>= (length ty) 5) (integer-type-interval ty) '()))
+                  ;; Wrap interval as cspc range format: (range lo hi)
+                  ;; cspc's visit-stmt expects (range ...) for the interval field.
+                  (cspc-ranges
+                   (if (and (pair? ranges) (not (eq? (car ranges) 'range)))
+                       (list 'range (car ranges) (cadr ranges))
+                       ranges)))
              (if (and (or (null? width) (not (number? width)))
                       (pair? ranges))
                  ;; Evaluate range bounds and compute width
@@ -683,11 +690,13 @@
                        (let ((w (if signed
                                     (bits-needed-signed lo hi)
                                     (bits-needed-unsigned hi))))
-                         (make-integer branded signed w (list lo hi)))
-                       ;; Can't evaluate — pass through
-                       ty))
-                 ;; Width already set or no ranges — pass through
-                 ty)))
+                         (make-integer branded signed w (list 'range lo hi)))
+                       ;; Can't evaluate — pass through with cspc range format
+                       (make-integer branded signed width cspc-ranges)))
+                 ;; Width already set — pass through with cspc range format
+                 (if (pair? cspc-ranges)
+                     (make-integer branded signed width cspc-ranges)
+                     ty))))
 
           ;; Default: pass through (boolean, string, etc.)
           (else ty)))))

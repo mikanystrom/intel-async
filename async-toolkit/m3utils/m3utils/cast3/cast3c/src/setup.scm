@@ -55,6 +55,32 @@
 ;; behavior downstream takes the CHP-3 branch.
 (set! *language-mode* 'chp3)
 
+;; Override smush-type for CHP-3: preserve declared type when it has
+;; a non-empty interval (checked type like nat[0..255] or int[-128..127]).
+;; In FCSP, propose-types! widening is correct. In CHP-3, checked types
+;; must keep their declared intervals so codegen skips masking and the
+;; pre-assignment range check enforces the bounds.
+(let ((original-smush-type smush-type))
+  (set! smush-type
+    (lambda (decl prop)
+      (if (and (chp3-mode?)
+               (pair? decl)
+               (integer-type? decl)
+               (>= (length decl) 5)
+               (pair? (car (cddddr decl))))  ;; non-empty interval
+          ;; CHP-3 checked type: use declared type (preserves interval)
+          ;; but take the wider width from proposed if larger.
+          (let ((dw (cadddr decl))
+                (pw (if (and (pair? prop) (integer-type? prop))
+                        (cadddr prop) 0)))
+            (if (and (number? dw) (number? pw) (> pw dw))
+                ;; Proposed type is wider — use proposed width with declared interval
+                (make-integer (cadr decl) (caddr decl) pw (car (cddddr decl)))
+                ;; Declared width is fine — keep declared type as-is
+                decl))
+          ;; Non-CHP-3 or unchecked type: original behavior
+          (original-smush-type decl prop)))))
+
 ;; Comparison range functions for CHP-3.
 ;; These are defined in bigint.scm but may not survive mscheme's
 ;; load-path scoping.  Redefine here to ensure availability.

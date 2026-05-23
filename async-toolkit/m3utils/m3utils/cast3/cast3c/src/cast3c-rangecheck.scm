@@ -43,17 +43,21 @@
 
 ;; Returns (lo hi) for a checked type, or #f for unchecked types.
 ;; lo and hi are Scheme integers (extracted from int-lit wrappers).
+;; Handles both bare (lo hi) and cspc-format (range lo hi) intervals.
 (define (cast3c-type-range ty)
   (cond
     ((not (pair? ty)) #f)
 
-    ;; cspc format with explicit ranges: (integer _ _ _ (lo hi))
+    ;; cspc format with explicit ranges: (integer _ _ _ (range lo hi)) or (integer _ _ _ (lo hi))
     ((and (eq? (car ty) 'integer)
           (>= (length ty) 5)
           (pair? (car (cddddr ty))))
      (let* ((ranges (car (cddddr ty)))
-            (lo (cast3c-unwrap-int-lit (car ranges)))
-            (hi (cast3c-unwrap-int-lit (cadr ranges))))
+            ;; Handle both (range lo hi) and bare (lo hi) formats
+            (lo-raw (if (eq? (car ranges) 'range) (cadr ranges) (car ranges)))
+            (hi-raw (if (eq? (car ranges) 'range) (caddr ranges) (cadr ranges)))
+            (lo (cast3c-unwrap-int-lit lo-raw))
+            (hi (cast3c-unwrap-int-lit hi-raw)))
        (if (and (number? lo) (number? hi))
            (list lo hi)
            #f)))
