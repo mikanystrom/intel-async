@@ -483,14 +483,17 @@
 
 ;; Emit an encoding chain: ordinal → encoded value.
 (define (lower-encoding-chain val-expr table)
-  (cons 'if
+  ;; Encoding chain in expression context: use local-if.
+  ;; Statement-level callers handle this; expression-level callers
+  ;; should use the assign handler's abstract path instead.
+  (cons 'local-if
     (append
       (map (lambda (e) (list (list '== val-expr (car e)) (cdr e))) table)
       (list (list 'else val-expr)))))
 
 ;; Emit a decoding chain: encoded value → ordinal.
 (define (lower-decoding-chain val-expr table)
-  (cons 'if
+  (cons 'local-if
     (append
       (map (lambda (e) (list (list '== val-expr (cdr e)) (car e))) table)
       (list (list 'else 0)))))
@@ -679,8 +682,10 @@
                (if (number? v)
                    (let ((ord (lower-enum-encoding-to-ordinal tn v)))
                      (if ord ord v))
-                   ;; Runtime value: generate decoding chain
-                   ;; table is ((ordinal . encoding) ...)
+                   ;; Runtime value: generate decoding chain as local-if.
+                   ;; cspc handles local-if as a statement. In expression
+                   ;; context (e.g., print(ord(abstract(c)))), the
+                   ;; statement-level assign handler lifts this to a temp.
                    (lower-decoding-chain v table)))))))
     ;; decode(expr, T): validate bit pattern is a valid encoding value.
     ;; The result is the encoding value itself (stored in T-typed var).
