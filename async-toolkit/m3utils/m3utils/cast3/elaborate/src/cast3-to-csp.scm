@@ -566,13 +566,29 @@
 
           ;; Record type → structure
           ((record-type)
-           (let* ((field-names (map (lambda (f)
+           (let* ((fields (record-type-fields ty))
+                  (field-names (map (lambda (f)
                                      (if (field? f) (field-name f) ""))
-                                   (record-type-fields ty)))
+                                   fields))
+                  ;; Also extract field widths for disambiguation
+                  (field-widths (map (lambda (f)
+                                      (if (field? f)
+                                          (let ((ft (field-type f)))
+                                            (if (integer-type? ft)
+                                                (integer-type-width ft) #f))
+                                          #f))
+                                    fields))
+                  ;; Match by BOTH field names AND field widths.
+                  ;; Two records with the same field names but different
+                  ;; types (e.g., (a : bits[8]) vs (a : bits[16])) must
+                  ;; NOT match.
                   (match (let loop ((recs (symtab-all-record-types)))
                            (cond ((null? recs) #f)
-                                 ((equal? (map car (cdr (car recs)))
-                                          field-names)
+                                 ((and (equal? (map car (cdr (car recs)))
+                                               field-names)
+                                       ;; Check widths match (3rd element of each field entry)
+                                       (equal? (map caddr (cdr (car recs)))
+                                               field-widths))
                                   (car (car recs)))
                                  (else (loop (cdr recs))))))
                   (struct-name (if match
@@ -580,16 +596,21 @@
                                   'anon)))
              (if match
                  (list 'structure #f struct-name)
-                 (let ((fields (map (lambda (f)
-                                     (if (field? f)
-                                         (let ((fn (field-name f)))
-                                           (list (list 'decl1
-                                                       (make-id (if (string? fn) (string->symbol fn) fn))
-                                                       (convert-type-to-csp (field-type f))
-                                                       'none)))
-                                         f))
-                                   (record-type-fields ty))))
-                   (list 'structure #f 'anon fields)))))
+                 ;; Anonymous inline record: register in struct table
+                 ;; with a unique name so cspc can find it.
+                 (let* ((cspc-fields
+                         (map (lambda (f)
+                                (if (field? f)
+                                    (let ((fn (field-name f)))
+                                      (list 'decl1
+                                            (make-id (if (string? fn) (string->symbol fn) fn))
+                                            (convert-type-to-csp (field-type f))
+                                            'none
+                                            '()))
+                                    f))
+                              fields))
+                        (anon-name (cast3c-register-anon-struct! cspc-fields)))
+                   (list 'structure #f anon-name)))))
 
           ;; Array type
           ((array-type)

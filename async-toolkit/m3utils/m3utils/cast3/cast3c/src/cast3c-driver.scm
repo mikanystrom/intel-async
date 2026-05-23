@@ -203,6 +203,38 @@
      (symtab-all-record-types))))
 
 
+;; Counter for anonymous inline record struct names.
+(define *anon-struct-counter* 0)
+
+;; Register an anonymous inline record type in the struct table.
+;; fields: list of (decl1 (id name) type none ()) in cspc format.
+;; Returns the generated struct name (symbol).
+(define (cast3c-register-anon-struct! cspc-fields)
+  (set! *anon-struct-counter* (+ *anon-struct-counter* 1))
+  (let* ((name (string->symbol
+                (string-append "anon_rec_" (number->string *anon-struct-counter*))))
+         (structdecl (cons 'structdecl (cons name cspc-fields)))
+         (idx (length *the-struct-decls*)))
+    (set! *the-struct-decls*
+          (cons (cons idx (cons name cspc-fields)) *the-struct-decls*))
+    (if *the-struct-tbl*
+        (*the-struct-tbl* 'add-entry! name structdecl))
+    ;; Register field widths in the procedure signature imports so
+    ;; cast3c -gen-types generates the required UIntN type modules.
+    (for-each
+     (lambda (f)
+       (if (and (pair? f) (eq? (car f) 'decl1))
+           (let ((ty (caddr f)))
+             (if (and (integer-type? ty) (number? (integer-type-width ty)))
+                 (let* ((w (integer-type-width ty))
+                        (entry (if (integer-type-signed? ty)
+                                   (cons 'SInt w) (cons 'UInt w))))
+                   (if (not (member entry *procedure-signature-imports*))
+                       (set! *procedure-signature-imports*
+                             (cons entry *procedure-signature-imports*))))))))
+     cspc-fields)
+    name))
+
 ;; --- Shared width helpers (used by type-bit-width, records, cspc) ---
 
 ;; Ceiling of log2(n), minimum 1.
@@ -1593,10 +1625,26 @@
                                                    '())))
                                          fields)))))
                     (symtab-all-record-types))))
-          (set! cspc-body
-                (if (null? struct-decls)
-                    cspc-body
-                    (cons 'sequence (append struct-decls (list cspc-body))))))
+          ;; Also prepend any anonymous inline record structs that were
+          ;; registered during convert-type-to-csp via
+          ;; cast3c-register-anon-struct!.
+          (let* ((anon-decls
+                  (filter (lambda (entry)
+                            (let ((name (cadr entry)))
+                              (and (symbol? name)
+                                   (let ((s (symbol->string name)))
+                                     (and (> (string-length s) 9)
+                                          (string=? (substring s 0 9) "anon_rec_"))))))
+                          *the-struct-decls*))
+                 (anon-structdecls
+                  (map (lambda (entry)
+                         (cons 'structdecl (cdr entry)))
+                       anon-decls))
+                 (all-struct-decls (append struct-decls anon-structdecls)))
+            (set! cspc-body
+                  (if (null? all-struct-decls)
+                      cspc-body
+                      (cons 'sequence (append all-struct-decls (list cspc-body)))))))
         (set! *the-text* (simplify-stmt cspc-body))
         ;; Remove initialization assignments for proc-call VAR args.
         ;; Extract proc-call vars NOW (before Step 5b) so we know
