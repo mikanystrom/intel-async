@@ -96,6 +96,20 @@
 ;; Serialize one env binding (name . value) → binding sexp or #f.
 ;; Type-def bindings use dual source/cspc slots with optional
 ;; enum-info and record-fields extensions.
+(define *serialize-bindings* '())  ;; current frame's bindings for type resolution
+
+;; Resolve (id NAME) to the actual type definition from current bindings.
+;; Used to look up the inner enum of a represents-type like (represents-type (id ch) ...).
+(define (serialize-resolve-type-ref ty-ref)
+  (if (and (pair? ty-ref) (id? ty-ref))
+      (let* ((ref-name (id-name ty-ref))
+             (entry (assoc ref-name *serialize-bindings*)))
+        (if (and entry (pair? (cdr entry))
+                 (memq (car (cdr entry)) '(type-def type-opaque)))
+            (get-type-def-type (cdr entry))
+            ty-ref))
+      ty-ref))
+
 (define (serialize-one-binding pair)
   (let ((name (car pair))
         (val (cdr pair)))
@@ -117,11 +131,12 @@
                                   (enum-ordinal-alist vals) 'ord)))))
            ;; Represents type with onehot encoding: add enum-info
            ((and (represents-type? ty)
-                 (enum-type? (represents-type-abs ty))
+                 (let ((inner (serialize-resolve-type-ref (represents-type-abs ty))))
+                   (enum-type? inner))
                  (pair? (represents-type-encoding ty))
                  (eq? (car (represents-type-encoding ty)) 'encoding-named)
                  (eq? (cadr (represents-type-encoding ty)) 'onehot))
-            (let* ((inner-enum (represents-type-abs ty))
+            (let* ((inner-enum (serialize-resolve-type-ref (represents-type-abs ty)))
                    (vals (enum-type-vals inner-enum))
                    (alist (let loop ((vs vals) (i 0) (acc '()))
                             (if (null? vs) (reverse acc)
@@ -135,9 +150,10 @@
                       (list (list 'enum-info alist 'onehot)))))
            ;; Represents type with explicit encoding: add enum-info
            ((and (represents-type? ty)
-                 (enum-type? (represents-type-abs ty))
+                 (let ((inner (serialize-resolve-type-ref (represents-type-abs ty))))
+                   (enum-type? inner))
                  (encoding-explicit? (represents-type-encoding ty)))
-            (let* ((inner-enum (represents-type-abs ty))
+            (let* ((inner-enum (serialize-resolve-type-ref (represents-type-abs ty)))
                    (enc-clause (represents-type-encoding ty))
                    (enc-pairs (encoding-explicit-pairs enc-clause))
                    (alist (represents-explicit-alist (enum-type-vals inner-enum) enc-pairs))
@@ -189,6 +205,7 @@
 (define (serialize-env! env parent-id name)
   (let* ((id (fresh-frame-id!))
          (raw-bindings (env-bindings env))
+         (_set-bindings (set! *serialize-bindings* raw-bindings))
          (bindings (let loop ((bs raw-bindings) (acc '()))
                      (if (null? bs) (reverse acc)
                          (let ((s (serialize-one-binding (car bs))))
