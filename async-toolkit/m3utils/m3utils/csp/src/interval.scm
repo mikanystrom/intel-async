@@ -134,6 +134,15 @@
   ;; compute the range of an assignment
   ;; the "ass" should be in the format of the ass-tbl,
   ;; that is: (ass syms id vals)
+  ;;
+  ;; Guard: malformed entries (e.g., from skip in else branches
+  ;; or proc-call VAR args with incomplete data) can have fewer
+  ;; than 4 elements.  Return complete range for those.
+  (if (< (length ass) 4)
+      *range-complete*
+      (assignment-range-impl ass port-tbl)))
+
+(define (assignment-range-impl ass port-tbl)
 
   (set! *ar-ass* ass)
 

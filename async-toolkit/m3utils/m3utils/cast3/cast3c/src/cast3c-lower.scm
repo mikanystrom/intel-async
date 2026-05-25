@@ -68,11 +68,16 @@
       ;; NEW format: (subrange-type lo hi) + elem
       ((and (pair? first-child) (eq? (car first-child) 'subrange-type))
        (list (cadr first-child) (caddr first-child) (caddr ty)))
-      ;; ENUM format: (id Name) or (named-type Name) + elem
+      ;; ENUM format: (id Name), (named-type Name), or
+      ;; (member-access (id Intf) Name) + elem.
       ;; Resolve enum cardinality from symtab.
       ((and (pair? first-child)
-            (memq (car first-child) '(id named-type)))
-       (let* ((name (cadr first-child))
+            (memq (car first-child) '(id named-type member-access)))
+       (let* ((name (cond
+                      ((member-access? first-child)
+                       ;; Qualified: Intf.Type → look up the member name
+                       (sexp-name (member-access-field first-child)))
+                      (else (cadr first-child))))
               (count (lower-enum-count name)))
          (if (and count (> count 0))
              (list 0 (- count 1) (caddr ty))
