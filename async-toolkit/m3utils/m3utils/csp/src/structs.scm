@@ -52,9 +52,10 @@
 
         ((struct-type? ty)
          (let* ((snm  (caddr ty))
-                (sdef (lookup-struct-decl snm))
-                )
-           (structdecl-width sdef)))
+                (sdef (lookup-struct-decl snm)))
+           (if (and (pair? sdef) (pair? (cdr sdef)))
+               (structdecl-width sdef)
+               -1)))
 
         (else -1)
         );;dnoc
@@ -62,8 +63,10 @@
 
 (define (lookup-struct-decl id)
   (dis "lookup-struct-decl : id : " id dnl)
-  (cons 'structdecl
-        (assoc id (map cdr *the-struct-decls*))))
+  (let ((found (assoc id (map cdr *the-struct-decls*))))
+    (if found
+        (cons 'structdecl found)
+        #f)))
 
 (define (check-is-struct-decl struct-decl)
   (if (not (struct-decl? struct-decl))
