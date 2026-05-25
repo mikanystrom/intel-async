@@ -634,9 +634,15 @@
           ((represents-type)
            (let* ((inner (represents-type-abs ty))
                   (encoding (represents-type-encoding ty))
-                  (enc-name (if (and (pair? encoding)
-                                     (eq? (car encoding) 'encoding-named))
-                                (cadr encoding) #f))
+                  (enc-name-raw (if (and (pair? encoding)
+                                         (eq? (car encoding) 'encoding-named))
+                                    (cadr encoding) #f))
+                  ;; Normalize encoding name to string for comparison.
+                  ;; Parser produces symbols; older formats may have strings.
+                  (enc-name (cond ((string? enc-name-raw) enc-name-raw)
+                                  ((symbol? enc-name-raw)
+                                   (symbol->string enc-name-raw))
+                                  (else #f)))
                   (count (if (enum-type? inner)
                              (length (enum-type-vals inner)) 0))
                   (width (cond
