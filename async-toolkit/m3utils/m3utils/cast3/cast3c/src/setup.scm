@@ -81,66 +81,6 @@
           ;; Non-CHP-3 or unchecked type: original behavior
           (original-smush-type decl prop)))))
 
-;; Override mask-constant-assignments for CHP-3: sign-extend after
-;; masking for signed types.  The compiled version (vars.scm) masks
-;; all values to width bits via (big& rhs mask), which converts
-;; negative values to their unsigned representation (e.g., -1 → 255
-;; for 8-bit).  For signed types, we need to sign-extend back.
-(let ((original-mask-constant-assignments mask-constant-assignments))
-  (set! mask-constant-assignments
-    (lambda (prog constant-ids)
-      (if (not (chp3-mode?))
-          (original-mask-constant-assignments prog constant-ids)
-          ;; CHP-3: collect widths AND signedness, then mask with sign-extension.
-          (if (null? constant-ids)
-              prog
-              (let ((width-map '())   ;; ((id . width) ...)
-                    (signed-set '())) ;; list of signed variable ids
-                ;; First pass: collect widths and signedness from var1 nodes.
-                (visit-stmt prog
-                  (lambda (s)
-                    (if (eq? 'var1 (get-stmt-type s))
-                        (let ((id (get-var1-id s))
-                              (ty (get-var1-type s)))
-                          (if (and (member id constant-ids)
-                                   (pair? ty) (integer-type? ty))
-                              (let ((w (cadddr ty))
-                                    (signed (caddr ty)))
-                                (if (and (number? w) (> w 0))
-                                    (begin
-                                      (set! width-map (cons (cons id w) width-map))
-                                      (if signed
-                                          (set! signed-set (cons id signed-set)))))))))
-                    s)
-                  identity identity)
-                ;; Second pass: mask with sign-extension for signed types.
-                (if (null? width-map)
-                    prog
-                    (let ()
-                      (visit-stmt prog
-                        (lambda (s)
-                          (if (eq? 'assign (get-stmt-type s))
-                              (let* ((lhs (get-assign-lhs s))
-                                     (rhs (get-assign-rhs s)))
-                                (if (and (ident? lhs) (bigint? rhs))
-                                    (let ((entry (assoc (cadr lhs) width-map)))
-                                      (if entry
-                                          (let* ((w (cdr entry))
-                                                 (mask (- (expt 2 w) 1))
-                                                 (masked (big& rhs mask))
-                                                 ;; Sign-extend for signed types
-                                                 (sign-bit (expt 2 (- w 1)))
-                                                 (result
-                                                  (if (and (memq (cadr lhs) signed-set)
-                                                           (>= masked sign-bit))
-                                                      (- masked (expt 2 w))
-                                                      masked)))
-                                            (list 'assign lhs result))
-                                          s))
-                                    s))
-                              s))
-                        identity identity)))))))))
-
 ;; Comparison range functions for CHP-3.
 ;; These are defined in bigint.scm but may not survive mscheme's
 ;; load-path scoping.  Redefine here to ensure availability.

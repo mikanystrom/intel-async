@@ -224,23 +224,30 @@
 (define (mask-constant-assignments prog constant-ids)
   (if (null? constant-ids)
       prog
-      (let ((width-map '()))  ;; ((id . width) ...)
-        ;; First pass: collect declared widths from var1 nodes.
+      (let ((width-map '())    ;; ((id . width) ...)
+            (signed-ids '()))   ;; list of signed variable ids
+        ;; First pass: collect declared widths and signedness from var1 nodes.
         (define (collect-widths s)
           (if (eq? 'var1 (get-stmt-type s))
               (let ((id (get-var1-id s))
                     (ty (get-var1-type s)))
                 (if (and (member id constant-ids)
                          (pair? ty) (integer-type? ty))
-                    (let ((w (cadddr ty)))
+                    (let ((w (cadddr ty))
+                          (signed (caddr ty)))
                       ;; Strip the const flag: constant-type has #t as cadr
                       ;; (integer #t signed width attrs) — width is cadddr
                       (if (and (number? w) (> w 0))
-                          (set! width-map
-                                (cons (cons id w) width-map))))))))
+                          (begin
+                            (set! width-map
+                                  (cons (cons id w) width-map))
+                            (if signed
+                                (set! signed-ids
+                                      (cons id signed-ids))))))))))
         (visit-stmt prog collect-widths identity identity)
 
         ;; Second pass: mask assignment RHS for constant variables.
+        ;; For signed types (CHP-3 mode): sign-extend after masking.
         (if (null? width-map)
             prog
             (let ()
@@ -254,8 +261,15 @@
                             (if entry
                                 (let* ((w (cdr entry))
                                        (mask (- (expt 2 w) 1))
-                                       (masked (big& rhs mask)))
-                                  (list 'assign lhs masked))
+                                       (masked (big& rhs mask))
+                                       ;; Sign-extend for signed types
+                                       (sign-bit (expt 2 (- w 1)))
+                                       (result
+                                        (if (and (memq (cadr lhs) signed-ids)
+                                                 (>= masked sign-bit))
+                                            (- masked (expt 2 w))
+                                            masked)))
+                                  (list 'assign lhs result))
                                 s))
                           s))
                     s))
