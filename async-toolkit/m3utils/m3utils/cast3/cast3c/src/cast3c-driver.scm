@@ -2476,9 +2476,13 @@
              (pre (cdr result))
              (pc-name (cadr (assign-rhs node)))
              (ret-type (get-return-type pc-name))
+             ;; Always insert a return-type temp when the procedure has
+             ;; a typed return.  The temp gets the procedure's native type;
+             ;; the subsequent assignment to the frame variable goes through
+             ;; codegen's normal type coercion (NativeInt ↔ DynamicInt).
              (need-ret (and ret-type (pair? ret-type)
-                            (integer-type? ret-type)
-                            (not (number? (cadddr ret-type))))))
+                            (or (integer-type? ret-type)
+                                (boolean-type? ret-type)))))
         (if (and (null? pre) (not need-ret))
             node
             (if need-ret
