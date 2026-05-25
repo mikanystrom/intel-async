@@ -371,7 +371,30 @@
                         ((let ((b (car bindings)))
                            (and (pair? b) (symtab-binding-type-def? b)
                                 (let ((ei (symtab-binding-slot b 'enum-info)))
-                                  (and ei (eq? (caddr ei) 'explicit)
+                                  (and ei (pair? (cadr ei))
+                                       (equal? (map car (cadr ei)) value-names)
+                                       (car b)))))
+                         => (lambda (name) name))
+                        (else (bloop (cdr bindings))))))))))))
+
+;; Find an enum type with non-ordinal encoding matching value names.
+;; Used by lower-resolve-repr-type to find the represents-type
+;; (onehot/explicit) rather than the base ordinal enum.
+(define (symtab-find-non-ordinal-enum-by-values value-names)
+  (if (or (not *symtab-frames*) (null? value-names)) #f
+      (let ((n (vector-length *symtab-frames*)))
+        (let floop ((i 0))
+          (if (>= i n) #f
+              (let ((frame (vector-ref *symtab-frames* i)))
+                (if (not frame) (floop (+ i 1))
+                    (let bloop ((bindings (frame-bindings frame)))
+                      (cond
+                        ((null? bindings) (floop (+ i 1)))
+                        ((let ((b (car bindings)))
+                           (and (pair? b) (symtab-binding-type-def? b)
+                                (let ((ei (symtab-binding-slot b 'enum-info)))
+                                  (and ei (pair? (cadr ei))
+                                       (not (eq? (caddr ei) 'ord))
                                        (equal? (map car (cadr ei)) value-names)
                                        (car b)))))
                          => (lambda (name) name))

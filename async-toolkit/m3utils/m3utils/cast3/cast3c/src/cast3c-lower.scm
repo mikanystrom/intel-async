@@ -392,13 +392,21 @@
        (and n (lower-enum-info n)
             (not (lower-enum-is-ordinal? n)) n))
      => (lambda (n) n))
-    ;; Inline represents-type expression
+    ;; Inline represents-type expression: find the base enum, then search
+    ;; for a represents-type name that has non-ordinal encoding.
     ((represents-type? type-expr)
      (let* ((inner (represents-type-abs type-expr))
             (names (if (enum-type? inner)
                        (map (lambda (v) (if (string? v) (string->symbol v) v))
-                            (enum-type-vals inner)) '())))
-       (symtab-find-enum-by-values names)))
+                            (enum-type-vals inner)) '()))
+            ;; Find the base enum name
+            (base-name (symtab-find-enum-by-values names)))
+       ;; The base enum has ordinal encoding. Search for a type-def
+       ;; whose enum-info has the same values but non-ordinal encoding.
+       (if base-name
+           (or (symtab-find-non-ordinal-enum-by-values names)
+               base-name)
+           #f)))
     ;; Named type alias that resolves to a represents-type (e.g., (id ch_oh))
     ;; Return the represents-type name itself — the encoding is stored under
     ;; that name in the symtab, not under the base enum name.
