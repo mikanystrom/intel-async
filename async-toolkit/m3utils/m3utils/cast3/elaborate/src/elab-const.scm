@@ -172,15 +172,15 @@
        ;; first/last on a type
        ((eq? tag 'first)
         (let ((ty (resolve-type (get-unop-arg expr) env)))
-          (cond ((nat-type? ty) (range-lo ty))
-                ((int-type? ty) (range-lo ty))
+          (cond ((nat-type? ty) (elab-range-lo ty))
+                ((int-type? ty) (elab-range-lo ty))
                 ((enum-type? ty) 0)
                 (else `(first ,ty)))))
 
        ((eq? tag 'last)
         (let ((ty (resolve-type (get-unop-arg expr) env)))
-          (cond ((nat-type? ty) (range-hi ty))
-                ((int-type? ty) (range-hi ty))
+          (cond ((nat-type? ty) (elab-range-hi ty))
+                ((int-type? ty) (elab-range-hi ty))
                 ((enum-type? ty) (- (enum-count ty) 1))
                 (else `(last ,ty)))))
 

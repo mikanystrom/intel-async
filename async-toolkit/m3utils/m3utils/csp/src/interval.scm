@@ -156,8 +156,13 @@
 
   (define (channel-value-range channel-designator)
     (let* ((id        (get-designator-id channel-designator))
-           (chan-decl (port-tbl 'retrieve id))
-           (chan-type (cadddr chan-decl)))
+           (chan-decl (port-tbl 'retrieve id)))
+      ;; Guard: if the channel is not in the port table, return
+      ;; complete range rather than crashing on short/missing entries.
+      (if (or (not (pair? chan-decl))
+              (< (length chan-decl) 4))
+          *range-complete*
+      (let ((chan-type (cadddr chan-decl)))
 
       (interval-dbg "cvr : id : " id dnl)
       (interval-dbg "cvr : cd : " chan-decl dnl)
@@ -181,7 +186,7 @@
                   (else *maximum-uint-range*)))
           ;; FCSP: width-based range
           (make-uint-range (get-channel-type-bit-width chan-type)))
-      )
+      )))
     )
 
   (define (loop-range loop-stmt)

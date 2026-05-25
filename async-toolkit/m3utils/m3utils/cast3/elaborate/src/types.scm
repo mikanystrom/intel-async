@@ -181,8 +181,8 @@
 ;; ===================================================================
 
 ;; nat-type / int-type — ranges are in the 5th element
-(define (range-lo t)       (car (integer-ranges t)))
-(define (range-hi t)       (cadr (integer-ranges t)))
+(define (elab-range-lo t)       (car (integer-ranges t)))
+(define (elab-range-hi t)       (cadr (integer-ranges t)))
 
 ;; bits-type / sbits-type — width is the 4th element
 (define (width-of t)       (integer-width t))
@@ -302,7 +302,7 @@
    ((int-unbounded? t) #f)
 
    ((nat-type? t)
-    (let ((lo (range-lo t)) (hi (range-hi t)))
+    (let ((lo (elab-range-lo t)) (hi (elab-range-hi t)))
       (if (and (number? lo) (number? hi))
           (ceiling-log2 (+ (- hi lo) 1))
           #f)))
@@ -312,7 +312,7 @@
     ;; Equivalently: w = max(bits-needed-signed(lo), bits-needed-signed(hi))
     ;; where bits-needed-signed(n) = 1 if n=0 or n=-1,
     ;;   ceil-log2(n+1)+1 if n>0, ceil-log2(-n)+1 if n<-1
-    (let ((lo (range-lo t)) (hi (range-hi t)))
+    (let ((lo (elab-range-lo t)) (hi (elab-range-hi t)))
       (if (and (number? lo) (number? hi))
           (let ((bits-lo (if (>= lo 0)
                              (+ (ceiling-log2 (+ lo 1)) 1)
@@ -341,7 +341,7 @@
        ((enum-type? base) (enum-count base))
        ;; set of nat[lo..hi] — one bit per value
        ((nat-type? base)
-        (let ((lo (range-lo base)) (hi (range-hi base)))
+        (let ((lo (elab-range-lo base)) (hi (elab-range-hi base)))
           (if (and (number? lo) (number? hi))
               (+ (- hi lo) 1)
               #f)))
@@ -519,24 +519,24 @@
 
    ;; nat[a..b] <: nat[c..d]
    ((and (nat-type? sub) (nat-type? sup))
-    (and (number? (range-lo sub)) (number? (range-hi sub))
-         (number? (range-lo sup)) (number? (range-hi sup))
-         (<= (range-lo sup) (range-lo sub))
-         (>= (range-hi sup) (range-hi sub))))
+    (and (number? (elab-range-lo sub)) (number? (elab-range-hi sub))
+         (number? (elab-range-lo sup)) (number? (elab-range-hi sup))
+         (<= (elab-range-lo sup) (elab-range-lo sub))
+         (>= (elab-range-hi sup) (elab-range-hi sub))))
 
    ;; int[a..b] <: int[c..d]
    ((and (int-type? sub) (int-type? sup))
-    (and (number? (range-lo sub)) (number? (range-hi sub))
-         (number? (range-lo sup)) (number? (range-hi sup))
-         (<= (range-lo sup) (range-lo sub))
-         (>= (range-hi sup) (range-hi sub))))
+    (and (number? (elab-range-lo sub)) (number? (elab-range-hi sub))
+         (number? (elab-range-lo sup)) (number? (elab-range-hi sup))
+         (<= (elab-range-lo sup) (elab-range-lo sub))
+         (>= (elab-range-hi sup) (elab-range-hi sub))))
 
    ;; nat[a..b] <: int[c..d]  (nat embeds in int)
    ((and (nat-type? sub) (int-type? sup))
-    (and (number? (range-lo sub)) (number? (range-hi sub))
-         (number? (range-lo sup)) (number? (range-hi sup))
-         (<= (range-lo sup) (range-lo sub))
-         (>= (range-hi sup) (range-hi sub))))
+    (and (number? (elab-range-lo sub)) (number? (elab-range-hi sub))
+         (number? (elab-range-lo sup)) (number? (elab-range-hi sup))
+         (<= (elab-range-lo sup) (elab-range-lo sub))
+         (>= (elab-range-hi sup) (elab-range-hi sub))))
 
    ;; nat[a..b] <: nat-unbounded
    ((and (nat-type? sub) (nat-unbounded? sup)) #t)
@@ -555,17 +555,17 @@
    ((and (bits-type? sub) (nat-type? sup))
     (let ((w (width-of sub)))
       (and (number? w)
-           (number? (range-lo sup)) (number? (range-hi sup))
-           (<= (range-lo sup) 0)
-           (>= (range-hi sup) (- (expt 2 w) 1)))))
+           (number? (elab-range-lo sup)) (number? (elab-range-hi sup))
+           (<= (elab-range-lo sup) 0)
+           (>= (elab-range-hi sup) (- (expt 2 w) 1)))))
 
    ;; nat[0..2^W-1] <: bits[W]  (same value range)
    ((and (nat-type? sub) (bits-type? sup))
     (let ((w (width-of sup)))
       (and (number? w)
-           (number? (range-lo sub)) (number? (range-hi sub))
-           (>= (range-lo sub) 0)
-           (<= (range-hi sub) (- (expt 2 w) 1)))))
+           (number? (elab-range-lo sub)) (number? (elab-range-hi sub))
+           (>= (elab-range-lo sub) 0)
+           (<= (elab-range-hi sub) (- (expt 2 w) 1)))))
 
    ;; bits[W] <: nat-unbounded (any bits value is a nat)
    ((and (bits-type? sub) (nat-unbounded? sup)) #t)
@@ -580,9 +580,9 @@
    ((and (sbits-type? sub) (int-type? sup))
     (let ((w (width-of sub)))
       (and (number? w)
-           (number? (range-lo sup)) (number? (range-hi sup))
-           (<= (range-lo sup) (- (expt 2 (- w 1))))
-           (>= (range-hi sup) (- (expt 2 (- w 1)) 1)))))
+           (number? (elab-range-lo sup)) (number? (elab-range-hi sup))
+           (<= (elab-range-lo sup) (- (expt 2 (- w 1))))
+           (>= (elab-range-hi sup) (- (expt 2 (- w 1)) 1)))))
 
    ;; bits[W1] <: bits[W2] if W1 <= W2 (narrower fits in wider)
    ((and (bits-type? sub) (bits-type? sup))
@@ -638,8 +638,8 @@
    ((nil-type? t)  "nil")
    ((int-unbounded? t) "int")
    ((nat-unbounded? t) "nat")
-   ((nat-type? t) (format "nat[~a..~a]" (range-lo t) (range-hi t)))
-   ((int-type? t) (format "int[~a..~a]" (range-lo t) (range-hi t)))
+   ((nat-type? t) (format "nat[~a..~a]" (elab-range-lo t) (elab-range-hi t)))
+   ((int-type? t) (format "int[~a..~a]" (elab-range-lo t) (elab-range-hi t)))
    ((bits-type? t) (format "bits[~a]" (width-of t)))
    ((sbits-type? t) (format "sbits[~a]" (width-of t)))
    ((enum-type? t) (format "{~a}" (string-join (enum-values t) ", ")))

@@ -51,8 +51,8 @@
 (define (elab-loop-body s) (cdddr s))
 
 ;; --- range: (range LO HI) ---
-(define (range-lo r) (cadr r))
-(define (range-hi r) (caddr r))
+(define (csp-range-lo r) (cadr r))
+(define (csp-range-hi r) (caddr r))
 
 ;; --- reduce ops: (TAG IDX RANGE-EXPR BODY) ---
 (define (reduce-idx e) (cadr e))
@@ -276,8 +276,8 @@
            (let* ((idx (string->symbol (elab-loop-idx stmt)))
                   (range-expr (elab-loop-range stmt))
                   (body-stmts (elab-loop-body stmt))
-                  (lo (convert-expr-to-csp (range-lo range-expr)))
-                  (hi (convert-expr-to-csp (range-hi range-expr)))
+                  (lo (convert-expr-to-csp (csp-range-lo range-expr)))
+                  (hi (convert-expr-to-csp (csp-range-hi range-expr)))
                   (body (if (= (length body-stmts) 1)
                             (convert-stmt-to-csp (car body-stmts))
                             `(sequence
@@ -288,8 +288,8 @@
            (let* ((idx (string->symbol (elab-loop-idx stmt)))
                   (range-expr (elab-loop-range stmt))
                   (body-stmts (elab-loop-body stmt))
-                  (lo (convert-expr-to-csp (range-lo range-expr)))
-                  (hi (convert-expr-to-csp (range-hi range-expr)))
+                  (lo (convert-expr-to-csp (csp-range-lo range-expr)))
+                  (hi (convert-expr-to-csp (csp-range-hi range-expr)))
                   (body (if (= (length body-stmts) 1)
                             (convert-stmt-to-csp (car body-stmts))
                             `(sequence
@@ -406,8 +406,8 @@
          (let* ((idx (string->symbol (reduce-idx expr)))
                 (range-expr (reduce-range expr))
                 (body (convert-expr-to-csp (reduce-body expr)))
-                (lo (convert-expr-to-csp (range-lo range-expr)))
-                (hi (convert-expr-to-csp (range-hi range-expr)))
+                (lo (convert-expr-to-csp (csp-range-lo range-expr)))
+                (hi (convert-expr-to-csp (csp-range-hi range-expr)))
                 (op (case tag
                       ((reduce-add) '+)
                       ((reduce-mul) '*)
