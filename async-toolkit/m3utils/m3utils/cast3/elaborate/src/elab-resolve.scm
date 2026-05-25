@@ -532,7 +532,7 @@
                 (init (if (> (length decl) 3) (cadddr decl) 'none))
                 ;; Expand local type aliases: if decl-type is (id name)
                 ;; and name resolves to a type-def in env, substitute.
-                (resolved-type
+                (alias-resolved
                  (if (id? decl-type)
                      (let* ((key (let ((n (id-name decl-type)))
                                    (if (symbol? n) n (string->symbol n))))
@@ -543,7 +543,9 @@
                          (caddr v))
                         ((and v (pair? v) (concrete-type? v)) v)
                         (else decl-type)))
-                     decl-type)))
+                     decl-type))
+                ;; Resolve const refs in type (e.g., bits[W] → bits[16])
+                (resolved-type (resolve-type alias-resolved env)))
            (check-type-imports! resolved-type env)
            (list 'var1 (if (eq? init 'none)
                            (list 'decl1 id-node resolved-type)
