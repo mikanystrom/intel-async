@@ -615,8 +615,13 @@
           ;; Array type
           ((array-type)
            (let* ((bounds (array-type-bounds ty))
-                  (lo (car bounds))
-                  (hi (cadr bounds))
+                  (lo-raw (car bounds))
+                  (hi-raw (cadr bounds))
+                  ;; Resolve constant references (e.g., (id LAST) → 7)
+                  (lo (let ((v (lower-resolve-const-expr lo-raw)))
+                        (if (number? v) v lo-raw)))
+                  (hi (let ((v (lower-resolve-const-expr hi-raw)))
+                        (if (number? v) v hi-raw)))
                   (elem (convert-type-to-csp (caddr bounds))))
              (list 'array (list 'range lo hi) elem)))
 
