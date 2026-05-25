@@ -94,6 +94,74 @@
   (string->symbol
    (string-append "chk_" (number->string *chp3-range-tmp-counter*))))
 
+;; Counter for lifting abstract() decoding chains from expression
+;; context to statement level.  Reset per process in chp3-lower.
+(define *chp3-lift-temp-counter* 0)
+(define (chp3-make-lift-temp!)
+  (set! *chp3-lift-temp-counter* (+ *chp3-lift-temp-counter* 1))
+  (string->symbol
+   (string-append "abs_" (number->string *chp3-lift-temp-counter*))))
+
+;; chp3-lift-abstract-in-expr : expr repr-env -> (lifted-expr . prefix-stmts)
+;;   Walk an expression tree. For each abstract() node that would
+;;   produce a local-if decoding chain (non-ordinal encoding, runtime
+;;   value), replace it with a temp variable and emit a local-if
+;;   assignment as a prefix statement.
+;;   Input:  raw CHP-3 expression (before lowering).
+;;   Output: (cons modified-expr list-of-prefix-statements).
+;;   prefix-stmts are local-if assignments to temp variables.
+;;   Pure except for *chp3-lift-temp-counter* mutation.
+(define (chp3-lift-abstract-in-expr expr repr-env)
+  (cond
+    ;; Atoms: no lifting needed
+    ((not (pair? expr)) (cons expr '()))
+    ;; abstract(inner): check if this needs lifting
+    ((eq? (sexp-tag expr) 'abstract)
+     (let* ((inner (cadr expr))
+            (type-name
+             (if (> (length expr) 2)
+                 (lower-resolve-type-name (caddr expr))
+                 (lower-lookup-repr-type inner repr-env))))
+       (if (or (not type-name) (lower-enum-is-ordinal? type-name))
+           ;; Ordinal encoding or unknown: no lifting needed
+           (cons expr '())
+           ;; Non-ordinal: check if inner is a constant
+           (let ((lowered-inner (chp3-lower-expr inner repr-env)))
+             (if (number? lowered-inner)
+                 ;; Constant: fold inline, no lifting
+                 (let ((ord (lower-enum-encoding-to-ordinal
+                             type-name lowered-inner)))
+                   (cons (if ord ord lowered-inner) '()))
+                 ;; Runtime value: lift to temp variable
+                 (let* ((tmp-sym (chp3-make-lift-temp!))
+                        (tmp-id (make-id tmp-sym))
+                        (table (lower-enum-encoding-table type-name))
+                        ;; Build local-if that assigns ordinal to temp
+                        (decode-stmt
+                         (cons 'local-if
+                           (append
+                             (map (lambda (entry)
+                                    (list (list '== lowered-inner (cdr entry))
+                                          (make-assign tmp-id (car entry))))
+                                  table)
+                             (list (list 'else
+                                     (make-assign tmp-id 0)))))))
+                   (cons tmp-id (list decode-stmt))))))))
+    ;; Recurse into subexpressions
+    (else
+     (let loop ((items (cdr expr))
+                (new-items '())
+                (all-prefixes '()))
+       ;; Loop invariant: new-items holds already-processed children
+       ;; in reverse order; all-prefixes holds prefix stmts collected
+       ;; from all children processed so far.
+       (if (null? items)
+           (cons (cons (car expr) (reverse new-items)) all-prefixes)
+           (let ((result (chp3-lift-abstract-in-expr (car items) repr-env)))
+             (loop (cdr items)
+                   (cons (car result) new-items)
+                   (append all-prefixes (cdr result)))))))))
+
 ;; Extract the variable name from an LHS expression for type lookup.
 ;; Returns a symbol (simple or composite "var.field") or #f.
 (define (lhs-var-name lhs)
@@ -625,6 +693,12 @@
         ;; abort: convert to assert(false) since cspc codegen emits
         ;; Process.Halt which doesn't exist in CspCompiledProcess.
         ((eq? name 'abort) (list 'call-intrinsic 'assert #f))
+        ;; ord on a plain identifier is identity: the variable
+        ;; already holds the ordinal value.
+        ((and (eq? name 'ord)
+              (pair? (cddr expr))
+              (id? (lower (caddr expr))))
+         (lower (caddr expr)))
         (is-proc
          (cons 'proc-call (cons name (map lower (cddr expr)))))
         (else
@@ -665,7 +739,12 @@
          (list 'call-intrinsic 'val (lower (cadr expr)) (caddr expr))
          (list 'call-intrinsic 'val (lower (cadr expr)))))
     ((eq? (car expr) 'ord)
-     (list 'call-intrinsic 'ord (lower (cadr expr))))
+     (let ((lowered-arg (lower (cadr expr))))
+       ;; ord on a plain identifier is identity: the variable already
+       ;; holds the ordinal value. Wrapping in call-intrinsic ord would
+       ;; generate a Mpz.set_ui which fails on DynamicInt operands.
+       (if (id? lowered-arg) lowered-arg
+           (list 'call-intrinsic 'ord lowered-arg))))
 
     ;; --- b2i/i2b (standalone, not via call) ---
     ((eq? (car expr) 'b2i)
@@ -695,11 +774,10 @@
                (if (number? v)
                    (let ((ord (lower-enum-encoding-to-ordinal tn v)))
                      (if ord ord v))
-                   ;; Runtime value: generate decoding chain as local-if.
-                   ;; cspc handles local-if as a statement. In expression
-                   ;; context (e.g., print(ord(abstract(c)))), the
-                   ;; statement-level assign handler lifts this to a temp.
-                   (lower-decoding-chain v table)))))))
+                   ;; Runtime value: return as-is. The statement-level
+                   ;; handler lifts abstract() via chp3-lift-abstract-in-expr,
+                   ;; emitting a local-if decoding chain as a prefix.
+                   v))))))
     ;; decode(expr, T): validate bit pattern is a valid encoding value.
     ;; The result is the encoding value itself (stored in T-typed var).
     ((eq? (car expr) 'decode)
@@ -1295,9 +1373,16 @@
     ((recv? stmt)
      (make-recv (lower-e (recv-port stmt)) (lower-e (recv-var stmt))))
 
-    ;; Eval
+    ;; Eval: lift abstract() decoding chains out of expression context.
+    ;; abstract() with non-ordinal encoding produces local-if, which
+    ;; cspc can only handle at statement level, not in expressions.
     ((eq? (car stmt) 'eval)
-     (list 'eval (lower-e (cadr stmt))))
+     (let ((lifted (chp3-lift-abstract-in-expr (cadr stmt) repr-env)))
+       (let ((lowered-eval (list 'eval (lower-e (car lifted)))))
+         (if (null? (cdr lifted))
+             lowered-eval
+             (cons 'sequence
+                   (append (cdr lifted) (list lowered-eval)))))))
 
     ;; Discard-assign: _ := expr → (eval expr)
     ((eq? (car stmt) 'discard-assign)
@@ -1554,6 +1639,7 @@
 (define (chp3-lower sexp . opt-process-name)
   (set! *chp3-set-typed-vars* '())
   (set! *alpha-rename-counter* 0)
+  (set! *chp3-lift-temp-counter* 0)
   (cast3c-range-types-reset!)
   ;; Set up symtab scope for this process.
   (let ((pname (if (null? opt-process-name) #f (car opt-process-name))))
