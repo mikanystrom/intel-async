@@ -1309,6 +1309,7 @@
                    (proc-env (make-env type-env)))
               (env-bind! type-env name-key
                          `(proc-def ,name ,formals ,ret-type ,body))
+              (tc-bind-formals! proc-env formals)
               (check-proc-body-blocking! body name mod-name type-env)
               (type-check-chp! (list body) proc-env mod-name)))
            ;; task-def in var-block: same as chp-task-def

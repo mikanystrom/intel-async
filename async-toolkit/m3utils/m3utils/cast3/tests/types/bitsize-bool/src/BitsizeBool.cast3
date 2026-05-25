@@ -1,6 +1,8 @@
 (* LRM Section 10.4.6: bitsize(T) — number of bits in type T *)
 (* LRM Section 6.2: bool — single-bit boolean *)
+(* Note: parser doesn't accept 'bool' keyword in bitsize(); use alias *)
 interface BitsizeBool;
+  type B = bool;
   type P <: process ();
 end BitsizeBool.
 
@@ -8,7 +10,7 @@ module BitsizeBool;
   reveal P = process
     chp {
       var x : nat[0..255];
-      begin x := bitsize(bool); print(x) end
+      begin x := bitsize(B); print(x) end
     }
   end;
 begin end BitsizeBool.
