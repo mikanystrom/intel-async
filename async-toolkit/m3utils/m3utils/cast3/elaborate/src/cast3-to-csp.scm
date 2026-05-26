@@ -574,23 +574,29 @@
                   (field-widths (map (lambda (f)
                                       (if (field? f)
                                           (let ((ft (field-type f)))
-                                            (if (integer-type? ft)
-                                                (integer-type-width ft) #f))
+                                            (cond ((integer-type? ft)
+                                                   (integer-type-width ft))
+                                                  ((and (pair? ft) (eq? (car ft) 'boolean)) 1)
+                                                  (else #f)))
                                           #f))
                                     fields))
                   ;; Match by BOTH field names AND field widths.
                   ;; Two records with the same field names but different
                   ;; types (e.g., (a : bits[8]) vs (a : bits[16])) must
                   ;; NOT match.
-                  (match (let loop ((recs (symtab-all-record-types)))
-                           (cond ((null? recs) #f)
-                                 ((and (equal? (map car (cdr (car recs)))
-                                               field-names)
-                                       ;; Check widths match (3rd element of each field entry)
-                                       (equal? (map caddr (cdr (car recs)))
-                                               field-widths))
-                                  (car (car recs)))
-                                 (else (loop (cdr recs))))))
+                  ;; Normalize field names to symbols for comparison (post-#118
+                  ;; field names are symbols, but symtab may store strings).
+                  (match (let ((norm-names (map sexp-name field-names)))
+                           (let loop ((recs (symtab-all-record-types)))
+                             (cond ((null? recs) #f)
+                                   ((and (equal? (map sexp-name
+                                                      (map car (cdr (car recs))))
+                                                 norm-names)
+                                         ;; Check widths match (3rd element of each field entry)
+                                         (equal? (map caddr (cdr (car recs)))
+                                                 field-widths))
+                                    (car (car recs)))
+                                   (else (loop (cdr recs)))))))
                   (struct-name (if match
                                   (if (string? match) (string->symbol match) match)
                                   'anon)))
