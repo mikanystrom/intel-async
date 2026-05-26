@@ -1,0 +1,105 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{url}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\usepackage{listings}
+\lstset{basicstyle=\small\ttfamily, columns=fullflexible, breaklines=true}
+
+\title{Surface Mesh Analysis Pipeline for\\Al(Ga) Grain Face Characterization\\[6pt]
+       {\large Erratum: Factor-of-2 Curvature Correction}}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{May 26, 2026}
+
+\begin{document}
+\maketitle
+
+\section{Bug}
+
+The cotangent-Laplacian mean curvature computation in
+\texttt{curvlib/src/Curv.m3} had a factor-of-2 error.  All
+curvature values reported in the main report (May~7, 2026) and
+the May~17 addendum were twice the correct value.
+
+\section{Cause}
+
+For a Monge patch $z(x,y)$, the discrete Laplacian computed by
+the cotangent formula approximates
+\[
+  \nabla^2 z = z_{xx} + z_{yy} = 2H
+\]
+where $H$ is the mean curvature.  The normalization was dividing
+by $2A_i$ (the standard Laplace--Beltrami normalization for the
+full 3D operator), yielding $2H$ rather than $H$:
+
+\begin{lstlisting}
+(* BEFORE (incorrect): *)
+curv[i] := curv[i] / (2.0d0 * area[i]);   (* gives 2H *)
+\end{lstlisting}
+
+The correct normalization for the scalar height-field Laplacian
+divides by $4A_i$:
+
+\begin{lstlisting}
+(* AFTER (correct): *)
+curv[i] := curv[i] / (4.0d0 * area[i]);   (* gives H *)
+\end{lstlisting}
+
+\section{Validation}
+
+The bug was found by analytic testing against synthetic meshes
+of known curvature.  Four test cases were run:
+
+\begin{center}
+\begin{tabular}{llll}
+\toprule
+\textbf{Shape} & \textbf{Expected $H$} & \textbf{Measured $H$} & \textbf{Error} \\
+\midrule
+Sphere, $R = 1000$     & $0.001$  & $0.001000$ & $< 0.01\%$ \\
+Sphere, $R = 5000$     & $0.0002$ & $0.000200$ & $< 0.01\%$ \\
+Paraboloid, $a = 10^{-4}$ & $0.0002$ & $0.000200$ & $< 0.01\%$ \\
+Paraboloid, $a = 10^{-3}$ & $0.002$  & $0.002000$ & $< 0.01\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+For the sphere, $H = 1/R$.  For the paraboloid
+$z = a(x^2 + y^2)$, $H = 2a$ at the origin.  Measured values
+are the extremal curvature (minimum for the convex sphere cap,
+maximum for the concave paraboloid) over interior vertices.
+
+A dimensional cross-check on real data (Face~4 of sample
+550\_1\_1) was also performed.  The face has extent
+${\sim}1750$\,\textmu m and residual height standard deviation
+${\sim}65$\,\textmu m after quadratic fit.  A spherical-cap
+estimate gives $H \approx 0.17$\,mm$^{-1}$; the measured median
+curvature is $-0.12$\,mm$^{-1}$---consistent in magnitude.
+
+\section{Impact}
+
+\begin{itemize}
+\item All curvature values in the main report and May~17 addendum
+  were $2\times$ too high.  The color scale labeled
+  $\pm 3$\,mm$^{-1}$ was effectively showing $\pm 1.5$\,mm$^{-1}$
+  of actual curvature.
+\item The \emph{relative} curvature patterns (spatial distribution,
+  anomaly locations) were unaffected---only the absolute scale was
+  wrong.
+\item Anomaly detection (based on height residuals, not curvature)
+  was unaffected.
+\item Segmentation was unaffected.
+\end{itemize}
+
+Both reports have been regenerated with corrected figures and
+are current as of this erratum.
+
+\section{Commit}
+
+The fix is in commit \texttt{c315ba213} on branch
+\texttt{al-ga-surface-analysis}:
+\begin{center}
+\url{https://github.com/mikanystrom/intel-async/tree/al-ga-surface-analysis}
+\end{center}
+
+\end{document}
