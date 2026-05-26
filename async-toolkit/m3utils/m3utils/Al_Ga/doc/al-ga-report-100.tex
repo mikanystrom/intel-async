@@ -9,8 +9,8 @@
 \lstset{basicstyle=\small\ttfamily, columns=fullflexible, breaklines=true}
 
 \title{Surface Mesh Analysis Pipeline for\\Al(Ga) Grain Face Characterization}
-\author{Mika Nystr\"om}
-\date{May 7, 2026}
+\author{Mika Nystr\"om \and Claude (Anthropic)}
+\date{May 26, 2026}
 
 \begin{document}
 \maketitle
@@ -54,12 +54,13 @@ The data was acquired on an Olympus LEXT OLS-series laser scanning
 confocal microscope at 550$\times$ magnification.  The instrument
 produces a 3D surface height map by scanning a laser spot across the
 sample and using confocal optics to measure the height at each pixel.
-Native coordinates are in nanometers.
+The native coordinate system is instrument-specific; a scale
+factor is required to convert to micrometers (see Section~\ref{sec:usage}).
 
 \subsection{File format}
 
-Data is stored in the PLY (Polygon File Format) binary
-little-endian format.  Two types of files are present:
+Data is stored in the PLY (Polygon File Format) in either binary
+little-endian or ASCII format.  Two types of files are present:
 
 \begin{description}
 \item[Full surface scans.]
@@ -99,10 +100,10 @@ library is a separate CM3 package under \texttt{Al\_Ga/}.
 \textbf{Package} & \textbf{Type} & \textbf{Description} \\
 \midrule
 \texttt{plylib} & library
-  & Binary PLY reader.  Handles \texttt{float} and \texttt{uchar}
-    vertex properties, triangular faces.  Float properties are
-    stored in a flat array; uchar properties (e.g.\ RGB) are
-    skipped. \\
+  & PLY reader (binary little-endian and ASCII).  Handles
+    \texttt{float} and \texttt{uchar} vertex properties,
+    triangular faces.  Float properties are stored in a flat
+    array; uchar properties (e.g.\ RGB) are skipped. \\
 \texttt{meshlib} & library
   & 3D vector operations (\texttt{Vec3}) and triangle mesh
     primitives (\texttt{TriMesh}): per-face normals and areas,
@@ -130,9 +131,9 @@ library is a separate CM3 package under \texttt{Al\_Ga/}.
 \subsection{Build system}
 
 All packages use the standard CM3 build conventions: each has
-\texttt{src/m3makefile} and \texttt{src/m3overrides}.  A shared
-\texttt{Al\_Ga/m3overrides} sets up cross-package references and
-enables static linking (\texttt{build\_standalone()}).  The
+\texttt{src/m3makefile} and \texttt{src/m3overrides}.  Per-package
+\texttt{m3overrides} files include the top-level
+\texttt{m3overrides}, which sets up all cross-package references.  The
 \texttt{facetlib} package instantiates a generic priority queue from
 \texttt{libm3}'s \texttt{PQueue} generic with an integer priority
 type for seed selection during segmentation.
@@ -183,12 +184,17 @@ Mean curvature is computed using the cotangent-weighted discrete
 Laplace--Beltrami operator.  For a vertex $i$ with 1-ring neighbors
 $j \in N(i)$, the discrete mean curvature is:
 \[
-  H_i = \frac{1}{2\,A_i} \sum_{j \in N(i)}
+  H_i = \frac{1}{4\,A_i} \sum_{j \in N(i)}
     (\cot\alpha_{ij} + \cot\beta_{ij})\,(z_j - z_i)
 \]
 where $\alpha_{ij}$ and $\beta_{ij}$ are the angles opposite edge
-$(i,j)$ in the two adjacent triangles, and $A_i$ is the mixed Voronoi area of Meyer et al.\ (2003).  This formula has units of $1/\text{length}$---the
-inverse radius of curvature.
+$(i,j)$ in the two adjacent triangles, and $A_i$ is the mixed
+Voronoi area of Meyer et al.\ (2003).  Note the factor $4A_i$
+rather than the $2A_i$ used in the full 3D Laplace--Beltrami
+operator: for a Monge patch $z(x,y)$, the cotangent sum
+approximates $\nabla^2 z = 2H$, so an additional factor of~$2$
+is needed to recover~$H$.  This formula has units of
+$1/\text{length}$---the inverse radius of curvature.
 
 The mixed Voronoi area $A_i$ is computed per-triangle as follows.
 If the triangle is non-obtuse, vertex $i$ receives its Voronoi
@@ -213,9 +219,11 @@ $\mathbf{b}$ is computed as:
     {\|\mathbf{a} \times \mathbf{b}\|}
 \]
 
-For display, curvature values are converted from $1/\text{nm}$
-(the native mesh unit) to $\text{mm}^{-1}$ by multiplying by
-$10^6$.
+For display, curvature values (in $1/\text{input\_unit}$) are
+converted to $\text{mm}^{-1}$ using the scale factor:
+$H_{\text{mm}} = H_{\text{raw}} \times 1000 / s$ where $s$ is
+the \texttt{-scale} parameter that converts input units to
+micrometers.
 
 \subsection{Quadratic surface fitting and residuals}
 
@@ -356,22 +364,22 @@ detected anomalies at $3\sigma$ threshold:
 \textbf{Region} & \textbf{Height span ($\mu$m)}
   & \textbf{Residual $\sigma$ ($\mu$m)} & \textbf{Anomalies} \\
 \midrule
-0 & 676 & 58.5 & 52 \\
-1 & 433 & 38.2 & 38 \\
-2 & 423 & 48.2 & 13 \\
-3 & 1050 & 182 & 2 \\
-4 & 1360 & 89.1 & 22 \\
-5 & 152 & 14.4 & 9 \\
-6 & 701 & 41.9 & 11 \\
-7 & 214 & 10.9 & 16 \\
-8 & 128 & 16.5 & 3 \\
+0 & 6.76 & 0.585 & 52 \\
+1 & 4.33 & 0.382 & 38 \\
+2 & 4.23 & 0.482 & 13 \\
+3 & 10.5 & 1.82 & 2 \\
+4 & 13.6 & 0.891 & 22 \\
+5 & 1.52 & 0.144 & 9 \\
+6 & 7.01 & 0.419 & 11 \\
+7 & 2.14 & 0.109 & 16 \\
+8 & 1.28 & 0.165 & 3 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Region~5, with the smallest height span (152~$\mu$m) and residual
-$\sigma$ (14.4~$\mu$m), is the flattest face.  Region~3 has the
-largest residual (182~$\mu$m) but only 2 detected anomalies,
+Region~5, with the smallest height span (1.52~$\mu$m) and residual
+$\sigma$ (0.14~$\mu$m), is the flattest face.  Region~3 has the
+largest residual (1.82~$\mu$m) but only 2 detected anomalies,
 suggesting a smoothly curved rather than rough surface.
 
 \subsection{Curvature map with anomaly overlay}
@@ -380,8 +388,8 @@ Figure~\ref{fig:curvature} shows the cotangent-Laplacian mean
 curvature map for Face~5 of sample~550\_1\_1 (128,549 vertices),
 with detected anomalies overlaid as black circles.  Curvature is
 displayed in $\text{mm}^{-1}$; the color scale is clipped at
-$\pm 200\,mm$^{-1}$ (corresponding to a radius of curvature of
-500~$\mu$m).
+$\pm 200$\,mm$^{-1}$ (corresponding to a radius of curvature of
+5~$\mu$m).
 
 \begin{figure}[p]
 \centering
@@ -398,10 +406,10 @@ $\pm 200\,mm$^{-1}$ (corresponding to a radius of curvature of
 
 Figure~\ref{fig:spectral} shows the multiresolution decomposition
 of the same face into frequency bands.  The coarsest level
-captures the overall shape (a gentle bowl with ${\sim}500$~$\mu$m
+captures the overall shape (a gentle bowl with ${\sim}5$~$\mu$m
 peak-to-peak).  Successive bands reveal medium-scale undulations
 and fine-scale roughness.  The finest band shows features
-at the grid resolution (${\sim}5$~$\mu$m), where particle
+at the grid resolution (${\sim}0.05$~$\mu$m), where particle
 inclusions and polishing artifacts are most visible.
 
 \begin{figure}[p]
@@ -507,19 +515,22 @@ cd Al_Ga/plydemo/src && cm3 -override
 \end{lstlisting}
 
 \subsection{Single face analysis}
+\label{sec:usage}
 
 \begin{lstlisting}
-plydemo 550_1_1/Face_1_mesh.ply
+plydemo -scale 0.00001 550_1_1/Face_1_mesh.ply
 \end{lstlisting}
 
 Prints mesh statistics, curvature summary, and detected anomalies
-to standard output.
+to standard output.  The \texttt{-scale} parameter converts file
+coordinates to micrometers (default $0.001$; use $0.00001$ for the
+550-series binary data, $1.0$ for the May~2026 ASCII data).
 
 \subsection{Segmentation of a full surface scan}
 
 \begin{lstlisting}
-plydemo -segment -angle 10 -minverts 500 -maxtilt 30 \
-  AlGa_LEXT_surface_downsample_1024_6.ply
+plydemo -scale 0.00001 -segment -angle 10 -minverts 500 \
+  -maxtilt 30 AlGa_LEXT_surface_downsample_1024_6.ply
 \end{lstlisting}
 
 Segments the surface into planar grain faces, filters by tilt
@@ -529,7 +540,8 @@ angle, and reports per-region curvature and anomaly statistics.
 
 \begin{lstlisting}
 mkdir outdir
-plydemo -contour outdir -levels 6 550_1_1/Face_5_mesh.ply
+plydemo -contour outdir -scale 0.00001 -levels 6 \
+  550_1_1/Face_5_mesh.ply
 gnuplot outdir/face_contours.gp
 \end{lstlisting}
 
