@@ -431,12 +431,22 @@
 
   (define (constant-value type x)
 
-    (let ((res 
+    (let ((res
            (if (pair? x)
-               (let ((val (retrieve-defn (cadr x) vals)))
-                 (fold-constants-dbg "constant-value replacing " x " -> " val dnl)
-                 val
-                 )
+               (let ((sym (cadr x)))
+                 ;; Look up the value in vals.  If the variable has been
+                 ;; marked constant by constantify but not yet assigned in
+                 ;; this iteration (e.g., shadowed variable used before its
+                 ;; assignment), return x unchanged instead of crashing.
+                 (let loop ((p vals))
+                   (if (null? p) x  ;; not found → return identifier as-is
+                       (let ((hit ((car p) 'retrieve sym)))
+                         (if (eq? hit '*hash-table-search-failed*)
+                             (loop (cdr p))
+                             (begin
+                               (fold-constants-dbg
+                                "constant-value replacing " x " -> " hit dnl)
+                               hit))))))
                x)))
       (fold-constants-dbg "constant-value x    : " x dnl)
       (fold-constants-dbg "constant-value type : " type dnl)
