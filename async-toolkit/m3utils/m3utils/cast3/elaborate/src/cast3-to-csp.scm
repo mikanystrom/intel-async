@@ -631,8 +631,12 @@
                   (elem (convert-type-to-csp (caddr bounds))))
              (list 'array (list 'range lo hi) elem)))
 
-          ;; Open array: placeholder
-          ((open-array-type) (make-integer #f #f '() '()))
+          ;; Open array: (open-array-type ELEM) → (array (range 0 0) ELEM)
+          ;; M3 codegen emits ARRAY OF T for open arrays.
+          ;; The range (0 0) is a placeholder — open arrays have dynamic extent.
+          ((open-array-type)
+           (let ((elem (convert-type-to-csp (cadr ty))))
+             (list 'array (list 'range 0 0) elem)))
 
           ;; Enum type: width = ceil-log2(count)
           ((enum-type)
