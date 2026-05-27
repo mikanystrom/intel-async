@@ -25,7 +25,7 @@
 ;; Predicate
 ;; ===================================================================
 
-(define (loop? x)
+(define (chp-loop? x)
   (and (pair? x) (eq? (car x) 'loop)))
 
 ;; ===================================================================
@@ -55,6 +55,6 @@
 
 ;; (loop-body-stmts node) — returns the full list of body statements.
 (define (loop-body-stmts node)
-  (if (not (loop? node))
+  (if (not (chp-loop? node))
       (error "loop-body-stmts: not a loop" node)
       (cdr node)))
