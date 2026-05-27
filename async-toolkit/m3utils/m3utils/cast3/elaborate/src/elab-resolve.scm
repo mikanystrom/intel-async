@@ -23,20 +23,12 @@
           (let* ((base (member-access-base texpr))
                  (intf-key (sexp-name base))
                  (member (member-access-field texpr)))
-            (let ((direct (env-lookup env intf-key)))
-              (if (not (or direct (env-unit-has-import? env intf-key)))
-                  (elab-error (string-append
-                   "Semantic error: interface '" (symbol->string intf-key)
-                   "' not imported. Cannot access '"
-                   (symbol->string intf-key) "." (symbol->string member) "'."))))))
+            ;; Delegate to check-qualified-import! which demand-loads.
+            (check-qualified-import! env intf-key member)))
          ((eq? tag 'qualified-type)
           (let* ((intf-name (sexp-name (qualified-type-intf texpr)))
                  (member (sexp-name (qualified-type-name texpr))))
-            (if (not (env-unit-has-import? env intf-name))
-                (elab-error (string-append
-                 "Semantic error: interface '" (symbol->string intf-name)
-                 "' not imported. Cannot access '"
-                 (symbol->string intf-name) "." (symbol->string member) "'.")))))
+            (check-qualified-import! env intf-name member)))
          ;; Recurse into compound types
          ((memq tag '(array-type channel-type set-type))
           (for-each (lambda (child)
@@ -57,10 +49,28 @@
 
 (define (check-qualified-import! env intf-name member-name)
   (if (not (env-unit-has-import? env intf-name))
-      (elab-error (string-append
-       "Semantic error: interface '" (symbol->string intf-name)
-       "' not imported. Cannot access '"
-       (symbol->string intf-name) "." (symbol->string member-name) "'."))))
+      ;; Not explicitly imported in this unit.  Try demand-loading
+      ;; the interface file before erroring.  This handles cross-file
+      ;; qualified references in interfaces (e.g., port ChanTypes.color)
+      ;; where the import is in the module, not the interface.
+      (let* ((name-str (if (symbol? intf-name) (symbol->string intf-name)
+                           intf-name))
+             (root-env (let walk ((e env))
+                         (if (env-parent e) (walk (env-parent e)) e)))
+             (loaded (resolve-import-name! name-str root-env)))
+        (if loaded
+            ;; Successfully loaded — import into current env so
+            ;; subsequent lookups find it.
+            (let ((ir (env-lookup root-env intf-name)))
+              (if (and ir (interface-record? ir))
+                  (env-import! env ir)))
+            (elab-error (string-append
+             "Semantic error: interface '"
+             (if (symbol? intf-name) (symbol->string intf-name) intf-name)
+             "' not imported. Cannot access '"
+             (if (symbol? intf-name) (symbol->string intf-name) intf-name) "."
+             (if (symbol? member-name) (symbol->string member-name) member-name)
+             "'."))))))
 
 ;; ===================================================================
 ;; Type resolver — concretize type expressions
