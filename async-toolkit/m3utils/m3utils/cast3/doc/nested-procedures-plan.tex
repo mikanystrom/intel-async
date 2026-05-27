@@ -50,7 +50,7 @@
 \title{\textbf{Nested Procedures with Captured Variables}\\[6pt]
        \large Implementation Plan for CHP-3 Lambda-Lifting}
 \author{Mika Nystr\"om}
-\date{May 2, 2026}
+\date{May 2, 2026 (updated May 27, 2026)}
 
 \begin{document}
 
@@ -98,13 +98,13 @@ The cspc code generator produces Modula-3 code with this structure:
 \begin{enumerate}[nosep]
 \item The process \m{Frame} is a heap-allocated \m{OBJECT} containing
   all process-level variables
-  (\file{codegen-m3.scm} line~787:
-  \m{Frame = PubFrame BRANDED Brand \& " Frame " OBJECT}).
+  (\file{codegen-m3.scm} line~707:
+  \m{PubFrame = Process.Frame OBJECT}).
 \item Block procedures take a \m{cl~:~Closure} parameter
-  (line~804: \m{TYPE Block = PROCEDURE (cl : Closure) : BOOLEAN}).
+  (line~724: \m{TYPE Block = PROCEDURE (cl : Closure) : BOOLEAN}).
 \item Inside each block procedure, \m{frame} is bound via
-  \m{WITH frame = cl.frame DO} (line~3648).
-\item Process variables are accessed as \m{frame.X} (line~910).
+  \m{WITH frame = cl.frame DO} (line~3737).
+\item Process variables are accessed as \m{frame.X} (line~830).
 \end{enumerate}
 
 The problem: \m{frame} is only bound inside the \m{WITH} block.
@@ -207,7 +207,7 @@ remainder is the set of free variables that must be lifted.
 
 Lambda-lifting runs \textbf{before the 9-pass compilation}, in the
 \fn{cast3c-compile-all-procedures} function
-(\file{cast3c-driver.scm} line~1496).  Specifically, it runs after:
+(\file{cast3c-driver.scm} line~1270).  Specifically, it runs after:
 
 \begin{enumerate}[nosep]
 \item Constant substitution (\fn{cast3c-substitute-constants}) --- so
@@ -268,7 +268,7 @@ in the AST.
 Every call to a lifted procedure must be extended with the captured
 actuals.  Call sites appear as \m{(proc-call~name~arg1~arg2~...)}
 nodes in the compiled AST (emitted by \fn{handle-func} in
-\file{inline.scm} line~215).
+\file{inline.scm} line~167).
 
 The rewriter walks the AST (both procedure bodies and the process
 body) and, for each \m{proc-call} node whose target has entries in
@@ -278,7 +278,8 @@ as additional actuals.
 In the process body context, captured variables are process-level
 variables.  The codegen will format them as \m{frame.X} via the
 normal \fn{m3-format-varid} path (scope = \m{process} in the scope
-table, line~1425 of \file{codegen-m3.scm}).
+table, built by \fn{m3-make-scope-map} at line~4417 of
+\file{codegen-m3.scm}).
 
 In a procedure body context, the captured variable is either:
 
@@ -292,7 +293,7 @@ In a procedure body context, the captured variable is either:
 
 This is handled automatically by \fn{m3-format-varid}: in procedure
 codegen mode, all variables are registered with scope \m{block}
-(\file{codegen-m3.scm} line~4136), so they emit as bare identifiers.
+(\file{codegen-m3.scm} line~4800), so they emit as bare identifiers.
 
 
 %% ============================================================
@@ -376,7 +377,7 @@ After extending formals, the skeleton entries in
   ...)
 \end{lstlisting}
 
-This is critical: \fn{handle-func} (line~188--215 of
+This is critical: \fn{handle-func} (line~167 of
 \file{inline.scm}) checks \fn{procedure-def?} and emits
 \m{(proc-call name actuals...)}.  The actuals come from the call
 site in the source, not from the skeleton.  The skeleton's formals
@@ -412,7 +413,7 @@ Both rewrites happen in \fn{cast3c-compile-all-procedures} and
 
 \subsection{Changes to Existing Functions}
 
-\subsubsection{\fn{cast3c-compile-all-procedures} (line~1496)}
+\subsubsection{\fn{cast3c-compile-all-procedures} (line~1270)}
 
 Insert the lambda-lifting phases between skeleton registration and
 the per-procedure compilation loop:
@@ -441,7 +442,7 @@ the per-procedure compilation loop:
     ))
 \end{lstlisting}
 
-\subsubsection{\fn{cast3c-compile-sexp!} (line~1660)}
+\subsubsection{\fn{cast3c-compile-sexp!} (line~1461)}
 
 After \fn{cast3c-register-funcs!} and before the process body
 enters the pipeline, apply call-site rewriting:
@@ -455,23 +456,33 @@ enters the pipeline, apply call-site rewriting:
   )
 \end{lstlisting}
 
-\subsubsection{\fn{do-m3-procedure!} (line~4114)}
+\subsubsection{\fn{do-m3-procedure!} (line~4755)}
 
 No changes needed.  The extended formals appear in the
 \m{proc-formals} argument passed by
-\fn{cast3c-compile-all-procedures} (line~1652).  The existing
-formal-emission loop (lines~4204--4281) already handles arbitrary
+\fn{cast3c-compile-all-procedures} (line~1418).  The existing
+formal-emission loop (lines~4860--4920) already handles arbitrary
 numbers of formals with direction markers and types.
 
-\subsubsection{\fn{m3-format-varid} (line~1414)}
+\textbf{Note (May~2026):} Procedures now receive
+\m{frame~:~Process.Frame} and
+\m{READONLY~bindings~:~CastChpBindings.T} as their first two
+parameters (line~4856).  Call sites prepend \m{frame} and
+\m{bindings} as the first actuals (lines~2857, 3131).  This
+is consistent with lambda-lifting: captured variables are
+passed as additional actuals \emph{after} \m{frame} and
+\m{bindings}, and the procedure receives them as explicit
+\m{VAR} formals appended to the formals list.
+
+\subsubsection{\fn{m3-format-varid} (line~1417)}
 
 No changes needed.  In procedure codegen mode, all variables
-are registered as scope \m{block} (line~4136), so captured
+are registered as scope \m{block} (line~4800), so captured
 variables that were lifted into formals emit as bare identifiers.
 In process codegen mode, captured variables at call sites are
 process-scope variables and emit as \m{frame.X}.
 
-\subsubsection{\fn{handle-func} in \fn{inline.scm} (line~167)}
+\subsubsection{\fn{handle-func} in \file{inline.scm} (line~167)}
 
 No changes needed.  The inliner checks \fn{procedure-def?} and
 emits \m{(proc-call name actuals...)}.  The actuals are the
@@ -481,9 +492,12 @@ extra captured-variable arguments inserted by Phase~2c.
 \subsubsection{\fn{m3-compile-assign} / \fn{m3-compile-eval}}
 
 No changes needed.  The proc-call codegen
-(lines~2801--2839 and 3052--3069) formats all arguments via
+(lines~2841--2869 and 3110--3131) formats all arguments via
 \fn{m3-format-designator}, which handles both process-scope
-(\m{frame.X}) and block-scope (bare name) variables.
+(\m{frame.X}) and block-scope (bare name) variables.  Since
+May~2026, the proc-call codegen prepends \m{frame} and
+\m{bindings} as the first two actuals in CHP-3 mode; lambda-lifted
+captured variables appear after these in the argument list.
 
 \subsection{Data Flow Summary}
 
@@ -515,11 +529,11 @@ No changes needed.  The proc-call codegen
 \section{Interaction with Tasks}
 \label{sec:tasks}
 
-Tasks are inlined by \fn{handle-func} (lines~235--282 of
+Tasks are inlined by \fn{handle-func} (starting at line~167 of
 \file{inline.scm}).  They use the CBR alias mechanism
-(lines~194--208): for \m{+} and \m{+-} formals, the alias table
+(lines~20--25): for \m{+} and \m{+-} formals, the alias table
 maps the formal identifier to the actual designator, and
-\fn{uniquify-function-text} substitutes accordingly.
+\fn{uniquify-function-text} (line~204) substitutes accordingly.
 
 \subsection{Procedure Called from a Task Body}
 
@@ -625,7 +639,7 @@ type.  For example, the pipeline might propose \m{nat[7]} for a
 variable declared as \m{nat[8]} based on observed value ranges.
 
 For captured \m{VAR} formals, the codegen in \fn{do-m3-procedure!}
-(lines~4230--4276) already handles this:
+(lines~4860--4920) already handles this:
 
 \begin{itemize}[nosep]
 \item Bounded declared types (e.g., \m{bits[N]}, \m{bool}): use
@@ -645,7 +659,7 @@ type.
 
 The process body's Frame declaration uses declared types for process
 variables.  The \fn{m3-frame-variables} override in
-\file{cast3c-driver.scm} (line~3832) already ensures that
+\file{cast3c-driver.scm} (line~2593) already ensures that
 proc-call \m{VAR} argument variables appear as Frame fields.  With
 lambda-lifting, the captured variables are already process-level
 variables and are already in the Frame.  No additional Frame field
@@ -1290,7 +1304,7 @@ Lambda-lifting is gated on \fn{(chp3-mode?)} (the
 \begin{itemize}[nosep]
 \item Functions are inlined (not compiled as procedures).
 \item \fn{cast3c-compile-all-procedures} returns \m{""} for
-  non-CHP-3 mode (line~1522).
+  non-CHP-3 mode (line~1298).
 \item No call-site rewriting occurs.
 \end{itemize}
 
