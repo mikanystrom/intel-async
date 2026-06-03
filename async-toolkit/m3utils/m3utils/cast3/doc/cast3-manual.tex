@@ -3045,7 +3045,7 @@ semantically interpreted as the expression $\lnot G_0 \land \lnot G_1 \land
 When \texttt{Start} is \op{\#[}, the statement is a \emph{simple
 if statement}.  An $S_j$ for which $G_j$ is true is executed,
 after which the statement terminates.  If no $G_j$ is true,
-the simple if statement is equivalent to \keyword{skip}.
+no body executes (but the guards may have been evaluated).
 
 \begin{lstlisting}
 #[ G0 -> S0 [] G1 -> S1 [] ... [] Gn -> Sn ]
@@ -3059,8 +3059,10 @@ is equivalent to:
 
 An \keyword{else} clause is not permitted in the simple if
 statement (it is implied).  The degenerate form
-\texttt{\#[ G ]} is equivalent to \keyword{skip} (if \texttt{G}
-then skip, else skip).
+\verb|#[ G ]| is equivalent to
+\verb|[ G -> skip [] ~G -> skip ]|:
+\texttt{G} is evaluated at least once but no observable
+action occurs.
 
 \subsection{Repetition Statement}
 \index[general]{repetition}
