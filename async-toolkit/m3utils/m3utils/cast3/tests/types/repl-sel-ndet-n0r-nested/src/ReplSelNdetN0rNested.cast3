@@ -8,7 +8,7 @@ module ReplSelNdetN0rNested;
       var hi : bits[8];
       begin
         hi := 0;
-        (: i : 1..hi : true -> (: j : 0..3 : j = 0 -> print(j)))
+        [ (: i : 1..hi : true -> [ (: j : 0..3 : j = 0 -> print(j)) ]) ]
       end
     }
   end;

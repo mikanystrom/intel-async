@@ -8,7 +8,7 @@ module ReplSelDetN0rProc;
       procedure f(-x : bits[8]) : bits[8] = begin f := x end f;
       var hi : bits[8]; var r : bits[8]; begin
       hi := 0;
-      ([] i : 1..hi : true -> r := f(i));
+      [ ([] i : 1..hi : true -> r := f(i)) ];
       print(r)
       end
     }

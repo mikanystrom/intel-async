@@ -8,7 +8,7 @@ module ReplSelDetN0rSimple;
       var hi : bits[8];
       begin
         hi := 0;
-        ([] i : 1..hi : true -> print(i))
+        [ ([] i : 1..hi : true -> print(i)) ]
       end
     }
   end;
