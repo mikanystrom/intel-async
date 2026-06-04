@@ -451,11 +451,11 @@
          (local       (null? sensitivity)))
 
     (if local
-        ;; Local selection: sequential-loop with local-if (first-match)
+        ;; Local selection: sequential-loop with if (scan all, skip non-matching)
         (list 'sequential-loop
               idx
               range-node
-              (list 'if (list guard-expr body-stmt)))
+              (list 'if (list guard-expr body-stmt) (list 'else 'skip)))
 
         ;; Waiting selection: reference pattern with lock/waitfor
         (implement-runtime-waiting-repl-if
