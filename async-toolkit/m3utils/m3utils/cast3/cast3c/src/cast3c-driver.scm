@@ -1724,6 +1724,8 @@
               ;; removes the guard body as dead code.
               ;; cast3c-fix-outer-guard removed (issue #13)
               (compile5!)
+              (display "=== DEBUG text5 ===") (newline) (write text5) (newline)
+              (display "=== DEBUG *the-initvars* ===") (newline) (write *the-initvars*) (newline)
               (if text5
                   (set! text5 (cast3c-insert-proc-call-temps text5)))
               (compile6!)
@@ -2563,14 +2565,15 @@
 ;; excluding literals.  These must be protected from
 ;; patch-uninitialized-uses (which would replace them with 0).
 (define (cast3c-extract-proc-call-vars tree)
+  ;; Extract variables that appear as arguments to proc-call or
+  ;; call-intrinsic (which may have VAR/out parameters).
+  ;; Do NOT extract from apply nodes — apply is an FCSP function call
+  ;; where all arguments are in-mode (value parameters only).
   (cond
    ((not (pair? tree)) '())
-   ((or (eq? (car tree) 'proc-call)
-        (apply? tree))
-    ;; Extract ident arguments from args
-    (let ((args (if (apply? tree)
-                    (apply-args tree)   ;; (apply (id name) arg1 arg2 ...)
-                    (cddr tree))))      ;; (proc-call name arg1 arg2 ...)
+   ((eq? (car tree) 'proc-call)
+    ;; (proc-call name arg1 arg2 ...)
+    (let ((args (cddr tree)))
       (apply append
              (map (lambda (a)
                     (cond ((id? a)
