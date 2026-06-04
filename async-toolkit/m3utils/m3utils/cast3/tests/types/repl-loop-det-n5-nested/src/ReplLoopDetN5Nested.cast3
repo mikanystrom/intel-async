@@ -10,7 +10,7 @@ module ReplLoopDetN5Nested;
       begin
         x := 3; total := 0;
         *[ ([] i : 0..0 : x > 0 ->
-            ([] j : 1..x : j = x -> total := total + j);
+            [ ([] j : 1..x : j = x -> total := total + j) ];
             x := x - 1) ];
         print(total)
       end
