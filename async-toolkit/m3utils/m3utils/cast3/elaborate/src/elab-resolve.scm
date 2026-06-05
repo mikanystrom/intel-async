@@ -664,10 +664,10 @@
                                        ,(if (memq (sexp-tag inner-guard) '(else-guard else))
                                             `(else ,@(map (lambda (s) (resolve-expr s loop-env))
                                                           (cdr inner-guard)))
-                                            ;; cspc bare pair (expr body...)
-                                            (cons (resolve-expr (cadr inner-guard) loop-env)
+                                            ;; guard pair (guard-expr body...)
+                                            (cons (resolve-expr (car inner-guard) loop-env)
                                                   (map (lambda (s) (resolve-expr s loop-env))
-                                                       (cddr inner-guard)))))))
+                                                       (cdr inner-guard)))))))
                                   (else
                                    ;; bare-pair guard (expr body...)
                                    (cons (resolve-expr (car g) env)
