@@ -256,12 +256,10 @@
 
   ;; I think we have a bug here.
   ;; if we have a bits() on the LHS, this won't be right, I don't think.
-
+  
   (let* ((var-asses   (ass-tbl 'retrieve id))
-         (var-ranges  (if (eq? var-asses '*hash-table-search-failed*)
-                         '()  ;; declared but never assigned
-                         (map (lambda(ass)(assignment-range ass port-tbl))
-                              var-asses))))
+         (var-ranges  (map (lambda(ass)(assignment-range ass port-tbl))
+                           var-asses)))
     (interval-dbg "var-ass-range : var-asses  : " var-asses dnl)
     (interval-dbg "var-ass-range : var-ranges : " var-ranges dnl)
     var-ranges
