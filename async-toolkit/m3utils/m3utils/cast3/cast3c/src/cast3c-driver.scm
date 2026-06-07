@@ -990,10 +990,16 @@
                     (body-const (cast3c-substitute-constants inner-body))
                     (cspc-body (chp3-lower body-const name))
                     ;; Build the function entry.
-                    ;; Procedures → proc-table (separate from func-tbl)
-                    ;; Tasks → func-tbl (for inlining)
-                    (func-entry `(function ,sym-name ,cspc-formals
-                                           ,cspc-ret
+                    ;; Procedures → proc-table: store RAW formals so
+                    ;; insert-proc-call-temps can extract formal types.
+                    ;; Tasks → func-tbl: store cspc formals for inlining.
+                    (func-entry `(function ,sym-name
+                                           ,(if is-proc
+                                                formals-node
+                                                cspc-formals)
+                                           ,(if is-proc
+                                                ret-type-raw
+                                                cspc-ret)
                                            ,(if is-proc
                                                 '(procedure-skeleton)
                                                 cspc-body))))
