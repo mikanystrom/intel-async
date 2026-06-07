@@ -314,6 +314,28 @@
 (load (string-append *m3utils* "/cast3/elaborate/src/node-assign.scm"))
 (load (string-append *m3utils* "/cast3/elaborate/src/node-const-def.scm"))
 
+;; Override assignment-range to handle sequential-loop/parallel-loop.
+;; The compiled loop? in interval.scm uses member with compiled symbols
+;; that don't match symbols created by make-runtime-repl-selection
+;; (compiled quasiquote in selection.scm).  This override uses eq?
+;; on (car ass-stmt) to dispatch loop types correctly.
+(let ((orig-assignment-range assignment-range))
+  (set! assignment-range
+    (lambda (ass port-tbl)
+      (if (< (length ass) 4)
+          *range-complete*
+          (let ((ass-stmt (car ass)))
+            (if (and (pair? ass-stmt)
+                     (memq (car ass-stmt)
+                           '(loop parallel-loop sequential-loop)))
+                (let* ((syms     (cadr ass))
+                       (the-range (caddr ass-stmt))
+                       (min-expr  (cadr the-range))
+                       (max-expr  (caddr the-range)))
+                  (make-range (range-min (expr-range min-expr syms))
+                              (range-max (expr-range max-expr syms))))
+                (orig-assignment-range ass port-tbl)))))))
+
 ;; cast3c-driver.scm provides the compilation flow and entry points.
 (load "cast3c-driver.scm")
 
