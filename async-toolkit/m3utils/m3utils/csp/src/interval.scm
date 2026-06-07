@@ -256,10 +256,12 @@
 
   ;; I think we have a bug here.
   ;; if we have a bits() on the LHS, this won't be right, I don't think.
-  
+
   (let* ((var-asses   (ass-tbl 'retrieve id))
-         (var-ranges  (map (lambda(ass)(assignment-range ass port-tbl))
-                           var-asses)))
+         (var-ranges  (if (eq? var-asses '*hash-table-search-failed*)
+                         '()  ;; declared but never assigned
+                         (map (lambda(ass)(assignment-range ass port-tbl))
+                              var-asses))))
     (interval-dbg "var-ass-range : var-asses  : " var-asses dnl)
     (interval-dbg "var-ass-range : var-ranges : " var-ranges dnl)
     var-ranges
@@ -367,10 +369,16 @@
         
     ;; If range computation produces an empty range (e.g., from
     ;; XOR overflow), fall back to declared range instead of erroring.
+    ;; If there is no declared range either (loop indices without var1),
+    ;; fall back to *range-complete*.
     (if (range-empty? new-range)
-        (set! new-range dcl-range))
-    
-    (rng-tbl 'update-entry! id new-range)
+        (set! new-range (if (eq? dcl-range '*hash-table-search-failed*)
+                            *range-complete*
+                            dcl-range)))
+
+    (if (eq? old-range '*hash-table-search-failed*)
+        (rng-tbl 'add-entry! id new-range)
+        (rng-tbl 'update-entry! id new-range))
     (not (equal? old-range new-range))
     )
   )
