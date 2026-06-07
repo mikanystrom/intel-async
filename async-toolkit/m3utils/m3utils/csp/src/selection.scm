@@ -451,11 +451,27 @@
          (local       (null? sensitivity)))
 
     (if local
-        ;; Local selection: sequential-loop with local-if (first-match)
-        (list 'sequential-loop
-              idx
-              range-node
-              (list 'if (list guard-expr body-stmt)))
+        ;; Local selection: sequential-loop with guard check.
+        ;; A selection must have at least one matching guard.
+        ;; If the range is empty or no guard fires, abort.
+        (let ((found-var (string->symbol
+                          (string-append "rt_repl_found_"
+                                         (symbol->string idx)))))
+          (list 'sequence
+                (list 'var1 (list 'decl1 (list 'id found-var)
+                                  '(boolean #f) 'none))
+                (list 'assign (list 'id found-var) #f)
+                (list 'sequential-loop
+                      idx
+                      range-node
+                      (list 'if
+                            (list guard-expr
+                                  (list 'sequence
+                                        (list 'assign (list 'id found-var) #t)
+                                        body-stmt))
+                            (list 'else 'skip)))
+                (list 'eval (list 'call-intrinsic 'assert
+                                  (list 'id found-var)))))
 
         ;; Waiting selection: reference pattern with lock/waitfor
         (implement-runtime-waiting-repl-if
