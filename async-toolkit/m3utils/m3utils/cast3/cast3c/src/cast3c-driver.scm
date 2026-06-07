@@ -1248,21 +1248,29 @@
           (*the-func-tbl* 'add-entry! sym new-entry)))))
 
 ;; Phase 2c: rewrite call sites to pass captured variables.
+;; Recurse into children first (including arguments of apply/proc-call
+;; nodes) so nested calls like print(add_offset(3)) are rewritten
+;; before the outer call is inspected.
 (define (cast3c-rewrite-proc-calls tree)
   (cond
     ((not (pair? tree)) tree)
     ((or (apply? tree) (eq? (car tree) 'proc-call))
-     (let* ((raw (if (apply? tree) (apply-callee tree) (cadr tree)))
+     ;; Recurse into children first so nested calls get rewritten.
+     (let* ((recursed (cons (car tree)
+                            (map cast3c-rewrite-proc-calls (cdr tree))))
+            (raw (if (apply? recursed)
+                     (apply-callee recursed) (cadr recursed)))
             (target (cond ((id? raw) (id-name raw))
-                          ((and (pair? raw) (eq? (car raw) 'ident)) (cadr raw))
+                          ((and (pair? raw) (eq? (car raw) 'ident))
+                           (cadr raw))
                           (else raw)))
             (caps (assoc target *procedure-captures*)))
        (if (and caps (not (null? (cdr caps))))
            ;; Append captured variable references as extra actuals.
-           (append tree
+           (append recursed
                    (map (lambda (sym) (make-id sym))
                         (cdr caps)))
-           tree)))
+           recursed)))
     (else (map cast3c-rewrite-proc-calls tree))))
 
 ;; Compile all CHP-3 procedure declarations in a sexp.
