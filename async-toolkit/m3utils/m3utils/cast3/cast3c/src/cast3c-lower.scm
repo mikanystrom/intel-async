@@ -60,6 +60,8 @@
 ;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
 ;;   ENUM: (array-type (id EnumName) elem-type) — 2 children (enum index)
 ;;   OLD: (array-type lo hi elem-type) — 3 children (elaborated output)
+;; The elaborator may resolve enum references, producing:
+;;   RESOLVED-ENUM: (array-type (enum-type ...) elem-type) — 2 children
 ;; Returns (lo hi elem) regardless of format.
 ;; For enum-indexed arrays, resolves the enum to (0 N-1) bounds.
 (define (array-type-bounds ty)
@@ -68,7 +70,14 @@
       ;; NEW format: (subrange-type lo hi) + elem
       ((and (pair? first-child) (eq? (car first-child) 'subrange-type))
        (list (cadr first-child) (caddr first-child) (caddr ty)))
-      ;; ENUM format: (id Name), (named-type Name), or
+      ;; RESOLVED-ENUM: the elaborator resolved the enum reference
+      ;; to an (enum-type (val ...) ...) node.  Count members directly.
+      ((and (pair? first-child) (enum-type? first-child))
+       (let ((count (length (enum-type-vals first-child))))
+         (if (> count 0)
+             (list 0 (- count 1) (caddr ty))
+             (list 0 0 (caddr ty)))))
+      ;; UNRESOLVED ENUM: (id Name), (named-type Name), or
       ;; (member-access (id Intf) Name) + elem.
       ;; Resolve enum cardinality from symtab.
       ((and (pair? first-child)
@@ -855,32 +864,25 @@
                        set-expr))
                  set-expr))
             (runtime-var (id? resolved)))
-       (cond
-         (runtime-var
-           ;; Runtime set variable: (s >> test) & 1
-           (list '!= (list '& (list '>> (lower resolved) test-expr) 1) 0))
-         ;; Constant set literal
-         ((and (pair? resolved) (eq? (car resolved) 'set-literal))
-           (let ((lowered (lower resolved)))
-             (if (number? lowered)
-                 (list '!= (list '& (list '>> lowered test-expr) 1) 0)
-                 0)))
-         ;; Runtime set EXPRESSION (e.g., s.pending * s.mask)
-         ;; Lower the expression (converts set ops to bitwise), then test bit.
-         ((pair? resolved)
-           (let ((lowered-set (lower resolved)))
-             (list '!= (list '& (list '>> lowered-set test-expr) 1) 0)))
-         ;; Expanded member list (legacy)
-         (else
-           (let* ((members (if (pair? resolved) (cdr resolved) '()))
-                  (eqs (map (lambda (m)
-                              (list '== test-expr (lower m)))
-                            members)))
-             (cond ((null? eqs) 0)
-                   ((null? (cdr eqs)) (car eqs))
-                   (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
-                           (if (null? rest) acc
-                               (fold (cdr rest) (list '| acc (car rest))))))))))))
+       (if runtime-var
+           ;; Runtime set: (s >> test) & 1
+           (list '!= (list '& (list '>> (lower resolved) test-expr) 1) 0)
+           ;; Constant set
+           (if (and (pair? resolved) (eq? (car resolved) 'set-literal))
+               (let ((lowered (lower resolved)))
+                 (if (number? lowered)
+                     (list '!= (list '& (list '>> lowered test-expr) 1) 0)
+                     0))
+               ;; Expanded member list
+               (let* ((members (if (pair? resolved) (cdr resolved) '()))
+                      (eqs (map (lambda (m)
+                                  (list '== test-expr (lower m)))
+                                members)))
+                 (cond ((null? eqs) 0)
+                       ((null? (cdr eqs)) (car eqs))
+                       (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
+                               (if (null? rest) acc
+                                   (fold (cdr rest) (list '| acc (car rest))))))))))))
 
     ;; --- Set operators: + * - <= >= on set-typed operands ---
     ;; The parser uses + for union, * for intersect, - for diff,
