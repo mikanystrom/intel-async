@@ -990,9 +990,13 @@
                     (body-const (cast3c-substitute-constants inner-body))
                     (cspc-body (chp3-lower body-const name))
                     ;; Build the function entry.
-                    ;; Procedures → proc-table: store RAW formals so
-                    ;; insert-proc-call-temps can extract formal types.
-                    ;; Tasks → func-tbl: store cspc formals for inlining.
+                    ;; Procedures → proc-table (separate from func-tbl)
+                    ;; Tasks → func-tbl (for inlining)
+                    ;; Proc-tbl entries store RAW formals so
+                    ;; insert-proc-call-temps can extract formal types
+                    ;; (matching the format used by module-level procs).
+                    ;; Task entries store cspc-converted formals for
+                    ;; inlining by inline.scm.
                     (func-entry `(function ,sym-name
                                            ,(if is-proc
                                                 formals-node
@@ -1254,29 +1258,21 @@
           (*the-func-tbl* 'add-entry! sym new-entry)))))
 
 ;; Phase 2c: rewrite call sites to pass captured variables.
-;; Recurse into children first (including arguments of apply/proc-call
-;; nodes) so nested calls like print(add_offset(3)) are rewritten
-;; before the outer call is inspected.
 (define (cast3c-rewrite-proc-calls tree)
   (cond
     ((not (pair? tree)) tree)
     ((or (apply? tree) (eq? (car tree) 'proc-call))
-     ;; Recurse into children first so nested calls get rewritten.
-     (let* ((recursed (cons (car tree)
-                            (map cast3c-rewrite-proc-calls (cdr tree))))
-            (raw (if (apply? recursed)
-                     (apply-callee recursed) (cadr recursed)))
+     (let* ((raw (if (apply? tree) (apply-callee tree) (cadr tree)))
             (target (cond ((id? raw) (id-name raw))
-                          ((and (pair? raw) (eq? (car raw) 'ident))
-                           (cadr raw))
+                          ((and (pair? raw) (eq? (car raw) 'ident)) (cadr raw))
                           (else raw)))
             (caps (assoc target *procedure-captures*)))
        (if (and caps (not (null? (cdr caps))))
            ;; Append captured variable references as extra actuals.
-           (append recursed
+           (append tree
                    (map (lambda (sym) (make-id sym))
                         (cdr caps)))
-           recursed)))
+           tree)))
     (else (map cast3c-rewrite-proc-calls tree))))
 
 ;; Compile all CHP-3 procedure declarations in a sexp.
