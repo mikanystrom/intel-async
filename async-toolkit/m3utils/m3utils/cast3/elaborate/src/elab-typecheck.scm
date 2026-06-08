@@ -212,9 +212,10 @@
                 (lambda (binding)
                   (let ((bkey (sexp-name (car binding)))
                         (bval (cdr binding)))
-                    ;; Only bind type-defs and type-opaques, not functions etc.
+                    ;; Bind type-defs, type-opaques, and const-defs so
+                    ;; type expressions using interface constants resolve.
                     (if (and (pair? bval)
-                             (memq (car bval) '(type-def type-opaque)))
+                             (memq (car bval) '(type-def type-opaque const-def)))
                         (if (not (env-lookup-local type-env bkey))
                             (env-bind! type-env bkey bval)))))
                 (interface-record-bindings val)))))
