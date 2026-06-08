@@ -56,6 +56,12 @@
      (cadr ty-expr))
     (else #f)))
 
+;; Count enum values from a raw (enum-type val ...) node.
+(define (raw-enum-type-count ty-expr)
+  (if (and (pair? ty-expr) (eq? (car ty-expr) 'enum-type))
+      (length (cdr ty-expr))
+      #f))
+
 ;; Normalize array type bounds.  The parser emits three formats:
 ;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
 ;;   ENUM: (array-type (id EnumName) elem-type) — 2 children (enum index)
@@ -340,7 +346,8 @@
      (let ((tn (lower-resolve-type-name (cadr expr))))
        (if tn (let ((c (lower-enum-count tn)))
                 (if (> c 0) c expr))
-           expr)))
+           ;; Try raw (enum-type ...) from generic substitution
+           (or (raw-enum-type-count (cadr expr)) expr))))
     (else expr)))
 
 ;; Extract numeric value, evaluating simple arithmetic.
@@ -735,7 +742,9 @@
      (let ((tn (lower-resolve-type-name (cadr expr))))
        (if tn (let ((c (lower-enum-count tn)))
                 (if (> c 0) c (lower (cadr expr))))
-           (lower (cadr expr)))))
+           ;; Try raw (enum-type ...) from generic substitution
+           (or (raw-enum-type-count (cadr expr))
+               (lower (cadr expr))))))
 
     ;; --- succ/pred/ord/val: emit call-intrinsic ---
     ;; Codegen (codegen-m3.scm m3-compile-intrinsic) handles semantics.

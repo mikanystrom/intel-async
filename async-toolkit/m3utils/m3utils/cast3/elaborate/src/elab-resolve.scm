@@ -478,7 +478,7 @@
            `(set-member ,test ,set-ref)))
 
         ;; Type-referencing ops — resolve the type arg
-        ((bitsize bytesize)
+        ((bitsize bytesize number)
          (let ((result (eval-const expr env)))
            (if (number? result) result expr)))
 

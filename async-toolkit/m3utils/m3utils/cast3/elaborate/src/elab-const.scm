@@ -39,10 +39,10 @@
                ((number? v) v)
                ((boolean? v) v)
                ((or (interface-record? v) (generic-node? v))
-                (elab-error (string-append
-                 "Semantic error: '" name
-                 "' is an interface, not a value. "
-                 "Cannot use an interface parameter as a value.")))
+                ;; Return as-is — generic instantiation uses eval-const
+                ;; for both value and interface actuals.  Kind checking
+                ;; happens in the caller (elaborate.scm / elab-util.scm).
+                v)
                ((module-node? v)
                 (elab-error (string-append
                  "Type error: '" name "' is a module, not a value.")))
@@ -193,6 +193,13 @@
                 ((int-type? ty) (elab-range-hi ty))
                 ((enum-type? ty) (- (enum-count ty) 1))
                 (else `(last ,ty)))))
+
+       ;; number(T) — count of values in an enum type
+       ((eq? tag 'number)
+        (let ((ty (resolve-type (get-unop-arg expr) env)))
+          (if (enum-type? ty)
+              (enum-count ty)
+              `(number ,ty))))
 
        ;; succ/pred
        ((eq? tag 'succ)

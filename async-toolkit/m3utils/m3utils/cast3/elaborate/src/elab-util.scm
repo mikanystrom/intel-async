@@ -475,6 +475,14 @@
                (formals (cdr params-clause))
                (n-formals (length formals))
                (n-actuals (length raw-actuals))
+               ;; Demand-load each actual that names an interface
+               (_load-actuals
+                (for-each
+                 (lambda (a)
+                   (if (and (pair? a) (id? a))
+                       (resolve-import-name!
+                        (symbol->string (id-name a)) global-env)))
+                 raw-actuals))
                (evaled-actuals (resolve-named-actuals raw-actuals formals
                                                        global-env))
                (subst-env (make-env global-env)))
@@ -566,7 +574,10 @@
                                      (cons (cons (symbol->string (cadr (car fs))) (car as))
                                            acc))))))
                     (set! *elab-generic-instances*
-                          (cons (list gen-name inst-name param-alist)
+                          (cons (list (if (string? gen-name)
+                                         (string->symbol gen-name)
+                                         gen-name)
+                                      inst-name param-alist)
                                 *elab-generic-instances*))))))))))))
 
 

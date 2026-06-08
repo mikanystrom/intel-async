@@ -228,6 +228,13 @@
                                (env-lookup global-env gen-key))))
              (if (not generic)
                  (error "elaborate: generic not found" gen-name))
+             ;; Demand-load each actual that names an interface
+             (let ((_load-actuals
+                    (for-each
+                     (lambda (a)
+                       (if (and (pair? a) (id? a))
+                           (resolve-import-name! (id-name a) global-env)))
+                     raw-actuals)))
              ;; Evaluate actual parameters
              (let* ((evaled-actuals (map (lambda (a) (eval-const a global-env))
                                         raw-actuals))
@@ -312,7 +319,7 @@
                              formals evaled-actuals)))
                    (set! *elab-generic-instances*
                          (cons (list gen-name inst-name param-alist)
-                               *elab-generic-instances*))))))))
+                               *elab-generic-instances*)))))))))
      decls)
 
     ;; === Pass 2b: Handle derived-interface (parser's generic instantiation syntax) ===
@@ -347,10 +354,16 @@
        (if (and (pair? decl) (eq? (sexp-tag decl) 'module))
            (let* ((mod-name (sexp-name (module-name decl)))
                   ;; Skip generic modules — Pass 4.3 handles them
-                  ;; with proper parameter substitution
-                  (is-generic (not (null? (filter
-                    (lambda (gi) (eq? (car gi) mod-name))
-                    *elab-generic-instances*)))))
+                  ;; with proper parameter substitution.
+                  ;; A module is generic if:
+                  ;; (a) an interface-inst recorded it in *elab-generic-instances*, OR
+                  ;; (b) a generic-interface with the same name exists in this file
+                  ;;     (companion module — can only be compiled via instantiation)
+                  (is-generic
+                   (or (not (null? (filter
+                         (lambda (gi) (eq? (car gi) mod-name))
+                         *elab-generic-instances*)))
+                       (env-lookup global-env (cons 'generic-interface mod-name)))))
              (if (not is-generic)
            (let* ((mod-env (make-env global-env)))
              ;; Process imports
@@ -1103,9 +1116,17 @@
                                           mod-decl global-env emit-proc)
   (let* ((mod-body (cddr mod-decl))
          (mod-env (make-env global-env))
-         ;; Bind generic parameter values: E=8, M=23, etc.
+         ;; Bind generic parameter values.
+         ;; Interface params: env-bind! (for direct lookup by eval-const)
+         ;; AND env-import! (for qualified access like E.color).
+         ;; Value params (nat, int, bool): env-bind! only.
          (_bind (for-each
-                 (lambda (pair) (env-bind! mod-env (car pair) (cdr pair)))
+                 (lambda (pair)
+                   (let ((name (car pair))
+                         (val  (cdr pair)))
+                     (env-bind! mod-env name val)
+                     (if (interface-record? val)
+                         (env-import! mod-env val name))))
                  param-alist))
          ;; Process imports within the module
          (_imports (for-each
