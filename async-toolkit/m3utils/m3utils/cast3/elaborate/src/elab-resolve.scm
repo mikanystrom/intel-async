@@ -621,20 +621,34 @@
          `(print ,(resolve-expr (print-expr expr) env)))
 
         ((seq sequence)
-         ;; Process items left-to-right, binding type-defs into a
-         ;; child env so later items see block-scoped type aliases.
+         ;; Two-pass: first pre-bind type-defs and const-defs so all
+         ;; declarations in the block are mutually visible (LRM §7.1–7.2).
+         ;; Then process items left-to-right with the populated env.
          (let ((seq-env (make-env env)))
+           ;; Pass 1: pre-bind type-defs and const-defs.
+           (for-each
+            (lambda (s)
+              (cond
+               ((and (pair? s) (eq? (sexp-tag s) 'type-def))
+                (env-bind! seq-env (sexp-name (type-def-name s)) s))
+               ((and (pair? s) (memq (sexp-tag s) '(const-def const)))
+                (let* ((raw-name (const-def-name s))
+                       (name (if (and (pair? raw-name)
+                                      (eq? (sexp-tag raw-name) 'id))
+                                 (cadr raw-name) raw-name))
+                       (name-key (if (symbol? name) name
+                                     (string->symbol name)))
+                       (val (eval-const (const-def-expr s) seq-env)))
+                  (env-bind! seq-env name-key
+                             `(const-def ,name ,val))))))
+            (cdr expr))
+           ;; Pass 2: resolve all items with the populated env.
            (let loop ((items (cdr expr)) (acc '()))
              (if (null? items)
                  `(,(car expr) ,@(reverse acc))
                  (let ((s (car items)))
-                   (if (and (pair? s) (eq? (sexp-tag s) 'type-def))
-                       (begin
-                         (env-bind! seq-env (sexp-name (type-def-name s))
-                                    s)
-                         (loop (cdr items) (cons s acc)))
-                       (loop (cdr items)
-                             (cons (resolve-expr s seq-env) acc))))))))
+                   (loop (cdr items)
+                         (cons (resolve-expr s seq-env) acc)))))))
 
         ((par parallel)
          `(,(car expr) ,@(map (lambda (s) (resolve-expr s env)) (cdr expr))))
