@@ -698,12 +698,22 @@
           ;; Ghost types: option, map, seq
           ((option-type map-type seq-type) (make-integer #f #f '() '()))
 
-          ;; Set type: bits[N] where N = enum member count
+          ;; Set type: bits[N] where N = enum member count.
+          ;; The base type may be a named reference (id flag) or an
+          ;; already-resolved inline (enum-type a b c d).
           ((set-type)
            (let* ((base-ty (set-type-base-type ty))
-                  (type-name (csp-resolve-type-name base-ty))
-                  (enum-info (if type-name (symtab-enum-info type-name 0) #f))
-                  (count (if enum-info (length enum-info) 0)))
+                  (count (cond
+                          ;; Inline enum: count members directly
+                          ((enum-type? base-ty)
+                           (length (enum-type-vals base-ty)))
+                          ;; Named reference: look up in symtab
+                          (else
+                           (let* ((type-name (csp-resolve-type-name base-ty))
+                                  (enum-info (if type-name
+                                                 (symtab-enum-info type-name 0)
+                                                 #f)))
+                             (if enum-info (length enum-info) 0))))))
              (if (> count 0)
                  (make-integer #f #f count '())
                  (make-integer #f #f '() '()))))

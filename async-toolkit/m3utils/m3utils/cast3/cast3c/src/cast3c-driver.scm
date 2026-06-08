@@ -67,8 +67,37 @@
 ;; lowering pass can emit (proc-call ...) and insert-proc-call-temps
 ;; can look up formal types.  Procedures are NOT in *the-func-tbl*.
 ;; Entry format: (function sym-name formals return-type (procedure-skeleton))
+;; Formal types are stored in cspc format (convert-type-to-csp applied).
 
 (define *the-proc-tbl* #f)
+
+;; Convert formal types in a (formals ...) node to cspc format.
+;; Formal format: (formal NAME TYPE) or (formal NAME DIR TYPE).
+;; Preserves the name and direction; converts the type via
+;; convert-type-to-csp so set-type, enum-type, etc. become
+;; cspc integer types before reaching codegen-m3.
+(define (cast3c-convert-formals-types formals-node)
+  (if (not (and (pair? formals-node)
+                (eq? (car formals-node) 'formals)))
+      formals-node
+      (cons 'formals
+            (map (lambda (f)
+                   (let* ((name (cadr f))
+                          (rest (cddr f)))
+                     (cond
+                      ;; (formal NAME DIR TYPE) — dir is -, +, or +-
+                      ((and (pair? rest)
+                            (memq (car rest) '(- + +-))
+                            (pair? (cdr rest)))
+                       (let ((converted (convert-type-to-csp (cadr rest))))
+                         `(formal ,name ,(car rest) ,converted)))
+                      ;; (formal NAME TYPE)
+                      ((pair? rest)
+                       (let ((converted (convert-type-to-csp (car rest))))
+                         `(formal ,name ,converted)))
+                      ;; (formal NAME) — no type
+                      (else f))))
+                 (cdr formals-node)))))
 
 (define (cast3c-proc-tbl-lookup sym-name)
   (if (not *the-proc-tbl*) '*hash-table-search-failed*
@@ -463,7 +492,8 @@
            (lambda (fd)
              (let* ((name (func-def-name fd))
                     (sym-name (if (symbol? name) name (string->symbol name)))
-                    (formals (func-def-formals fd))
+                    (formals (cast3c-convert-formals-types
+                              (func-def-formals fd)))
                     (ret-type-raw (func-def-ret-type fd))
                     (is-void-raw (or (null? ret-type-raw)
                                     (and (pair? ret-type-raw)
@@ -992,14 +1022,15 @@
                     ;; Build the function entry.
                     ;; Procedures → proc-table (separate from func-tbl)
                     ;; Tasks → func-tbl (for inlining)
-                    ;; Proc-tbl entries store RAW formals so
-                    ;; insert-proc-call-temps can extract formal types
-                    ;; (matching the format used by module-level procs).
+                    ;; Proc-tbl entries store formals with types
+                    ;; converted to cspc format (set-type → bits[N],
+                    ;; etc.) so codegen-m3 sees only cspc types.
                     ;; Task entries store cspc-converted formals for
                     ;; inlining by inline.scm.
                     (func-entry `(function ,sym-name
                                            ,(if is-proc
-                                                formals-node
+                                                (cast3c-convert-formals-types
+                                                 formals-node)
                                                 cspc-formals)
                                            ,(if is-proc
                                                 ret-type-raw
