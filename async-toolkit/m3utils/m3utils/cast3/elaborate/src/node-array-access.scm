@@ -54,9 +54,11 @@
 ;; These check that the node is of the expected type before accessing.
 ;; Return the field value, or call error if the node is wrong type.
 
-(define (array-access-base node)
+;; Named chp-array-access-base to avoid colliding with cspc's
+;; recursive array-access-base in csp/src/expr.scm.
+(define (chp-array-access-base node)
   (if (not (array-access? node))
-      (error "array-access-base: not an array-access" node)
+      (error "chp-array-access-base: not an array-access" node)
       (cadr node)))
 
 (define (array-access-index node)
