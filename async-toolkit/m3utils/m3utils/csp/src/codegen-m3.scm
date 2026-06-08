@@ -4903,9 +4903,19 @@
                      ;; sites.  For unbounded types, use pipeline proposed.
                      (is-var (memq dir '(+ +-)))
                      (m3t (cond
-                           ;; Array type: always use declared
+                           ;; Array type: always use declared.
+                           ;; If element type is a struct, register it
+                           ;; for the .i3 TYPE declaration.
                            ((and cspc-type (pair? cspc-type)
                                  (eq? (car cspc-type) 'array))
+                            (let ((elem (caddr cspc-type)))
+                              (if (and (pair? elem) (struct-type? elem))
+                                  (let ((sn (struct-type-name elem)))
+                                    (if (not (member sn
+                                              *procedure-interface-struct-types*))
+                                        (set! *procedure-interface-struct-types*
+                                              (cons sn
+                                               *procedure-interface-struct-types*))))))
                             (m3-type cspc-type))
                            ;; Struct type: use M3 RECORD type
                            ((and cspc-type (pair? cspc-type)
@@ -5196,6 +5206,31 @@
                                (map get-decl1-type
                                     (map get-var1-decl1 the-decls))))))))
 
+         ;; Expand procedure-interface struct types to include
+         ;; transitive dependencies (struct fields that are structs).
+         (_expand-pist
+          (if (chp3-mode?)
+              (let expand ((todo *procedure-interface-struct-types*)
+                           (seen '()))
+                (if (null? todo)
+                    (set! *procedure-interface-struct-types* seen)
+                    (let* ((sname (car todo))
+                           (rest (cdr todo)))
+                      (if (member sname seen)
+                          (expand rest seen)
+                          (let ((sd (lookup-struct-decl sname)))
+                            (if (not (structdecl? sd))
+                                (expand rest seen)
+                                (let ((deps (filter identity
+                                      (map (lambda (fd)
+                                             (let ((ty (get-decl1-type fd)))
+                                               (if (struct-type? ty)
+                                                   (struct-type-name ty) #f)))
+                                           (cddr sd)))))
+                                  (expand (append deps rest)
+                                          (append seen (list sname))))))))))
+              #f))
+
          ;; find the necessary interfaces from struct declarations:
          (sdecls    *the-struct-decls*)
          (sfields   (apply append (map cddr sdecls)))
@@ -5384,7 +5419,9 @@
 
     ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     
-    ;; Struct TYPE declarations needed by procedure signatures
+    ;; Struct TYPE declarations needed by procedure signatures.
+    ;; Transitive expansion already done above (in the let*).
+    ;; The list is in dependency order (deps before dependents).
     (if (not (null? *procedure-interface-struct-types*))
         (begin
           (intf dnl "(* Struct types used by procedures *)" dnl)
