@@ -91,8 +91,10 @@
 (define (bit-range-lo e) (cadddr e))
 
 ;; --- array-access: (array-access BASE INDEX) ---
-(define (array-access-base e) (cadr e))
-(define (array-access-index e) (caddr e))
+;; Named with csp- prefix to avoid colliding with cspc's recursive
+;; array-access-base in csp/src/expr.scm.
+(define (csp-array-access-base e) (cadr e))
+(define (csp-array-access-index e) (caddr e))
 
 ;; --- Range types: (nat-type LO HI), (int-type LO HI) ---
 (define (range-type-lo ty) (cadr ty))
@@ -384,8 +386,8 @@
 
         ;; --- Access ---
         ((array-access)
-         `(array-access ,(convert-expr-to-csp (array-access-base expr))
-                        ,(convert-expr-to-csp (array-access-index expr))))
+         `(array-access ,(convert-expr-to-csp (csp-array-access-base expr))
+                        ,(convert-expr-to-csp (csp-array-access-index expr))))
 
         ((bit-range)
          ;; (bit-range expr hi lo) → (bits expr lo hi)

@@ -31,8 +31,9 @@
 ;; --- Unary expression: (OP ARG) ---
 (define (unop-arg e) (cadr e))
 ;; --- array-access: (array-access BASE INDEX) ---
-(define (array-access-base e) (cadr e))
-(define (array-access-index e) (caddr e))
+;; Local names to avoid colliding with cspc's recursive array-access-base.
+(define (dbg-array-access-base e) (cadr e))
+(define (dbg-array-access-index e) (caddr e))
 ;; --- array-slice: (array-slice BASE LO HI) ---
 (define (array-slice-base e) (cadr e))
 (define (array-slice-lo e) (caddr e))
@@ -150,7 +151,7 @@
         ((not)      (string-append "~" (pp-expr (unop-arg e))))
         ((pos)      (pp-expr (unop-arg e)))
         ((array-access)
-         (string-append (pp-expr (array-access-base e)) "[" (pp-expr (array-access-index e)) "]"))
+         (string-append (pp-expr (dbg-array-access-base e)) "[" (pp-expr (dbg-array-access-index e)) "]"))
         ((array-slice)
          (string-append (pp-expr (array-slice-base e)) "["
                         (pp-expr (array-slice-lo e)) ".." (pp-expr (array-slice-hi e)) "]"))
