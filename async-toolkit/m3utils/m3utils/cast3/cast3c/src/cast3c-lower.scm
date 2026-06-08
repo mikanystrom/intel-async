@@ -46,6 +46,34 @@
 ;;
 ;; Reference: cast3/doc/adapter-elimination-plan-v2.tex, Phases 3-4.
 
+;; Override peel-array to handle open-array types.
+;; The compiled cspclib version only handles (array range elem);
+;; CHP-3 open-array formals produce (open-array elem).
+(define (peel-array t)
+  (if (or (not (pair? t))
+          (not (or (eq? 'array (car t)) (eq? 'open-array (car t)))))
+      (error "peel-array : not an array type " t)
+      (if (eq? 'open-array (car t))
+          (cadr t)
+          (caddr t))))
+
+;; ===================================================================
+;; Open-array formal tracking
+;; ===================================================================
+;; Set of formal names that have open-array type.  Populated by
+;; cast3c-register-open-array-formals! in cast3c-driver.scm before
+;; the lowering pass runs.  Used by chp3-lower-expr to compile
+;; number(a) → (id a__len), first(a) → 0, last(a) → (sub (id a__len) 1).
+
+(define *open-array-formals* '())
+
+(define (cast3c-is-open-array-formal? sym)
+  (memq sym *open-array-formals*))
+
+(define (open-array-len-sym name)
+  (string->symbol
+   (string-append (symbol->string name) "__len")))
+
 ;; Resolve a type name from various formats.
 ;; Names from the parser are always symbols.
 (define (lower-resolve-type-name ty-expr)
@@ -56,18 +84,10 @@
      (cadr ty-expr))
     (else #f)))
 
-;; Count enum values from a raw (enum-type val ...) node.
-(define (raw-enum-type-count ty-expr)
-  (if (and (pair? ty-expr) (eq? (car ty-expr) 'enum-type))
-      (length (cdr ty-expr))
-      #f))
-
 ;; Normalize array type bounds.  The parser emits three formats:
 ;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
 ;;   ENUM: (array-type (id EnumName) elem-type) — 2 children (enum index)
 ;;   OLD: (array-type lo hi elem-type) — 3 children (elaborated output)
-;; The elaborator may resolve enum references, producing:
-;;   RESOLVED-ENUM: (array-type (enum-type ...) elem-type) — 2 children
 ;; Returns (lo hi elem) regardless of format.
 ;; For enum-indexed arrays, resolves the enum to (0 N-1) bounds.
 (define (array-type-bounds ty)
@@ -76,14 +96,7 @@
       ;; NEW format: (subrange-type lo hi) + elem
       ((and (pair? first-child) (eq? (car first-child) 'subrange-type))
        (list (cadr first-child) (caddr first-child) (caddr ty)))
-      ;; RESOLVED-ENUM: the elaborator resolved the enum reference
-      ;; to an (enum-type (val ...) ...) node.  Count members directly.
-      ((and (pair? first-child) (enum-type? first-child))
-       (let ((count (length (enum-type-vals first-child))))
-         (if (> count 0)
-             (list 0 (- count 1) (caddr ty))
-             (list 0 0 (caddr ty)))))
-      ;; UNRESOLVED ENUM: (id Name), (named-type Name), or
+      ;; ENUM format: (id Name), (named-type Name), or
       ;; (member-access (id Intf) Name) + elem.
       ;; Resolve enum cardinality from symtab.
       ((and (pair? first-child)
@@ -346,8 +359,7 @@
      (let ((tn (lower-resolve-type-name (cadr expr))))
        (if tn (let ((c (lower-enum-count tn)))
                 (if (> c 0) c expr))
-           ;; Try raw (enum-type ...) from generic substitution
-           (or (raw-enum-type-count (cadr expr)) expr))))
+           expr)))
     (else expr)))
 
 ;; Extract numeric value, evaluating simple arithmetic.
@@ -736,15 +748,27 @@
             (bits (or (and tn (lower-type-width tn))
                       (lower-bitsize-of-type (cadr expr)))))
        (if (number? bits) (quotient (+ bits 7) 8) bits)))
-    ((eq? (car expr) 'first)  (lower-type-first (cadr expr)))
-    ((eq? (car expr) 'last)   (lower-type-last (cadr expr)))
+    ((eq? (car expr) 'first)
+     ;; Open-array formal: first(a) is always 0 (M3 reindexing).
+     (let ((arg (cadr expr)))
+       (if (and (id? arg) (cast3c-is-open-array-formal? (id-name arg)))
+           0
+           (lower-type-first arg))))
+    ((eq? (car expr) 'last)
+     ;; Open-array formal: last(a) = a__len - 1.
+     (let ((arg (cadr expr)))
+       (if (and (id? arg) (cast3c-is-open-array-formal? (id-name arg)))
+           (list '- (list 'id (open-array-len-sym (id-name arg))) 1)
+           (lower-type-last arg))))
     ((eq? (car expr) 'number)
-     (let ((tn (lower-resolve-type-name (cadr expr))))
-       (if tn (let ((c (lower-enum-count tn)))
-                (if (> c 0) c (lower (cadr expr))))
-           ;; Try raw (enum-type ...) from generic substitution
-           (or (raw-enum-type-count (cadr expr))
-               (lower (cadr expr))))))
+     ;; Open-array formal: number(a) → (id a__len).
+     (let ((arg (cadr expr)))
+       (if (and (id? arg) (cast3c-is-open-array-formal? (id-name arg)))
+           (list 'id (open-array-len-sym (id-name arg)))
+           (let ((tn (lower-resolve-type-name arg)))
+             (if tn (let ((c (lower-enum-count tn)))
+                      (if (> c 0) c (lower arg)))
+                 (lower arg))))))
 
     ;; --- succ/pred/ord/val: emit call-intrinsic ---
     ;; Codegen (codegen-m3.scm m3-compile-intrinsic) handles semantics.
@@ -873,22 +897,16 @@
                        set-expr))
                  set-expr))
             (runtime-var (id? resolved)))
-       (cond
-         (runtime-var
-           ;; Runtime set variable: (s >> test) & 1
-           (list '!= (list '& (list '>> (lower resolved) test-expr) 1) 0))
-         ;; Constant set literal
-         ((and (pair? resolved) (eq? (car resolved) 'set-literal))
-           (let ((lowered (lower resolved)))
-             (if (number? lowered)
-                 (list '!= (list '& (list '>> lowered test-expr) 1) 0)
-                 0)))
-         ;; Runtime set EXPRESSION (e.g., s.pending * s.mask)
-         ((pair? resolved)
-           (let ((lowered-set (lower resolved)))
-             (list '!= (list '& (list '>> lowered-set test-expr) 1) 0)))
-         ;; Expanded member list
-         (else
+       (if runtime-var
+           ;; Runtime set: (s >> test) & 1
+           (list '!= (list '& (list '>> (lower resolved) test-expr) 1) 0)
+           ;; Constant set
+           (if (and (pair? resolved) (eq? (car resolved) 'set-literal))
+               (let ((lowered (lower resolved)))
+                 (if (number? lowered)
+                     (list '!= (list '& (list '>> lowered test-expr) 1) 0)
+                     0))
+               ;; Expanded member list
                (let* ((members (if (pair? resolved) (cdr resolved) '()))
                       (eqs (map (lambda (m)
                                   (list '== test-expr (lower m)))

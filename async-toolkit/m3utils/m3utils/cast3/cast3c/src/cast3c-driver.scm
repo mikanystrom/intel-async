@@ -538,6 +538,33 @@
             (newline)))))
 
 ;; ===================================================================
+;; Open-array formal registration for a specific procedure
+;; ===================================================================
+;; Populate *open-array-formals* (defined in cast3c-lower.scm) from
+;; a procedure's formals node.  Called before lowering each procedure
+;; so the lowerer can compile number(a)→a__len, etc.
+
+(define (cast3c-register-open-array-formals! formals-node)
+  (set! *open-array-formals* '())
+  (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
+      (for-each
+       (lambda (f)
+         (let* ((fname (cadr f))
+                (rest (cddr f))
+                (ftype (cond
+                        ((null? rest) #f)
+                        ((and (symbol? (car rest))
+                              (memq (car rest) '(- + +-)))
+                         (if (pair? (cdr rest)) (cadr rest) #f))
+                        (else (car rest)))))
+           (if (and (pair? ftype) (eq? (car ftype) 'open-array))
+               (let ((sym (if (string? fname)
+                              (string->symbol fname) fname)))
+                 (set! *open-array-formals*
+                       (cons sym *open-array-formals*))))))
+       (cdr formals-node))))
+
+;; ===================================================================
 ;; Constant substitution
 ;; ===================================================================
 
@@ -883,24 +910,41 @@
 ;; Build var1 nodes for parameters (type declarations for the pipeline).
 ;; Formals can be (formal "name" type) or (formal "name" dir type)
 ;; where dir is -, +, or +-.
+;; For open-array formals, also emits a var1 for the hidden length
+;; parameter (a__len : INTEGER) immediately after the array formal.
 ;; IMPORTANT: formals-node types must ALREADY be in cspc format
 ;; (converted at line 1465 in cast3c-compile-all-procedures).
 (define (cast3c-build-param-var1s formals-node)
   (if (and (pair? formals-node) (eq? (car formals-node) 'formals))
-      (map (lambda (f)
-             (let* ((fname (cadr f))
-                    (rest (cddr f))
-                    ;; Extract type: skip direction symbol if present
-                    (ftype (cond
-                            ((null? rest) (list 'integer #f #f '() '()))
-                            ((and (symbol? (car rest))
-                                  (memq (car rest) '(- + +-)))
-                             (if (pair? (cdr rest)) (cadr rest)
-                                 (list 'integer #f #f '() '())))
-                            (else (car rest))))
-                    (sym (if (string? fname) (string->symbol fname) fname)))
-               (list 'var1 (list 'decl1 (make-id sym) ftype 'none))))
-           (cdr formals-node))
+      (apply append
+        (map (lambda (f)
+               (let* ((fname (cadr f))
+                      (rest (cddr f))
+                      ;; Extract type: skip direction symbol if present
+                      (ftype (cond
+                              ((null? rest) (list 'integer #f #f '() '()))
+                              ((and (symbol? (car rest))
+                                    (memq (car rest) '(- + +-)))
+                               (if (pair? (cdr rest)) (cadr rest)
+                                   (list 'integer #f #f '() '())))
+                              (else (car rest))))
+                      (sym (if (string? fname) (string->symbol fname) fname))
+                      (param-var1
+                       (list 'var1 (list 'decl1 (make-id sym) ftype 'none)))
+                      ;; Hidden length param for open-array formals
+                      (is-open-array (and (pair? ftype)
+                                         (eq? (car ftype) 'open-array)))
+                      (len-var1
+                       (if is-open-array
+                           (list (list 'var1
+                                       (list 'decl1
+                                             (make-id (open-array-len-sym sym))
+                                             (list 'integer #f #f 32
+                                                   (list 'range 0 4294967295))
+                                             'none)))
+                           '())))
+                 (cons param-var1 len-var1)))
+             (cdr formals-node)))
       '()))
 
 ;; CHP-local procedure definitions (chp-proc-def) extracted from
@@ -1410,6 +1454,9 @@
                                    ret-type-raw))
                      (body-raw (func-def-body fd))
                      (body-const (cast3c-substitute-constants body-raw))
+                     ;; Register open-array formals BEFORE lowering
+                     ;; so number(a)/first(a)/last(a) compile correctly.
+                     (_oaf (cast3c-register-open-array-formals! formals-node))
                      (cspc-body (chp3-lower body-const name))
                      )
                 ;; Initialize cspc for this unit
@@ -1423,13 +1470,27 @@
                 ;; Parameters go in initvars so they're treated as
                 ;; externally initialized (won't be patched to zero
                 ;; by patch-uninitialized-uses in compile4!).
+                ;; Include hidden __len params for open-array formals.
                 (let ((param-names
                        (if (and (pair? formals-node)
                                 (eq? (car formals-node) 'formals))
-                           (map (lambda (f)
-                                  (let ((fn (cadr f)))
-                                    (if (string? fn) (string->symbol fn) fn)))
-                                (cdr formals-node))
+                           (apply append
+                             (map (lambda (f)
+                                    (let* ((fn (cadr f))
+                                           (sym (if (string? fn)
+                                                    (string->symbol fn) fn))
+                                           (rest (cddr f))
+                                           (ftype (cond
+                                                   ((null? rest) #f)
+                                                   ((and (symbol? (car rest))
+                                                         (memq (car rest) '(- + +-)))
+                                                    (if (pair? (cdr rest)) (cadr rest) #f))
+                                                   (else (car rest)))))
+                                      (if (and (pair? ftype)
+                                               (eq? (car ftype) 'open-array))
+                                          (list sym (open-array-len-sym sym))
+                                          (list sym))))
+                                  (cdr formals-node)))
                            '())))
                   ;; Also add return variable to initvars so gen-decls
                   ;; keeps its declared type (must match procedure signature).

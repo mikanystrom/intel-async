@@ -54,8 +54,8 @@
 (define (elab-loop-body s) (cdddr s))
 
 ;; --- range: (range LO HI) ---
-(define (csp-range-lo r) (cadr r))
-(define (csp-range-hi r) (caddr r))
+(define (range-lo r) (cadr r))
+(define (range-hi r) (caddr r))
 
 ;; --- reduce ops: (TAG IDX RANGE-EXPR BODY) ---
 (define (reduce-idx e) (cadr e))
@@ -94,10 +94,8 @@
 (define (bit-range-lo e) (cadddr e))
 
 ;; --- array-access: (array-access BASE INDEX) ---
-;; Named with csp- prefix to avoid colliding with cspc's recursive
-;; array-access-base in csp/src/expr.scm.
-(define (csp-array-access-base e) (cadr e))
-(define (csp-array-access-index e) (caddr e))
+(define (array-access-base e) (cadr e))
+(define (array-access-index e) (caddr e))
 
 ;; --- Range types: (nat-type LO HI), (int-type LO HI) ---
 (define (range-type-lo ty) (cadr ty))
@@ -281,8 +279,8 @@
            (let* ((idx (string->symbol (elab-loop-idx stmt)))
                   (range-expr (elab-loop-range stmt))
                   (body-stmts (elab-loop-body stmt))
-                  (lo (convert-expr-to-csp (csp-range-lo range-expr)))
-                  (hi (convert-expr-to-csp (csp-range-hi range-expr)))
+                  (lo (convert-expr-to-csp (range-lo range-expr)))
+                  (hi (convert-expr-to-csp (range-hi range-expr)))
                   (body (if (= (length body-stmts) 1)
                             (convert-stmt-to-csp (car body-stmts))
                             `(sequence
@@ -293,8 +291,8 @@
            (let* ((idx (string->symbol (elab-loop-idx stmt)))
                   (range-expr (elab-loop-range stmt))
                   (body-stmts (elab-loop-body stmt))
-                  (lo (convert-expr-to-csp (csp-range-lo range-expr)))
-                  (hi (convert-expr-to-csp (csp-range-hi range-expr)))
+                  (lo (convert-expr-to-csp (range-lo range-expr)))
+                  (hi (convert-expr-to-csp (range-hi range-expr)))
                   (body (if (= (length body-stmts) 1)
                             (convert-stmt-to-csp (car body-stmts))
                             `(sequence
@@ -389,8 +387,8 @@
 
         ;; --- Access ---
         ((array-access)
-         `(array-access ,(convert-expr-to-csp (csp-array-access-base expr))
-                        ,(convert-expr-to-csp (csp-array-access-index expr))))
+         `(array-access ,(convert-expr-to-csp (array-access-base expr))
+                        ,(convert-expr-to-csp (array-access-index expr))))
 
         ((bit-range)
          ;; (bit-range expr hi lo) → (bits expr lo hi)
@@ -411,8 +409,8 @@
          (let* ((idx (string->symbol (reduce-idx expr)))
                 (range-expr (reduce-range expr))
                 (body (convert-expr-to-csp (reduce-body expr)))
-                (lo (convert-expr-to-csp (csp-range-lo range-expr)))
-                (hi (convert-expr-to-csp (csp-range-hi range-expr)))
+                (lo (convert-expr-to-csp (range-lo range-expr)))
+                (hi (convert-expr-to-csp (range-hi range-expr)))
                 (op (case tag
                       ((reduce-add) '+)
                       ((reduce-mul) '*)
@@ -626,22 +624,15 @@
           ;; Array type
           ((array-type)
            (let* ((bounds (array-type-bounds ty))
-                  (lo-raw (car bounds))
-                  (hi-raw (cadr bounds))
-                  ;; Resolve constant references (e.g., (id LAST) → 7)
-                  (lo (let ((v (lower-resolve-const-expr lo-raw)))
-                        (if (number? v) v lo-raw)))
-                  (hi (let ((v (lower-resolve-const-expr hi-raw)))
-                        (if (number? v) v hi-raw)))
+                  (lo (car bounds))
+                  (hi (cadr bounds))
                   (elem (convert-type-to-csp (caddr bounds))))
              (list 'array (list 'range lo hi) elem)))
 
-          ;; Open array: (open-array-type ELEM) → (array (range 0 0) ELEM)
-          ;; M3 codegen emits ARRAY OF T for open arrays.
-          ;; The range (0 0) is a placeholder — open arrays have dynamic extent.
+          ;; Open array: (open-array elem-type) for M3 ARRAY OF T
           ((open-array-type)
            (let ((elem (convert-type-to-csp (cadr ty))))
-             (list 'array (list 'range 0 0) elem)))
+             (list 'open-array elem)))
 
           ;; Enum type: width = ceil-log2(count)
           ((enum-type)
@@ -654,15 +645,9 @@
           ((represents-type)
            (let* ((inner (represents-type-abs ty))
                   (encoding (represents-type-encoding ty))
-                  (enc-name-raw (if (and (pair? encoding)
-                                         (eq? (car encoding) 'encoding-named))
-                                    (cadr encoding) #f))
-                  ;; Normalize encoding name to string for comparison.
-                  ;; Parser produces symbols; older formats may have strings.
-                  (enc-name (cond ((string? enc-name-raw) enc-name-raw)
-                                  ((symbol? enc-name-raw)
-                                   (symbol->string enc-name-raw))
-                                  (else #f)))
+                  (enc-name (if (and (pair? encoding)
+                                     (eq? (car encoding) 'encoding-named))
+                                (cadr encoding) #f))
                   (count (if (enum-type? inner)
                              (length (enum-type-vals inner)) 0))
                   (width (cond

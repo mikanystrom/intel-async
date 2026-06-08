@@ -139,6 +139,8 @@
         ((tag=? type "boolean") "CspBoolean")
         ((tag=? type "array")
          (m3-map-decltype (caddr type)))  ;; recurse on element type
+        ((tag=? type "open-array")
+         (m3-map-decltype (cadr type)))   ;; recurse on element type
         ((tag=? type "structure") #f)
         ((tag=? type "integer")
          (let ((width (cadddr type)))
@@ -228,6 +230,9 @@
               (m3-type elem))
              );;tel
            )
+
+          ((tag=? type "open-array")
+           (sa "ARRAY OF " (m3-type (cadr type))))
 
           ((tag=? type "structure")
            ;; CHP-3: if this struct has a generated Type module,
@@ -2842,14 +2847,16 @@
           ((proc-call? rhs)
            (let* ((name (cadr rhs))
                   (args (cddr rhs))
-                  (proc-name (if (string? name) (m3-ident (string->symbol name))
-                                 (m3-ident name)))
+                  (name-sym (if (string? name) (string->symbol name) name))
+                  (proc-name (m3-ident name-sym))
                   ;; Pass args as designators.  Type conversion is handled
                   ;; by cast3c-insert-proc-call-temps which inserts typed
                   ;; temporaries before the call.
                   (m3-args (map (lambda (a)
                                  (m3-format-designator pc a))
                                 args))
+                  ;; CHP-3: expand open-array args with NUMBER(actual)
+                  (m3-args (m3-expand-open-array-args pc name-sym m3-args args))
                   ;; CHP-3: prepend frame and bindings as first actuals
                   (pfx (m3-scratch-prefix))
                   (all-args (if (chp3-mode?)
@@ -3118,12 +3125,14 @@
     (if (proc-call? expr)
         (let* ((name (cadr expr))
                (args (cddr expr))
-               (proc-name (if (string? name) (m3-ident (string->symbol name))
-                              (m3-ident name)))
+               (name-sym (if (string? name) (string->symbol name) name))
+               (proc-name (m3-ident name-sym))
                ;; Pass args as designators.
                (m3-args (map (lambda (a)
                                (m3-format-designator pc a))
                              args))
+               ;; CHP-3: expand open-array args with NUMBER(actual)
+               (m3-args (m3-expand-open-array-args pc name-sym m3-args args))
                ;; CHP-3: prepend frame and bindings as first actuals
                (pfx (m3-scratch-prefix))
                (all-args (if (chp3-mode?)
@@ -4695,6 +4704,66 @@
 ;; Used by insert-block-labels to detect illegal blocking ops.
 (define *compiling-procedure* #f)
 
+;; Extract formal type from a formal node.
+;; Returns the type S-expression or #f.
+(define (m3-oa-formal-type f)
+  (if (not f) #f
+      (let ((rest (cddr f)))
+        (cond ((null? rest) #f)
+              ((and (symbol? (car rest))
+                    (memq (car rest) '(- + +-)))
+               (if (pair? (cdr rest)) (cadr rest) #f))
+              (else (car rest))))))
+
+;; Check if a formal type is open-array.
+(define (m3-oa-formal? f)
+  (let ((ty (m3-oa-formal-type f)))
+    (and (pair? ty) (eq? (car ty) 'open-array))))
+
+;; Compute the len arg for an open-array actual.
+(define (m3-oa-len-arg m3-arg raw-arg)
+  (if (and raw-arg (pair? raw-arg)
+           (eq? (car raw-arg) 'id)
+           (symbol? (cadr raw-arg))
+           *open-array-formals*
+           (memq (cadr raw-arg) *open-array-formals*))
+      (m3-ident
+       (string->symbol
+        (string-append (symbol->string (cadr raw-arg)) "__len")))
+      (sa "NUMBER(" m3-arg ")")))
+
+;; Expand a proc-call arg list by appending NUMBER(actual) after each
+;; arg whose corresponding formal is open-array typed.
+(define (m3-expand-open-array-args pc proc-name-sym m3-args raw-args)
+  (define (do-expand formals)
+    (let loop ((ms m3-args) (rs raw-args) (fs formals) (acc '()))
+      (if (null? ms)
+          (reverse acc)
+          (let ((f (if (pair? fs) (car fs) #f))
+                (m3-arg (car ms))
+                (raw-arg (if (pair? rs) (car rs) #f)))
+            (if (m3-oa-formal? f)
+                (loop (cdr ms)
+                      (if (pair? rs) (cdr rs) '())
+                      (if (pair? fs) (cdr fs) '())
+                      (cons (m3-oa-len-arg m3-arg raw-arg)
+                            (cons m3-arg acc)))
+                (loop (cdr ms)
+                      (if (pair? rs) (cdr rs) '())
+                      (if (pair? fs) (cdr fs) '())
+                      (cons m3-arg acc)))))))
+  (if (not (and (chp3-mode?) *the-proc-tbl*))
+      m3-args
+      (let ((entry (*the-proc-tbl* 'retrieve proc-name-sym)))
+        (if (or (not (pair? entry))
+                (eq? entry '*hash-table-search-failed*)
+                (not (eq? (car entry) 'function)))
+            m3-args
+            (let ((fs-node (caddr entry)))
+              (if (and (pair? fs-node) (eq? (car fs-node) 'formals))
+                  (do-expand (cdr fs-node))
+                  m3-args))))))
+
 ;; Return-value variable renaming for procedure codegen.
 ;; Maps the procedure's own name (symbol) to a _result-suffixed symbol
 ;; so that the return-value VAR does not shadow the PROCEDURE name,
@@ -4708,6 +4777,37 @@
 (define *procedure-interface-sigs* "")
 ;; Struct type names used in procedure signatures (for .i3 TYPE decls).
 (define *procedure-interface-struct-types* '())
+
+;; Register a struct type and all nested struct types it references.
+;; Ensures that if a procedure formal uses struct rect whose field
+;; origin is struct point, both rect and point appear in the .i3.
+;; Also handles struct types nested inside array element types.
+(define (m3-register-procedure-struct-type! sname)
+  (if (not (member sname *procedure-interface-struct-types*))
+      (begin
+        (set! *procedure-interface-struct-types*
+              (cons sname *procedure-interface-struct-types*))
+        ;; Recursively register struct types referenced by fields.
+        (let ((sd (lookup-struct-decl sname)))
+          (if (structdecl? sd)
+              (for-each
+               (lambda (fd)
+                 (let ((ty (get-decl1-type fd)))
+                   (cond ((struct-type? ty)
+                          (m3-register-procedure-struct-type!
+                           (struct-type-name ty)))
+                         ((array-type? ty)
+                          (m3-register-procedure-array-structs!
+                           ty)))))
+               (cddr sd)))))))
+
+;; Walk an array type and register struct types in its element type.
+(define (m3-register-procedure-array-structs! ty)
+  (let ((elem (array-elemtype ty)))
+    (cond ((struct-type? elem)
+           (m3-register-procedure-struct-type! (struct-type-name elem)))
+          ((array-type? elem)
+           (m3-register-procedure-array-structs! elem)))))
 
 ;; Collect UInt/SInt imports needed by struct field types in the .i3 file.
 ;; These structs are declared in the .i3 via *procedure-interface-struct-types*.
@@ -4903,28 +5003,18 @@
                      ;; sites.  For unbounded types, use pipeline proposed.
                      (is-var (memq dir '(+ +-)))
                      (m3t (cond
-                           ;; Array type: always use declared.
-                           ;; If element type is a struct, register it
-                           ;; for the .i3 TYPE declaration.
+                           ;; Array or open-array type: always use declared
                            ((and cspc-type (pair? cspc-type)
-                                 (eq? (car cspc-type) 'array))
-                            (let ((elem (caddr cspc-type)))
-                              (if (and (pair? elem) (struct-type? elem))
-                                  (let ((sn (struct-type-name elem)))
-                                    (if (not (member sn
-                                              *procedure-interface-struct-types*))
-                                        (set! *procedure-interface-struct-types*
-                                              (cons sn
-                                               *procedure-interface-struct-types*))))))
+                                 (memq (car cspc-type) '(array open-array)))
+                            (if (eq? (car cspc-type) 'array)
+                                (m3-register-procedure-array-structs! cspc-type))
                             (m3-type cspc-type))
                            ;; Struct type: use M3 RECORD type
                            ((and cspc-type (pair? cspc-type)
                                  (struct-type? cspc-type))
-                            (let ((sn (struct-type-name cspc-type)))
-                              (if (not (member sn *procedure-interface-struct-types*))
-                                  (set! *procedure-interface-struct-types*
-                                        (cons sn *procedure-interface-struct-types*)))
-                              (m3-type cspc-type)))
+                            (m3-register-procedure-struct-type!
+                             (struct-type-name cspc-type))
+                            (m3-type cspc-type))
                            ;; Boolean type: always CspBoolean.T
                            ((and cspc-type (pair? cspc-type)
                                  (boolean-type? cspc-type))
@@ -4953,6 +5043,13 @@
                       (if (and imp (not (member imp *procedure-signature-imports*)))
                           (set! *procedure-signature-imports*
                                 (cons imp *procedure-signature-imports*)))))
+                ;; CHP-3: hidden length param after open-array formal
+                (if (and (chp3-mode?) cspc-type (pair? cspc-type)
+                         (eq? (car cspc-type) 'open-array))
+                    (w "; "
+                       (m3-ident (string->symbol
+                                  (string-append (symbol->string sym) "__len")))
+                       " : INTEGER"))
                 (loop (cdr fs) #f)))))
     (w ")")
     ;; Return type — always use declared type (the contract).
@@ -4974,9 +5071,7 @@
                         ((and ret-cspc (pair? ret-cspc)
                               (struct-type? ret-cspc))
                          (let ((sn (struct-type-name ret-cspc)))
-                           (if (not (member sn *procedure-interface-struct-types*))
-                               (set! *procedure-interface-struct-types*
-                                     (cons sn *procedure-interface-struct-types*)))
+                           (m3-register-procedure-struct-type! sn)
                            (m3-type ret-cspc)))
                         ;; Boolean return: use CspBoolean directly
                         ((and ret-cspc (pair? ret-cspc)
@@ -4998,12 +5093,29 @@
     (w " =" dnl)
 
     ;; VAR section — exclude parameters (they're formals)
+    ;; Include hidden __len params for open-array formals.
     (let* ((param-ids (if (and (pair? proc-formals)
                                (eq? (car proc-formals) 'formals))
-                          (map (lambda (f)
-                                 (let ((fn (cadr f)))
-                                   (if (string? fn) (string->symbol fn) fn)))
-                               (cdr proc-formals))
+                          (apply append
+                            (map (lambda (f)
+                                   (let* ((fn (cadr f))
+                                          (sym (if (string? fn)
+                                                   (string->symbol fn) fn))
+                                          (rest (cddr f))
+                                          (ftype (cond
+                                                  ((null? rest) #f)
+                                                  ((and (symbol? (car rest))
+                                                        (memq (car rest) '(- + +-)))
+                                                   (if (pair? (cdr rest)) (cadr rest) #f))
+                                                  (else (car rest)))))
+                                     (if (and (pair? ftype)
+                                              (eq? (car ftype) 'open-array))
+                                         (list sym
+                                               (string->symbol
+                                                (string-append
+                                                 (symbol->string sym) "__len")))
+                                         (list sym))))
+                                 (cdr proc-formals)))
                           '()))
            (var-decls (filter (lambda (v)
                                 (and (not (null? (get-var1-type v)))
@@ -5014,12 +5126,13 @@
       ;; CHP-3: scratch comes via READONLY bindings formal, not local VARs.
       (if (not (chp3-mode?))
           (w "    a, b, c : DynamicInt.T;" dnl))
-      ;; Also exclude array-typed variables that are formal parameters
-      ;; (they appear as VAR formals, not local VARs)
+      ;; Also exclude array-typed and open-array-typed variables that
+      ;; are formal parameters (they appear as formals, not local VARs)
       (let* ((non-array-vars
               (filter (lambda (v)
                         (let ((ty (get-var1-type v)))
-                          (not (and (pair? ty) (eq? (car ty) 'array)
+                          (not (and (pair? ty)
+                                    (memq (car ty) '(array open-array))
                                     (member (get-var1-id v) param-ids)))))
                       var-decls))
              ;; Return variable must use declared return type, not pipeline.
@@ -5205,31 +5318,6 @@
                           (map array-base-type
                                (map get-decl1-type
                                     (map get-var1-decl1 the-decls))))))))
-
-         ;; Expand procedure-interface struct types to include
-         ;; transitive dependencies (struct fields that are structs).
-         (_expand-pist
-          (if (chp3-mode?)
-              (let expand ((todo *procedure-interface-struct-types*)
-                           (seen '()))
-                (if (null? todo)
-                    (set! *procedure-interface-struct-types* seen)
-                    (let* ((sname (car todo))
-                           (rest (cdr todo)))
-                      (if (member sname seen)
-                          (expand rest seen)
-                          (let ((sd (lookup-struct-decl sname)))
-                            (if (not (structdecl? sd))
-                                (expand rest seen)
-                                (let ((deps (filter identity
-                                      (map (lambda (fd)
-                                             (let ((ty (get-decl1-type fd)))
-                                               (if (struct-type? ty)
-                                                   (struct-type-name ty) #f)))
-                                           (cddr sd)))))
-                                  (expand (append deps rest)
-                                          (append seen (list sname))))))))))
-              #f))
 
          ;; find the necessary interfaces from struct declarations:
          (sdecls    *the-struct-decls*)
@@ -5419,9 +5507,7 @@
 
     ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
     
-    ;; Struct TYPE declarations needed by procedure signatures.
-    ;; Transitive expansion already done above (in the let*).
-    ;; The list is in dependency order (deps before dependents).
+    ;; Struct TYPE declarations needed by procedure signatures
     (if (not (null? *procedure-interface-struct-types*))
         (begin
           (intf dnl "(* Struct types used by procedures *)" dnl)
