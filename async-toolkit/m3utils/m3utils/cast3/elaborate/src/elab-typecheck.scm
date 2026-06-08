@@ -1650,6 +1650,16 @@
    ;; channel-type: resolve the data type
    ((channel-type? ty)
     (list 'channel-type (resolve-type-fully (channel-type-data-type ty) env)))
+   ;; array-type: resolve the element type (and index type if named)
+   ((and (pair? ty) (eq? (car ty) 'array-type))
+    (let ((idx (cadr ty)))
+      (if (pair? idx)
+          ;; 2-child format: (array-type index-type elem-type)
+          `(array-type ,(resolve-type-fully idx env)
+                       ,(resolve-type-fully (caddr ty) env))
+          ;; 3-child format: (array-type lo hi elem-type)
+          `(array-type ,idx ,(caddr ty)
+                       ,(resolve-type-fully (cadddr ty) env)))))
    ;; integer: evaluate width and range expressions that may contain
    ;; const references like (id W) or (apply (id f) N)
    ((integer-type? ty)
