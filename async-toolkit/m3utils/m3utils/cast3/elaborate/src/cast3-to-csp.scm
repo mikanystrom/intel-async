@@ -42,8 +42,11 @@
 ;; Parser now emits var1/decl1 directly; no more var-decl/var-decl-init.
 
 ;; --- guard: (guard COND-EXPR BODY...) ---
-(define (guard-expr g) (cadr g))
-(define (guard-body g) (cddr g))
+;; NOTE: guard-expr/guard-body are defined in node-sel.scm and
+;; interp.scm for bare-pair guards ((COND BODY...)).  The tagged
+;; (guard ...) format accessors use csp- prefix to avoid shadowing.
+(define (csp-guard-expr g) (cadr g))
+(define (csp-guard-body g) (cddr g))
 
 ;; --- elab-loop / elab-par-loop: (TAG IDX RANGE-EXPR BODY...) ---
 (define (elab-loop-idx s) (cadr s))

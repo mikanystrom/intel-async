@@ -3581,7 +3581,6 @@
                                        (reverse true-list)))
                            "— must be mutually exclusive)")))
                  (list 'error msg)))))
-          ;; Evaluate next guard
           ;; Evaluate next guard (cspc bare-pair or legacy tagged)
           (let* ((g (car gs))
                  (gexpr (guard-expr g))

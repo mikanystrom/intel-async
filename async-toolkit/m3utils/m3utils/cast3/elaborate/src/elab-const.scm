@@ -90,13 +90,16 @@
        ((eq? tag 'named-arg)
         (eval-const (get-named-arg-val expr) env))
 
-       ;; apply: check arity, fold actuals, don't execute
+       ;; apply: evaluate procedure call at elaboration time.
+       ;; If we have a func-def and all actuals are constants,
+       ;; execute the body via interp-stmt and return the result.
        ((eq? tag 'apply)
         (let* ((proc-expr (get-apply-proc expr))
                (proc-key (if (id? proc-expr)
                              (id-name proc-expr)
                              (if (string? proc-expr) (string->symbol proc-expr) #f)))
                (actuals (get-apply-actuals expr))
+               (evaled-actuals (map (lambda (a) (eval-const a env)) actuals))
                (n-actuals (length actuals))
                (proc-def (if proc-key
                              (env-lookup env proc-key)
@@ -105,13 +108,20 @@
               (let* ((formals-clause (get-func-def-formals proc-def))
                      (formals (if (formals-node? formals-clause)
                                   (get-formals-list formals-clause) '()))
-                     (n-formals (length formals)))
+                     (n-formals (length formals))
+                     (body (get-func-def-body proc-def)))
                 (if (not (= n-actuals n-formals))
                     (elab-error (string-append
-                     "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "?")
+                     "Semantic error: procedure '" (symbol->string proc-key)
                      "' expects " (number->string n-formals)
-                     " arguments, got " (number->string n-actuals) ".")))))
-          `(apply ,proc-expr ,@(map (lambda (a) (eval-const a env)) actuals))))
+                     " arguments, got " (number->string n-actuals) "."))
+                    ;; All actuals must be elaboration-time constants.
+                    (if (not (eval-const-all-constants? evaled-actuals))
+                        `(apply ,proc-expr ,@evaled-actuals)
+                        ;; Execute: bind formals, run body, extract return.
+                        (eval-const-call proc-key formals evaled-actuals body))))
+              ;; No func-def found: return folded apply node.
+              `(apply ,proc-expr ,@evaled-actuals))))
 
        ;; ===== Delegate to eval-expr for arithmetic/comparison =====
        ;; All of these are handled identically by eval-expr.
@@ -310,3 +320,36 @@
      ((and ir (type-def? ir)) ir)
      ;; Not interface-record or enum — return as-is
      (else expr))))
+
+;; True if all elements of lst are elaboration-time constants.
+(define (eval-const-all-constants? lst)
+  (cond ((null? lst) #t)
+        ((not (or (number? (car lst)) (boolean? (car lst)))) #f)
+        (else (eval-const-all-constants? (cdr lst)))))
+
+;; Execute a procedure call at elaboration time.
+;;   proc-name : symbol (procedure name, also return variable)
+;;   formals   : list of formal nodes from func-def
+;;   actuals   : list of evaluated constant values
+;;   body      : func-def body (a statement node)
+;; Uses interp-stmt from interp.scm to execute the body.
+;; Returns the value bound to proc-name after body execution
+;; (Pascal-style function return).
+(define (eval-const-call proc-name formals actuals body)
+  (let bind-formals ((fs formals) (as actuals) (ce (env-set (env-empty) proc-name 0)))
+    (if (null? fs)
+        ;; All formals bound; execute body.
+        (let ((result (interp-stmt body ce '() '())))
+          (cond
+            ((eq? (car result) 'done)
+             (env-lookup (cadr result) proc-name))
+            ((eq? (car result) 'error)
+             (error (string-append "Elaboration-time procedure call failed: "
+                                   (cadr result))))
+            (else 0)))
+        ;; Bind one formal: extract name from (formal NAME DIR TYPE).
+        (let* ((f (car fs))
+               (pname (if (and (pair? f) (> (length f) 1))
+                          (cadr f) (if (pair? f) (car f) f))))
+          (bind-formals (cdr fs) (cdr as)
+                        (env-set ce pname (car as)))))))
