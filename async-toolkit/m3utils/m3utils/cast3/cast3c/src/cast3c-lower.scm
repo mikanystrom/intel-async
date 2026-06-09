@@ -96,7 +96,14 @@
       ;; NEW format: (subrange-type lo hi) + elem
       ((and (pair? first-child) (eq? (car first-child) 'subrange-type))
        (list (cadr first-child) (caddr first-child) (caddr ty)))
-      ;; ENUM format: (id Name), (named-type Name), or
+      ;; RESOLVED-ENUM: the elaborator resolved the enum reference
+      ;; to an (enum-type val ...) node. Count members directly.
+      ((and (pair? first-child) (eq? (car first-child) 'enum-type))
+       (let ((count (length (cdr first-child))))
+         (if (> count 0)
+             (list 0 (- count 1) (caddr ty))
+             (list 0 0 (caddr ty)))))
+      ;; UNRESOLVED ENUM: (id Name), (named-type Name), or
       ;; (member-access (id Intf) Name) + elem.
       ;; Resolve enum cardinality from symtab.
       ((and (pair? first-child)
