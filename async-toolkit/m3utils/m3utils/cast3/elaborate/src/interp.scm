@@ -2841,11 +2841,11 @@
                         result)))
                  ;; normal guard (cspc bare-pair or legacy tagged)
                  (else
-                  (let* ((gexpr (guard-expr g))
+                  (let* ((gexpr (bare-guard-expr g))
                          (guard-val (eval-expr gexpr env channels)))
                     (if (not (= (guard-val->number guard-val) 0))
                         (let* ((marker (env-scope-marker env))
-                               (result (interp-seq (guard-body g) marker channels trace)))
+                               (result (interp-seq (bare-guard-body g) marker channels trace)))
                           (if (eq? (car result) 'done)
                               (list 'done (env-pop-to-marker (cadr result) marker)
                                     (caddr result))
@@ -3492,12 +3492,12 @@
                     result))
               (list 'sel-none env trace))
           (let* ((g (car gs))
-                 (gexpr (guard-expr g))
+                 (gexpr (bare-guard-expr g))
                  (guard-val (eval-expr gexpr env channels)))
             (if (not (= (guard-val->number guard-val) 0))
                 ;; Guard true — execute body in a new scope
                 (let* ((marker (env-scope-marker env))
-                       (result (interp-seq (guard-body g) marker channels trace)))
+                       (result (interp-seq (bare-guard-body g) marker channels trace)))
                   (cond
                     ((eq? (car result) 'done)
                      (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3511,8 +3511,10 @@
 ;; If 0 true and no else, return sel-none.
 ;; Guard accessors: bare-pair format (EXPR BODY...).
 ;; (car g) is the guard expression, (cdr g) is the body.
-(define (guard-expr g) (car g))
-(define (guard-body g) (cdr g))
+;; Named bare-guard-* to avoid collision with cast3-to-csp.scm's
+;; tagged-format guard-expr/guard-body (which use cadr/cddr).
+(define (bare-guard-expr g) (car g))
+(define (bare-guard-body g) (cdr g))
 
 ;; Coerce a guard value to a number for comparison.
 ;; The parser may emit Scheme booleans #t/#f as guard expressions.
@@ -3549,8 +3551,8 @@
                ;; No guard true — try else, or sel-none
                (if else-g
                    (let* ((marker (env-scope-marker env))
-                          ;; Use guard-body accessor for both formats
-                          (body (guard-body else-g))
+                          ;; Use bare-guard-body accessor for bare-pair format
+                          (body (bare-guard-body else-g))
                           (result (interp-seq body marker channels trace)))
                      (if (eq? (car result) 'done)
                          (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3562,7 +3564,7 @@
                (let* ((entry (car true-list))
                       (g (cadr entry))
                       (marker (env-scope-marker env))
-                      (result (interp-seq (guard-body g) marker channels trace)))
+                      (result (interp-seq (bare-guard-body g) marker channels trace)))
                  (cond
                    ((eq? (car result) 'done)
                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3581,9 +3583,10 @@
                                        (reverse true-list)))
                            "— must be mutually exclusive)")))
                  (list 'error msg)))))
+          ;; Evaluate next guard
           ;; Evaluate next guard (cspc bare-pair or legacy tagged)
           (let* ((g (car gs))
-                 (gexpr (guard-expr g))
+                 (gexpr (bare-guard-expr g))
                  (guard-val (eval-expr gexpr env channels))
                  (new-true (if (not (= (guard-val->number guard-val) 0))
                                (cons (list idx g) true-list)

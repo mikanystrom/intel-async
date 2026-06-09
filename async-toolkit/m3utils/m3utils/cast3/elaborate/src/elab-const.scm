@@ -90,16 +90,13 @@
        ((eq? tag 'named-arg)
         (eval-const (get-named-arg-val expr) env))
 
-       ;; apply: evaluate procedure call at elaboration time.
-       ;; If we have a func-def and all actuals are constants,
-       ;; execute the body via interp-stmt and return the result.
+       ;; apply: evaluate procedure calls at elaboration time
        ((eq? tag 'apply)
         (let* ((proc-expr (get-apply-proc expr))
                (proc-key (if (id? proc-expr)
                              (id-name proc-expr)
                              (if (string? proc-expr) (string->symbol proc-expr) #f)))
                (actuals (get-apply-actuals expr))
-               (evaled-actuals (map (lambda (a) (eval-const a env)) actuals))
                (n-actuals (length actuals))
                (proc-def (if proc-key
                              (env-lookup env proc-key)
@@ -109,19 +106,30 @@
                      (formals (if (formals-node? formals-clause)
                                   (get-formals-list formals-clause) '()))
                      (n-formals (length formals))
-                     (body (get-func-def-body proc-def)))
+                     (body (get-func-def-body proc-def))
+                     (evaled-actuals (map (lambda (a) (eval-const a env))
+                                          actuals)))
                 (if (not (= n-actuals n-formals))
                     (elab-error (string-append
-                     "Semantic error: procedure '" (symbol->string proc-key)
+                     "Semantic error: procedure '" (if proc-key (symbol->string proc-key) "?")
                      "' expects " (number->string n-formals)
-                     " arguments, got " (number->string n-actuals) "."))
-                    ;; All actuals must be elaboration-time constants.
-                    (if (not (eval-const-all-constants? evaled-actuals))
-                        `(apply ,proc-expr ,@evaled-actuals)
-                        ;; Execute: bind formals, run body, extract return.
-                        (eval-const-call proc-key formals evaled-actuals body))))
-              ;; No func-def found: return folded apply node.
-              `(apply ,proc-expr ,@evaled-actuals))))
+                     " arguments, got " (number->string n-actuals) ".")))
+                ;; If all actuals reduced to constants, execute the body
+                (if (and (let all-const? ((vals evaled-actuals))
+                           (or (null? vals)
+                               (and (or (number? (car vals))
+                                        (boolean? (car vals)))
+                                    (all-const? (cdr vals)))))
+                         ;; All formals must be input mode (-)
+                         (let all-input? ((fs formals))
+                           (or (null? fs)
+                               (and (eq? (formal-direction (car fs)) '-)
+                                    (all-input? (cdr fs))))))
+                    (eval-const-call proc-key formals evaled-actuals body)
+                    `(apply ,proc-expr ,@evaled-actuals)))
+              ;; proc-def not found or not a func-def — fold actuals
+              `(apply ,proc-expr ,@(map (lambda (a) (eval-const a env))
+                                         actuals)))))
 
        ;; ===== Delegate to eval-expr for arithmetic/comparison =====
        ;; All of these are handled identically by eval-expr.
@@ -328,35 +336,32 @@
      ;; Not interface-record or enum — return as-is
      (else expr))))
 
-;; True if all elements of lst are elaboration-time constants.
-(define (eval-const-all-constants? lst)
-  (cond ((null? lst) #t)
-        ((not (or (number? (car lst)) (boolean? (car lst)))) #f)
-        (else (eval-const-all-constants? (cdr lst)))))
-
-;; Execute a procedure call at elaboration time.
-;;   proc-name : symbol (procedure name, also return variable)
-;;   formals   : list of formal nodes from func-def
-;;   actuals   : list of evaluated constant values
-;;   body      : func-def body (a statement node)
-;; Uses interp-stmt from interp.scm to execute the body.
-;; Returns the value bound to proc-name after body execution
-;; (Pascal-style function return).
+;; Execute a procedure body at elaboration time.
+;; All actuals must be constants (numbers or booleans).
+;; Uses the interpreter's interp-stmt to evaluate the body.
 (define (eval-const-call proc-name formals actuals body)
-  (let bind-formals ((fs formals) (as actuals) (ce (env-set (env-empty) proc-name 0)))
-    (if (null? fs)
-        ;; All formals bound; execute body.
-        (let ((result (interp-stmt body ce '() '())))
-          (cond
-            ((eq? (car result) 'done)
-             (env-lookup (cadr result) proc-name))
-            ((eq? (car result) 'error)
-             (error (string-append "Elaboration-time procedure call failed: "
-                                   (cadr result))))
-            (else 0)))
-        ;; Bind one formal: extract name from (formal NAME DIR TYPE).
-        (let* ((f (car fs))
-               (pname (if (and (pair? f) (> (length f) 1))
-                          (cadr f) (if (pair? f) (car f) f))))
-          (bind-formals (cdr fs) (cdr as)
-                        (env-set ce pname (car as)))))))
+  (let* ((call-env (env-empty))
+         ;; Bind formals to evaluated actuals
+         (call-env
+          (let bind ((fs formals) (as actuals) (ce call-env))
+            (if (null? fs) ce
+                (let ((fname (formal-name (car fs))))
+                  (bind (cdr fs) (cdr as)
+                        (env-set ce fname (car as)))))))
+         ;; Pre-bind proc-name to 0 (Pascal-style return value)
+         (call-env (env-set call-env proc-name 0))
+         ;; Save and register in proc-table for recursive calls
+         (saved-procs *proc-table*)
+         (saved-ctx *call-context*)
+         (_ (proc-table-add!/kind proc-name formals body 'proc))
+         (_ (set! *call-context* 'proc))
+         (result (interp-stmt body call-env '() '())))
+    (set! *call-context* saved-ctx)
+    (set! *proc-table* saved-procs)
+    (if (eq? (car result) 'done)
+        (env-lookup (cadr result) proc-name)
+        (elab-error (string-append
+         "Semantic error: elaboration-time evaluation of '"
+         (if (symbol? proc-name) (symbol->string proc-name)
+             (if (string? proc-name) proc-name "?"))
+         "' failed.")))))
