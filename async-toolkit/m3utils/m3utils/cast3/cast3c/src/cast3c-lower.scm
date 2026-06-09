@@ -903,21 +903,29 @@
                              td #f))
                        set-expr))
                  set-expr))
-            (runtime-var (id? resolved)))
-       (if runtime-var
-           ;; Runtime set: (s >> test) & 1
-           (list '!= (list '& (list '>> (lower resolved) test-expr) 1) 0)
-           ;; Constant set
-           (if (and (pair? resolved) (eq? (car resolved) 'set-literal))
-               (let ((lowered (lower resolved)))
-                 (if (number? lowered)
-                     (list '!= (list '& (list '>> lowered test-expr) 1) 0)
-                     0))
-               ;; Expanded member list
-               (let* ((members (if (pair? resolved) (cdr resolved) '()))
-                      (eqs (map (lambda (m)
-                                  (list '== test-expr (lower m)))
-                                members)))
+            (runtime-var (or (id? resolved)
+                            (and (pair? resolved)
+                                 (eq? (car resolved) 'member-access)))))
+       (cond
+         (runtime-var
+           ;; Runtime set variable or field: (s >> test) & 1
+           (list '!= (list '& (list '>> (lower resolved) test-expr) 1) 0))
+         ;; Constant set literal
+         ((and (pair? resolved) (eq? (car resolved) 'set-literal))
+           (let ((lowered (lower resolved)))
+             (if (number? lowered)
+                 (list '!= (list '& (list '>> lowered test-expr) 1) 0)
+                 0)))
+         ;; Runtime set EXPRESSION (e.g., s.pending * s.mask)
+         ((pair? resolved)
+           (let ((lowered-set (lower resolved)))
+             (list '!= (list '& (list '>> lowered-set test-expr) 1) 0)))
+         ;; Expanded member list (legacy)
+         (else
+           (let* ((members (if (pair? resolved) (cdr resolved) '()))
+                  (eqs (map (lambda (m)
+                              (list '== test-expr (lower m)))
+                            members)))
                  (cond ((null? eqs) 0)
                        ((null? (cdr eqs)) (car eqs))
                        (else (let fold ((rest (cdr eqs)) (acc (car eqs)))
