@@ -1060,6 +1060,40 @@
                  (loop (cdr items) (cons item acc)))))))
     (else stmt)))
 
+;; Resolve (else body) guards in a guard list.
+;; Replace each (else body) with ((not expr) body) where expr is
+;; the disjunction of all non-else guard expressions.
+;; The cspc pipeline does not handle 'else as a guard keyword.
+(define (chp3-resolve-else-guards guards)
+  (let ((has-else (let check ((gs guards))
+                    (cond ((null? gs) #f)
+                          ((and (pair? (car gs)) (eq? (car (car gs)) 'else)) #t)
+                          (else (check (cdr gs)))))))
+    (if (not has-else)
+        guards
+        (let* ((other-exprs
+                (let collect ((gs guards) (acc '()))
+                  (if (null? gs) (reverse acc)
+                      (let ((g (car gs)))
+                        (if (and (pair? g) (not (eq? (car g) 'else)))
+                            (collect (cdr gs) (cons (car g) acc))
+                            (collect (cdr gs) acc))))))
+               (neg-expr
+                (cond ((null? other-exprs) #t)
+                      ((null? (cdr other-exprs))
+                       (list 'not (car other-exprs)))
+                      (else
+                       (list 'not
+                         (let fold ((rest (cdr other-exprs))
+                                    (acc (car other-exprs)))
+                           (if (null? rest) acc
+                               (fold (cdr rest) (list '| acc (car rest))))))))))
+          (map (lambda (g)
+                 (if (and (pair? g) (eq? (car g) 'else))
+                     (list neg-expr (cadr g))
+                     g))
+               guards)))))
+
 ;; Expand replicated guards, lowering each instance.
 (define (chp3-expand-and-lower-guards guard-list repr-env)
   (let loop ((gs guard-list) (acc '()))
@@ -1348,17 +1382,22 @@
      (chp3-unroll-repl-sel (cadr stmt) (caddr stmt) (cadddr stmt) 'if repr-env))
 
     ;; --- if/nondet-if: check for replicated guards, expand ---
+    ;; After lowering, resolve (else body) guards to (not-expr body)
+    ;; where not-expr is the negation of all other guard expressions.
+    ;; The cspc pipeline does not handle 'else as a guard keyword.
     ((eq? (car stmt) 'if)
      (let ((rt (chp3-check-runtime-repl (cdr stmt))))
        (if rt (chp3-emit-runtime-repl (cadr rt) (caddr rt) (cadddr rt) repr-env)
-           (let ((guards (chp3-expand-and-lower-guards (cdr stmt) repr-env)))
+           (let ((guards (chp3-resolve-else-guards
+                          (chp3-expand-and-lower-guards (cdr stmt) repr-env))))
              (if (null? guards)
                  (list 'eval (list 'call-intrinsic 'assert #f))
                  (cons 'if guards))))))
     ((eq? (car stmt) 'nondet-if)
      (let ((rt (chp3-check-runtime-repl (cdr stmt))))
        (if rt (chp3-emit-runtime-repl (cadr rt) (caddr rt) (cadddr rt) repr-env)
-           (let ((guards (chp3-expand-and-lower-guards (cdr stmt) repr-env)))
+           (let ((guards (chp3-resolve-else-guards
+                          (chp3-expand-and-lower-guards (cdr stmt) repr-env))))
              (if (null? guards)
                  (list 'eval (list 'call-intrinsic 'assert #f))
                  (cons 'nondet-if guards))))))
@@ -1403,7 +1442,8 @@
     ;; Insert re-initialization assignments for var1 declarations in
     ;; guard bodies so loop-scoped variables reset each iteration.
     ((memq (car stmt) '(do nondet-do))
-     (let ((guards (chp3-expand-and-lower-guards (cdr stmt) repr-env)))
+     (let ((guards (chp3-resolve-else-guards
+                    (chp3-expand-and-lower-guards (cdr stmt) repr-env))))
        (if (null? guards)
            'skip   ;; empty guard list → exit immediately
            (cons (car stmt) (map chp3-reinit-guard-vars guards)))))

@@ -91,6 +91,18 @@
 (define (range-== a b) *range-bit*)
 (define (range-!= a b) *range-bit*)
 
+;; CHP-3 truncated mod range function.
+;; The compiled expr-range dispatches via (eval (symbol-append 'range- op))
+;; for the % operator.  range-% is defined in bigint.scm but may not
+;; survive mscheme's compiled/interpreted boundary (same as range-< etc.).
+(define (range-% a b)
+  (if (or (range-is-zero? b) (range-infinite? a) (range-infinite? b))
+      *range-complete*
+      (let ((bmax (xnum-max (xnum-abs (range-min b))
+                             (xnum-abs (range-max b)))))
+        (make-range (xnum-- 0 (xnum-- bmax 1))
+                    (xnum-- bmax 1)))))
+
 ;; keep->string: alias for symbol->string marking legitimate display uses.
 ;; Must be defined before cast3c-symtab.scm and other modules that use it.
 (define keep->string symbol->string)

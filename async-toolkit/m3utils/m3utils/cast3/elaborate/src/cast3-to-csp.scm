@@ -647,7 +647,9 @@
                   (encoding (represents-type-encoding ty))
                   (enc-name (if (and (pair? encoding)
                                      (eq? (car encoding) 'encoding-named))
-                                (cadr encoding) #f))
+                                (let ((n (cadr encoding)))
+                                  (if (symbol? n) (symbol->string n) n))
+                                #f))
                   (count (if (enum-type? inner)
                              (length (enum-type-vals inner)) 0))
                   (width (cond
