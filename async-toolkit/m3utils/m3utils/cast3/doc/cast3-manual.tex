@@ -1232,8 +1232,12 @@ The base type of a set must be an ordinal type (enumeration
 or integer subrange) whose bounds are known at elaboration time.
 The maximum cardinality of the base type is implementation
 defined (following M3).
-Sets are static subsets of their base type, not runtime-computed
-collections.
+A set is represented as a fixed-width bitmask over the base
+type's ordinal range.  The base type and its cardinality are
+fixed at elaboration time; the set's membership (which elements
+are present) may change at runtime via assignment.  This
+distinguishes sets from ghost collections
+(\S\ref{sec:ghost-types}), which are unbounded.
 
 Set literals use the syntax \texttt{set of T \{ v1, v2, ... \}},
 where the base type \texttt{T} is always explicit:
@@ -1253,7 +1257,9 @@ const branch_ops = set of opfield { OP_BEQ, OP_BNE, OP_BLEZ, OP_BGTZ };
 const load_ops   = set of opfield { OP_LB, OP_LH, OP_LW, OP_LBU, OP_LHU };
 \end{lstlisting}
 
-In guards, the \keyword{in} operator tests membership:
+The \keyword{in} operator tests membership and returns
+\keyword{bool}; it is a normal expression, not restricted to
+guards:
 
 \begin{lstlisting}
 [ op in branch_ops -> handle_branch(...)
@@ -4132,6 +4138,7 @@ ghost total := total + x;      (* must have ghost prefix *)
 ghost state.  Ghost assignments may freely read real variables.
 
 \subsection{Ghost Types: Sequences and Sets}
+\label{sec:ghost-types}
 \index[general]{ghost type}
 \index[general]{type!ghost\_seq}
 \index[general]{type!ghost\_map}
