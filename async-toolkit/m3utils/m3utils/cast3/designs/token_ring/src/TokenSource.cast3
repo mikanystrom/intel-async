@@ -1,0 +1,15 @@
+(* TokenSource — injects initial token value into the ring *)
+interface TokenSource;
+  type T <: process (+R : port nat[8]);
+end TokenSource.
+
+module TokenSource;
+  reveal T = process
+    chp {
+      begin
+        R!0
+      end
+    }
+  end;
+begin
+end TokenSource.

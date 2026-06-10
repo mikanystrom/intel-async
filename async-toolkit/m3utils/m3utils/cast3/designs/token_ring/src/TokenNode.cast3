@@ -1,0 +1,19 @@
+(* TokenNode — ring node: receives token, adds 10, forwards *)
+interface TokenNode;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end TokenNode.
+
+module TokenNode;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L?x;
+        x := x + 10;
+        print(x);
+        R!x
+      end
+    }
+  end;
+begin
+end TokenNode.

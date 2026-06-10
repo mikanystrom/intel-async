@@ -1,0 +1,29 @@
+(* TokenRingTest — flat topology: source → 4 nodes → printer.
+   Token starts at 0, each node adds 10.
+   Expected output: 10 20 30 40 40 *)
+interface TokenRingTest;
+  type T <: process ();
+end TokenRingTest.
+
+module TokenRingTest;
+  import TokenSource;
+  import TokenNode;
+  import TokenPrinter;
+
+  reveal T = process
+    subcells {
+      var c0 := new(channel(1));
+      var c1 := new(channel(1));
+      var c2 := new(channel(1));
+      var c3 := new(channel(1));
+      var c4 := new(channel(1));
+      var src := new(TokenSource.T(c0));
+      var n0 := new(TokenNode.T(c0, c1));
+      var n1 := new(TokenNode.T(c1, c2));
+      var n2 := new(TokenNode.T(c2, c3));
+      var n3 := new(TokenNode.T(c3, c4));
+      var printer := new(TokenPrinter.T(c4));
+    }
+  end;
+begin
+end TokenRingTest.

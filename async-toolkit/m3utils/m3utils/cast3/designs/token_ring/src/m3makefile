@@ -1,0 +1,11 @@
+% m3makefile -- token_ring
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("TokenSource")
+cast3_process("TokenNode")
+cast3_process("TokenPrinter")
+cast3_topology("TokenRingTest")
+cast3_simulation("test")

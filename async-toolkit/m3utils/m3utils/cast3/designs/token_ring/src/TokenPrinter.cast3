@@ -1,0 +1,17 @@
+(* TokenPrinter — receives the final token and prints it *)
+interface TokenPrinter;
+  type T <: process (-L : port nat[8]);
+end TokenPrinter.
+
+module TokenPrinter;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        L?x;
+        print(x)
+      end
+    }
+  end;
+begin
+end TokenPrinter.
