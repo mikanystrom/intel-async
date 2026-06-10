@@ -5121,7 +5121,18 @@
                               (integer-type? ret-cspc))
                          (m3-type ret-cspc))
                         (else "Word.T"))))
-          (w " : " ret-m3)))
+          (w " : " ret-m3)
+          ;; CHP-3: register return type for .i3 imports
+          (if (chp3-mode?)
+              (let ((imp (m3-type-string-to-import ret-m3)))
+                (if imp
+                    (begin
+                      (if (not (member imp *procedure-signature-imports*))
+                          (set! *procedure-signature-imports*
+                                (cons imp *procedure-signature-imports*)))
+                      (if (not (member imp *procedure-i3-imports*))
+                          (set! *procedure-i3-imports*
+                                (cons imp *procedure-i3-imports*)))))))))
     (w " =" dnl)
 
     ;; VAR section — exclude parameters (they're formals)
