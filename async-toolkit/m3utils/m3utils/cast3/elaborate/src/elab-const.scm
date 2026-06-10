@@ -268,6 +268,54 @@
               (eval-expr `(,tag ,a ,b) env '())
               `(,tag ,a ,b))))))
 
+;; Look up an enum member's ordinal or encoding value.
+;; enum-ty: the (enum-type val ...) sexp
+;; field:   member name (symbol)
+;; base-name: string name of the enum type (for _repr lookup)
+;; env:     elaboration environment
+;; Returns: integer (ordinal or encoding), or #f if not found.
+(define (enum-member-value enum-ty field base-name env)
+  (let* ((vals (get-enum-type-vals enum-ty))
+         (field-sym (sexp-name field))
+         ;; Check for _repr represents type with explicit encoding
+         (repr-name (and base-name
+                      (let ((len (string-length base-name)))
+                        (if (and (> len 5)
+                                 (string=? (substring base-name (- len 5) len)
+                                           "_enum"))
+                            (string-append (substring base-name 0 (- len 5))
+                                           "_repr")
+                            #f))))
+         (repr-def (and repr-name (env-lookup env (string->symbol repr-name))))
+         (repr-ty (and repr-def (type-def? repr-def)
+                       (pair? (get-type-def-type repr-def))
+                       (represents-type? (get-type-def-type repr-def))
+                       (get-type-def-type repr-def)))
+         (repr-enc (and repr-ty (>= (length repr-ty) 3)
+                        (get-represents-encoding repr-ty)))
+         (explicit-pairs
+          (and repr-enc (encoding-explicit? repr-enc)
+               (get-encoding-explicit-pairs repr-enc))))
+    (if explicit-pairs
+        (let find-enc ((pairs explicit-pairs))
+          (cond
+           ((null? pairs)
+            ;; Encoding pair not found — fall back to ordinal
+            (let find ((vs vals) (idx 0))
+              (cond ((null? vs) #f)
+                    ((eq? (sexp-name (car vs)) field-sym) idx)
+                    (else (find (cdr vs) (+ idx 1))))))
+           ((eq? (encoding-pair-member-name (car (car pairs))) field-sym)
+            (let ((enc-val (cadr (car pairs))))
+              (if (number? enc-val) enc-val
+                  (eval-const enc-val env))))
+           (else (find-enc (cdr pairs)))))
+        ;; No explicit encoding — return ordinal position
+        (let find ((vs vals) (idx 0))
+          (cond ((null? vs) #f)
+                ((eq? (sexp-name (car vs)) field-sym) idx)
+                (else (find (cdr vs) (+ idx 1))))))))
+
 ;; Helper: member-access on interface-records and enum-type values.
 (define (eval-const-member-access expr env)
   (let* ((base (get-member-access-base expr))
@@ -293,44 +341,8 @@
      ((and ir (type-def? ir)
            (pair? (get-type-def-type ir))
            (enum-type? (get-type-def-type ir)))
-      (let* ((enum-ty (get-type-def-type ir))
-             (vals (get-enum-type-vals enum-ty))
-             ;; Check for _repr represents type with explicit encoding
-             (repr-name (let ((len (string-length base-name)))
-                          (if (and (> len 5)
-                                   (string=? (substring base-name (- len 5) len)
-                                             "_enum"))
-                              (string-append (substring base-name 0 (- len 5))
-                                             "_repr")
-                              #f)))
-             (repr-def (and repr-name (env-lookup env (string->symbol repr-name))))
-             (repr-ty (and repr-def (type-def? repr-def)
-                           (pair? (get-type-def-type repr-def))
-                           (represents-type? (get-type-def-type repr-def))
-                           (get-type-def-type repr-def)))
-             (repr-enc (and repr-ty (>= (length repr-ty) 3)
-                            (get-represents-encoding repr-ty)))
-             (explicit-pairs
-              (and repr-enc (encoding-explicit? repr-enc)
-                   (get-encoding-explicit-pairs repr-enc))))
-        (if explicit-pairs
-            (let find-enc ((pairs explicit-pairs))
-              (cond
-               ((null? pairs)
-                (let find ((vs vals) (idx 0))
-                  (cond ((null? vs) 0)
-                        ((eq? (sexp-name (car vs)) (sexp-name field)) idx)
-                        (else (find (cdr vs) (+ idx 1))))))
-               ((eq? (encoding-pair-member-name (car (car pairs)))
-                     (sexp-name field))
-                (let ((enc-val (cadr (car pairs))))
-                  (if (number? enc-val) enc-val
-                      (eval-const enc-val env))))
-               (else (find-enc (cdr pairs)))))
-            (let find ((vs vals) (idx 0))
-              (cond ((null? vs) 0)
-                    ((eq? (sexp-name (car vs)) (sexp-name field)) idx)
-                    (else (find (cdr vs) (+ idx 1))))))))
+      (let ((val (enum-member-value (get-type-def-type ir) field base-name env)))
+        (or val 0)))
      ;; Type-def but not enum
      ((and ir (type-def? ir)) ir)
      ;; Not interface-record or enum — return as-is

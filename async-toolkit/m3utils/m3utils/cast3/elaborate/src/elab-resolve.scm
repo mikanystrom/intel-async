@@ -873,48 +873,14 @@
             ((and ir (pair? ir) (eq? (car ir) 'type-def)
                   (pair? (type-def-type ir)) (eq? (car (type-def-type ir)) 'enum-type))
              (let* ((enum-ty (type-def-type ir))
-                    (vals (enum-type-vals enum-ty))
-                    ;; Check for _repr represents type
-                    (repr-name (let ((len (string-length base-name)))
-                                 (if (and (> len 5)
-                                          (string=? (substring base-name (- len 5) len)
-                                                    "_enum"))
-                                     (string-append (substring base-name 0 (- len 5))
-                                                    "_repr")
-                                     #f)))
-                    (repr-def (and repr-name (env-lookup env (string->symbol repr-name))))
-                    (repr-ty (and repr-def (pair? repr-def)
-                                  (eq? (car repr-def) 'type-def)
-                                  (pair? (type-def-type repr-def))
-                                  (eq? (car (type-def-type repr-def)) 'represents-type)
-                                  (type-def-type repr-def)))
-                    (repr-enc (and repr-ty (>= (length repr-ty) 3)
-                                   (represents-type-encoding repr-ty)))
-                    (explicit-pairs
-                     (and repr-enc (pair? repr-enc)
-                          (eq? (car repr-enc) 'encoding-explicit)
-                          (cdr repr-enc))))
-               (if explicit-pairs
-                   (let find-enc ((pairs explicit-pairs))
-                     (cond
-                      ((null? pairs)
-                       (let find ((vs vals) (idx 0))
-                         (cond ((null? vs) `(enum-val ,enum-ty 0))
-                               ((eq? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
-                               (else (find (cdr vs) (+ idx 1))))))
-                      ((eq? (encoding-pair-member-name (car (car pairs)))
-                            (sexp-name field))
-                       `(enum-val ,enum-ty ,(cadr (car pairs))))
-                      (else (find-enc (cdr pairs)))))
-                   (let find ((vs vals) (idx 0))
-                     (cond
-                      ((null? vs)
-                       (elab-error (string-append
-                        "Semantic error: '" (symbol->string (sexp-name field)) "' is not a value of enum type '"
-                        base-name "'."))
-                       `(enum-val ,enum-ty 0))
-                      ((eq? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,enum-ty ,idx))
-                      (else (find (cdr vs) (+ idx 1))))))))
+                    (val (enum-member-value enum-ty field base-name env)))
+               (if val
+                   `(enum-val ,enum-ty ,val)
+                   (begin
+                     (elab-error (string-append
+                       "Semantic error: '" (symbol->string (sexp-name field))
+                       "' is not a value of enum type '" base-name "'."))
+                     `(enum-val ,enum-ty 0)))))
             ;; Chained access: base is not a simple ident (e.g.,
             ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
             ;; if it resolves to an enum-type, look up the field.
