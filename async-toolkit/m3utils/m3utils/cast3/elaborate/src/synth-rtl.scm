@@ -515,9 +515,9 @@
                  (let ((guard-bodies
                         (apply append
                                (map (lambda (g)
-                                      (if (and (pair? g) (pair? (cdr g)))
-                                          (cdr g) '()))
-                                    (cdr s)))))
+                                      (if (and (pair? g) (pair? (guard-body g)))
+                                          (guard-body g) '()))
+                                    (sel-guards s)))))
                    (loop (append guard-bodies (cdr ss)) acc)))
                 (else (loop (cdr ss) acc))))))))
 

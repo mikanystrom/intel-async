@@ -196,15 +196,15 @@
           ;; --- Selection ---
           ((nondet-if)
            ;; Convert guard children: bare pair (EXPR BODY...) or (else BODY)
-           (let ((guards (cdr stmt)))
+           (let ((guards (sel-guards stmt)))
              `(nondet-if
                ,@(map (lambda (gc)
                         (cond
-                          ((and (pair? gc) (eq? (car gc) 'else))
+                          ((and (pair? gc) (eq? (guard-expr gc) 'else))
                            gc)
                           ((pair? gc)
-                           (let* ((cond-expr (convert-expr-to-csp (car gc)))
-                                  (body-stmts (cdr gc))
+                           (let* ((cond-expr (convert-expr-to-csp (guard-expr gc)))
+                                  (body-stmts (guard-body gc))
                                   (body (if (= (length body-stmts) 1)
                                             (convert-stmt-to-csp (car body-stmts))
                                             `(sequence
@@ -216,15 +216,15 @@
 
           ((if)
            ;; Deterministic selection — convert to if
-           (let ((guards (cdr stmt)))
+           (let ((guards (sel-guards stmt)))
              `(if
                ,@(map (lambda (gc)
                         (cond
-                          ((and (pair? gc) (eq? (car gc) 'else))
+                          ((and (pair? gc) (eq? (guard-expr gc) 'else))
                            gc)
                           ((pair? gc)
-                           (let* ((cond-expr (convert-expr-to-csp (car gc)))
-                                  (body-stmts (cdr gc))
+                           (let* ((cond-expr (convert-expr-to-csp (guard-expr gc)))
+                                  (body-stmts (guard-body gc))
                                   (body (if (= (length body-stmts) 1)
                                             (convert-stmt-to-csp (car body-stmts))
                                             `(sequence

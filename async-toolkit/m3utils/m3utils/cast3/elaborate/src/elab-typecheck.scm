@@ -1032,15 +1032,15 @@
   (for-each
    (lambda (g)
      (cond
-       ((and (pair? g) (memq (car g) '(else-guard else)))
+       ((and (pair? g) (memq (guard-expr g) '(else-guard else)))
         (let ((branch-env (make-env type-env)))
-          (type-check-chp! (cdr g) branch-env mod-name)))
+          (type-check-chp! (guard-body g) branch-env mod-name)))
        ((pair? g)
         ;; Bare-pair guard: (expr body...)
         (let ((branch-env (make-env type-env)))
-          (check-guard-expr! (car g) type-env mod-name)
-          (type-check-chp! (cdr g) branch-env mod-name)))))
-   (cdr stmt)))
+          (check-guard-expr! (guard-expr g) type-env mod-name)
+          (type-check-chp! (guard-body g) branch-env mod-name)))))
+   (sel-guards stmt)))
 
 (define (tc-par! stmt type-env mod-name)
   (for-each
@@ -1243,15 +1243,15 @@
             (for-each
              (lambda (g)
                (cond
-                 ((and (pair? g) (memq (car g) '(else-guard else)))
+                 ((and (pair? g) (memq (guard-expr g) '(else-guard else)))
                   (let ((branch-env (make-env type-env)))
-                    (type-check-chp! (cdr g) branch-env mod-name)))
+                    (type-check-chp! (guard-body g) branch-env mod-name)))
                  ((pair? g)
                   ;; Bare-pair guard: (expr body...)
                   (let ((branch-env (make-env type-env)))
-                    (check-guard-expr! (car g) type-env mod-name)
-                    (type-check-chp! (cdr g) branch-env mod-name)))))
-             (cdr stmt)))
+                    (check-guard-expr! (guard-expr g) type-env mod-name)
+                    (type-check-chp! (guard-body g) branch-env mod-name)))))
+             (sel-guards stmt)))
            ;; par/parallel: each parallel branch has its own scope
            ((par parallel)
             (for-each
@@ -1468,11 +1468,11 @@
         ((sel det-sel ndet-sel if nondet-if)
          (for-each (lambda (g)
                      (if (and (pair? g)
-                              (not (memq (car g) '(else-guard else))))
+                              (not (memq (guard-expr g) '(else-guard else))))
                          (for-each (lambda (s)
                                      (check-proc-body-blocking! s proc-name mod-name env))
-                                   (cdr g))))
-                   (cdr stmt)))
+                                   (guard-body g))))
+                   (sel-guards stmt)))
         ((simple-if)
          (for-each (lambda (s) (check-proc-body-blocking! s proc-name mod-name env))
                    (cddr stmt)))

@@ -663,7 +663,7 @@
                                   ((memq (sexp-tag g) '(else-guard else))
                                    ;; else: emit cspc (else body...)
                                    `(else ,@(map (lambda (s) (resolve-expr s env))
-                                                 (cdr g))))
+                                                 (guard-body g))))
                                   ((memq (sexp-tag g) '(repl-det-guard repl-nondet-guard
                                                         repl-if repl-nondet-if))
                                    ;; Replicated guard: resolve range and inner guard
@@ -678,17 +678,17 @@
                                               ,(resolve-expr (caddr range-expr) env))
                                        ,(if (memq (sexp-tag inner-guard) '(else-guard else))
                                             `(else ,@(map (lambda (s) (resolve-expr s loop-env))
-                                                          (cdr inner-guard)))
+                                                          (guard-body inner-guard)))
                                             ;; guard pair (guard-expr body...)
-                                            (cons (resolve-expr (car inner-guard) loop-env)
+                                            (cons (resolve-expr (guard-expr inner-guard) loop-env)
                                                   (map (lambda (s) (resolve-expr s loop-env))
-                                                       (cdr inner-guard)))))))
+                                                       (guard-body inner-guard)))))))
                                   (else
                                    ;; bare-pair guard (expr body...)
-                                   (cons (resolve-expr (car g) env)
+                                   (cons (resolve-expr (guard-expr g) env)
                                          (map (lambda (s) (resolve-expr s env))
-                                              (cdr g))))))
-                              (cdr expr))))
+                                              (guard-body g))))))
+                              (sel-guards expr))))
 
         ;; Replicated selection (standalone statement):
         ;; (repl-sel "i" (range lo hi) guard ...)
@@ -710,12 +710,12 @@
                       (cond
                         ((memq (sexp-tag g) '(else-guard else))
                          `(else ,@(map (lambda (s) (resolve-expr s loop-env))
-                                       (cdr g))))
+                                       (guard-body g))))
                         (else
                          ;; bare-pair guard (expr body...)
-                         (cons (resolve-expr (car g) loop-env)
+                         (cons (resolve-expr (guard-expr g) loop-env)
                                (map (lambda (s) (resolve-expr s loop-env))
-                                    (cdr g))))))
+                                    (guard-body g))))))
                     template-guards))))
 
         ((do nondet-do)
@@ -726,19 +726,19 @@
                (map (lambda (guard-pair)
                       (cond
                         ((and (pair? guard-pair)
-                              (eq? (car guard-pair) #t))
+                              (eq? (guard-expr guard-pair) #t))
                          ;; Infinite repetition: (#t body)
                          (list #t (resolve-expr (cadr guard-pair) env)))
                         ((and (pair? guard-pair)
-                              (memq (car guard-pair) '(else else-guard)))
+                              (memq (guard-expr guard-pair) '(else else-guard)))
                          ;; else guard
                          `(else ,@(map (lambda (s) (resolve-expr s env))
-                                       (cdr guard-pair))))
+                                       (guard-body guard-pair))))
                         ((pair? guard-pair)
                          ;; Normal guard: (expr body...)
-                         (cons (resolve-expr (car guard-pair) env)
+                         (cons (resolve-expr (guard-expr guard-pair) env)
                                (map (lambda (s) (resolve-expr s env))
-                                    (cdr guard-pair))))
+                                    (guard-body guard-pair))))
                         (else guard-pair)))
                     (cdr expr))))
 

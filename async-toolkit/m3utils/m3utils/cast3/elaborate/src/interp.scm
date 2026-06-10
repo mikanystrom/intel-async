@@ -2853,20 +2853,20 @@
              (let* ((g (car gs)))
                (cond
                  ;; else-guard/else: always fires if we reach it
-                 ((memq (car g) '(else-guard else))
+                 ((memq (guard-expr g) '(else-guard else))
                   (let* ((marker (env-scope-marker env))
-                         (result (interp-seq (cdr g) marker channels trace)))
+                         (result (interp-seq (guard-body g) marker channels trace)))
                     (if (eq? (car result) 'done)
                         (list 'done (env-pop-to-marker (cadr result) marker)
                               (caddr result))
                         result)))
                  ;; normal guard (cspc bare-pair or legacy tagged)
                  (else
-                  (let* ((gexpr (bare-guard-expr g))
+                  (let* ((gexpr (guard-expr g))
                          (guard-val (eval-expr gexpr env channels)))
                     (if (not (= (guard-val->number guard-val) 0))
                         (let* ((marker (env-scope-marker env))
-                               (result (interp-seq (bare-guard-body g) marker channels trace)))
+                               (result (interp-seq (guard-body g) marker channels trace)))
                           (if (eq? (car result) 'done)
                               (list 'done (env-pop-to-marker (cadr result) marker)
                                     (caddr result))
@@ -3510,9 +3510,9 @@
   ;; Separate else-guard from normal guards
   (let* ((else-guard (let find ((gs expanded-guards))
                        (cond ((null? gs) #f)
-                             ((memq (car (car gs)) '(else-guard else)) (car gs))
+                             ((memq (guard-expr (car gs)) '(else-guard else)) (car gs))
                              (else (find (cdr gs))))))
-         (normal-guards (filter (lambda (g) (not (memq (car g) '(else-guard else))))
+         (normal-guards (filter (lambda (g) (not (memq (guard-expr g) '(else-guard else))))
                                 expanded-guards))
          ;; Shuffle normal guards for random evaluation order
          (shuffled (shuffle-list normal-guards)))
@@ -3522,19 +3522,19 @@
           ;; No normal guard matched — try else
           (if else-guard
               (let* ((marker (env-scope-marker env))
-                     (result (interp-seq (cdr else-guard) marker channels trace)))
+                     (result (interp-seq (guard-body else-guard) marker channels trace)))
                 (if (eq? (car result) 'done)
                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
                           (caddr result))
                     result))
               (list 'sel-none env trace))
           (let* ((g (car gs))
-                 (gexpr (bare-guard-expr g))
+                 (gexpr (guard-expr g))
                  (guard-val (eval-expr gexpr env channels)))
             (if (not (= (guard-val->number guard-val) 0))
                 ;; Guard true — execute body in a new scope
                 (let* ((marker (env-scope-marker env))
-                       (result (interp-seq (bare-guard-body g) marker channels trace)))
+                       (result (interp-seq (guard-body g) marker channels trace)))
                   (cond
                     ((eq? (car result) 'done)
                      (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3547,11 +3547,7 @@
 ;; If 0 true and else-guard present, execute else branch.
 ;; If 0 true and no else, return sel-none.
 ;; Guard accessors: bare-pair format (EXPR BODY...).
-;; (car g) is the guard expression, (cdr g) is the body.
-;; Named bare-guard-* to avoid collision with cast3-to-csp.scm's
-;; tagged-format guard-expr/guard-body (which use cadr/cddr).
-(define (bare-guard-expr g) (car g))
-(define (bare-guard-body g) (cdr g))
+;; guard-expr and guard-body are defined in node-sel.scm.
 
 ;; Coerce a guard value to a number for comparison.
 ;; The parser may emit Scheme booleans #t/#f as guard expressions.
@@ -3565,12 +3561,13 @@
 ;; Check if a guard is an else-guard:
 ;;   (else-guard ...) OR (else ...) OR (#t ...)
 (define (is-else-guard? g)
-  (or (memq (car g) '(else-guard else))
-      (eq? (car g) #t)
-      (and (pair? (car g))
-           (eq? (car (car g)) 'bool-lit)
-           (let ((v (cadr (car g))))
-             (or (eq? v #t) (eq? v 'true))))))
+  (let ((gx (guard-expr g)))
+    (or (memq gx '(else-guard else))
+        (eq? gx #t)
+        (and (pair? gx)
+             (eq? (car gx) 'bool-lit)
+             (let ((v (cadr gx)))
+               (or (eq? v #t) (eq? v 'true)))))))
 
 (define (interp-sel-det guards env channels trace)
   ;; Expand replicated guard elements before processing
@@ -3588,8 +3585,8 @@
                ;; No guard true — try else, or sel-none
                (if else-g
                    (let* ((marker (env-scope-marker env))
-                          ;; Use bare-guard-body accessor for bare-pair format
-                          (body (bare-guard-body else-g))
+                          ;; Guard body (bare-pair format, see node-sel.scm)
+                          (body (guard-body else-g))
                           (result (interp-seq body marker channels trace)))
                      (if (eq? (car result) 'done)
                          (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3601,7 +3598,7 @@
                (let* ((entry (car true-list))
                       (g (cadr entry))
                       (marker (env-scope-marker env))
-                      (result (interp-seq (bare-guard-body g) marker channels trace)))
+                      (result (interp-seq (guard-body g) marker channels trace)))
                  (cond
                    ((eq? (car result) 'done)
                     (list 'sel-done (env-pop-to-marker (cadr result) marker)
@@ -3623,7 +3620,7 @@
           ;; Evaluate next guard
           ;; Evaluate next guard (cspc bare-pair or legacy tagged)
           (let* ((g (car gs))
-                 (gexpr (bare-guard-expr g))
+                 (gexpr (guard-expr g))
                  (guard-val (eval-expr gexpr env channels))
                  (new-true (if (not (= (guard-val->number guard-val) 0))
                                (cons (list idx g) true-list)

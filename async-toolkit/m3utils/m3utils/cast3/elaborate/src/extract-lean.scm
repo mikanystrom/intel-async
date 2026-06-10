@@ -1620,22 +1620,21 @@
   (let ((nl (string (integer->char 10))))
     (if (null? guards) ""
         (let* ((g (car guards))
-               (is-else (or (memq (car g) '(else-guard else))
-                            (eq? (car g) #t)
-                            (and (pair? (car g))
-                                 (eq? (car (car g)) 'bool-lit)
-                                 (cadr (car g)))))
-               (guard-expr (if is-else #f (car g)))
-               (body (if is-else
-                         (if (memq (car g) '(else-guard else)) (cdr g) (cdr g))
-                         (cdr g)))
+               (gx (guard-expr g))
+               (is-else (or (memq gx '(else-guard else))
+                            (eq? gx #t)
+                            (and (pair? gx)
+                                 (eq? (car gx) 'bool-lit)
+                                 (cadr gx))))
+               (ge (if is-else #f gx))
+               (body (guard-body g))
                (rest (cdr guards)))
           (if is-else
               (apply string-append
                 (map (lambda (s) (emit-step-stmts s vars in-names out-names indent)) body))
               (string-append
-                indent "-- guard: " (if guard-expr
-                                         (lean-exec-expr guard-expr vars)
+                indent "-- guard: " (if ge
+                                         (lean-exec-expr ge vars)
                                          "else") nl
                 (apply string-append
                   (map (lambda (s) (emit-step-stmts s vars in-names out-names (string-append indent "  "))) body))
