@@ -1,0 +1,14 @@
+interface DivTruncatedZeroTest;
+  type T <: process ();
+end DivTruncatedZeroTest.
+
+module DivTruncatedZeroTest;
+  import DivTruncatedZero;
+
+  reveal T = process () =
+  subcells {
+    var p := new(DivTruncatedZero.T);
+  }
+  end;
+begin
+end DivTruncatedZeroTest.

@@ -1,0 +1,14 @@
+interface ReduceEmptySumTest;
+  type T <: process ();
+end ReduceEmptySumTest.
+
+module ReduceEmptySumTest;
+  import ReduceEmptySum;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ReduceEmptySum.T);
+  }
+  end;
+begin
+end ReduceEmptySumTest.

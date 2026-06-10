@@ -1,0 +1,18 @@
+interface SuccLastError;
+  type color = { red, green, blue };
+  type T <: process ();
+end SuccLastError.
+
+module SuccLastError;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := color.blue;
+        c := succ(c);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end SuccLastError.

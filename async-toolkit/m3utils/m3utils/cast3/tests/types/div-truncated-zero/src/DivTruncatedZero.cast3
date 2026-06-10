@@ -1,0 +1,19 @@
+(* LRM: x / 0 = 0 (truncated division by zero returns 0) *)
+interface DivTruncatedZero;
+  type T <: process ();
+end DivTruncatedZero.
+
+module DivTruncatedZero;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      var y : bits[8];
+      begin
+        y := 0;
+        x := 5 / y;
+        print(x)
+      end
+    }
+  end;
+begin
+end DivTruncatedZero.

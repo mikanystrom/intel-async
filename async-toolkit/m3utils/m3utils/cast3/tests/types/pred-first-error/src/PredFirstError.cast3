@@ -1,0 +1,18 @@
+interface PredFirstError;
+  type color = { red, green, blue };
+  type T <: process ();
+end PredFirstError.
+
+module PredFirstError;
+  reveal T = process
+    chp {
+      var c : color;
+      begin
+        c := color.red;
+        c := pred(c);
+        print(ord(c))
+      end
+    }
+  end;
+begin
+end PredFirstError.

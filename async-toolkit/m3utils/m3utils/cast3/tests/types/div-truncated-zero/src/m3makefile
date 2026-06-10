@@ -1,0 +1,9 @@
+% m3makefile -- div-truncated-zero
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("DivTruncatedZero")
+cast3_topology("DivTruncatedZeroTest")
+cast3_simulation("test")

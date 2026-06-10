@@ -1,0 +1,14 @@
+interface SuccLastErrorTest;
+  type T <: process ();
+end SuccLastErrorTest.
+
+module SuccLastErrorTest;
+  import SuccLastError;
+
+  reveal T = process () =
+  subcells {
+    var p := new(SuccLastError.T);
+  }
+  end;
+begin
+end SuccLastErrorTest.

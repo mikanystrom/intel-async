@@ -1,0 +1,16 @@
+interface ReduceEmptySum;
+  type T <: process ();
+end ReduceEmptySum.
+
+module ReduceEmptySum;
+  reveal T = process
+    chp {
+      var s : bits[16];
+      begin
+        s := (+ i : 0 : i);
+        print(s)
+      end
+    }
+  end;
+begin
+end ReduceEmptySum.
