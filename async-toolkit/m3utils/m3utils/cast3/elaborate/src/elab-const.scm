@@ -229,22 +229,24 @@
         (let ((n (eval-const (get-val-n expr) env)))
           (if (number? n) n `(val ,n ,(resolve-type (get-val-type expr) env)))))
 
-       ;; b2i/i2b
+       ;; b2i/i2b — delegate to eval-expr
        ((eq? tag 'b2i)
         (let ((v (eval-const (get-unop-arg expr) env)))
-          (cond ((eq? v #t) 1) ((eq? v #f) 0) (else `(b2i ,v)))))
+          (if (or (boolean? v) (number? v))
+              (eval-expr (list 'b2i v) env '())
+              `(b2i ,v))))
 
        ((eq? tag 'i2b)
         (let ((v (eval-const (get-unop-arg expr) env)))
-          (cond ((and (number? v) (= v 0)) #f)
-                ((number? v) #t)
-                (else `(i2b ,v)))))
+          (if (number? v)
+              (eval-expr (list 'i2b v) env '())
+              `(i2b ,v))))
 
-       ;; log2
+       ;; log2 — delegate to eval-expr
        ((eq? tag 'log2)
         (let ((v (eval-const (get-unop-arg expr) env)))
           (if (and (number? v) (> v 0))
-              (ceiling-log2 v)
+              (eval-expr (list 'log2 v) env '())
               `(log2 ,v))))
 
        ;; Anything else: return as-is

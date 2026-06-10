@@ -2008,6 +2008,27 @@
                  n))
            n)))
 
+    ;; b2i(x): bool to int — true→1, false→0
+    ((eq? (car expr) 'b2i)
+     (let ((v (eval-expr (cadr expr) env channels)))
+       (cond ((eq? v #t) 1) ((eq? v #f) 0)
+             ((number? v) (if (not (= v 0)) 1 0))
+             (else 0))))
+
+    ;; i2b(x): int to bool — 0→false(0), nonzero→true(1)
+    ((eq? (car expr) 'i2b)
+     (let ((v (eval-expr (cadr expr) env channels)))
+       (if (and (number? v) (not (= v 0))) 1 0)))
+
+    ;; log2(x): ceiling log2
+    ((eq? (car expr) 'log2)
+     (let ((v (eval-expr (cadr expr) env channels)))
+       (if (and (number? v) (> v 0))
+           (interp-ceiling-log2 v)
+           (error (string-append "Runtime error: log2("
+                   (if (number? v) (number->string v) "?")
+                   ") — argument must be positive.")))))
+
     ;; ================================================================
     ;; rep(e, T): abstract enum value → representation encoding
     ;; (rep value-expr type-name-expr) → integer
