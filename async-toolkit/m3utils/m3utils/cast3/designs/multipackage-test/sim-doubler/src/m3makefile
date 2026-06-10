@@ -1,0 +1,12 @@
+% m3makefile — sim-doubler: compile and run Doubler using SharedTypes
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_search_path(path_of("") & "/../../sharedlib/src")
+
+cast3_process("Doubler")
+cast3_topology("DoublerTopTest")
+cast3_simulation("sim_doubler")

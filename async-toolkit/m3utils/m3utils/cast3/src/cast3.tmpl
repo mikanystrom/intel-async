@@ -364,7 +364,36 @@ end
 %   cast3_library("mips_common")
 
 readonly proc cast3_library(name) is
+  % Generate CspDebug.i3 (needed by generated type modules)
+  if not defined("_clean")
+    > "CspDebug.i3" in
+      write("INTERFACE CspDebug;", CR)
+      write("CONST DebugSelect   = FALSE;", CR)
+      write("CONST DebugRecv     = FALSE;", CR)
+      write("CONST DebugSend     = FALSE;", CR)
+      write("CONST DebugProbe    = FALSE;", CR)
+      write("CONST DebugSchedule = FALSE;", CR)
+      write("CONST DebugLock     = FALSE;", CR)
+      write("END CspDebug.", CR)
+    end
+  end
+  derived_interface("CspDebug", VISIBLE)
+
+  % CSP simulation library generic instantiations (needed by channel types)
+  build_generic_intf("CspChannelOps1", "CspChannelOps", [], VISIBLE)
+  build_generic_impl("CspChannelOps1", "CspChannelOps", ["CspDebug"])
+  build_generic_intf("CspCompiledScheduler1", "CspCompiledScheduler", [], VISIBLE)
+  build_generic_impl("CspCompiledScheduler1", "CspCompiledScheduler", ["CspDebug"])
+
+  % Generate integer type modules
   cast3_int_types()
+
+  % Register all compiled process modules
+  foreach mod in _CAST3_PROCESSES
+    derived_interface("m3__" & mod, HIDDEN)
+    derived_implementation("m3__" & mod)
+  end
+
   library(name)
 end
 

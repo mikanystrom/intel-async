@@ -1,0 +1,5 @@
+(* SharedTypes — common type definitions for multipackage test *)
+interface SharedTypes;
+  type word = bits[8];
+  const WIDTH = 8;
+end SharedTypes.

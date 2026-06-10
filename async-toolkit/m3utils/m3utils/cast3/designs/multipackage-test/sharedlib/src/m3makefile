@@ -1,0 +1,6 @@
+% m3makefile — sharedlib: shared types for multipackage test
+% This is a types-only package: it contains .cast3 type definitions
+% that are imported by other packages via cast3_search_path().
+% No compiled M3 output — just a directory marker for the build system.
+import("cast3")
+cast3_types_only()

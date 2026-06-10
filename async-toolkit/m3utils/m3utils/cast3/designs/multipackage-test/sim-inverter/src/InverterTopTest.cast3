@@ -1,0 +1,14 @@
+interface InverterTopTest;
+  type T <: process ();
+end InverterTopTest.
+
+module InverterTopTest;
+  import Inverter;
+
+  reveal T = process () =
+  subcells {
+    var i := new(Inverter.T);
+  }
+  end;
+begin
+end InverterTopTest.

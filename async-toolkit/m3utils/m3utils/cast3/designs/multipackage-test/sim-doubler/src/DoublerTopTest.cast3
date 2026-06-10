@@ -1,0 +1,14 @@
+interface DoublerTopTest;
+  type T <: process ();
+end DoublerTopTest.
+
+module DoublerTopTest;
+  import Doubler;
+
+  reveal T = process () =
+  subcells {
+    var d := new(Doubler.T);
+  }
+  end;
+begin
+end DoublerTopTest.

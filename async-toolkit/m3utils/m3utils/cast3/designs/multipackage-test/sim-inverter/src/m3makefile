@@ -1,0 +1,12 @@
+% m3makefile — sim-inverter: compile and run Inverter using SharedTypes
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_search_path(path_of("") & "/../../sharedlib/src")
+
+cast3_process("Inverter")
+cast3_topology("InverterTopTest")
+cast3_simulation("sim_inverter")

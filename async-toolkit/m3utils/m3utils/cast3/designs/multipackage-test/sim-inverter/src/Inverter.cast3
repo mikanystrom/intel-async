@@ -1,0 +1,21 @@
+(* Inverter — procedure that inverts a word (255 - x) *)
+interface Inverter;
+  import SharedTypes;
+  type T <: process ();
+end Inverter.
+
+module Inverter;
+  import SharedTypes;
+  reveal T = process
+    chp {
+      var x : SharedTypes.word;
+      begin
+        x := 85;
+        print(255 - x);
+        x := 0;
+        print(255 - x)
+      end
+    }
+  end;
+begin
+end Inverter.
