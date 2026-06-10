@@ -9,7 +9,7 @@ module ReplDetSel;
       var x : nat[8];
       begin
         In?x;
-        (: i : 4 : x = i -> Out!i)
+        [(: i : 4 : x = i -> Out!i)]
       end
     }
   end;

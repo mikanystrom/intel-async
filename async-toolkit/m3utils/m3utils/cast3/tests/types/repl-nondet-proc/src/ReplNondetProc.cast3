@@ -12,7 +12,7 @@ module ReplNondetProc;
       var r : bits[8];
       begin
         x := 3;
-        (: i : 0..7 : i = x -> r := dbl(i));
+        [ (: i : 0..7 : i = x -> r := dbl(i)) ];
         print(r)
       end
     }

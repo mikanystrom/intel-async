@@ -10,7 +10,7 @@ module ReplLoopNdetN1Nested;
       begin
         x := 2; s := 0;
         *[ (: i : 0..0 : x > 0 ->
-            (: j : 0..0 : true -> s := s + x);
+            [ (: j : 0..0 : true -> s := s + x) ];
             x := x - 1) ];
         print(s)
       end

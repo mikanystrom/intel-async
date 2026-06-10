@@ -8,7 +8,7 @@ module ReplSelNdetN0cProc;
     chp {
       procedure f(-x : bits[8]) : bits[8] = begin f := x end f;
       var r : bits[8]; begin
-      (: i : 1..HI : true -> r := f(i));
+      [ (: i : 1..HI : true -> r := f(i)) ];
       print(r)
       end
     }

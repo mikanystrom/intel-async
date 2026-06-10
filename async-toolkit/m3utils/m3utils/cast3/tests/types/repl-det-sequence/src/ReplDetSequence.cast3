@@ -9,10 +9,10 @@ module ReplDetSequence;
       var y : bits[8];
       begin
         x := 2; y := 0;
-        ([] i : 0..4 : i = x -> y := i * 3);
+        [ ([] i : 0..4 : i = x -> y := i * 3) ];
         print(y);
         x := 4;
-        ([] i : 0..4 : i = x -> y := i * 5);
+        [ ([] i : 0..4 : i = x -> y := i * 5) ];
         print(y)
       end
     }

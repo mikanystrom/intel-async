@@ -8,7 +8,7 @@ module ReplNondetSameOut;
       var x : bits[8];
       begin
         x := 5;
-        (: i : 0..9 : i >= 3 -> print(42))
+        [ (: i : 0..9 : i >= 3 -> print(42)) ]
       end
     }
   end;

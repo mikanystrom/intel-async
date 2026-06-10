@@ -8,7 +8,7 @@ module ReplNondetNoMatch;
       var x : bits[8];
       begin
         x := 99;
-        (: i : 0..4 : i = x -> print(i))
+        [ (: i : 0..4 : i = x -> print(i)) ]
       end
     }
   end;

@@ -9,7 +9,7 @@ module ReplSelRuntimeBound;
       var n : nat[8]; var x : nat[8];
     begin
       n := 4; x := 2;
-      ([] i : n : x = i -> print(i));
+      [([] i : n : x = i -> print(i))];
       R!x
     end
     }

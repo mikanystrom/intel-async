@@ -9,7 +9,7 @@ module ReplDetCompute;
       var r : bits[16];
       begin
         x := 4; r := 0;
-        ([] i : 0..7 : i = x -> r := i * i);
+        [ ([] i : 0..7 : i = x -> r := i * i) ];
         print(r)
       end
     }

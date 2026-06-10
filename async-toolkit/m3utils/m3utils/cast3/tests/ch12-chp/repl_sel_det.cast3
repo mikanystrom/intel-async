@@ -12,7 +12,7 @@ module ReplSelDet;
       begin
         L?x;
         result := 0;
-        (: i : 4 : x = i -> result := i * 10);
+        [(: i : 4 : x = i -> result := i * 10)];
         R!result
       end
     }

@@ -10,7 +10,7 @@ module ReplDetSelBasic;
       var x : nat[8];
     begin
       x := 2;
-      ([] i : 4 : i = x -> print(i));
+      [([] i : 4 : i = x -> print(i))];
       R!x
     end
     }

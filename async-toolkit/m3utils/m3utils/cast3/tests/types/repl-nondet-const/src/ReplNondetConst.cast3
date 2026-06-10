@@ -9,7 +9,7 @@ module ReplNondetConst;
       var x : bits[8];
       begin
         x := 4;
-        (: i : 0..M : i = x -> print(i + 100))
+        [ (: i : 0..M : i = x -> print(i + 100)) ]
       end
     }
   end;

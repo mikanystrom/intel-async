@@ -8,7 +8,7 @@ module ReplDetArithGuard;
       var target : bits[16];
       begin
         target := 25;
-        ([] i : 1..10 : i * i = target -> print(i))
+        [ ([] i : 1..10 : i * i = target -> print(i)) ]
       end
     }
   end;

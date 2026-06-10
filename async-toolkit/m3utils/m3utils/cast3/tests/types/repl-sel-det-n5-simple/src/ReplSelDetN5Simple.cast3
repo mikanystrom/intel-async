@@ -8,7 +8,7 @@ module ReplSelDetN5Simple;
       var x : bits[8];
       begin
         x := 3;
-        ([] i : 0..4 : i = x -> print(i * 10))
+        [ ([] i : 0..4 : i = x -> print(i * 10)) ]
       end
     }
   end;

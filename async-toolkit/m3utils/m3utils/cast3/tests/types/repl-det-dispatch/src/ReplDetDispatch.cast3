@@ -9,7 +9,7 @@ module ReplDetDispatch;
       var result : bits[8];
       begin
         cmd := 3; result := 0;
-        ([] i : 0..4 : i = cmd -> result := (i + 1) * 10);
+        [ ([] i : 0..4 : i = cmd -> result := (i + 1) * 10) ];
         print(result)
       end
     }

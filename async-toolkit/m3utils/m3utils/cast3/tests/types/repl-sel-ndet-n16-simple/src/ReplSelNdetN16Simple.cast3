@@ -8,7 +8,7 @@ module ReplSelNdetN16Simple;
       var x : bits[8];
       begin
         x := 9;
-        (: i : 0..15 : i = x -> print(i * 2))
+        [ (: i : 0..15 : i = x -> print(i * 2)) ]
       end
     }
   end;

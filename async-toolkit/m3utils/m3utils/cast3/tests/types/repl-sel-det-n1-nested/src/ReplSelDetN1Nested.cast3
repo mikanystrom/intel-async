@@ -6,7 +6,7 @@ module ReplSelDetN1Nested;
   reveal T = process
     chp {
       begin
-        ([] i : 3..3 : true -> ([] j : 0..0 : true -> print(i + j)))
+        [ ([] i : 3..3 : true -> [ ([] j : 0..0 : true -> print(i + j)) ]) ]
       end
     }
   end;

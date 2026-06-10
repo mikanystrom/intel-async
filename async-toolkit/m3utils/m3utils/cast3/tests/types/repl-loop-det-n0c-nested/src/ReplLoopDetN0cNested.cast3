@@ -9,7 +9,7 @@ module ReplLoopDetN0cNested;
       var x : bits[8];
       begin
         x := 55;
-        *[ ([] i : 1..HI : false -> ([] j : 0..1 : true -> x := 0)) ];
+        *[ ([] i : 1..HI : false -> [ ([] j : 0..1 : true -> x := 0) ]) ];
         print(x)
       end
     }

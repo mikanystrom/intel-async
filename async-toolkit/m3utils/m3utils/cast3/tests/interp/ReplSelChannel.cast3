@@ -24,15 +24,15 @@ module CmdHandler;
     begin
       count := 0;
       In?cmd;
-      ([] i : 3 : i = cmd -> print(i));
+      [([] i : 3 : i = cmd -> print(i))];
       count := count + 1;
 
       In?cmd;
-      ([] i : 3 : i = cmd -> print(i));
+      [([] i : 3 : i = cmd -> print(i))];
       count := count + 1;
 
       In?cmd;
-      ([] i : 3 : i = cmd -> print(i));
+      [([] i : 3 : i = cmd -> print(i))];
       count := count + 1;
 
       Done!count

@@ -8,7 +8,7 @@ module ReplDetFirstWins;
       var x : bits[8];
       begin
         x := 5;
-        ([] i : 0..9 : i >= 3 -> print(i))
+        [ ([] i : 0..9 : i >= 3 -> print(i)) ]
       end
     }
   end;

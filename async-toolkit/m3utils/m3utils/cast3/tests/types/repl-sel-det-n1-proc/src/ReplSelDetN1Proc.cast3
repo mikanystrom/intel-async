@@ -7,7 +7,7 @@ module ReplSelDetN1Proc;
     chp {
       procedure dbl(-x : bits[8]) : bits[8] = begin dbl := x + x end dbl;
       var r : bits[8]; begin
-      ([] i : 5..5 : true -> r := dbl(i));
+      [ ([] i : 5..5 : true -> r := dbl(i)) ];
       print(r)
       end
     }

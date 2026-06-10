@@ -6,7 +6,7 @@ module ReplDetEmptyRange;
   reveal T = process
     chp {
       begin
-        ([] i : 5..4 : true -> print(i))
+        [ ([] i : 5..4 : true -> print(i)) ]
       end
     }
   end;

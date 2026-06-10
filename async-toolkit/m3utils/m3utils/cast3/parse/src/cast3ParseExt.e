@@ -696,15 +696,6 @@ chp_atomic: { val : SchemeObject.T; cnt : INTEGER; }
   ghost_assign      { $$.val := List3(Sym("ghost-assign"), $1, $2); $$.cnt := 1 }
   chp_elab_loop     { $$.val := List4(Sym("sequential-loop"), Sym($1), $2, $3); $$.cnt := 1 }
   chp_elab_par_loop { $$.val := List4(Sym("parallel-loop"), Sym($1), $2, $3); $$.cnt := 1 }
-  chp_repl_det      {
-    IF $3.cnt = 2 THEN
-      $$.val := Cons(Sym("repl-if"), Cons(Sym($1), Cons($2, $3)))
-    ELSE
-      $$.val := Cons(Sym("repl-nondet-if"), Cons(Sym($1), Cons($2, $3)))
-    END;
-    $$.cnt := 1
-  }
-  chp_repl_nondet   { $$.val := Cons(Sym("repl-nondet-if"), Cons(Sym($1), Cons($2, $3))); $$.cnt := 1 }
   chp_block         { $$.val := $1; $$.cnt := 1 }
   chp_var_block     { $$.val := Cons(Sym("sequence"), Append($1, List1($2))); $$.cnt := 1 }
 

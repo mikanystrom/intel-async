@@ -8,7 +8,7 @@ module ReplSelNdetN5Proc;
       procedure triple(-x : bits[8]) : bits[8] = begin triple := x * 3 end triple;
       var x : bits[8]; var r : bits[8]; begin
       x := 3;
-      (: i : 0..4 : i = x -> r := triple(i));
+      [ (: i : 0..4 : i = x -> r := triple(i)) ];
       print(r)
       end
     }

@@ -9,7 +9,7 @@ module ReplDetConstBound;
       var x : bits[8];
       begin
         x := 2;
-        ([] i : 0..N : i = x -> print(i * 100))
+        [ ([] i : 0..N : i = x -> print(i * 100)) ]
       end
     }
   end;

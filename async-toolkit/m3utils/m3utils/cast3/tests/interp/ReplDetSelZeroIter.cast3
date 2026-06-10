@@ -14,7 +14,7 @@ module ReplDetSelZeroIter;
     begin
       x := 42;
       (* Range is 0..-1: empty, no guards generated *)
-      ([] i : 0 : i = x -> print(i));
+      [([] i : 0 : i = x -> print(i))];
       (* Should reach here: empty selection = skip *)
       print(x);
       R!x

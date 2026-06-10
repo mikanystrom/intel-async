@@ -10,7 +10,7 @@ module ReplNondetInWhile;
       begin
         x := 3; sum := 0;
         *[ x > 0 ->
-            (: i : 1..5 : i = x -> sum := sum + i);
+            [ (: i : 1..5 : i = x -> sum := sum + i) ];
             x := x - 1
         ];
         print(sum)

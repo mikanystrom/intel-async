@@ -12,7 +12,7 @@ module ReplDetSelInLoop;
     begin
       x := 0;
       *[ x < 3 ->
-        ([] i : 3 : i = x -> print(i));
+        [([] i : 3 : i = x -> print(i))];
         x := x + 1
       ];
       R!x

@@ -9,7 +9,7 @@ module ReplSelDetN5Nested;
       var y : bits[8];
       begin
         x := 2; y := 1;
-        ([] i : 0..4 : i = x -> ([] j : 0..4 : j = y -> print(i * 10 + j)))
+        [ ([] i : 0..4 : i = x -> [ ([] j : 0..4 : j = y -> print(i * 10 + j)) ]) ]
       end
     }
   end;

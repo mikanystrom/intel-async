@@ -11,7 +11,7 @@ module ReplDetSelRange;
       var x : nat[8];
     begin
       x := 5;
-      ([] i : 3..6 : i = x -> print(i));
+      [([] i : 3..6 : i = x -> print(i))];
       R!x
     end
     }

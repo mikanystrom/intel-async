@@ -7,7 +7,7 @@ module ReplSelDetN0cSimple;
   reveal T = process
     chp {
       begin
-        ([] i : 1..HI : true -> print(i))
+        [ ([] i : 1..HI : true -> print(i)) ]
       end
     }
   end;

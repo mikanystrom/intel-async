@@ -6,7 +6,7 @@ module ReplDetAllTrue;
   reveal T = process
     chp {
       begin
-        ([] i : 0..9 : true -> print(i))
+        [ ([] i : 0..9 : true -> print(i)) ]
       end
     }
   end;

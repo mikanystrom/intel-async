@@ -12,7 +12,7 @@ module ReplDetSelNoneTrue;
       var x : nat[8];
     begin
       x := 99;
-      ([] i : 4 : i = x -> print(i));
+      [([] i : 4 : i = x -> print(i))];
       (* If we reach here, sel-none was handled as skip *)
       print(0);
       R!x
