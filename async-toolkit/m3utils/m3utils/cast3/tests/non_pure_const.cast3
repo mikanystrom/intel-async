@@ -4,6 +4,6 @@
 interface BadConst;
   type T <: process (-L : port nat[8]);
   procedure impure(-x : nat) : nat
-    = begin L!x; impure := x end;
+    = begin L!x; impure := x end impure;
   const BAD = impure(42);
 end BadConst.

@@ -8,10 +8,12 @@ module GhostRead;
   reveal T = process
     chp {
       ghost var count : nat;
-      ghost count := 42;
       var x : nat[8];
-      x := count;
-      R!x
+      begin
+        ghost count := 42;
+        x := count;
+        R!x
+      end
     }
   end;
 begin end GhostRead.

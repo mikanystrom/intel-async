@@ -8,7 +8,7 @@ module BadGhost;
   reveal T = process
     chp {
       var trace : seq of nat;
-      R!0
+      begin R!0 end
     }
   end;
 begin end BadGhost.

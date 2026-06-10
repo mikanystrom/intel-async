@@ -4,3 +4,4 @@ interface FIFO(Elem : interface);
 end FIFO.
 
 interface Bad = FIFO(42);
+end Bad.

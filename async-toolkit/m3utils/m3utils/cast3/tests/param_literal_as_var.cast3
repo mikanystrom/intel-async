@@ -9,7 +9,7 @@ module ParamLitAsVar;
     procedure inc(+- x : nat[8]) =
       begin
         x := x + 1
-      end;
+      end inc;
     var v : nat[8];
     begin
       L ? v;

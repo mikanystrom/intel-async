@@ -1,0 +1,1 @@
+(cast3-file (interface Narrow (type-opaque T (process-type (port D - (integer #f #f 8 ()))))) (interface ChanErr (type-opaque T (process-type))) (module ChanErr (exports ChanErr) (import (id Narrow)) (reveal (id T) (process (subcells (chan-decl c (slack 1)) (instance n (instantiated-type (member-access (id Narrow) T) (actuals (id c)))))))))

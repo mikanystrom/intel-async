@@ -5,3 +5,4 @@ interface Buffer(W : nat);
 end Buffer.
 
 interface Bad = Buffer(8, 16);
+end Bad.

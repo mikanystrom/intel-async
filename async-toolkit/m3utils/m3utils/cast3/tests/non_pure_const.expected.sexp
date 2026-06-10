@@ -1,0 +1,1 @@
+(cast3-file (interface BadConst (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))))) (func-def impure (formals (formal x - (integer #f #f () ()))) (integer #f #f () ()) (sequence (send (id L) (id x)) (assign (id impure) (id x)))) (const-def BAD (apply (id impure) 42))))

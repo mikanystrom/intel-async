@@ -1,0 +1,1 @@
+(cast3-file (generic-interface FIFO (params (param-interface Elem)) (type-opaque T (process-type (port L - (integer #f #f 8 (0 255)))))) (interface-inst Bad (instantiated-type (id FIFO) (actuals 42))))

@@ -25,8 +25,8 @@ module ErrChanPort;
   reveal T = process
     subcells {
       var c := new(channel(1));
-      var src : Narrow.T(c);
-      var dst : Wide.T(c);
+      var src := new(Narrow.T(c));
+      var dst := new(Wide.T(c));
     }
   end;
 begin

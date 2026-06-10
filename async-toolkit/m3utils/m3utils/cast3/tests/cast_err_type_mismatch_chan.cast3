@@ -12,7 +12,7 @@ module ChanErr;
   reveal T = process
     subcells {
       var c := new(channel(1));
-      var n : Narrow.T(c);
+      var n := new(Narrow.T(c));
     }
   end;
 begin

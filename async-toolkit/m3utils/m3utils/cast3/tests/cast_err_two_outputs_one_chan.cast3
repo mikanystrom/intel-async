@@ -12,8 +12,8 @@ module DirErr;
   reveal T = process
     subcells {
       var c := new(channel(1));
-      var a : Src.T(c);
-      var b : Src.T(c);
+      var a := new(Src.T(c));
+      var b := new(Src.T(c));
     }
   end;
 begin

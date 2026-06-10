@@ -9,7 +9,7 @@ module NoncontiguousSliceVar;
     procedure process_bits(+- x : bits[4]) =
       begin
         x := x + 1
-      end;
+      end process_bits;
     var v : bits[8];
     begin
       L ? v;

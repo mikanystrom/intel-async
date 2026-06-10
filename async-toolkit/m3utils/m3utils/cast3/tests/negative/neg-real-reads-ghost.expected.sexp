@@ -1,0 +1,1 @@
+(cast3-file (interface GhostRead (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module GhostRead (exports GhostRead) (reveal (id T) (process (chp (sequence (ghost-var-decl count (integer #f #f () ())) (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (ghost-assign (id count) 42) (assign (id x) (id count)) (send (id R) (id x))))))))))

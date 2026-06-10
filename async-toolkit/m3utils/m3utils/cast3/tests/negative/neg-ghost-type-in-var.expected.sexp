@@ -1,0 +1,1 @@
+(cast3-file (interface BadGhost (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module BadGhost (exports BadGhost) (reveal (id T) (process (chp (sequence (var1 (decl1 (id trace) (seq-type (integer #f #f () ())) none)) (send (id R) 0)))))))

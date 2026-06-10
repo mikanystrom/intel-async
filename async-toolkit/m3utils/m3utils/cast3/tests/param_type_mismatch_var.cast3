@@ -9,7 +9,7 @@ module ParamTypeMismatchVar;
     procedure clamp(+- x : nat[8]) =
       begin
         clamp := x
-      end;
+      end clamp;
     var wide : nat[16];
     begin
       L ? wide;

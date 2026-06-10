@@ -5,3 +5,4 @@ interface TwoParam(W : nat; D : nat);
 end TwoParam.
 
 interface Bad = TwoParam(8);
+end Bad.

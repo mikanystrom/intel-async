@@ -6,14 +6,18 @@ end Buf.
 interface Buf8 = Buf(8); end Buf8.
 interface Buf16 = Buf(16); end Buf16.
 
+interface BadWiring;
+  type T <: process (-L : port bits[8]; +R : port bits[16]);
+end BadWiring.
+
 module BadWiring;
   import Buf8;
   import Buf16;
   reveal T = process
     subcells {
       var mid := new(channel(1));
-      var s0 : Buf8.T(L, mid);
-      var s1 : Buf16.T(mid, R);
+      var s0 := new(Buf8.T(L, mid));
+      var s1 := new(Buf16.T(mid, R));
     }
   end;
 begin
