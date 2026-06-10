@@ -288,6 +288,7 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/node-generic-module.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-reveal.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-loop.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/node-do.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-skip.scm"))
         ;; node-nat-type.scm and node-int-type.scm deleted (legacy tags removed)
         (load (string-append *m3utils* "/cast3/elaborate/src/node-unpack.scm"))

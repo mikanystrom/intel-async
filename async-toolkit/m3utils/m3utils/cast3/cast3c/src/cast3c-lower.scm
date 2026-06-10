@@ -1443,7 +1443,7 @@
     ;; guard bodies so loop-scoped variables reset each iteration.
     ((memq (car stmt) '(do nondet-do))
      (let ((guards (chp3-resolve-else-guards
-                    (chp3-expand-and-lower-guards (cdr stmt) repr-env))))
+                    (chp3-expand-and-lower-guards (do-guards stmt) repr-env))))
        (if (null? guards)
            'skip   ;; empty guard list → exit immediately
            (cons (car stmt) (map chp3-reinit-guard-vars guards)))))

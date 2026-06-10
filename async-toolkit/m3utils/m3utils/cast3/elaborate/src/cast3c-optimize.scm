@@ -99,7 +99,7 @@
                           (list (guard-body-guard gb)
                                 (cast3c-ensure-native-types (guard-body-stmt gb)))
                           gb))
-                    (cdr stmt))))
+                    (do-guards stmt))))
     ((eq? (car stmt) 'local-if)
      (cons 'local-if (map (lambda (gb)
                             (if (and (pair? gb) (>= (length gb) 2))

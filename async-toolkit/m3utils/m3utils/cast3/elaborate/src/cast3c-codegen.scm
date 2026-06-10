@@ -223,7 +223,7 @@
                           (list (get-gc-guard gb)
                                 (insert-range-checks (get-gc-body gb) type-tbl))
                           gb))
-                    (get-guarded-pairs stmt))))
+                    (do-guards stmt))))
     ((eq? (sexp-tag stmt) 'local-if)
      (cons 'local-if (map (lambda (gb)
                             (if (pair? gb)
@@ -278,7 +278,7 @@
                           (if (pair? gb)
                               (collect-var-types (get-gc-body gb))
                               '()))
-                        (get-guarded-pairs stmt))))
+                        (do-guards stmt))))
 
     (else '())))
 

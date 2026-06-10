@@ -237,7 +237,7 @@
           ;; --- Loop ---
           ((loop)
            ;; (loop stmt ...) — check if body is a nondet-if (→ do pattern)
-           (let ((body (cdr stmt)))
+           (let ((body (loop-body-stmts stmt)))
              (if (and (= (length body) 1)
                       (pair? (car body))
                       (memq (car (car body)) '(nondet-if if)))
@@ -854,7 +854,8 @@
                  (eq? (car sexp) 'do)))
         (begin
           (newline)
-          (for-each (lambda (c) (pp-csp c (+ indent 2))) (cdr sexp))
+          (for-each (lambda (c) (pp-csp c (+ indent 2)))
+                    (if (chp-any-do? sexp) (do-guards sexp) (cdr sexp)))
           (display (make-string indent #\space))
           (display ")") (newline))
         (begin

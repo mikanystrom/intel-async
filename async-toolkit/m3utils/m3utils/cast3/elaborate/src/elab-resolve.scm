@@ -740,7 +740,7 @@
                                (map (lambda (s) (resolve-expr s env))
                                     (guard-body guard-pair))))
                         (else guard-pair)))
-                    (cdr expr))))
+                    (do-guards expr))))
 
         ;; Elab-loop: In CHP context, this is a RUNTIME counted loop.
         ;; <i:N:body> — N evaluated once at entry, i scoped to body.

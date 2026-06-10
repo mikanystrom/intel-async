@@ -1465,7 +1465,7 @@
 (define (extract-loop-body sexp)
   (cond
     ((not (pair? sexp)) #f)
-    ((memq (car sexp) '(do nondet-do)) (cadr sexp))
+    ((memq (car sexp) '(do nondet-do)) (car (do-guards sexp)))
     ((memq (car sexp) '(seq sequence))
      (let loop ((items (cdr sexp)))
        (if (null? items) #f

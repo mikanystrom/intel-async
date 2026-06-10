@@ -509,8 +509,10 @@
                    (loop (cdr ss) (cons (list name ty init) acc))))
                 ((seq sequence)
                  (loop (append (cdr s) (cdr ss)) acc))
-                ((loop do nondet-do)
-                 (loop (append (cdr s) (cdr ss)) acc))
+                ((loop)
+                 (loop (append (loop-body-stmts s) (cdr ss)) acc))
+                ((do nondet-do)
+                 (loop (append (do-guards s) (cdr ss)) acc))
                 ((sel if det-sel nondet-if)
                  (let ((guard-bodies
                         (apply append
@@ -703,7 +705,7 @@
         (let ((s (car ss)))
           (if (and (pair? s) (memq (car s) '(loop do nondet-do)))
               ;; Unwrap: (do (if (#t body))) → body, (loop body...) → body...
-              (let ((inner (cdr s)))
+              (let ((inner (if (chp-loop? s) (loop-body-stmts s) (do-guards s))))
                 (if (and (= (length inner) 1)
                          (pair? (car inner))
                          (eq? (car (car inner)) 'if)

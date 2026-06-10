@@ -2691,7 +2691,7 @@
      ;; 2. Parser raw: (do (GUARD1 BODY...) (GUARD2 BODY...)) — bare-pair guards
      ;;    Wrap as (det-sel guard...) for interp-loop.
      ;; 3. Old format: (do (sel ...)) or (do (det-sel ...)) — already selection
-     (let ((children (cdr stmt)))
+     (let ((children (if (chp-loop? stmt) (loop-body-stmts stmt) (do-guards stmt))))
        (cond
          ;; Format 1: (do (if (#t guard-pairs...)))
          ;; The elaborator wraps *[g -> S] as (do (if (#t (g S))))

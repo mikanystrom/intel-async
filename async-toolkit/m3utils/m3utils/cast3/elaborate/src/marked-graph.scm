@@ -283,7 +283,7 @@
 
     ((memq (car stmt) '(do nondet-do))
      ;; Do-loop: translate body, add back-edge with token
-     (let* ((result (chp-translate! mg (cadr stmt)))
+     (let* ((result (chp-translate! mg (car (do-guards stmt))))
             (entry (car result))
             (exit  (cadr result))
             (t-back (mg-add-transition! mg (mg-fresh-id "t") "loop-back"))
