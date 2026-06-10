@@ -558,14 +558,15 @@
                                (if (and (pair? formals) (eq? (sexp-tag formals) 'formals))
                                    (cons 'formals
                                          (map (lambda (f)
-                                                (if (and (pair? f) (eq? (sexp-tag f) 'formal)
-                                                         (> (length f) 3))
-                                                    (if (> (length f) 4)
-                                                        `(formal ,(cadr f) ,(caddr f)
-                                                                 ,(resolve-type (cadddr f) mod-env)
-                                                                 ,(resolve-expr (car (cddddr f)) mod-env))
-                                                        `(formal ,(cadr f) ,(caddr f)
-                                                                 ,(resolve-type (cadddr f) mod-env)))
+                                                (if (and (formal? f) (> (length f) 3))
+                                                    (if (formal-has-default? f)
+                                                        (make-formal-with-default
+                                                         (formal-name f) (formal-direction f)
+                                                         (resolve-type (formal-type f) mod-env)
+                                                         (resolve-expr (formal-default f) mod-env))
+                                                        (make-formal
+                                                         (formal-name f) (formal-direction f)
+                                                         (resolve-type (formal-type f) mod-env)))
                                                     f))
                                               (cdr formals)))
                                    formals))
@@ -925,18 +926,15 @@
                                                    (eq? (sexp-tag formals) 'formals))
                                               (cons 'formals
                                                     (map (lambda (f)
-                                                           (if (and (pair? f)
-                                                                    (eq? (sexp-tag f) 'formal)
-                                                                    (> (length f) 3))
-                                                               (if (> (length f) 4)
-                                                                   `(formal ,(cadr f) ,(caddr f)
-                                                                            ,(resolve-type
-                                                                              (cadddr f) mod-env)
-                                                                            ,(resolve-expr
-                                                                              (car (cddddr f)) mod-env))
-                                                                   `(formal ,(cadr f) ,(caddr f)
-                                                                            ,(resolve-type
-                                                                              (cadddr f) mod-env)))
+                                                           (if (and (formal? f) (> (length f) 3))
+                                                               (if (formal-has-default? f)
+                                                                   (make-formal-with-default
+                                                                    (formal-name f) (formal-direction f)
+                                                                    (resolve-type (formal-type f) mod-env)
+                                                                    (resolve-expr (formal-default f) mod-env))
+                                                                   (make-formal
+                                                                    (formal-name f) (formal-direction f)
+                                                                    (resolve-type (formal-type f) mod-env)))
                                                                f))
                                                          (cdr formals)))
                                               formals))
@@ -1173,14 +1171,15 @@
                    (if (and (pair? formals) (eq? (sexp-tag formals) 'formals))
                        (cons 'formals
                              (map (lambda (f)
-                                    (if (and (pair? f) (eq? (sexp-tag f) 'formal)
-                                             (> (length f) 3))
-                                        (if (> (length f) 4)
-                                            `(formal ,(cadr f) ,(caddr f)
-                                                     ,(resolve-type (cadddr f) mod-env)
-                                                     ,(resolve-expr (car (cddddr f)) mod-env))
-                                            `(formal ,(cadr f) ,(caddr f)
-                                                     ,(resolve-type (cadddr f) mod-env)))
+                                    (if (and (formal? f) (> (length f) 3))
+                                        (if (formal-has-default? f)
+                                            (make-formal-with-default
+                                             (formal-name f) (formal-direction f)
+                                             (resolve-type (formal-type f) mod-env)
+                                             (resolve-expr (formal-default f) mod-env))
+                                            (make-formal
+                                             (formal-name f) (formal-direction f)
+                                             (resolve-type (formal-type f) mod-env)))
                                         f))
                                   (cdr formals)))
                        formals))
