@@ -27,21 +27,25 @@ The test suites are healthy: 585/585 type tests pass,
 1351 parser tests pass, 96 design files parse, 14 designs
 exist.
 
-But the system is not ready for someone to sit down and build
-a new hardware design with confidence.  There is
-partially-finished work everywhere:
+Phase~1 (Consolidation) is largely complete: generated-code
+warnings are eliminated, the parser LRM discrepancies are fixed,
+node-type accessor migration is done (8 batches), and the bare
+replicated-guard grammar bug is resolved.  Several Phase~2 items
+are also done: multi-package builds work, probe-guard compilation
+is investigated, and a new design (token ring) builds end-to-end.
+Phase~3 items 3.3 (user guide) and 3.4 (design acceptance tests)
+are complete.
+
+Remaining work:
 
 \begin{itemize}[nosep]
-\item The elaborator reimplements expression evaluation instead
-  of delegating to the interpreter.
-\item Multi-package library builds are untested.
-\item Open arrays are partially working
-  (\texttt{number}/\texttt{first}/\texttt{last} need a
-  hidden-length parameter).
-\item The build produces $\sim$86 M3 compiler warnings.
-\item $\sim$4900 bare \texttt{car}/\texttt{cdr} calls remain
-  in the elaborator (no accessor discipline).
-\item RTL synthesis is disconnected from the marked-graph IR.
+\item The elaborator still reimplements expression evaluation
+  instead of delegating to the interpreter (2.1).
+\item Open arrays are partially working (2.2).
+\item \texttt{array-type} tag is not yet unified (1.6).
+\item RTL synthesis is disconnected from the marked-graph IR (3.1).
+\item Probe-guard compilation works but is blocked by a
+  recv-width-mismatch codegen bug.
 \end{itemize}
 
 The goal is to reach a \emph{good implementation} state---a
@@ -86,17 +90,17 @@ These principles govern all work on the compiler.
 \textbf{Target:} 3--4 weeks.  \textbf{Goal:} Zero regressions,
 zero warnings, clean codebase.
 
-\begin{longtable}{clcl}
+\begin{longtable}{clcll}
 \toprule
-\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Issue} \\
+\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Issue} & \textbf{Status} \\
 \midrule
-1.1 & Generated-code warnings to zero (see below) & M & \#51 \\
-1.2 & Parser LRM discrepancies (8 bugs) & S & \#145 \\
-1.3 & Semantic test syntax fixes (13 tests) & S & --- \\
-1.4 & Node-type accessor migration (8 batches queued) & M & \#136 \\
-1.5 & Bare replicated-guard grammar fix & S & \#144 \\
-1.6 & Array-type tag unification & S & \#137 \\
-1.7 & \texttt{symbol->string} cleanup & S & \#118 \\
+1.1 & Generated-code warnings to zero & M & \#51 & \textbf{Done} \\
+1.2 & Parser LRM discrepancies (5/6 fixed) & S & \#145 & \textbf{Done} \\
+1.3 & Semantic test syntax fixes (14 tests) & S & --- & \textbf{Done} \\
+1.4 & Node-type accessor migration (8 batches) & M & \#136 & \textbf{Done} \\
+1.5 & Bare replicated-guard grammar fix & S & \#144 & \textbf{Done} \\
+1.6 & Array-type tag unification & S & \#137 & Open \\
+1.7 & \texttt{symbol->string} cleanup & S & \#118 & Open \\
 \bottomrule
 \end{longtable}
 
@@ -139,16 +143,16 @@ All parser tests pass.  All type tests pass.  No fake
 \textbf{Goal:} A user can write a new multi-file CHP-3 design,
 compile it to a simulation binary, and run it.
 
-\begin{longtable}{clcl}
+\begin{longtable}{clcll}
 \toprule
-\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Depends} \\
+\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Depends} & \textbf{Status} \\
 \midrule
-2.1 & Unify elaborator eval with interpreter & L & --- \\
-2.2 & Open arrays: \texttt{number}/\texttt{first}/\texttt{last} & M & --- \\
-2.3 & Multi-package library build & M & --- \\
-2.4 & Probe-guard compilation investigation & M & --- \\
-2.5 & End-to-end ``new design from scratch'' test & S & 2.2, 2.3 \\
-2.6 & Node migration continued & L & 2.1 \\
+2.1 & Unify elaborator eval with interpreter & L & --- & Open \\
+2.2 & Open arrays: \texttt{number}/\texttt{first}/\texttt{last} & M & --- & Open \\
+2.3 & Multi-package library build & M & --- & \textbf{Done} (\#146) \\
+2.4 & Probe-guard compilation investigation & M & --- & \textbf{Done} \\
+2.5 & End-to-end ``new design from scratch'' test & S & 2.2, 2.3 & \textbf{Done} (token ring) \\
+2.6 & Node migration continued & L & 2.1 & Subsumed by 1.4 \\
 \bottomrule
 \end{longtable}
 
@@ -212,15 +216,15 @@ interpreter.  Zero duplicated evaluation logic in
 \textbf{Goal:} Synthesis works for sequential processes.
 System is documented and regression-tested.
 
-\begin{longtable}{clcl}
+\begin{longtable}{clcll}
 \toprule
-\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Depends} \\
+\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Depends} & \textbf{Status} \\
 \midrule
-3.1 & Connect marked-graph IR to SV emission & L & 2.4 \\
-3.2 & Multi-phase latch target & L & 3.1 \\
-3.3 & User guide update & M & 2.3, 2.5 \\
-3.4 & Design acceptance test suite & M & 2.3 \\
-3.5 & Pipelined fadd synthesis & L & 3.1 \\
+3.1 & Connect marked-graph IR to SV emission & L & 2.4 & Open \\
+3.2 & Multi-phase latch target & L & 3.1 & Open \\
+3.3 & User guide update & M & 2.3, 2.5 & \textbf{Done} \\
+3.4 & Design acceptance test suite & M & 2.3 & \textbf{Done} \\
+3.5 & Pipelined fadd synthesis & L & 3.1 & Open \\
 \bottomrule
 \end{longtable}
 
@@ -291,27 +295,34 @@ from source to simulation to synthesis.
 \section{Agent Assignments}
 %======================================================================
 
-Four agents (A--D) run in parallel.  Current dispatch as of
-June~10, 2026:
+Four agents (A--D) run in parallel.  Status as of
+June~10, 2026 --- Phase~1 mostly complete, entering Phase~2:
 
-\begin{longtable}{cl}
-\toprule
-\textbf{Agent} & \textbf{Queue} \\
-\midrule
-A & \#137 tag rename $\to$ \#126 warnings $\to$ \#130 channel triage $\to$ \#146 multi-pkg \\
-B & \#118 sym$\to$str audit $\to$ \#136 node audit $\to$ interp audit $\to$ \#93 elab study \\
-C & Semantic test fixes $\to$ \#144 grammar fix \\
-D & \#127 conflict audit $\to$ LRM test coverage audit $\to$ \#51 warnings audit \\
-\bottomrule
-\end{longtable}
+\paragraph{Completed this cycle.}
+\begin{itemize}[nosep]
+\item \#51 codegen warnings eliminated
+\item \#127 dead parser rules removed (4 rules)
+\item \#130 channel test triage (48 + 41 tests, 12 root causes)
+\item \#136 node accessor migration (8 batches, all files)
+\item \#144 bare replicated guard (grammar + 70 tests)
+\item \#145 parser LRM fixes (5 of 6)
+\item \#146 multi-package test design
+\item Phase 2.4 probe-guard investigation
+\item Phase 2.5 token ring design (end-to-end)
+\item Phase 3.3 user guide update
+\item Phase 3.4 design acceptance test suite
+\item Interpreter: merge conflict fix, pragma + elab-if handlers
+\item Interpreter: 13 new tests (ghost/set/enum)
+\item Semantic test syntax: 14 files fixed
+\end{itemize}
 
-\paragraph{Next to queue (after current tasks complete).}
+\paragraph{Next priorities.}
 \begin{enumerate}[nosep]
-\item \textbf{C}: \#145 parser LRM fixes (Phase~1.2).
-\item \textbf{D}: \#51 warning fixes (Phase~1.1, informed by audit).
-\item \textbf{A}: Open array completion (Phase~2.2).
-\item \textbf{B}: \texttt{eval-const} unification (Phase~2.1,
-  informed by \#93 study).
+\item \textbf{\#137}: Array-type tag unification (Phase~1.6).
+\item \textbf{\#118}: \texttt{symbol->string} cleanup (Phase~1.7).
+\item \textbf{2.1}: \texttt{eval-const} unification with interpreter.
+\item \textbf{2.2}: Open array completion.
+\item \textbf{\#130 fixes}: \texttt{peel-array} array-type tag (6 tests).
 \end{enumerate}
 
 %======================================================================
@@ -333,25 +344,36 @@ Phase 3 / full with synthesis & 14--16 weeks total & 3.1 marked-graph $\to$ SV \
 \section{Open Issues (as of June 10, 2026)}
 %======================================================================
 
+\subsection{Closed (resolved by recent work)}
+
+\begin{longtable}{rll}
+\toprule
+\textbf{\#} & \textbf{Title} & \textbf{Resolution} \\
+\midrule
+51  & Eliminate compiler warnings & Codegen warnings fixed (\#51) \\
+127 & Parser conflict audit & Audit done, 4 dead rules removed \\
+130 & Channel test failures & Triage complete, 12 root causes documented \\
+136 & Structured node types & 8 batches migrated \\
+144 & Bare replicated guard & Grammar fix, 70 tests updated \\
+145 & 5 parser LRM bugs & 5 of 6 fixed (nested comments deferred) \\
+146 & Multi-package library build & Test design created and verified \\
+\bottomrule
+\end{longtable}
+
+\subsection{Still open}
+
 \begin{longtable}{rll}
 \toprule
 \textbf{\#} & \textbf{Title} & \textbf{Phase} \\
 \midrule
-51  & Eliminate all compiler warnings & 1.1 \\
-93  & Elaborator must use interpreter & 2.1 \\
+89  & Channel type compatibility & Blocked on \#130 fixes \\
 92  & Distributed simulation & Deferred \\
-89  & Channel type compatibility & Blocked on \#130 \\
+93  & Elaborator must use interpreter & 2.1 \\
 94  & Elaborator refactor & Long-term \\
 118 & Eliminate \texttt{symbol->string} on names & 1.7 \\
-123 & Main topology specification & Subsumed by \#146 \\
-127 & Parser shift-reduce conflict audit & 1 (audit) \\
-130 & Channel test failures & 1 (triage) \\
-135 & Enforce accessor functions & Blocked on \#136 \\
-136 & Structured node types & 1.4 \\
+123 & Main topology specification & Subsumed by \#146 (close) \\
+135 & Enforce accessor functions & Blocked on \#136 (close) \\
 137 & Unify \texttt{array-type} tag & 1.6 \\
-144 & Bare replicated guard & 1.5 \\
-145 & 5 parser LRM bugs & 1.2 \\
-146 & Multi-package library build & 2.3 \\
 \bottomrule
 \end{longtable}
 
