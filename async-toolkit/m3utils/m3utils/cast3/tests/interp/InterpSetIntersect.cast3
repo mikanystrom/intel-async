@@ -1,0 +1,25 @@
+(* Interpreter test: set intersection — {red,green} * {green,blue} = {green} *)
+interface InterpSetIntersect;
+  type color = { red, green, blue };
+  type T <: process ();
+end InterpSetIntersect.
+
+module InterpSetIntersect;
+  reveal T = process
+    chp {
+      var a : set of color;
+      var b : set of color;
+      var c : set of color;
+      begin
+        a := set of color { color.red, color.green };
+        b := set of color { color.green, color.blue };
+        c := a * b;
+        print(c);
+        print(b2i(color.red in c));
+        print(b2i(color.green in c));
+        print(b2i(color.blue in c))
+      end
+    }
+  end;
+begin
+end InterpSetIntersect.

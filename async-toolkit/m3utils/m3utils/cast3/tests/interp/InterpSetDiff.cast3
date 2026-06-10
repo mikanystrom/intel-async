@@ -1,0 +1,25 @@
+(* Interpreter test: set difference — {red,green,blue} - {green} = {red,blue} *)
+interface InterpSetDiff;
+  type color = { red, green, blue };
+  type T <: process ();
+end InterpSetDiff.
+
+module InterpSetDiff;
+  reveal T = process
+    chp {
+      var all : set of color;
+      var mid : set of color;
+      var c : set of color;
+      begin
+        all := set of color { color.red, color.green, color.blue };
+        mid := set of color { color.green };
+        c := all - mid;
+        print(c);
+        print(b2i(color.red in c));
+        print(b2i(color.green in c));
+        print(b2i(color.blue in c))
+      end
+    }
+  end;
+begin
+end InterpSetDiff.

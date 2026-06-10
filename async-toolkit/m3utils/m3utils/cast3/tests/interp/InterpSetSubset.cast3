@@ -1,0 +1,22 @@
+(* Interpreter test: set subset — {red} <= {red,green} *)
+interface InterpSetSubset;
+  type color = { red, green, blue };
+  type T <: process ();
+end InterpSetSubset.
+
+module InterpSetSubset;
+  reveal T = process
+    chp {
+      var small : set of color;
+      var big : set of color;
+      begin
+        small := set of color { color.red };
+        big := set of color { color.red, color.green };
+        print(b2i(small <= big));
+        print(b2i(big <= small));
+        print(b2i(small <= small))
+      end
+    }
+  end;
+begin
+end InterpSetSubset.

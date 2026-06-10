@@ -1,0 +1,25 @@
+(* Interpreter test: comparison operators on enums *)
+interface InterpEnumCompare;
+  type State = { idle, running, done };
+  type T <: process ();
+end InterpEnumCompare.
+
+module InterpEnumCompare;
+  reveal T = process
+    chp {
+      var a : State;
+      var b : State;
+      begin
+        a := State.idle;
+        b := State.done;
+        print(b2i(a = a));
+        print(b2i(a # b));
+        print(b2i(a < b));
+        print(b2i(b > a));
+        print(b2i(a <= a));
+        print(b2i(b >= a))
+      end
+    }
+  end;
+begin
+end InterpEnumCompare.

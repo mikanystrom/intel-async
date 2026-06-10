@@ -1,0 +1,24 @@
+(* Interpreter test: ghost map — put and get *)
+interface InterpGhostMapPut;
+  type T <: process ();
+end InterpGhostMapPut.
+
+module InterpGhostMapPut;
+  reveal T = process
+    chp {
+      ghost var cache : ghost map from nat to nat;
+      var v : nat;
+      begin
+        ghost cache := map_empty();
+        ghost cache := map_put(cache, 1, 100);
+        ghost cache := map_put(cache, 2, 200);
+        ghost cache := map_put(cache, 3, 300);
+        v := map_get(cache, 2);
+        print(v);
+        print(b2i(map_has(cache, 3)));
+        print(b2i(map_has(cache, 99)))
+      end
+    }
+  end;
+begin
+end InterpGhostMapPut.

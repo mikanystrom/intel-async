@@ -1,0 +1,27 @@
+(* Interpreter test: round-trip ord(val(n, T)) = n *)
+interface InterpEnumOrdVal;
+  type Color = { red, green, blue };
+  type T <: process ();
+end InterpEnumOrdVal.
+
+module InterpEnumOrdVal;
+  reveal T = process
+    chp {
+      var c : Color;
+      var n : nat;
+      begin
+        c := val(0, Color);
+        print(ord(c));
+        c := val(1, Color);
+        print(ord(c));
+        c := val(2, Color);
+        print(ord(c));
+        n := ord(Color.red);
+        print(n);
+        n := ord(Color.blue);
+        print(n)
+      end
+    }
+  end;
+begin
+end InterpEnumOrdVal.

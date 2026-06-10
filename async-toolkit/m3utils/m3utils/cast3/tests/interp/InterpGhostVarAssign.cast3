@@ -1,0 +1,27 @@
+(* Interpreter test: ghost variable declaration and assignment *)
+(* Ghost vars track verification state but don't affect real computation *)
+interface InterpGhostVarAssign;
+  type T <: process ();
+end InterpGhostVarAssign.
+
+module InterpGhostVarAssign;
+  reveal T = process
+    chp {
+      var x : nat;
+      var y : nat;
+      ghost var sum : nat;
+      ghost var count : nat;
+      begin
+        x := 10;
+        y := 20;
+        ghost sum := x + y;
+        ghost count := 1;
+        ghost count := count + 1;
+        print(x + y);
+        print(x);
+        print(y)
+      end
+    }
+  end;
+begin
+end InterpGhostVarAssign.

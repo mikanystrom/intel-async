@@ -1,0 +1,26 @@
+(* Interpreter test: enum-indexed array access *)
+interface InterpEnumArray;
+  type Color = { red, green, blue };
+  type T <: process ();
+end InterpEnumArray.
+
+module InterpEnumArray;
+  reveal T = process
+    chp {
+      var vals : array Color of nat[8];
+      var c : Color;
+      begin
+        vals[Color.red] := 10;
+        vals[Color.green] := 20;
+        vals[Color.blue] := 30;
+        c := Color.red;
+        print(vals[c]);
+        c := Color.green;
+        print(vals[c]);
+        c := Color.blue;
+        print(vals[c])
+      end
+    }
+  end;
+begin
+end InterpEnumArray.

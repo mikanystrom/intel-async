@@ -1,0 +1,25 @@
+(* Interpreter test: set union — {red} + {blue} *)
+interface InterpSetUnion;
+  type color = { red, green, blue };
+  type T <: process ();
+end InterpSetUnion.
+
+module InterpSetUnion;
+  reveal T = process
+    chp {
+      var a : set of color;
+      var b : set of color;
+      var c : set of color;
+      begin
+        a := set of color { color.red };
+        b := set of color { color.blue };
+        c := a + b;
+        print(c);
+        print(b2i(color.red in c));
+        print(b2i(color.green in c));
+        print(b2i(color.blue in c))
+      end
+    }
+  end;
+begin
+end InterpSetUnion.

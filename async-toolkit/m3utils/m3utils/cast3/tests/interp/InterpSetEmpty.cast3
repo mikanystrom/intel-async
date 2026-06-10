@@ -1,0 +1,23 @@
+(* Interpreter test: empty set — no members *)
+interface InterpSetEmpty;
+  type color = { red, green, blue };
+  type T <: process ();
+end InterpSetEmpty.
+
+module InterpSetEmpty;
+  reveal T = process
+    chp {
+      var e : set of color;
+      var full : set of color;
+      begin
+        (* empty set is default value = 0 *)
+        full := set of color { color.red, color.green, color.blue };
+        print(e);
+        print(full);
+        print(b2i(color.red in e));
+        print(b2i(e <= full))
+      end
+    }
+  end;
+begin
+end InterpSetEmpty.

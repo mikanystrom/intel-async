@@ -1,0 +1,24 @@
+(* Interpreter test: ghost set of — insert and member *)
+interface InterpGhostSetInsert;
+  type T <: process ();
+end InterpGhostSetInsert.
+
+module InterpGhostSetInsert;
+  reveal T = process
+    chp {
+      ghost var seen : set of nat;
+      var n : nat;
+      begin
+        ghost seen := set_empty();
+        ghost seen := set_insert(seen, 5);
+        ghost seen := set_insert(seen, 10);
+        ghost seen := set_insert(seen, 15);
+        n := set_size(seen);
+        print(n);
+        print(b2i(set_member(seen, 10)));
+        print(b2i(set_member(seen, 7)))
+      end
+    }
+  end;
+begin
+end InterpGhostSetInsert.

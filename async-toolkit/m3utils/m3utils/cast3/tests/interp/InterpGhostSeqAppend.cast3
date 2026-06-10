@@ -1,0 +1,23 @@
+(* Interpreter test: ghost seq of — append and length *)
+interface InterpGhostSeqAppend;
+  type T <: process ();
+end InterpGhostSeqAppend.
+
+module InterpGhostSeqAppend;
+  reveal T = process
+    chp {
+      ghost var trace : seq of nat;
+      var i : nat;
+      begin
+        i := 0;
+        ghost trace := seq_empty();
+        ghost trace := seq_append(trace, 10);
+        ghost trace := seq_append(trace, 20);
+        ghost trace := seq_append(trace, 30);
+        i := seq_length(trace);
+        print(i)
+      end
+    }
+  end;
+begin
+end InterpGhostSeqAppend.

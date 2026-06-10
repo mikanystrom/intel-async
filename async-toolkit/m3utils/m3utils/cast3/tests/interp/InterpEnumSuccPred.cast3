@@ -1,0 +1,26 @@
+(* Interpreter test: enum succ/pred on all values *)
+interface InterpEnumSuccPred;
+  type State = { idle, running, done };
+  type T <: process ();
+end InterpEnumSuccPred.
+
+module InterpEnumSuccPred;
+  reveal T = process
+    chp {
+      var s : State;
+      begin
+        s := State.idle;
+        print(ord(s));
+        s := succ(s);
+        print(ord(s));
+        s := succ(s);
+        print(ord(s));
+        s := pred(s);
+        print(ord(s));
+        s := pred(s);
+        print(ord(s))
+      end
+    }
+  end;
+begin
+end InterpEnumSuccPred.
