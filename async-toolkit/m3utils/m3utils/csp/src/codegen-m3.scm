@@ -327,7 +327,7 @@
   ;; -- initialization
   ;; -- assignment
   ;;
-  
+
   (dis "m3-convert-structdecl : sd    : " sd dnl)
   (let* ((nm    (cadr sd))
          (m3nm  (m3-struct nm))
@@ -359,7 +359,7 @@
        "  END " m3nm "_initialize;" dnl
        dnl
        )
-    
+
     (w "PROCEDURE " m3nm "_assign(VAR tgt : " m3nm " ; READONLY src : " m3nm " ) = " dnl
        "  BEGIN" dnl)
     (map (yrruc w ";" dnl)
@@ -4652,6 +4652,9 @@
 ;; Entries are (UInt . N) or (SInt . N) pairs.  Cleared at the start of
 ;; cast3c-compile-all-procedures; merged into the .imports file by do-m3!.
 (define *procedure-signature-imports* '())
+;; Subset of *procedure-signature-imports* that appear in the .i3 file
+;; (procedure formals and return types only, not internal variables).
+(define *procedure-i3-imports* '())
 
 ;; Parse a M3 type string like "UInt4.T" → (UInt . 4), "SInt8.T" → (SInt . 8).
 ;; Returns #f for unrecognized patterns.
@@ -4831,6 +4834,32 @@
 (define (void-return-type? rt)
   (or (null? rt)
       (and (pair? rt) (eq? (car rt) 'void-type))))
+
+;; CHP-3: insert EVAL statements for unused frame/bindings formals.
+;; Preserves the uniform calling convention while avoiding M3 warnings.
+(define (m3-suppress-unused-formals proc-text)
+  (if (not (chp3-mode?))
+      proc-text
+      (let* ((needs-frame   (not (CitTextUtils.HaveSub proc-text "frame.")))
+             (needs-bindings (not (CitTextUtils.HaveSub proc-text "bindings.")))
+             (eval-line (cond
+                         ((and needs-frame needs-bindings)
+                          "    EVAL frame; EVAL bindings;\n")
+                         (needs-frame   "    EVAL frame;\n")
+                         (needs-bindings "    EVAL bindings;\n")
+                         (else #f))))
+        (if (not eval-line)
+            proc-text
+            ;; Insert after the first "  BEGIN\n"
+            (let ((pos (CitTextUtils.FindText proc-text "  BEGIN\n")))
+              (if (< pos 0)
+                  proc-text
+                  (let ((insert (+ pos (string-length "  BEGIN\n"))))
+                    (string-append
+                     (Text.Sub proc-text 0 insert)
+                     eval-line
+                     (Text.Sub proc-text insert
+                               (- (string-length proc-text) insert))))))))))
 
 ;; Return the scratch variable prefix.  In process mode: "frame."
 ;; In CHP-3 procedure mode: "bindings." (via READONLY formal).
@@ -5037,12 +5066,15 @@
                 ;; VAR for + and +- parameters
                 (if (memq dir '(+ +-)) (w "VAR "))
                 (w m3id " : " m3t)
-                ;; CHP-3: register formal type for .imports
+                ;; CHP-3: register formal type for .imports and .i3
                 (if (chp3-mode?)
                     (let ((imp (m3-type-string-to-import m3t)))
                       (if (and imp (not (member imp *procedure-signature-imports*)))
                           (set! *procedure-signature-imports*
-                                (cons imp *procedure-signature-imports*)))))
+                                (cons imp *procedure-signature-imports*)))
+                      (if (and imp (not (member imp *procedure-i3-imports*)))
+                          (set! *procedure-i3-imports*
+                                (cons imp *procedure-i3-imports*)))))
                 ;; CHP-3: hidden length param after open-array formal
                 (if (and (chp3-mode?) cspc-type (pair? cspc-type)
                          (eq? (car cspc-type) 'open-array))
@@ -5234,8 +5266,10 @@
            (const-decls
             (if (null? ckeys) ""
                 (apply string-append
-                       (map m3-gen-constant-init ckeys cvals)))))
-      (string-append const-decls (Wx.ToText wx)))))
+                       (map m3-gen-constant-init ckeys cvals))))
+           (proc-text
+            (m3-suppress-unused-formals (Wx.ToText wx))))
+      (string-append const-decls proc-text))))
 
 (define (do-m3!)
   ;;
@@ -5334,8 +5368,10 @@
                                 ;; CHP-3: include types from procedure formals
                                 (if (chp3-mode?) *procedure-signature-imports* '())))
 
-         ;; but we also need the Ops generics to be built:
-         (all-intfs  (set-union all-intfs0 (ops-intfs all-intfs0)))
+         ;; Ops modules are only needed for struct pack/unpack operations,
+         ;; which reference UIntNOps.pack_native / .unpack_native.
+         ;; Only add Ops for widths that appear in struct field types.
+         (all-intfs  (set-union all-intfs0 (ops-intfs m3-struct-intfs)))
 
          ;; remove var1s and clean  up blocks
          (the-varfree-blocks (map filter-out-var1s the-blocks))
@@ -5420,14 +5456,23 @@
 
     (m3-write-debug-template di3wr)
     
-    ;; CHP-3: include procedure-signature types AND struct field types
-    ;; in .i3 imports (same merge done for .m3 via all-intfs)
-    (m3-write-imports intf (set-union m3-port-chan-intfs
-                                      (if (chp3-mode?)
-                                          (set-union
-                                           *procedure-signature-imports*
-                                           (m3-collect-struct-field-imports))
-                                          '())))
+    ;; CHP-3: .i3 imports include only types visible in the .i3 file:
+    ;; - Chan/Node types for port parameters (not bare UInt/SInt)
+    ;; - Procedure formal/return types (*procedure-i3-imports*)
+    ;; - Struct field types for .i3-exported structs
+    ;; Internal variable types go only in the .m3 (via all-intfs).
+    (m3-write-imports intf (let ((i3-port-intfs
+                                  ;; Filter out bare UInt/SInt from port-chan-intfs;
+                                  ;; keep only Chan/Node/BoolChan/RecordChan entries.
+                                  (filter (lambda (i)
+                                            (not (member (car i) '(UInt SInt))))
+                                          m3-port-chan-intfs)))
+                             (set-union i3-port-intfs
+                                        (if (chp3-mode?)
+                                            (set-union
+                                             *procedure-i3-imports*
+                                             (m3-collect-struct-field-imports))
+                                            '()))))
 
     (intf "CONST Brand    = \"" root "\";" dnl
           dnl)
@@ -5487,6 +5532,7 @@
                                                   *generated-type-modules*))))
                                   structs)
                           structs)))
+
           (map (yrruc modu dnl) (map (curry m3-convert-structdecl pc) to-gen))))
 
       (m3-write-build-defn      modu
