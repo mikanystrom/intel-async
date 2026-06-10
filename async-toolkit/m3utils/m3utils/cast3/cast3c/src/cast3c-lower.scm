@@ -54,7 +54,7 @@
           (not (or (eq? 'array (car t)) (eq? 'open-array (car t)))))
       (error "peel-array : not an array type " t)
       (if (eq? 'open-array (car t))
-          (open-array-type-elem t)
+          (cadr t)          ;; (open-array elem) → elem
           (get-array-type-elem t))))
 
 ;; ===================================================================
