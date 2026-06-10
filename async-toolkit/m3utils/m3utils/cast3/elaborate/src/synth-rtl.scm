@@ -1846,13 +1846,64 @@
                                 (cdr expr))))))
 
 
-;; Multi-cycle MG emitter: fall back to the per-statement FSM for now.
-;; (The multi-cycle case needs proper FSM state generation from the
-;; MG schedule, which is more complex.)
+;; Multi-cycle MG emitter: convert MG schedule into FSM states.
+;; Each data-cycle becomes one FSM state.  The original CHP statements
+;; are recovered from *mg-stmts* (stored during chp-translate!).
 (define (emit-mg-fsm mod-name ports vars data-cycles mg
                       loop-body-raw func-decls)
-  ;; Fall back to per-statement FSM for multi-cycle designs
-  (let ((states (extract-states loop-body-raw "S0")))
+  ;; Convert each schedule cycle to a (state name actions comm next) record.
+  ;; Transitions within the same cycle execute concurrently in the same state.
+  (let* ((n-states (length data-cycles))
+         (states
+          (let loop ((groups data-cycles) (idx 0) (acc '()))
+            (if (null? groups)
+                (reverse acc)
+                (let* ((group (car groups))
+                       (tids (cdr group))
+                       (state-name (string-append "S" (number->string idx)))
+                       (next-name (if (null? (cdr groups))
+                                      "S0"  ;; loop back
+                                      (string-append "S" (number->string (+ idx 1)))))
+                       ;; Recover original CHP statements for each transition
+                       (stmts (filter identity (map mg-get-stmt tids)))
+                       ;; Classify: separate assigns from comms (recv/send/sel)
+                       (assigns (filter (lambda (s) (and (pair? s) (assign? s))) stmts))
+                       (recvs   (filter (lambda (s) (and (pair? s) (recv? s))) stmts))
+                       (sends   (filter (lambda (s) (and (pair? s) (send? s))) stmts))
+                       (sels    (filter (lambda (s) (and (pair? s)
+                                                         (memq (car s) '(sel det-sel ndet-sel simple-if))))
+                                        stmts))
+                       ;; Build actions list from assign statements
+                       (actions (map (lambda (a)
+                                       (list (if (id? (assign-lhs a))
+                                                 (symbol->string (id-name (assign-lhs a)))
+                                                 "?")
+                                             (assign-rhs a)))
+                                     assigns))
+                       ;; Build comm from the first recv, send, or sel in this cycle
+                       (comm (cond
+                               ((pair? recvs)
+                                (let ((r (car recvs)))
+                                  (list 'recv
+                                        (if (id? (recv-port r))
+                                            (symbol->string (id-name (recv-port r))) "?")
+                                        (if (id? (recv-var r))
+                                            (symbol->string (id-name (recv-var r))) "?"))))
+                               ((pair? sends)
+                                (let ((s (car sends)))
+                                  (list 'send
+                                        (if (id? (send-port s))
+                                            (symbol->string (id-name (send-port s))) "?")
+                                        (send-val s))))
+                               ((pair? sels)
+                                ;; Selection: extract guard arms
+                                (let ((sel-stmt (car sels)))
+                                  (list 'sel (cdr sel-stmt))))
+                               (else #f))))
+                  (loop (cdr groups) (+ idx 1)
+                        (cons (list 'state state-name actions comm next-name)
+                              acc)))))))
+    ;; Feed the MG-derived states to the existing SV emitter
     (emit-sv-module mod-name ports vars states '() func-decls)))
 
 ;; ===================================================================

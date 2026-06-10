@@ -195,11 +195,27 @@
 ;; 6. CHP → Marked Graph translator (sequential + loop only)
 ;; ===================================================================
 
+;; Map from transition ID to the original CHP statement that produced it.
+;; Populated during chp-translate!, used by emit-mg-fsm to recover
+;; send values, recv variables, and assign expressions.
+(define *mg-stmts* '())
+
+(define (mg-reset-stmts!)
+  (set! *mg-stmts* '()))
+
+(define (mg-store-stmt! tid stmt)
+  (set! *mg-stmts* (cons (cons tid stmt) *mg-stmts*)))
+
+(define (mg-get-stmt tid)
+  (let ((entry (assoc tid *mg-stmts*)))
+    (if entry (cdr entry) #f)))
+
 ;; Translate a CHP body to a marked graph.
 ;; Returns: (mg entry-place exit-place)
 ;; where entry-place has the initial token.
 (define (chp->marked-graph chp-body)
   (mg-reset-ids!)
+  (mg-reset-stmts!)
   (let ((mg (mg-create)))
     (let* ((result (chp-translate! mg chp-body))
            (entry (car result))
@@ -251,6 +267,7 @@
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "send:" port-name)))
             (p-out (mg-add-place! mg (mg-fresh-id "p"))))
+       (mg-store-stmt! t stmt)
        (mg-add-arc! mg p-in t)
        (mg-add-arc! mg t p-out)
        (list p-in p-out)))
@@ -265,6 +282,7 @@
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "recv:" port-name "->" var-name)))
             (p-out (mg-add-place! mg (mg-fresh-id "p"))))
+       (mg-store-stmt! t stmt)
        (mg-add-arc! mg p-in t)
        (mg-add-arc! mg t p-out)
        (list p-in p-out)))
@@ -277,6 +295,7 @@
             (t     (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "assign:" lhs-name)))
             (p-out (mg-add-place! mg (mg-fresh-id "p"))))
+       (mg-store-stmt! t stmt)
        (mg-add-arc! mg p-in t)
        (mg-add-arc! mg t p-out)
        (list p-in p-out)))
@@ -304,6 +323,7 @@
             (t-sel (mg-add-transition! mg (mg-fresh-id "t")
                      (string-append "sel:" (number->string (length (cdr stmt))) "arms")))
             (p-out (mg-add-place! mg (mg-fresh-id "p"))))
+       (mg-store-stmt! t-sel stmt)
        (mg-add-arc! mg p-in t-sel)
        (mg-add-arc! mg t-sel p-out)
        (list p-in p-out)))
