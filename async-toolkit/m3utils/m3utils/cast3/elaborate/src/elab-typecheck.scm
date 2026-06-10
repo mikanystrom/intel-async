@@ -875,7 +875,7 @@
 
 (define (tc-send! stmt type-env mod-name)
   ;; Check intrinsic argument types in send value (b2i/i2b)
-  (let ((val-expr (get-send-val stmt)))
+  (let ((val-expr (send-val stmt)))
     (if (apply? val-expr)
         (let* ((callee (apply-callee val-expr))
                (pn (cond ((symbol? callee) callee)
@@ -885,7 +885,7 @@
                          (else #f))))
           (if pn (tc-intrinsic-args! pn (apply-args val-expr) type-env mod-name)))))
   ;; Issue #11: check member-access on value
-  (let ((val-e (get-send-val stmt)))
+  (let ((val-e (send-val stmt)))
     (if (member-access? val-e)
         (let* ((base (member-access-base val-e))
                (fname-raw (member-access-field val-e))
@@ -904,8 +904,8 @@
                              (eq? (sexp-name (field-name (car fs))) fkey))
                         #f
                         (floop (cdr fs)))))))))
-  (let* ((send-port-expr (get-send-port stmt))
-         (send-val-expr (get-send-val stmt))
+  (let* ((send-port-expr (send-port stmt))
+         (send-val-expr (send-val stmt))
          (chan-name (expr->simple-name send-port-expr))
          (chan-key (expr->simple-symbol send-port-expr))
          (val-name (expr->simple-name send-val-expr))
@@ -946,10 +946,10 @@
                                           send-val-expr))))))))))
 
 (define (tc-recv! stmt type-env mod-name)
-  (let ((chan-name (expr->simple-name (get-recv-port stmt)))
-        (chan-key (expr->simple-symbol (get-recv-port stmt)))
-        (var-name (expr->simple-name (get-recv-var stmt)))
-        (var-key (expr->simple-symbol (get-recv-var stmt))))
+  (let ((chan-name (expr->simple-name (recv-port stmt)))
+        (chan-key (expr->simple-symbol (recv-port stmt)))
+        (var-name (expr->simple-name (recv-var stmt)))
+        (var-key (expr->simple-symbol (recv-var stmt))))
     ;; Check channel is declared
     (if (not chan-key) #f
         (let ((chan-info (env-lookup type-env chan-key)))

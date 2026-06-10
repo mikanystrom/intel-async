@@ -599,12 +599,12 @@
                   ,(resolve-expr rhs env))))
 
         ((send)
-         `(send ,(resolve-expr (send-port expr) env)
-                ,(resolve-expr (send-val expr) env)))
+         (make-send (resolve-expr (send-port expr) env)
+                    (resolve-expr (send-val expr) env)))
 
         ((recv)
-         `(recv ,(resolve-expr (recv-port expr) env)
-                ,(resolve-expr (recv-var expr) env)))
+         (make-recv (resolve-expr (recv-port expr) env)
+                    (resolve-expr (recv-var expr) env)))
 
         ((skip abort) expr)
 
