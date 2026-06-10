@@ -159,9 +159,8 @@
 (define (rename-ports sexp mapping)
   (cond
     ((not (pair? sexp)) sexp)
-    ;; (ident "name") — check if it's a port name to rename
-    ((and (id? sexp)
-          (string? (symbol->string (id-name sexp))))
+    ;; (id name) — check if it's a port name to rename
+    ((id? sexp)
      (let* ((name (id-name sexp))
             (m (assoc name mapping)))
        (if m (make-id (string->symbol (cdr m))) sexp)))

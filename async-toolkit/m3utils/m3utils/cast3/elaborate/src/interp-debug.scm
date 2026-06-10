@@ -437,12 +437,13 @@
     (display (string-append "Breakpoint set: " lbl)) (newline)))
 
 (define (debug-break-on-write varname)
-  (debug-break
-   (lambda (stmt env)
-     (and (pair? stmt) (eq? (car stmt) 'assign)
-          (id? (assign-lhs stmt))
-          (equal? (symbol->string (id-name (assign-lhs stmt))) varname)))
-   (string-append "write " varname)))
+  (let ((var-sym (string->symbol varname)))
+    (debug-break
+     (lambda (stmt env)
+       (and (pair? stmt) (eq? (car stmt) 'assign)
+            (id? (assign-lhs stmt))
+            (eq? (id-name (assign-lhs stmt)) var-sym)))
+     (string-append "write " varname))))
 
 (define (debug-break-at-step n)
   (debug-break
@@ -457,20 +458,22 @@
    (string-append "call " procname)))
 
 (define (debug-break-on-send chan)
-  (debug-break
-   (lambda (stmt env)
-     (and (pair? stmt) (eq? (car stmt) 'send)
-          (id? (send-chan stmt))
-          (equal? (symbol->string (id-name (send-chan stmt))) chan)))
-   (string-append "send " chan)))
+  (let ((chan-sym (string->symbol chan)))
+    (debug-break
+     (lambda (stmt env)
+       (and (pair? stmt) (eq? (car stmt) 'send)
+            (id? (send-chan stmt))
+            (eq? (id-name (send-chan stmt)) chan-sym)))
+     (string-append "send " chan))))
 
 (define (debug-break-on-recv chan)
-  (debug-break
-   (lambda (stmt env)
-     (and (pair? stmt) (eq? (car stmt) 'recv)
-          (id? (recv-chan stmt))
-          (equal? (symbol->string (id-name (recv-chan stmt))) chan)))
-   (string-append "recv " chan)))
+  (let ((chan-sym (string->symbol chan)))
+    (debug-break
+     (lambda (stmt env)
+       (and (pair? stmt) (eq? (car stmt) 'recv)
+            (id? (recv-chan stmt))
+            (eq? (id-name (recv-chan stmt)) chan-sym)))
+     (string-append "recv " chan))))
 
 (define (debug-check-breakpoints stmt env)
   ;; Check all breakpoints. Return label of first matching, or #f.
