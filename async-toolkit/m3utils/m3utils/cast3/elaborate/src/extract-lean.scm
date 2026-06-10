@@ -257,7 +257,7 @@
     ((set-type? sexp)
      (string-append "(TypeExpr.setType " (emit-type-expr-parens (set-type-base-type sexp)) ")"))
 
-    ((and (pair? sexp) (eq? (car sexp) 'array-type))
+    ((and (pair? sexp) (eq? (car sexp) 'array))
      (string-append "(TypeExpr.arrayType "
                     (emit-expr-parens (cadr sexp)) " "
                     (emit-expr-parens (caddr sexp)) " "

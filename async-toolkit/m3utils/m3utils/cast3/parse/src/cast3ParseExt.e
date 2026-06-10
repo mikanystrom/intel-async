@@ -524,7 +524,7 @@ type_expr: { val : SchemeObject.T; }
   ghost_map    { $$.val := List3(Sym("map-type"), $1, $2) }
   ghost_seq    { $$.val := List2(Sym("seq-type"), $1) }
   ghost_set    { $$.val := List2(Sym("set-type"), $1) }
-  array      { $$.val := List3(Sym("array-type"), $1, $2) }
+  array      { $$.val := List3(Sym("array"), $1, $2) }
   open_array { $$.val := List2(Sym("open-array-type"), $1) }
   subrange   { $$.val := List3(Sym("subrange-type"), $1, $2) }
   represents { $$.val := List3(Sym("represents-type"), $1, $2) }
@@ -886,7 +886,7 @@ primary_expr: { val : SchemeObject.T; }
   set_literal { $$.val := Cons(Sym("set-literal"), Cons($1, $2)) }
   array_constructor {
     $$.val := Cons(Sym("array-constructor"),
-                   Cons(List3(Sym("array-type"), $1, $2), $3))
+                   Cons(List3(Sym("array"), $1, $2), $3))
   }
   string_conv { $$.val := List3(Sym("string-conv"), $1, $2) }
   record_constructor { $$.val := Cons(Sym("record-constructor"), Cons($1, $2)) }

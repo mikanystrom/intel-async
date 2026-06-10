@@ -365,15 +365,15 @@
       ;; Array: normalize element type, resolve bounds
       ;; Old format: (array-type lo hi elem-type) — 4 elements
       ;; New format: (array-type index-type elem-type) — 3 elements
-      ((eq? (sexp-tag ty) 'array-type)
+      ((eq? (sexp-tag ty) 'array)
        (if (= (length ty) 4)
-           ;; Old format: (array-type lo hi elem)
-           (list 'array-type
+           ;; Old format: (array lo hi elem)
+           (list 'array
                  (cast3c-resolve-type-param (cadr ty))
                  (cast3c-resolve-type-param (caddr ty))
                  (cast3c-normalize-type (cadddr ty)))
-           ;; New format: (array-type index-type elem)
-           (list 'array-type
+           ;; New format: (array index-type elem)
+           (list 'array
                  (cast3c-normalize-type (cadr ty))
                  (cast3c-normalize-type (caddr ty)))))
 

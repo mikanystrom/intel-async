@@ -132,11 +132,11 @@
                (hi (eval-const (caddr texpr) env)))
            `(subrange-type ,lo ,hi)))
 
-        ((array-type)
+        ((array)
          ;; Array: (array-type index-type element-type)
          (let ((idx (resolve-type (cadr texpr) env))
                (elem (resolve-type (caddr texpr) env)))
-           `(array-type ,idx ,elem)))
+           `(array ,idx ,elem)))
 
         ;; Open array: (open-array-type element-type)
         ;; Only legal in procedure parameters and ghost variables.

@@ -357,7 +357,7 @@
                                 (else 'in)))
                         (ty   (cadddr port)))
                    ;; Check for array port type
-                   (if (and (pair? ty) (eq? (car ty) 'array-type))
+                   (if (and (pair? ty) (eq? (car ty) 'array))
                        ;; Port array: emit single port-definition with
                        ;; (array (range LO HI) CHANNEL-DEF) wrapper
                        (let* ((bounds (array-type-bounds ty))
@@ -2521,18 +2521,18 @@
       (or (null? rest)
           (not (memq (car rest) '(+ +-))))))
 
+  ;; Extract declared type from a formal node.  Formals in the
+  ;; proc-tbl are already in cspc format (convert-type-to-csp
+  ;; applied by cast3c-convert-formals-types), so return as-is.
   (define (formal-declared-type f)
     (if (< (length f) 3) #f
         (let ((rest (cddr f)))
           (cond ((null? rest) #f)
                 ((memq (car rest) '(- + +-))
-                 (if (pair? (cdr rest))
-                     (let ((ty (cadr rest)))
-                       (if (pair? ty) (convert-type-to-csp ty) #f))
-                     #f))
+                 (if (pair? (cdr rest)) (cadr rest) #f))
                 (else
                  (let ((ty (car rest)))
-                   (if (pair? ty) (convert-type-to-csp ty) #f)))))))
+                   (if (pair? ty) ty #f)))))))
 
   (define (make-tmp)
     (let ((tmp (string->symbol

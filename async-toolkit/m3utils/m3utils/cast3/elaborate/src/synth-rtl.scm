@@ -141,7 +141,7 @@
              (length (enum-type-vals base)))
             (else (type-width base)))))
    ;; Array: extent * elem width
-   ((and (pair? ty) (eq? (car ty) 'array-type))
+   ((and (pair? ty) (eq? (car ty) 'array))
     (let ((lo (cadr ty)) (hi (caddr ty)) (elem (cadddr ty)))
       (if (and (number? lo) (number? hi))
           (* (+ (- hi lo) 1) (type-width elem))

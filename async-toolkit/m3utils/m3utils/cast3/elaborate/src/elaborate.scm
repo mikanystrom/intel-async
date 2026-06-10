@@ -70,14 +70,14 @@
                           final-w
                           resolved-interval)))))
    ;; Array type: resolve bounds
-   ((and (eq? (car ty) 'array-type) (>= (length ty) 4))
+   ((and (eq? (car ty) 'array) (>= (length ty) 4))
     (let* ((lo (cadr ty))
            (hi (caddr ty))
            (elem (cadddr ty))
            (resolved-lo (eval-const lo env))
            (resolved-hi (eval-const hi env))
            (resolved-elem (resolve-type-consts elem env)))
-      (list 'array-type resolved-lo resolved-hi resolved-elem)))
+      (list 'array resolved-lo resolved-hi resolved-elem)))
    ;; Subrange type
    ((eq? (car ty) 'subrange-type)
     (let ((lo (eval-const (cadr ty) env))

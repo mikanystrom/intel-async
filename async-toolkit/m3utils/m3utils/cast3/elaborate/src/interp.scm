@@ -3190,7 +3190,7 @@
     ((eq? (car ty) 'open-array-type) (list 'open-array 0 -1 '()))
     ;; Fixed-size array: vector-backed for O(1) access
     ;; New format: (array-type index-type elem-type)
-    ((eq? (car ty) 'array-type)
+    ((eq? (car ty) 'array)
      (let* ((idx-type (cadr ty))
             (elem-ty (caddr ty))
             ;; Extract lo/hi from index type

@@ -218,7 +218,7 @@ After elaboration, the flat-design output includes:
 ### Array type
 
 ```scheme
-(array-type lo-expr hi-expr elem-type-expr)
+(array lo-expr hi-expr elem-type-expr)
 ```
 
 ### Channel type (for subcells declarations)
@@ -266,7 +266,7 @@ After elaboration, the flat-design output includes:
 (record-type field ...)       ;; see above
 (enum-type "val" ...)         ;; see above
 (set-type base)               ;; see above
-(array-type lo hi elem)       ;; see above
+(array lo hi elem)            ;; see above
 (open-array-type elem)        ;; array of T (no bounds)
 (channel-type data)           ;; see above
 (represents-type abs enc)     ;; see above

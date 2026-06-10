@@ -3368,7 +3368,7 @@ PROCEDURE Proc_array_type_expr(self: T;
     cast3Parse.T.array_type_expr(self, p0, p1, p2, p3);
     result := NARROW(p0, type_expr);
     BEGIN (* user code *)
-       result.val := "(array-type " & n1.val & " " & n2.val & " " & n3.val & ")" 
+       result.val := "(array " & n1.val & " " & n2.val & " " & n3.val & ")" 
     END;
     p0 := result;
   END Proc_array_type_expr;

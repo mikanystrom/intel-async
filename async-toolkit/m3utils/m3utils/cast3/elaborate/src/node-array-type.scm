@@ -15,7 +15,7 @@
 ;;   (open-array-type ELEM-TYPE)
 ;;     ELEM-TYPE — sexp: the element type expression
 ;;
-;; NOTE: A second format exists in the codebase where array-type
+;; NOTE: A second format exists in the codebase where array
 ;; carries an index type instead of separate bounds:
 ;;   (array-type INDEX-TYPE ELEM-TYPE)
 ;;     INDEX-TYPE — (subrange-type LO HI)
@@ -36,7 +36,7 @@
 ;; ===================================================================
 
 (define (array-t? x)
-  (and (pair? x) (eq? (car x) 'array-type)))
+  (and (pair? x) (eq? (car x) 'array)))
 
 (define (open-array-t? x)
   (and (pair? x) (eq? (car x) 'open-array-type)))
@@ -46,7 +46,7 @@
 ;; ===================================================================
 
 (define (make-array-t lo hi elem-type)
-  (list 'array-type lo hi elem-type))
+  (list 'array lo hi elem-type))
 
 (define (make-open-array-type elem-type)
   (list 'open-array-type elem-type))
@@ -60,7 +60,7 @@
 ;; Checks tag, field count, and field types.
 (define (array-type-valid? x)
   (and (pair? x)
-       (eq? (car x) 'array-type)
+       (eq? (car x) 'array)
        (= (length x) 4)
        (number? (cadr x))         ;; LO must be integer
        (number? (caddr x))        ;; HI must be integer

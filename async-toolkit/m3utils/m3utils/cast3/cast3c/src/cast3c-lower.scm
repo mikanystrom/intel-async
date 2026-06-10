@@ -85,16 +85,18 @@
     (else #f)))
 
 ;; Normalize array type bounds.  The parser emits three formats:
-;;   NEW: (array-type (subrange-type lo hi) elem-type) — 2 children
-;;   ENUM: (array-type (id EnumName) elem-type) — 2 children (enum index)
-;;   OLD: (array-type lo hi elem-type) — 3 children (elaborated output)
+;;   NEW: (array (subrange-type lo hi) elem-type) — 2 children
+;;   CSPC: (array (range lo hi) elem-type) — 2 children (cspc format)
+;;   ENUM: (array (id EnumName) elem-type) — 2 children (enum index)
+;;   OLD: (array lo hi elem-type) — 3 children (elaborated output)
 ;; Returns (lo hi elem) regardless of format.
 ;; For enum-indexed arrays, resolves the enum to (0 N-1) bounds.
 (define (array-type-bounds ty)
   (let ((first-child (cadr ty)))
     (cond
-      ;; NEW format: (subrange-type lo hi) + elem
-      ((and (pair? first-child) (eq? (car first-child) 'subrange-type))
+      ;; NEW format: (subrange-type lo hi) + elem  OR  cspc (range lo hi) + elem
+      ((and (pair? first-child)
+            (memq (car first-child) '(subrange-type range)))
        (list (cadr first-child) (caddr first-child) (caddr ty)))
       ;; RESOLVED-ENUM: the elaborator resolved the enum reference
       ;; to an (enum-type val ...) node. Count members directly.
@@ -310,7 +312,7 @@
                 (if (number? fw) (loop (cdr fs) (+ total fw)) #f)))
              (else (loop (cdr fs) total)))))
     ;; array-type: (hi-lo+1) * elem_bitsize
-    ((eq? (car ty) 'array-type)
+    ((eq? (car ty) 'array)
      (let* ((bounds (array-type-bounds ty))
             (lo (car bounds)) (hi (cadr bounds))
             (ew (lower-bitsize-of-type (caddr bounds))))

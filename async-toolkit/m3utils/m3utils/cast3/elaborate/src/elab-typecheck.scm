@@ -352,7 +352,7 @@
    ;; Recursively normalize compound types
    ;; For array-type, normalize element type and unwrap index bounds
    ;; (array-elem-type relies on subrange-type tag to detect format)
-   ((eq? (car t) 'array-type)
+   ((eq? (car t) 'array)
     (let ((idx (cadr t))
           (rest (cddr t)))
       (if (and (pair? idx) (memq (car idx) '(subrange-type)))
@@ -360,13 +360,13 @@
           ;; Unwrap int-lit in subrange bounds for consistent comparison
           (let ((sub-lo (unwrap-lit (cadr idx)))
                 (sub-hi (unwrap-lit (caddr idx))))
-            `(array-type (subrange-type ,sub-lo ,sub-hi)
+            `(array (subrange-type ,sub-lo ,sub-hi)
                          ,(normalize-type (car rest))))
           ;; Old format: (array-type lo hi elem-type) — normalize lo, hi, elem
           (let ((lo (unwrap-lit idx))
                 (hi (unwrap-lit (car rest)))
                 (elem (normalize-type (cadr rest))))
-            `(array-type ,lo ,hi ,elem)))))
+            `(array ,lo ,hi ,elem)))))
    ((eq? (car t) 'open-array-type)
     `(open-array-type ,(normalize-type (cadr t))))
    ;; Record-type: normalize field types recursively
@@ -1662,14 +1662,14 @@
    ((channel-type? ty)
     (list 'channel-type (resolve-type-fully (channel-type-data-type ty) env)))
    ;; array-type: resolve the element type (and index type if named)
-   ((and (pair? ty) (eq? (car ty) 'array-type))
+   ((and (pair? ty) (eq? (car ty) 'array))
     (let ((idx (cadr ty)))
       (if (pair? idx)
           ;; 2-child format: (array-type index-type elem-type)
-          `(array-type ,(resolve-type-fully idx env)
+          `(array ,(resolve-type-fully idx env)
                        ,(resolve-type-fully (caddr ty) env))
           ;; 3-child format: (array-type lo hi elem-type)
-          `(array-type ,idx ,(caddr ty)
+          `(array ,idx ,(caddr ty)
                        ,(resolve-type-fully (cadddr ty) env)))))
    ;; integer: evaluate width and range expressions that may contain
    ;; const references like (id W) or (apply (id f) N)

@@ -539,7 +539,7 @@
               ;; Type-def that resolves to array or other compound type
               ((let ((st (symtab-source-type name 0)))
                  (and st (pair? st)
-                      (eq? (car st) 'array-type)
+                      (eq? (car st) 'array)
                       st))
                => convert-type-to-csp)
               ;; Type alias: resolve source type and convert recursively
@@ -622,7 +622,7 @@
                    (list 'structure #f anon-name)))))
 
           ;; Array type
-          ((array-type)
+          ((array)
            (let* ((bounds (array-type-bounds ty))
                   (lo (car bounds))
                   (hi (cadr bounds))

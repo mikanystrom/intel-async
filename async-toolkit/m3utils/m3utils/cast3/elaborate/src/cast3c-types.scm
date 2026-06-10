@@ -153,7 +153,7 @@
 
     ;; Array (node-array-type.scm defines array-type? which conflicts
     ;; with cspc's array-type? — use bare tag check here)
-    ((eq? (car ty) 'array-type)
+    ((eq? (car ty) 'array)
      (list 'array
            (list 'range
                  (extract-value (cadr ty))

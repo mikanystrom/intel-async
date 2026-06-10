@@ -71,7 +71,7 @@
 (define (make-set-type base)       `(set-type ,base))
 
 ;; array[lo..hi] of T
-(define (make-array-t lo hi elem)  `(array-type ,lo ,hi ,elem))
+(define (make-array-t lo hi elem)  `(array ,lo ,hi ,elem))
 
 ;; channel(T)
 (define (make-channel-type data)   `(channel-type ,data))
@@ -156,7 +156,7 @@
 (define (map-type? t)      (eq? (type-tag t) 'map-type))
 (define (seq-type? t)      (eq? (type-tag t) 'seq-type))
 (define (set-type? t)      (eq? (type-tag t) 'set-type))
-(define (array-t? t)    (eq? (type-tag t) 'array-type))
+(define (array-t? t)    (eq? (type-tag t) 'array))
 (define (open-array-t? t) (eq? (type-tag t) 'open-array-type))
 (define (channel-type? t)  (eq? (type-tag t) 'channel-type))
 (define (process-type? t)  (eq? (type-tag t) 'process-type))
@@ -170,7 +170,7 @@
 (define (concrete-type? t)
   (and (pair? t)
        (memq (type-tag t) '(integer boolean string
-                             record-type enum-type set-type array-type
+                             record-type enum-type set-type array
                              open-array-type channel-type process-type
                              represents-type
                              nil-type shared-type))))
@@ -199,7 +199,7 @@
 ;; set-type
 (define (set-base-type t)  (cadr t))
 
-;; array-type
+;; array
 ;; Two formats:
 ;;   Old: (array-type lo hi elem-type)   — lo/hi are int-lit nodes
 ;;   New: (array-type index-type elem-type) — index-type is subrange-type
@@ -787,8 +787,8 @@
    ;; Array types: element-wise compatibility
    ;; Use explicit tag check (not array-t? predicate) to avoid
    ;; conflicts with cspc's restored predicates in setup.scm.
-   ((and (eq? (type-tag target-type) 'array-type)
-         (eq? (type-tag source-type) 'array-type))
+   ((and (eq? (type-tag target-type) 'array)
+         (eq? (type-tag source-type) 'array))
     (if (and (equal? (array-lo target-type) (array-lo source-type))
              (equal? (array-hi target-type) (array-hi source-type)))
         (assignment-compat (array-elem-type target-type)
