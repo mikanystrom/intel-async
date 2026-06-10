@@ -1,6 +1,37 @@
-# Elaborator / Interpreter Relationship Study (#93 Phase 1)
+# Elaborator / Interpreter Code Duplication Study (#93 Phase 1)
 
-_Study date: May 9, 2026_
+_Original study: May 9, 2026.  Updated: June 10, 2026._
+
+> **Design principle:** Elaboration is CAST, not CHP.  The elaborator
+> should be a structural driver that calls the interpreter for ALL value
+> computation.  There must not be a separate expression evaluator inside
+> the elaborator.  Sequential constructs available at elaboration time
+> must run through the interpreter.  CHP constructs (channels, parallel
+> composition, selections with channel guards) are the OUTPUT of
+> elaboration, not evaluated during it.
+
+---
+
+**UPDATE (June 2026):** Since the original study, two major changes
+were made:
+
+1. **The env-lookup conflict is resolved.**  interp.scm now contains
+   an alist-based environment adapter (lines 603-674) that accepts
+   elaborator environments.  The elaborator and interpreter CAN coexist.
+
+2. **The elaborator now calls the interpreter.**  `eval-const-call`
+   (elab-const.scm:358) calls `interp-stmt` to execute procedure
+   bodies at elaboration time.  `elaborate.scm:645` calls `interp-stmt`
+   for module body execution.
+
+The architecture diagram, Question 1, and Question 4 from the original
+study below are **outdated** — they describe the pre-bridge state.
+The updated analysis follows after the original text.
+
+---
+---
+
+# Original Study (May 2026) — preserved for reference
 
 ## Files Examined
 
@@ -471,33 +502,210 @@ at elaboration time.
               simulation trace output
 ```
 
-The load boundary is the critical architectural constraint.
-The elaborator and interpreter cannot coexist because they
-define conflicting versions of `env-lookup`.  All information
-flows through the flat-design S-expression format.
+**UPDATE:** The load boundary no longer exists.  interp.scm's
+alist adapter (lines 603-674) allows both environments to coexist.
+The elaborator now calls `eval-expr` and `interp-stmt` directly.
 
 ---
+---
 
-## Summary
+# Updated Analysis (June 2026)
 
-1. The elaborator **does not** call the interpreter.  It uses
-   `eval-const` for compile-time constant folding only.
+## Current Architecture
 
-2. The two systems **share no code at runtime** but **duplicate**
-   arithmetic evaluation, type intrinsics, node accessors, and
-   name resolution logic.
+The env-lookup conflict is resolved.  interp.scm is now loaded
+BEFORE the elaborator files (via setup.scm:294):
 
-3. They **diverge** in environment model (alist vs hash table),
-   type tracking (structural vs width-only), and execution
-   semantics (symbolic resolution vs runtime evaluation).
+```
+types.scm → env.scm → generics.scm →
+interp.scm → elab-const.scm → elab-resolve.scm →
+elab-typecheck.scm → elaborate.scm
+```
 
-4. Making the elaborator call the interpreter would require
-   resolving the `env-lookup` conflict, building an environment
-   bridge, and restricting the interpreter to elaboration-safe
-   operations.  Alternatively, expanding `eval-const` is simpler
-   but increases duplication.
+interp.scm contains a dual-environment adapter (lines 603-674)
+that detects environment type at runtime and dispatches to the
+appropriate lookup implementation.  This allows `eval-expr` and
+`interp-stmt` to accept elaboration environments directly.
 
-5. Known bugs: `eval` statement tag (#29 blocker 1), multi-process
-   resolution (#29 blocker 2), missing cast3interp integration
-   (#29 blockers 3-4), module begin...end bodies silently dropped,
-   node accessor duplication, recv-expr/peek-expr not supported.
+## Where the Elaborator Calls the Interpreter
+
+| Caller | Line | Callee | Purpose |
+|--------|------|--------|---------|
+| elab-const.scm | 161 | `eval-expr` | Unary op on constant |
+| elab-const.scm | 261 | `eval-expr` | Unary binop |
+| elab-const.scm | 268 | `eval-expr` | Binary binop |
+| elab-const.scm | 358 | `interp-stmt` | Execute procedure body at elab time |
+| elaborate.scm | 645 | `interp-stmt` | Execute module body code |
+
+Plus ~25 sites in elab-resolve.scm, elab-typecheck.scm, and
+elaborate.scm that call `eval-const`, which itself delegates
+arithmetic to `eval-expr`.
+
+## Remaining Duplicated Evaluation (16 sites, ~450 lines)
+
+Despite the bridge, `eval-const` still reimplements many
+operations instead of delegating to `eval-expr`:
+
+### Trivial reimplementations (should delegate to eval-expr)
+
+| Location | Feature | Lines | Interpreter equivalent |
+|----------|---------|-------|----------------------|
+| elab-const.scm:214-215 | `succ` → `(+ v 1)` | 2 | eval-expr:1984 |
+| elab-const.scm:218-219 | `pred` → `(- v 1)` | 2 | eval-expr:1984 |
+| elab-const.scm:222 | `ord` → identity | 1 | eval-expr:1993 |
+| elab-const.scm:229-230 | `val` → extract | 2 | eval-expr:1997-2009 |
+| elab-const.scm:234-235 | `b2i` | 2 | eval-expr ghost builtins |
+| elab-const.scm:239-241 | `i2b` | 3 | eval-expr ghost builtins |
+| elab-const.scm:245-248 | `log2` | 4 | eval-expr:1604 |
+| elab-const.scm:177-181 | `bitsize` | 5 | eval-expr:2108 |
+| elab-const.scm:183-188 | `bytesize` | 6 | eval-expr:2138 |
+| elab-const.scm:192-196 | `first` | 5 | eval-expr:1922-1950 |
+| elab-const.scm:199-203 | `last` | 5 | eval-expr:1953-1982 |
+| elab-const.scm:207-210 | `number` | 4 | eval-expr:1899 |
+| elab-resolve.scm:812-821 | Unary minus | 10 | eval-expr arithmetic |
+
+### Complex reimplementations (need analysis before migrating)
+
+| Location | Feature | Lines | Notes |
+|----------|---------|-------|-------|
+| elab-const.scm:272-337 | Enum ordinal + encoding lookup | 65 | **Duplicated in 3 places** |
+| elab-resolve.scm:873-930 | Enum ordinal + encoding lookup | 57 | Near-duplicate of above |
+| elab-resolve.scm:1019-1047 | Reduce loop unrolling | 28 | interp has `interp-reduce` |
+| cast3-to-csp.scm:444-457 | `csp-eval-const-expr` | 14 | Standalone mini-evaluator |
+
+### Elaboration-specific (NOT duplication — different representations)
+
+| Location | Feature | Lines | Why it's different |
+|----------|---------|-------|--------------------|
+| types.scm:298-398 | `bitsize` on type S-expressions | 100 | Operates on type nodes, not runtime values |
+| types.scm:511-620 | `subtype?` | 109 | Structural type comparison |
+| elaborate.scm:42-88 | `resolve-type-consts` | 46 | Width from interval arithmetic |
+| cast3-to-csp.scm:646-743 | Type width for cspc | 97 | Output format conversion |
+| elab-resolve.scm:1267-1301 | Strap value range check | 34 | Uses `expt` for bounds |
+
+These are NOT candidates for migration — they operate on type
+S-expressions (elaboration-level representation), not runtime values.
+
+## Duplicated Semantics Matrix
+
+| Feature | Elab reimplements? | Interp handles? | Duplicated? |
+|---------|-------------------|-----------------|-------------|
+| Integer arithmetic | No (delegates) | Yes | No |
+| Bitwise ops | No (delegates) | Yes | No |
+| Comparison | No (delegates) | Yes | No |
+| Boolean ops | No (delegates) | Yes | No |
+| Unary minus | **Yes** | Yes | **Yes** |
+| succ/pred | **Yes** | Yes | **Yes** |
+| b2i/i2b | **Yes** | Yes | **Yes** |
+| log2 | **Yes** | Yes | **Yes** |
+| bitsize/bytesize | **Yes** (type-level) | Yes (runtime) | **Partial** |
+| first/last | **Yes** (type-level) | Yes (runtime) | **Partial** |
+| number (count) | **Yes** | Yes | **Yes** |
+| ord/val | **Yes** | Yes | **Yes** |
+| Enum ordinal lookup | **Yes (3 copies)** | Yes | **Yes** |
+| Repr encoding lookup | **Yes (3 copies)** | Yes | **Yes** |
+| Reduce expressions | **Yes** | Yes | **Yes** |
+| Procedure calls | No (delegates) | Yes | No |
+| Record/array access | No | Yes | No |
+| Conditional expr | No | Yes | No |
+| Type bound computation | **Yes** (type-level) | N/A | N/A |
+| Generic param eval | Via eval-const | Via eval-const | No |
+| Pack/unpack | No | Yes | No |
+
+**13 features have duplicated semantics.  3 have triple duplication.**
+
+## What Would Break If We Ripped Out Elab Evaluation?
+
+### Category 1: Safe to migrate (~80 lines)
+
+Trivial reimplementations (succ, pred, b2i, i2b, log2, number,
+ord, val, unary minus) can be routed through `eval-expr` by
+building the appropriate S-expression.  No interpreter changes
+needed.  The env adapter already handles elaboration environments.
+
+### Category 2: Needs deduplication, not migration (~120 lines)
+
+Enum ordinal lookup and repr encoding lookup appear in 3 places.
+These require symtab access (elaboration concern), so they can't
+simply delegate to `eval-expr`.  The fix is to extract a single
+shared function, not to route through the interpreter.
+
+### Category 3: Different representations, keep as-is (~350 lines)
+
+`bitsize`/`subtype?`/`resolve-type-consts`/type width computation
+in types.scm and cast3-to-csp.scm operate on type S-expressions.
+The interpreter's equivalents operate on runtime values.  These
+are shared infrastructure, not duplication.
+
+### No circular dependencies
+
+The dependency is one-directional:
+```
+types.scm → interp.scm → elab-const.scm → elab-resolve.scm → elaborate.scm
+```
+The interpreter does NOT depend on the elaborator.
+
+## Migration Plan
+
+### Phase 1: Trivial delegations (low risk, ~80 lines)
+
+Route succ, pred, b2i, i2b, log2, unary minus, number, ord, val
+through `eval-expr`.  Each is a 1-2 line change.
+
+**Estimated: ~50 lines deleted, ~30 lines added.**
+
+Test: `run-type-tests.sh`, `verify-minimips.sh`.
+
+### Phase 2: Deduplicate enum ordinal lookup (medium risk, ~120 lines)
+
+Extract a single `elab-enum-ordinal` into `types.scm` or
+`elab-const.scm`.  Call from both `eval-const-member-access` and
+`resolve-expr`.  This is deduplication within the elaborator,
+not migration to the interpreter.
+
+**Estimated: ~60 lines deleted, ~30 lines added.**
+
+Test: type-bound tests, enum tests, `verify-minimips.sh`.
+
+### Phase 3: first/last/bitsize/bytesize unification
+
+Keep `bitsize` in types.scm (shared infrastructure).  Route
+eval-const's `first`/`last` through a shared function in types.scm.
+
+**Estimated: ~25 lines changed.**
+
+Test: type-bound tests.
+
+### Phase 4: reduce-* unification
+
+Route elab-resolve.scm's reduce unrolling through interp.scm's
+`interp-reduce`.
+
+**Estimated: ~28 lines deleted.**
+
+Test: reduce expression tests.
+
+### Phase 5: Remove csp-eval-const-expr
+
+Replace cast3-to-csp.scm's standalone mini-evaluator with
+`(eval-const expr (make-env #f))`.
+
+**Estimated: ~14 lines deleted.**
+
+Test: `verify-minimips.sh`, type tests.
+
+### Summary
+
+| Phase | Lines removed | Lines added | Risk |
+|-------|-------------|-------------|------|
+| 1. Trivial delegations | ~50 | ~30 | Low |
+| 2. Enum ordinal dedup | ~60 | ~30 | Medium |
+| 3. first/last/bitsize | ~25 | ~15 | Low |
+| 4. reduce-* | ~28 | ~5 | Low |
+| 5. csp-eval-const-expr | ~14 | ~3 | Low |
+| **Total** | **~177** | **~83** | |
+
+**Net reduction: ~94 lines of duplicated evaluation logic.**
+
+The remaining ~350 lines of type-level computation in types.scm
+and cast3-to-csp.scm are NOT duplication and should stay.
