@@ -227,19 +227,11 @@
           ((ghost-assign)
            (string-append "ghost " (pp-lhs (assign-lhs stmt))
                           " := " (pp-expr (assign-rhs stmt))))
-<<<<<<< HEAD
-          ((call)
-           (string-append (call-name stmt) "("
-                          (pp-expr-list (call-args stmt)) ")"))
-          ((sequence) "seq { ... }")
-          ((parallel) "par { ... }")
-=======
           ((apply)
            (string-append (apply-callee-name stmt) "("
                           (pp-expr-list (apply-args stmt)) ")"))
-          ((seq) "seq { ... }")
-          ((par) "par { ... }")
->>>>>>> bdd55be90 (cast3: unify call/apply — single node type (#136))
+          ((seq sequence) "seq { ... }")
+          ((par parallel) "par { ... }")
           ((loop) "loop { ... }")
           ((sel det-sel ndet-sel) "selection [ ... ]")
           ((simple-if) "if [ ... ]")

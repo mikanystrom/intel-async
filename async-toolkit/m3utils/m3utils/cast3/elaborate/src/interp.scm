@@ -3082,6 +3082,22 @@
            (begin (eval-expr inner env channels)
                   (list 'done env trace)))))
 
+    ;; Pragma: informational annotation, no runtime effect.
+    ((eq? (node-tag stmt) 'pragma)
+     (list 'done env trace))
+
+    ;; Elab-if: structural conditional that survived into the interpreter.
+    ;; Evaluate condition; execute true branch if true, skip otherwise.
+    ;; Format: (elab-if cond true-branch) or (elab-if cond true-branch false-branch)
+    ((eq? (node-tag stmt) 'elab-if)
+     (let ((cond-val (eval-expr (cadr stmt) env channels))
+           (true-branch (caddr stmt)))
+       (if cond-val
+           (interp-stmt true-branch env channels trace)
+           (if (> (length stmt) 3)
+               (interp-stmt (cadddr stmt) env channels trace)
+               (list 'done env trace)))))
+
     (else
      (error (string-append "Unknown statement: "
                            (symbol->string (car stmt)))))))
