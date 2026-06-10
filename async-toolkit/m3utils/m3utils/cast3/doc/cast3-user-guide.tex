@@ -15,7 +15,7 @@
 
 \title{CAST-3 / CHP-3 User Guide}
 \author{Mika Nystr\"om}
-\date{April 30, 2026}
+\date{June 10, 2026}
 
 \begin{document}
 \maketitle
@@ -330,6 +330,74 @@ template provides additional procedures:
   elaborator handles instantiation). \\
 \bottomrule
 \end{longtable}
+
+\section{Multi-Package Example}
+\label{sec:multipackage-example}
+
+The \texttt{designs/multipackage-test/} directory demonstrates a
+design split across three CM3 packages:
+
+\begin{description}[nosep]
+\item[\texttt{sharedlib/}] A types-only package providing
+  \texttt{SharedTypes.cast3} (common type definitions).
+\item[\texttt{sim-doubler/}] A simulation package that imports
+  \texttt{SharedTypes} and compiles a \texttt{Doubler} process.
+\item[\texttt{sim-inverter/}] Another simulation package that
+  imports \texttt{SharedTypes} and compiles an \texttt{Inverter}
+  process.
+\end{description}
+
+The shared library's m3makefile uses \texttt{cast3\_types\_only()}
+to indicate it has no compiled M3 output:
+
+\begin{lstlisting}[caption={sharedlib/src/m3makefile}]
+import("cast3")
+cast3_types_only()
+\end{lstlisting}
+
+The simulation package uses \texttt{cast3\_search\_path} to locate
+the shared library's source directory:
+
+\begin{lstlisting}[caption={sim-doubler/src/m3makefile}]
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_search_path(path_of(""))
+cast3_search_path(path_of("") & "/../../sharedlib/src")
+
+cast3_process("Doubler")
+cast3_topology("DoublerTopTest")
+cast3_simulation("sim_doubler")
+\end{lstlisting}
+
+The process file imports the shared types with a qualified name:
+
+\begin{lstlisting}[caption={sim-doubler/src/Doubler.cast3}]
+interface Doubler;
+  import SharedTypes;
+  type T <: process ();
+end Doubler.
+
+module Doubler;
+  import SharedTypes;
+  reveal T = process
+    chp {
+      var x : SharedTypes.word;
+      begin x := 21; print(x + x) end
+    }
+  end;
+begin end Doubler.
+\end{lstlisting}
+
+Build each package in dependency order:
+
+\begin{lstlisting}
+cd sharedlib/src && cm3 -override
+cd ../../sim-doubler/src && cm3 -override
+cd ../../sim-inverter/src && cm3 -override
+\end{lstlisting}
 
 \section{The m3overrides File}
 
@@ -1023,5 +1091,106 @@ to the current target, e.g., \texttt{AMD64\_LINUX} or
 Hardcoding \texttt{ARM64\_DARWIN} in \texttt{m3makefile} files
 breaks cross-platform builds.  Use \texttt{import("cast3")}
 instead, which resolves the path automatically.
+
+\section{\texttt{no compilable process found}}
+
+This occurs when \texttt{cast3c -c} is invoked on a file that
+contains only interfaces, type definitions, or generic modules
+without a concrete process body.  Solutions:
+
+\begin{itemize}[nosep]
+\item For interface-only files: do not call
+  \texttt{cast3\_process} on them.
+\item For generic modules: they are compiled when instantiated
+  by the topology.  Only call \texttt{cast3\_process} on
+  concrete (non-generic) modules.
+\end{itemize}
+
+\section{\texttt{Import error: interface not found}}
+
+The elaborator cannot find an imported \texttt{.cast3} file.
+The search path includes the source file's directory and any
+directories added via \texttt{cast3\_search\_path},
+\texttt{-I}, or \texttt{-{}-search-path}.  Check that:
+
+\begin{itemize}[nosep]
+\item The imported file name matches the interface name
+  (case-sensitive).
+\item The file is in a directory on the search path.
+\item For multi-package designs, \texttt{cast3\_search\_path}
+  points to the dependency's \texttt{src/} directory.
+\end{itemize}
+
+\section{\texttt{Actual's type must equal VAR formal's}}
+
+This CM3 error occurs when the generated M3 code passes a
+variable of one integer width to a channel operation that
+expects a different width.  This is a known codegen issue
+where the compiler widens variables (e.g., \texttt{nat[8]}
+to \texttt{UInt9.T}) but the channel operation expects the
+exact channel type.  Report to the compiler team.
+
+%% ================================================================
+\chapter{Verification Scripts}
+\label{ch:verify}
+
+The \texttt{cast3/scripts/} directory contains verification
+scripts for checking that the compiler, designs, and tests work
+correctly.
+
+\section{verify-minimips.sh}
+
+The golden test: rebuilds the compiler from source and verifies
+that MiniMIPS produces the expected output (42) for the
+\texttt{trivial.hex} test program.
+
+\begin{lstlisting}
+bash cast3/scripts/verify-minimips.sh
+bash cast3/scripts/verify-minimips.sh --interpreted
+\end{lstlisting}
+
+The \texttt{-{}-interpreted} flag skips the compiled binary and
+uses the Scheme source files directly, allowing testing without
+a full compiler rebuild.
+
+\section{verify-types.sh}
+
+Runs the full type test suite (585+ tests):
+
+\begin{lstlisting}
+bash cast3/scripts/verify-types.sh
+bash cast3/scripts/verify-types.sh --no-clean --fail-list
+\end{lstlisting}
+
+Reports PASS (correct output), FAIL (wrong output --- regression),
+and COMPILE-ERR (build failure --- unimplemented feature).
+FAIL count must be zero.
+
+\section{verify-designs.sh}
+
+Parses and elaborates all designs in \texttt{cast3/designs/}:
+
+\begin{lstlisting}
+bash cast3/scripts/verify-designs.sh
+\end{lstlisting}
+
+For each design directory, finds all \texttt{.cast3} files,
+parses them with \texttt{cast3fe}, and attempts elaboration
+with \texttt{cast3c -c}.  For MiniMIPS, also builds and runs
+the simulation.  Multi-package designs are skipped (they
+require separate per-package builds).
+
+\section{run-interp-tests.sh}
+
+Runs the interpreter test suite (165+ tests):
+
+\begin{lstlisting}
+bash cast3/scripts/run-interp-tests.sh
+\end{lstlisting}
+
+Each test is a \texttt{.cast3} file in \texttt{cast3/tests/interp/}
+with a matching \texttt{.expected-output} file.  The harness
+parses, elaborates, and interprets each test, comparing the
+output with the expected result.
 
 \end{document}
