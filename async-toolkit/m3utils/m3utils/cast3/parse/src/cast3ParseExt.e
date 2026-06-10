@@ -425,14 +425,6 @@ elab_body: { val : SchemeObject.T; }
   single { $$.val := List1($1) }
   cons   { $$.val := Append($1, List1($2)) }
 
-port_binding_list: { val : SchemeObject.T; }
-  single { $$.val := List1($1) }
-  cons   { $$.val := Append($1, List1($2)) }
-
-port_binding: { val : SchemeObject.T; }
-  x     { $$.val := $1 }
-  named { $$.val := List3(Sym("named-binding"), Sym($1), $2) }
-
 param_list: { val : SchemeObject.T; }
   empty      { $$.val := NIL }
   single     { $$.val := List1($1) }

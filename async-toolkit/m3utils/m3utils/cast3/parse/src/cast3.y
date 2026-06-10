@@ -167,14 +167,6 @@ elab_if_body:
   single                   subcells_stmt
   cons                     elab_if_body subcells_stmt
 
-port_binding_list:
-  single                   port_binding
-  cons                     port_binding_list ',' port_binding
-
-port_binding:
-  x                        expr
-  named                    T_IDENT T_FATARROW expr
-
 param_list:
   empty
   single                   param
