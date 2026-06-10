@@ -130,25 +130,56 @@ compile it to a simulation binary, and run it.
 \bottomrule
 \end{longtable}
 
-\paragraph{Critical path: 2.1.}
-The elaborator's \texttt{elab-const.scm} (367~lines)
-reimplements arithmetic, comparison, bitwise operations, and
-intrinsics (\texttt{number}, \texttt{first}, \texttt{last},
-\texttt{ord}, \texttt{val}, \texttt{b2i}, \texttt{i2b},
-\texttt{log2}, etc.) that all exist in the interpreter
-(\texttt{interp.scm}, 5421~lines).
+\paragraph{Critical path: 2.1 --- Unify elaborator eval with interpreter.}
 
-The fix: factor out a shared expression evaluator, make both
-the elaborator and interpreter use it, delete the duplicate.
-This is the design principle in action: elaboration is CAST,
-not CHP---all sequential computation runs through the
-interpreter.
+The \texttt{env-lookup} conflict is already resolved (dual-environment
+adapter in \texttt{interp.scm} lines 603--674).  The elaborator
+already calls the interpreter for procedure execution
+(\texttt{eval-const-call} $\to$ \texttt{interp-stmt}) and module
+bodies (\texttt{elaborate.scm:645} $\to$ \texttt{interp-stmt}).
+Arithmetic delegation already works (\texttt{eval-const} $\to$
+\texttt{eval-expr}).  No circular dependencies exist.
+
+13~features still have duplicated semantics, 3~with triple
+duplication.  The remaining work is a 5-sub-phase cleanup
+($\sim$177 lines deleted, $\sim$83 added, net $-94$):
+
+\begin{longtable}{clcll}
+\toprule
+\textbf{Sub} & \textbf{Description} & \textbf{Size} & \textbf{Risk} & \textbf{Key files} \\
+\midrule
+2.1a & Trivial delegations: route \texttt{succ}, \texttt{pred},
+       \texttt{b2i}, \texttt{i2b}, \texttt{log2}, unary minus,
+       \texttt{number}, \texttt{ord}, \texttt{val} through
+       \texttt{eval-expr}
+     & S & Low & \texttt{elab-const.scm} \\
+2.1b & Deduplicate enum ordinal + encoding lookup (3 copies
+       $\to$ 1 shared function)
+     & M & Med & \texttt{elab-const.scm}, \texttt{elab-resolve.scm} \\
+2.1c & Unify \texttt{first}/\texttt{last}/\texttt{bitsize}/\texttt{bytesize}
+       through shared function in \texttt{types.scm}
+     & S & Low & \texttt{elab-const.scm}, \texttt{types.scm} \\
+2.1d & Route reduce loop unrolling through \texttt{interp-reduce}
+     & S & Low & \texttt{elab-resolve.scm} \\
+2.1e & Remove \texttt{csp-eval-const-expr} mini-evaluator
+     & S & Low & \texttt{cast3-to-csp.scm} \\
+\bottomrule
+\end{longtable}
+
+\noindent
+$\sim$350 lines of type-level computation in \texttt{types.scm}
+and \texttt{cast3-to-csp.scm} are NOT duplication (they operate
+on type S-expressions, not runtime values) and stay as-is.
+
+Each sub-phase is independently testable via
+\texttt{verify-types.sh} + \texttt{verify-minimips.sh}.
 
 \paragraph{Exit criteria.}
 A brand-new design (not derived from MiniMIPS) compiles and
 runs through the full pipeline.  Multi-package import works.
 The elaborator delegates all value computation to the
-interpreter.
+interpreter.  Zero duplicated evaluation logic in
+\texttt{elab-const.scm}.
 
 %======================================================================
 \section{Phase 3: Production}
