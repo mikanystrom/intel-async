@@ -90,7 +90,7 @@ zero warnings, clean codebase.
 \toprule
 \textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Issue} \\
 \midrule
-1.1 & Generated-code warnings to zero & M & \#51 \\
+1.1 & Generated-code warnings to zero (see below) & M & \#51 \\
 1.2 & Parser LRM discrepancies (8 bugs) & S & \#145 \\
 1.3 & Semantic test syntax fixes (13 tests) & S & --- \\
 1.4 & Node-type accessor migration & M & \#136 \\
@@ -102,6 +102,28 @@ zero warnings, clean codebase.
 
 All items are independent and can proceed in parallel across
 four agents.
+
+\paragraph{Item 1.1 breakdown} (from \texttt{doc/warnings-audit.md}).
+The MiniMIPS build produces 6{,}432 warnings.  92.5\% share two
+root causes (sstubgen and Smodule boilerplate in the cm3 tree).
+Five targeted fixes eliminate 94\%:
+
+\begin{longtable}{clrl}
+\toprule
+\textbf{Sub} & \textbf{What} & \textbf{Warnings} & \textbf{Effort} \\
+\midrule
+1.1a & \texttt{codegen-m3.scm}: track used integer types & 47 & Easy \\
+1.1b & \texttt{codegen-m3.scm}: emit only used record ops & 44 & Easy \\
+1.1c & \texttt{codegen-m3.scm}: suppress unused frame/bindings & 12 & Easy \\
+1.1d & Hand-written M3: remove dead imports & $\sim$150 & Easy \\
+1.1e & \texttt{sstubgen}: \texttt{<*UNUSED*>} + import tracking & 4{,}826 & Medium (cm3 tree) \\
+1.1f & Smodule compiler: import tracking & 1{,}123 & Hard (cm3 tree) \\
+\bottomrule
+\end{longtable}
+
+\noindent Items 1.1a--d are in our codebase and can be done in a day.
+Items 1.1e--f touch the cm3 tree (\texttt{m3-scheme/sstubgen/},
+\texttt{m3-scheme/mscheme/}) and require more care.
 
 \paragraph{Exit criteria.}
 \texttt{verify-minimips.sh} produces zero warnings.
