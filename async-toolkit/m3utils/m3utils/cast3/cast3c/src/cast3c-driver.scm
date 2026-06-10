@@ -1517,6 +1517,10 @@
                         (newline)
                         (set! *the-initvars*
                               (append *the-initvars* pcv)))))
+                ;; Protect recv target variables
+                (let ((rvs (cast3c-extract-recv-vars *the-text*)))
+                  (if (pair? rvs)
+                      (set! *the-initvars* (append *the-initvars* rvs))))
                 (display (string-append "cast3c: compiling procedure " name "..."))
                 (newline)
                 (let ((saved-pc-args
@@ -1759,6 +1763,12 @@
             (let ((pcv (cast3c-extract-proc-call-vars *the-text*)))
               (if (pair? pcv)
                   (set! *the-initvars* (append *the-initvars* pcv)))))
+        ;; Protect recv target variables: their frame types must
+        ;; match channel types exactly (M3 VAR formal type equality).
+        (if (chp3-mode?)
+            (let ((rvs (cast3c-extract-recv-vars *the-text*)))
+              (if (pair? rvs)
+                  (set! *the-initvars* (append *the-initvars* rvs)))))
         ;; Fix TYPE-as-value in implement-local-if guards.
         (if (chp3-mode?)
             'ok)  ;; cast3c-fix-outer-guard removed (issue #13)
@@ -2688,6 +2698,19 @@
                   args))))
    (else
     (apply append (map cast3c-extract-proc-call-vars (cdr tree))))))
+
+;; Extract variable names that are recv targets.
+;; recv format: (recv (id port) (id var))
+;; These must use declared types in the frame so UIntNChan.Recv's
+;; VAR formal gets an exact type match (M3 requires type equality).
+(define (cast3c-extract-recv-vars tree)
+  (cond
+   ((not (pair? tree)) '())
+   ((recv? tree)
+    (let ((var (recv-var tree)))
+      (if (id? var) (list (id-name var)) '())))
+   (else
+    (apply append (map cast3c-extract-recv-vars (cdr tree))))))
 
 ;; Patch .i3 file imports for UIntN types referenced by procedure signatures.
 ;; Scans the .i3 file for UIntN references and injects missing IMPORT lines.
