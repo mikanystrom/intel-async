@@ -48,6 +48,7 @@ decl:
   type_proc_def            T_TYPE T_IDENT '=' T_PROCESS '(' port_list ')' '=' process_block_list T_END ';'
   type_opaque              T_TYPE T_IDENT T_SUBTYPE type_expr ';'
   const                    T_CONST T_IDENT '=' expr ';'
+  const_typed              T_CONST T_IDENT ':' type_expr '=' expr ';'
   var_decl                 T_VAR ident_list ':' type_expr ';'
   var_decl_init            T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
   reveal_proc              T_REVEAL type_expr '=' T_PROCESS process_block_list T_END ';'
@@ -154,6 +155,7 @@ subcells_stmt:
   chan_array_decl           T_VAR T_IDENT '[' T_IDENT ']' T_ASSIGN T_NEW '(' T_CHANNEL '(' expr ')' ')' ';'
   new_instance             T_VAR T_IDENT T_ASSIGN T_NEW '(' type_expr ')' ';'
   new_array_inst           T_VAR T_IDENT '[' T_IDENT ']' T_ASSIGN T_NEW '(' type_expr ')' ';'
+  typed_decl               T_VAR T_IDENT ':' type_expr ';'
   elab_loop                '(' ';' T_IDENT ':' range ':' elab_body ')'
   elab_if                  '[' expr T_ARROW elab_if_body ']'
 
@@ -298,6 +300,7 @@ chp_top_decl:
   task_var_def             T_TASK T_IDENT '(' formal_list ')' opt_return_type '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   const_def                T_CONST T_IDENT '=' expr ';'
+  const_typed_def          T_CONST T_IDENT ':' type_expr '=' expr ';'
 
 chp_body:
   empty
@@ -346,8 +349,10 @@ chp_lval_suffix:
   lshift_assign            T_LSHIFT_ASSIGN expr
   rshift_assign            T_RSHIFT_ASSIGN expr
   send                     '!' expr
+  send_nil                 '!'
   recv                     '?' lvalue
   recv_discard             '?'
+  recv_wildcard            '?' T_WILDCARD
   inc                      T_PLUS_PLUS
   dec                      T_MINUS_MINUS
   call                     '(' expr_list ')'
@@ -367,6 +372,7 @@ var_block_item:
   ghost_init               T_GHOST T_VAR ident_list ':' type_expr T_ASSIGN expr ';'
   ghost_infer              T_GHOST T_VAR ident_list T_ASSIGN expr ';'
   const_decl               T_CONST T_IDENT '=' expr ';'
+  const_typed_decl         T_CONST T_IDENT ':' type_expr '=' expr ';'
   type_def                 T_TYPE T_IDENT '=' type_expr ';'
   proc_def                 T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_BEGIN func_body T_END T_IDENT ';'
   proc_var_def             T_PROCEDURE T_IDENT '(' formal_list ')' opt_return_type '=' T_VAR var_block_items T_BEGIN func_body T_END T_IDENT ';'
@@ -447,7 +453,7 @@ unary_expr:
 
 exp_expr:
   single                   postfix_expr
-  exp                      postfix_expr T_EXP exp_expr
+  exp                      postfix_expr T_EXP unary_expr
 
 postfix_expr:
   single                   primary_expr

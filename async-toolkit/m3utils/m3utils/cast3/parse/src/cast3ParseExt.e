@@ -288,6 +288,7 @@ decl: { val : SchemeObject.T; }
   }
   type_opaque { $$.val := List1(List3(Sym("type-opaque"), Sym($1), $2)) }
   const       { $$.val := List1(List3(Sym("const-def"), Sym($1), $2)) }
+  const_typed { $$.val := List1(List4(Sym("const-def"), Sym($1), $3, $2)) }
   var_decl    { $$.val := MakeVarDecls($1, $2) }
   var_decl_init { $$.val := MakeVarDeclInits($1, $2, $3) }
   reveal_proc { $$.val := List1(List3(Sym("reveal"), $1,
@@ -413,6 +414,9 @@ subcells_stmt: { val : SchemeObject.T; }
   }
   new_array_inst {
     $$.val := List4(Sym("instance"), Sym($1), Sym($2), $3)
+  }
+  typed_decl {
+    $$.val := List3(Sym("var-decl"), Sym($1), $2)
   }
   elab_loop  { $$.val := Cons(Sym("elab-loop"), Cons(Sym($1), Cons($2, $3))) }
   elab_if    { $$.val := Cons(Sym("elab-if"), Cons($1, $2)) }
@@ -629,6 +633,7 @@ chp_top_decl: { val : SchemeObject.T; }
                    Cons(Sym("sequence"), Append($4, List1($5)))) }
   type_def { $$.val := List3(Sym("type-def"), Sym($1), $2) }
   const_def { $$.val := List3(Sym("const-def"), Sym($1), $2) }
+  const_typed_def { $$.val := List4(Sym("const-def"), Sym($1), $3, $2) }
 
 chp_body: { val : SchemeObject.T; cnt : INTEGER; }
   empty { $$.val := Sym("skip"); $$.cnt := 1 }
@@ -676,6 +681,7 @@ chp_atomic: { val : SchemeObject.T; cnt : INTEGER; }
     | 15 => $$.val := List3(Sym("assign"), $1, List3(Sym(">>"), $1, $2))
     | 16 => $$.val := List2(Sym("recv-discard"), $1)
     | 17 => $$.val := Cons(Sym("apply"), Cons($1, $2))
+    | 18 => $$.val := List2(Sym("send"), $1)
     ELSE <* ASSERT FALSE *> END;
     $$.cnt := 1
   }
@@ -702,8 +708,10 @@ chp_atomic: { val : SchemeObject.T; cnt : INTEGER; }
 chp_lval_suffix: { val : SchemeObject.T; cnt : INTEGER; }
   assign        { $$.val := $1; $$.cnt := 1 }
   send          { $$.val := $1; $$.cnt := 2 }
+  send_nil      { $$.val := NIL; $$.cnt := 18 }
   recv          { $$.val := $1; $$.cnt := 3 }
   recv_discard  { $$.val := NIL; $$.cnt := 16 }
+  recv_wildcard { $$.val := NIL; $$.cnt := 16 }
   inc           { $$.val := NIL; $$.cnt := 4 }
   dec           { $$.val := NIL; $$.cnt := 5 }
   plus_assign   { $$.val := $1; $$.cnt := 6 }
@@ -733,6 +741,7 @@ var_block_item: { val : SchemeObject.T; }
   ghost_init    { $$.val := MakeGhostVarDeclInits($1, $2, $3) }
   ghost_infer   { $$.val := MakeGhostVarInfers($1, $2) }
   const_decl    { $$.val := List1(List3(Sym("const"), List2(Sym("id"), Sym($1)), $2)) }
+  const_typed_decl { $$.val := List1(List4(Sym("const"), List2(Sym("id"), Sym($1)), $3, $2)) }
   type_def      { $$.val := List1(List3(Sym("type-def"), Sym($1), $2)) }
   proc_def      { $$.val := List1(List5(Sym("func-def"), Sym($1), Cons(Sym("formals"), $2), $3, $4)) }
   proc_var_def  { $$.val := List1(List5(Sym("func-def"), Sym($1), Cons(Sym("formals"), $2), $3,
