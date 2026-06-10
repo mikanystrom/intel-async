@@ -54,8 +54,8 @@
           (not (or (eq? 'array (car t)) (eq? 'open-array (car t)))))
       (error "peel-array : not an array type " t)
       (if (eq? 'open-array (car t))
-          (cadr t)
-          (caddr t))))
+          (open-array-type-elem t)
+          (get-array-type-elem t))))
 
 ;; ===================================================================
 ;; Open-array formal tracking
@@ -81,7 +81,7 @@
     ((symbol? ty-expr) ty-expr)
     ((not (pair? ty-expr)) #f)
     ((memq (car ty-expr) '(named-type id))
-     (cadr ty-expr))
+     (get-named-type-name ty-expr))
     (else #f)))
 
 ;; Normalize array type bounds.  The parser emits three formats:
@@ -92,19 +92,19 @@
 ;; Returns (lo hi elem) regardless of format.
 ;; For enum-indexed arrays, resolves the enum to (0 N-1) bounds.
 (define (array-type-bounds ty)
-  (let ((first-child (cadr ty)))
+  (let ((first-child (get-array-type-index ty)))
     (cond
       ;; NEW format: (subrange-type lo hi) + elem  OR  cspc (range lo hi) + elem
       ((and (pair? first-child)
             (memq (car first-child) '(subrange-type range)))
-       (list (cadr first-child) (caddr first-child) (caddr ty)))
+       (list (cadr first-child) (caddr first-child) (get-array-type-elem ty)))
       ;; RESOLVED-ENUM: the elaborator resolved the enum reference
       ;; to an (enum-type val ...) node. Count members directly.
       ((and (pair? first-child) (eq? (car first-child) 'enum-type))
        (let ((count (length (cdr first-child))))
          (if (> count 0)
-             (list 0 (- count 1) (caddr ty))
-             (list 0 0 (caddr ty)))))
+             (list 0 (- count 1) (get-array-type-elem ty))
+             (list 0 0 (get-array-type-elem ty)))))
       ;; UNRESOLVED ENUM: (id Name), (named-type Name), or
       ;; (member-access (id Intf) Name) + elem.
       ;; Resolve enum cardinality from symtab.
@@ -114,12 +114,12 @@
                       ((member-access? first-child)
                        ;; Qualified: Intf.Type → look up the member name
                        (sexp-name (member-access-field first-child)))
-                      (else (cadr first-child))))
+                      (else (get-named-type-name first-child))))
               (count (lower-enum-count name)))
          (if (and count (> count 0))
-             (list 0 (- count 1) (caddr ty))
+             (list 0 (- count 1) (get-array-type-elem ty))
              ;; Fallback: treat as subrange [0..0] (shouldn't happen)
-             (list 0 0 (caddr ty)))))
+             (list 0 0 (get-array-type-elem ty)))))
       ;; OLD format: lo hi elem (3 children after tag)
       (else
        (list (cadr ty) (caddr ty) (cadddr ty))))))
@@ -154,10 +154,10 @@
     ((not (pair? expr)) (cons expr '()))
     ;; abstract(inner): check if this needs lifting
     ((eq? (sexp-tag expr) 'abstract)
-     (let* ((inner (cadr expr))
+     (let* ((inner (get-typed-op-expr expr))
             (type-name
              (if (> (length expr) 2)
-                 (lower-resolve-type-name (caddr expr))
+                 (lower-resolve-type-name (get-typed-op-type expr))
                  (lower-lookup-repr-type inner repr-env))))
        (if (or (not type-name) (lower-enum-is-ordinal? type-name))
            ;; Ordinal encoding or unknown: no lifting needed
@@ -308,7 +308,7 @@
      (let loop ((fs (cdr ty)) (total 0))
        (cond ((null? fs) total)
              ((and (pair? (car fs)) (eq? (caar fs) 'field))
-              (let ((fw (lower-bitsize-of-type (caddar fs))))
+              (let ((fw (lower-bitsize-of-type (field-type (car fs)))))
                 (if (number? fw) (loop (cdr fs) (+ total fw)) #f)))
              (else (loop (cdr fs) total)))))
     ;; array-type: (hi-lo+1) * elem_bitsize
@@ -320,7 +320,7 @@
            (* (+ 1 (- hi lo)) ew) #f)))
     ;; named-type / id: resolve through symtab
     ((memq (car ty) '(named-type id))
-     (let* ((name (cadr ty))
+     (let* ((name (get-named-type-name ty))
             (w (lower-type-width name)))
        (or w (let ((td (lower-type-def name)))
                (if td (lower-bitsize-of-type td) #f)))))
@@ -347,28 +347,29 @@
        (if (and v (number? v)) v expr)))
     ;; Arithmetic on const expressions
     ((memq (car expr) '(add +))
-     (let ((a (lower-resolve-const-expr (cadr expr)))
-           (b (lower-resolve-const-expr (caddr expr))))
+     (let ((a (lower-resolve-const-expr (get-binop-lhs expr)))
+           (b (lower-resolve-const-expr (get-binop-rhs expr))))
        (if (and (number? a) (number? b)) (+ a b) expr)))
     ((memq (car expr) '(sub -))
      (if (null? (cddr expr))
          ;; Unary: (- X)
-         (let ((a (lower-resolve-const-expr (cadr expr))))
+         (let ((a (lower-resolve-const-expr (get-unop-arg expr))))
            (if (number? a) (- a) expr))
          ;; Binary: (- A B)
-         (let ((a (lower-resolve-const-expr (cadr expr)))
-               (b (lower-resolve-const-expr (caddr expr))))
+         (let ((a (lower-resolve-const-expr (get-binop-lhs expr)))
+               (b (lower-resolve-const-expr (get-binop-rhs expr))))
            (if (and (number? a) (number? b)) (- a b) expr))))
     ((memq (car expr) '(mul *))
-     (let ((a (lower-resolve-const-expr (cadr expr)))
-           (b (lower-resolve-const-expr (caddr expr))))
+     (let ((a (lower-resolve-const-expr (get-binop-lhs expr)))
+           (b (lower-resolve-const-expr (get-binop-rhs expr))))
        (if (and (number? a) (number? b)) (* a b) expr)))
     ;; number(EnumType): look up enum count
     ((eq? (car expr) 'number)
-     (let ((tn (lower-resolve-type-name (cadr expr))))
+     (let ((tn (lower-resolve-type-name (get-typed-op-expr expr))))
        (if tn (let ((c (lower-enum-count tn)))
                 (if (> c 0) c expr))
-           expr)))
+           ;; Try raw (enum-type ...) from generic substitution
+           (or (raw-enum-type-count (get-typed-op-expr expr)) expr))))
     (else expr)))
 
 ;; Extract numeric value, evaluating simple arithmetic.
@@ -378,16 +379,16 @@
     ;; Unary negation: (- N) or (neg N) with one operand
     ((and (pair? x) (memq (car x) '(sub - neg))
           (pair? (cdr x)) (null? (cddr x)))
-     (let ((a (lower-lit-value (cadr x) #f)))
+     (let ((a (lower-lit-value (get-unop-arg x) #f)))
        (if a (- a) default)))
     ;; Binary subtraction: (- A B) or (sub A B)
     ((and (pair? x) (memq (car x) '(sub -)))
-     (let ((a (lower-lit-value (cadr x) #f))
-           (b (lower-lit-value (caddr x) #f)))
+     (let ((a (lower-lit-value (get-binop-lhs x) #f))
+           (b (lower-lit-value (get-binop-rhs x) #f)))
        (if (and a b) (- a b) default)))
     ((and (pair? x) (memq (car x) '(add +)))
-     (let ((a (lower-lit-value (cadr x) #f))
-           (b (lower-lit-value (caddr x) #f)))
+     (let ((a (lower-lit-value (get-binop-lhs x) #f))
+           (b (lower-lit-value (get-binop-rhs x) #f)))
        (if (and a b) (+ a b) default)))
     (else default)))
 
@@ -634,7 +635,7 @@
              (if hit (cdr hit) 0)))))
     ((represents-type? ty) (lower-type-first (represents-type-abs ty)))
     ((memq (car ty) '(named-type id))
-     (let ((name (cadr ty)))
+     (let ((name (get-named-type-name ty)))
        (let ((ud (lower-type-def name)))
          (if ud (lower-type-first ud)
              (let ((info (lower-enum-info name)))
@@ -658,7 +659,7 @@
              (if hit (cdr hit) (- (length vals) 1))))))
     ((represents-type? ty) (lower-type-last (represents-type-abs ty)))
     ((memq (car ty) '(named-type id))
-     (let ((name (cadr ty)))
+     (let ((name (get-named-type-name ty)))
        (let ((ud (lower-type-def name)))
          (if ud (lower-type-last ud)
              (let ((info (lower-enum-info name)))
@@ -689,12 +690,12 @@
     ;; The elaborator wraps first()/last() results to preserve enum
     ;; type info; strip the wrapper — cspc needs the integer.
     ((eq? (car expr) 'enum-val)
-     (lower (caddr expr)))
+     (lower (get-enum-val-value expr)))
 
     ;; --- Enum/constant member-access ---
     ((eq? (car expr) 'member-access)
-     (let* ((base-raw (cadr expr))
-            (field-sym (caddr expr))
+     (let* ((base-raw (member-access-base expr))
+            (field-sym (member-access-field expr))
             (field-key (if (string? field-sym) (string->symbol field-sym) field-sym))
             (base-name (if (id? base-raw)
                            (id-name base-raw)
@@ -713,12 +714,12 @@
     ;; Handles (apply (id name) args) and (apply (member-access (id I) N) args).
     ;; Builtins (b2i, i2b, ord, val, succ, pred) pass through to cspc as-is.
     ((eq? (car expr) 'apply)
-     (let* ((callee (cadr expr))
+     (let* ((callee (apply-callee expr))
             (name (cond
                     ((id? callee)
                      (id-name callee))
                     ((and (pair? callee) (eq? (car callee) 'member-access))
-                     (let ((field (caddr callee)))
+                     (let ((field (member-access-field callee)))
                        (cond ((string? field) (string->symbol field))
                              ((symbol? field) field)
                              (else #f))))
@@ -733,45 +734,45 @@
         ;; ord on a plain identifier is identity: the variable
         ;; already holds the ordinal value.
         ((and (eq? name 'ord)
-              (pair? (cddr expr))
-              (id? (lower (caddr expr))))
-         (lower (caddr expr)))
+              (pair? (apply-args expr))
+              (id? (lower (car (apply-args expr)))))
+         (lower (car (apply-args expr))))
         (is-proc
-         (cons 'proc-call (cons name (map lower (cddr expr)))))
+         (cons 'proc-call (cons name (map lower (apply-args expr)))))
         (else
          (cons 'apply (map lower (cdr expr)))))))
 
     ;; --- Pack/unpack intrinsics ---
     ((eq? (car expr) 'pack)
-     (list 'call-intrinsic 'pack (lower (cadr expr))))
+     (list 'call-intrinsic 'pack (lower (get-typed-op-expr expr))))
     ((unpack? expr)
      (list 'call-intrinsic 'unpack (lower (unpack-expr expr))))
 
     ;; --- Type intrinsics ---
     ((eq? (car expr) 'bitsize)
-     (let ((tn (lower-resolve-type-name (cadr expr))))
+     (let ((tn (lower-resolve-type-name (get-typed-op-expr expr))))
        (or (and tn (lower-type-width tn))
-           (lower-bitsize-of-type (cadr expr)))))
+           (lower-bitsize-of-type (get-typed-op-expr expr)))))
     ((eq? (car expr) 'bytesize)
-     (let* ((tn (lower-resolve-type-name (cadr expr)))
+     (let* ((tn (lower-resolve-type-name (get-typed-op-expr expr)))
             (bits (or (and tn (lower-type-width tn))
-                      (lower-bitsize-of-type (cadr expr)))))
+                      (lower-bitsize-of-type (get-typed-op-expr expr)))))
        (if (number? bits) (quotient (+ bits 7) 8) bits)))
     ((eq? (car expr) 'first)
      ;; Open-array formal: first(a) is always 0 (M3 reindexing).
-     (let ((arg (cadr expr)))
+     (let ((arg (get-typed-op-expr expr)))
        (if (and (id? arg) (cast3c-is-open-array-formal? (id-name arg)))
            0
            (lower-type-first arg))))
     ((eq? (car expr) 'last)
      ;; Open-array formal: last(a) = a__len - 1.
-     (let ((arg (cadr expr)))
+     (let ((arg (get-typed-op-expr expr)))
        (if (and (id? arg) (cast3c-is-open-array-formal? (id-name arg)))
            (list '- (list 'id (open-array-len-sym (id-name arg))) 1)
            (lower-type-last arg))))
     ((eq? (car expr) 'number)
      ;; Open-array formal: number(a) → (id a__len).
-     (let ((arg (cadr expr)))
+     (let ((arg (get-typed-op-expr expr)))
        (if (and (id? arg) (cast3c-is-open-array-formal? (id-name arg)))
            (list 'id (open-array-len-sym (id-name arg)))
            (let ((tn (lower-resolve-type-name arg)))
@@ -782,15 +783,15 @@
     ;; --- succ/pred/ord/val: emit call-intrinsic ---
     ;; Codegen (codegen-m3.scm m3-compile-intrinsic) handles semantics.
     ((eq? (car expr) 'succ)
-     (list 'call-intrinsic 'succ (lower (cadr expr))))
+     (list 'call-intrinsic 'succ (lower (get-typed-op-expr expr))))
     ((eq? (car expr) 'pred)
-     (list 'call-intrinsic 'pred (lower (cadr expr))))
+     (list 'call-intrinsic 'pred (lower (get-typed-op-expr expr))))
     ((eq? (car expr) 'val)
      (if (pair? (cddr expr))
-         (list 'call-intrinsic 'val (lower (cadr expr)) (caddr expr))
-         (list 'call-intrinsic 'val (lower (cadr expr)))))
+         (list 'call-intrinsic 'val (lower (get-typed-op-expr expr)) (get-typed-op-type expr))
+         (list 'call-intrinsic 'val (lower (get-typed-op-expr expr)))))
     ((eq? (car expr) 'ord)
-     (let ((lowered-arg (lower (cadr expr))))
+     (let ((lowered-arg (lower (get-typed-op-expr expr))))
        ;; ord on a plain identifier is identity: the variable already
        ;; holds the ordinal value. Wrapping in call-intrinsic ord would
        ;; generate a Mpz.set_ui which fails on DynamicInt operands.
@@ -799,15 +800,15 @@
 
     ;; --- b2i/i2b (standalone, not via call) ---
     ((eq? (car expr) 'b2i)
-     (list 'call-intrinsic 'b2i (lower (cadr expr))))
+     (list 'call-intrinsic 'b2i (lower (get-typed-op-expr expr))))
     ((eq? (car expr) 'i2b)
-     (list 'call-intrinsic 'i2b (lower (cadr expr))))
+     (list 'call-intrinsic 'i2b (lower (get-typed-op-expr expr))))
 
     ;; --- rep/abstract/decode ---
     ;; rep(expr, T): T is the explicit type argument (3rd element).
     ((eq? (car expr) 'rep)
-     (let* ((v (lower (cadr expr)))
-            (tn (lower-resolve-type-name (caddr expr))))
+     (let* ((v (lower (get-typed-op-expr expr)))
+            (tn (lower-resolve-type-name (get-typed-op-type expr))))
        (if (or (not tn) (lower-enum-is-ordinal? tn)) v
            (let ((table (lower-enum-encoding-table tn)))
              (if (number? v)
@@ -816,10 +817,10 @@
     ;; abstract(expr): infer type from expr's declaration via repr-env.
     ;; Maps encoding value → ordinal for non-ordinal encodings.
     ((eq? (car expr) 'abstract)
-     (let ((v (lower (cadr expr))))
+     (let ((v (lower (get-typed-op-expr expr))))
        (let ((tn (if (> (length expr) 2)
-                     (lower-resolve-type-name (caddr expr))
-                     (lower-lookup-repr-type (cadr expr) repr-env))))
+                     (lower-resolve-type-name (get-typed-op-type expr))
+                     (lower-lookup-repr-type (get-typed-op-expr expr) repr-env))))
          (if (or (not tn) (lower-enum-is-ordinal? tn)) v
              (let ((table (lower-enum-encoding-table tn)))
                (if (number? v)
@@ -832,8 +833,8 @@
     ;; decode(expr, T): validate bit pattern is a valid encoding value.
     ;; The result is the encoding value itself (stored in T-typed var).
     ((eq? (car expr) 'decode)
-     (let* ((v (lower (cadr expr)))
-            (tn (lower-resolve-type-name (caddr expr))))
+     (let* ((v (lower (get-typed-op-expr expr)))
+            (tn (lower-resolve-type-name (get-typed-op-type expr))))
        (if (or (not tn) (lower-enum-is-ordinal? tn)) v
            (let ((table (lower-enum-encoding-table tn)))
              (if (number? v)
@@ -843,24 +844,24 @@
                  v)))))
 
     ;; --- some/nondet/none ---
-    ((eq? (car expr) 'some) (lower (cadr expr)))
+    ((eq? (car expr) 'some) (lower (get-typed-op-expr expr)))
     ((memq (car expr) '(nondet none)) 0)
 
     ;; --- Set operations → bitwise ops ---
     ((eq? (car expr) 'set-union)
-     (list '| (lower (cadr expr)) (lower (caddr expr))))
+     (list '| (lower (get-binop-lhs expr)) (lower (get-binop-rhs expr))))
     ((eq? (car expr) 'set-intersect)
-     (list '& (lower (cadr expr)) (lower (caddr expr))))
+     (list '& (lower (get-binop-lhs expr)) (lower (get-binop-rhs expr))))
     ((eq? (car expr) 'set-diff)
-     (list '& (lower (cadr expr))
-              (list 'not (lower (caddr expr)))))
+     (list '& (lower (get-binop-lhs expr))
+              (list 'not (lower (get-binop-rhs expr)))))
     ((eq? (car expr) 'set-eq)
-     (list '== (lower (cadr expr)) (lower (caddr expr))))
+     (list '== (lower (get-binop-lhs expr)) (lower (get-binop-rhs expr))))
     ((eq? (car expr) 'set-ne)
-     (list '!= (lower (cadr expr)) (lower (caddr expr))))
+     (list '!= (lower (get-binop-lhs expr)) (lower (get-binop-rhs expr))))
     ((eq? (car expr) 'set-subset)
-     (list '== (list '& (lower (cadr expr))
-                        (list 'not (lower (caddr expr)))) 0))
+     (list '== (list '& (lower (get-binop-lhs expr))
+                        (list 'not (lower (get-binop-rhs expr)))) 0))
 
     ;; --- Set-literal → bitmask constant ---
     ((eq? (car expr) 'set-literal)
@@ -892,8 +893,8 @@
 
     ;; --- Set-member → bit test ---
     ((eq? (car expr) 'set-member)
-     (let* ((test-expr (lower (cadr expr)))
-            (set-expr (caddr expr))
+     (let* ((test-expr (lower (get-binop-lhs expr)))
+            (set-expr (get-binop-rhs expr))
             (resolved
              (if (id? set-expr)
                  (let ((name (id-name set-expr)))
@@ -940,10 +941,10 @@
     ;; Detect by checking if either operand is a set-typed variable.
     ((and (memq (car expr) '(+ * - <= >=))
           (= (length expr) 3)
-          (or (chp3-is-set-expr? (cadr expr))
-              (chp3-is-set-expr? (caddr expr))))
-     (let ((a (lower (cadr expr)))
-           (b (lower (caddr expr))))
+          (or (chp3-is-set-expr? (get-binop-lhs expr))
+              (chp3-is-set-expr? (get-binop-rhs expr))))
+     (let ((a (lower (get-binop-lhs expr)))
+           (b (lower (get-binop-rhs expr))))
        (case (car expr)
          ((+) (list '| a b))
          ((*) (list '& a b))
@@ -957,9 +958,9 @@
     ;; cspc doesn't handle cond-expr; lower to boolean logic:
     ;; (C && T) || (!C && E) — valid since T and E are boolean guards.
     ((eq? (car expr) 'cond-expr)
-     (let ((c (lower (cadr expr)))
-           (t (lower (caddr expr)))
-           (e (lower (cadddr expr))))
+     (let ((c (lower (get-cond-expr-cond expr)))
+           (t (lower (get-cond-expr-then expr)))
+           (e (lower (get-cond-expr-else expr))))
        (list '|| (list '&& c t) (list '&& (list 'not c) e))))
 
     ;; --- cspc-native expressions: recurse into children ---
@@ -1013,12 +1014,12 @@
 (define (chp3-lower-guard g repr-env)
   (cond
     ((and (pair? g) (eq? (car g) 'else))
-     (list 'else (chp3-lower-stmt (cadr g) repr-env)))
-    ((and (pair? g) (pair? (car g)))
-     (list (chp3-lower-expr (car g) repr-env) (chp3-lower-stmt (cadr g) repr-env)))
+     (list 'else (chp3-lower-stmt (get-guard-body g) repr-env)))
+    ((and (pair? g) (pair? (guard-expr g)))
+     (list (chp3-lower-expr (guard-expr g) repr-env) (chp3-lower-stmt (get-guard-body g) repr-env)))
     ((and (pair? g) (pair? (cdr g))
           (or (boolean? (car g)) (symbol? (car g)) (number? (car g))))
-     (list (car g) (chp3-lower-stmt (cadr g) repr-env)))
+     (list (guard-expr g) (chp3-lower-stmt (get-guard-body g) repr-env)))
     (else (list #t (chp3-lower-stmt g repr-env)))))
 
 ;; Insert re-initialization assignments for var1 declarations inside
@@ -1029,8 +1030,8 @@
 (define (chp3-reinit-guard-vars guard)
   (if (not (and (pair? guard) (pair? (cdr guard))))
       guard
-      (let ((gexpr (car guard))
-            (body (cadr guard)))
+      (let ((gexpr (guard-expr guard))
+            (body (get-guard-body guard)))
         (list gexpr (chp3-insert-var-reinits body)))))
 
 ;; Walk a statement and insert (assign id 0) after each var1 decl.
@@ -1078,7 +1079,7 @@
                   (if (null? gs) (reverse acc)
                       (let ((g (car gs)))
                         (if (and (pair? g) (not (eq? (car g) 'else)))
-                            (collect (cdr gs) (cons (car g) acc))
+                            (collect (cdr gs) (cons (guard-expr g) acc))
                             (collect (cdr gs) acc))))))
                (neg-expr
                 (cond ((null? other-exprs) #t)
@@ -1092,7 +1093,7 @@
                                (fold (cdr rest) (list '| acc (car rest))))))))))
           (map (lambda (g)
                  (if (and (pair? g) (eq? (car g) 'else))
-                     (list neg-expr (cadr g))
+                     (list neg-expr (get-guard-body g))
                      g))
                guards)))))
 
@@ -1104,8 +1105,8 @@
           (if (and (pair? g) (memq (car g) '(repl-det-guard repl-nondet-guard
                                               repl-if repl-nondet-if)))
               (let* ((idx (cadr g)) (rng (caddr g)) (tmpl (cadddr g))
-                     (lo (lower-lit-value (cadr rng) 0))
-                     (hi (lower-lit-value (caddr rng) 0))
+                     (lo (lower-lit-value (range-lo rng) 0))
+                     (hi (lower-lit-value (range-hi rng) 0))
                      (expanded
                       (let il ((i lo) (ea '()))
                         (if (> i hi) (reverse ea)
@@ -1123,23 +1124,23 @@
              '(repl-det-guard repl-nondet-guard repl-if repl-nondet-if))
        (let* ((g (car guard-list))
               (rng (caddr g))
-              (lo (lower-lit-value (cadr rng) #f))
-              (hi (lower-lit-value (caddr rng) #f)))
+              (lo (lower-lit-value (range-lo rng) #f))
+              (hi (lower-lit-value (range-hi rng) #f)))
          (if (and lo hi) #f g))))
 
 ;; Emit a runtime replicated selection IR node.
 (define (chp3-emit-runtime-repl idx-name range-node guard-template repr-env)
   (let* ((idx-sym (sexp-name idx-name))
-         (lo (chp3-lower-expr (cadr range-node) repr-env))
-         (hi (chp3-lower-expr (caddr range-node) repr-env))
+         (lo (chp3-lower-expr (range-lo range-node) repr-env))
+         (hi (chp3-lower-expr (range-hi range-node) repr-env))
          (converted (chp3-lower-guard guard-template repr-env)))
     (list 'runtime-repl-if idx-sym (list 'range lo hi)
-          (car converted) (cadr converted))))
+          (guard-expr converted) (get-guard-body converted))))
 
 ;; Unroll a replicated selection to individual guards.
 (define (chp3-unroll-repl-sel idx-name range-node guard-template result-tag repr-env)
-  (let* ((lo (lower-lit-value (cadr range-node) #f))
-         (hi (lower-lit-value (caddr range-node) #f)))
+  (let* ((lo (lower-lit-value (range-lo range-node) #f))
+         (hi (lower-lit-value (range-hi range-node) #f)))
     (if (and lo hi)
         (if (> lo hi)
             (list 'eval (list 'call-intrinsic 'assert #f))
@@ -1184,9 +1185,9 @@
     ;; The previous rewrite to (assign lv (+ lv 1)) was a semantic bug:
     ;; it evaluated the lvalue twice (#85).
     ((eq? (car stmt) 'post-inc)
-     (list 'increment (lower-e (cadr stmt))))
+     (list 'increment (lower-e (get-post-op-lvalue stmt))))
     ((eq? (car stmt) 'post-dec)
-     (list 'decrement (lower-e (cadr stmt))))
+     (list 'decrement (lower-e (get-post-op-lvalue stmt))))
 
     ;; --- Assign with unpack/pack/abstract/decode special cases ---
     ((assign? stmt)
@@ -1200,16 +1201,16 @@
          ;; pack
          ((and (pair? rhs) (eq? (car rhs) 'pack))
           (make-assign (lower-e (assign-lhs stmt))
-                (list 'call-intrinsic 'pack (lower-e (cadr rhs)))))
+                (list 'call-intrinsic 'pack (lower-e (get-typed-op-expr rhs)))))
          ;; abstract with non-ordinal encoding → decoding chain
          ;; Converts encoding value → ordinal.
          ((and (pair? rhs) (eq? (car rhs) 'abstract)
                (let ((tn (if (> (length rhs) 2)
-                             (lower-resolve-type-name (caddr rhs))
-                             (lower-lookup-repr-type (cadr rhs) repr-env))))
+                             (lower-resolve-type-name (get-typed-op-type rhs))
+                             (lower-lookup-repr-type (get-typed-op-expr rhs) repr-env))))
                  (and tn (not (lower-enum-is-ordinal? tn)) tn)))
           => (lambda (tn)
-               (let* ((v (lower-e (cadr rhs)))
+               (let* ((v (lower-e (get-typed-op-expr rhs)))
                       (lhs (lower-e (assign-lhs stmt)))
                       (table (lower-enum-encoding-table tn)))
                  (if (number? v)
@@ -1225,10 +1226,10 @@
          ;; decode with non-ordinal encoding → validate and pass through.
          ;; The bit pattern is stored as-is (it IS the encoding value).
          ((and (pair? rhs) (eq? (car rhs) 'decode)
-               (let ((tn (lower-resolve-type-name (caddr rhs))))
+               (let ((tn (lower-resolve-type-name (get-typed-op-type rhs))))
                  (and tn (not (lower-enum-is-ordinal? tn)) tn)))
           => (lambda (tn)
-               (let* ((v (lower-e (cadr rhs)))
+               (let* ((v (lower-e (get-typed-op-expr rhs)))
                       (lhs (lower-e (assign-lhs stmt))))
                  (if (number? v)
                      ;; Validate constant bit pattern
@@ -1452,19 +1453,19 @@
 
     ;; Sequential loop: idx string→symbol, recurse
     ((memq (car stmt) '(elab-loop sequential-loop))
-     (let ((idx (cadr stmt))
-           (rng (caddr stmt)))
+     (let ((idx (elab-loop-var stmt))
+           (rng (elab-loop-range stmt)))
        (list 'sequential-loop idx
-             (list 'range (lower-e (cadr rng)) (lower-e (caddr rng)))
-             (chp3-lower-stmt (cadddr stmt) repr-env))))
+             (list 'range (lower-e (range-lo rng)) (lower-e (range-hi rng)))
+             (chp3-lower-stmt (elab-loop-body stmt) repr-env))))
 
     ;; Parallel loop: same
     ((memq (car stmt) '(elab-par-loop parallel-loop))
-     (let ((idx (cadr stmt))
-           (rng (caddr stmt)))
+     (let ((idx (elab-loop-var stmt))
+           (rng (elab-loop-range stmt)))
        (list 'parallel-loop idx
-             (list 'range (lower-e (cadr rng)) (lower-e (caddr rng)))
-             (chp3-lower-stmt (cadddr stmt) repr-env))))
+             (list 'range (lower-e (range-lo rng)) (lower-e (range-hi rng)))
+             (chp3-lower-stmt (elab-loop-body stmt) repr-env))))
 
     ;; Send/recv
     ((send? stmt)
@@ -1476,7 +1477,7 @@
     ;; abstract() with non-ordinal encoding produces local-if, which
     ;; cspc can only handle at statement level, not in expressions.
     ((eq? (car stmt) 'eval)
-     (let ((lifted (chp3-lift-abstract-in-expr (cadr stmt) repr-env)))
+     (let ((lifted (chp3-lift-abstract-in-expr (get-typed-op-expr stmt) repr-env)))
        (let ((lowered-eval (list 'eval (lower-e (car lifted)))))
          (if (null? (cdr lifted))
              lowered-eval
@@ -1485,7 +1486,7 @@
 
     ;; Discard-assign: _ := expr → (eval expr)
     ((eq? (car stmt) 'discard-assign)
-     (list 'eval (lower-e (cadr stmt))))
+     (list 'eval (lower-e (get-typed-op-expr stmt))))
 
     ;; Receive-discard: port? → (recv port (id _discard))
     ((recv-discard? stmt)
