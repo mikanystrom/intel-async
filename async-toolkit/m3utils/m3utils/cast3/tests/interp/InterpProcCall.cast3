@@ -4,10 +4,10 @@
 interface InterpProcCall;
   procedure double(-x : nat) : nat = begin
     double := x * 2
-  end;
+  end double;
   procedure inc(-x : nat) : nat = begin
     inc := x + 1
-  end;
+  end inc;
   type T <: process (+R : port nat[16]);
 end InterpProcCall.
 

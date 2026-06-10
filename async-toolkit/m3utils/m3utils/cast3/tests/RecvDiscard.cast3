@@ -1,0 +1,20 @@
+(* Test: bare receive L? — receive and discard value *)
+(* LRM Section 14.1 *)
+interface RecvDiscard;
+  type T <: process (-A : port nat[8]; -B : port nat[8]; +R : port nat[8]);
+end RecvDiscard.
+
+module RecvDiscard;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ A#? ->
+          A?x;
+          B?;
+          R!x
+        ]
+      end
+    }
+  end;
+begin end RecvDiscard.

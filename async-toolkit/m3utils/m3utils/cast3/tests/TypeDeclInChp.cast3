@@ -1,0 +1,26 @@
+(* Test: type and const declarations inside CHP block *)
+(* LRM Section 12.16 — blocks may contain type, const, var, procedure *)
+interface TypeDeclInChp;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end TypeDeclInChp.
+
+module TypeDeclInChp;
+  reveal T = process
+    chp {
+      type half = bits[4];
+      const MASK = 16_0F;
+      procedure low_nibble(-x : bits[8]) : half =
+      begin
+        low_nibble := x & MASK
+      end low_nibble;
+
+      var x : bits[8];
+      var lo : half;
+      begin
+        L?x;
+        lo := low_nibble(x);
+        R!lo
+      end
+    }
+  end;
+begin end TypeDeclInChp.

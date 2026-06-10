@@ -1,0 +1,10 @@
+(* Test: const declarations with various expressions *)
+(* LRM Section 4.4 — compile-time constants *)
+interface ConstExpressions(W : nat);
+  const HALF_W = W / 2;
+  const MASK  = (1 << W) - 1;
+  const BIAS  = (1 << (W - 1)) - 1;
+  const ZERO  = 0;
+  type word = bits[W];
+  type half = bits[HALF_W];
+end ConstExpressions.

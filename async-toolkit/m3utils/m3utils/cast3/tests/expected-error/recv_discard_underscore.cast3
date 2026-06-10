@@ -1,0 +1,11 @@
+(* EXPECTED-ERROR: parser doesn't support L?_ syntax *)
+(* LRM Section 14.1 shows both L?_ and L? for discard *)
+(* Parser only supports bare L? — _ not valid as lvalue *)
+interface RecvDiscardUnderscore;
+  type T <: process (-L : port nat[8]);
+end RecvDiscardUnderscore.
+module RecvDiscardUnderscore;
+  reveal T = process
+    chp { begin L?_ end }
+  end;
+begin end RecvDiscardUnderscore.

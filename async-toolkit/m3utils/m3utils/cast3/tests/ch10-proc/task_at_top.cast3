@@ -7,9 +7,10 @@ module TaskAtTop;
   reveal T = process
     chp {
       procedure double(-x : nat[8]) : nat[8] =
-        begin double := x + x end;
+        begin double := x + x end double;
       task drain(-ch : port nat[8]) =
-        begin ch?x end;
+        var tmp : nat[8];
+        begin ch?tmp end drain;
 
       var v : nat[8];
       begin

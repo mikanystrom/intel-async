@@ -9,13 +9,13 @@ module ParamNestedCbr;
       procedure add_one(+- x : nat[8]) =
         begin
           x := x + 1
-        end;
+        end add_one;
       procedure add_three(+- y : nat[8]) =
         begin
           add_one(y);
           add_one(y);
           add_one(y)
-        end;
+        end add_three;
       var v : nat[8];
       begin
         v := 10;

@@ -14,7 +14,7 @@ module ParamAliasing;
             a := b;
             b := t
           end
-        end;
+        end swap;
       var x, y : nat[8];
       begin
         x := 10;

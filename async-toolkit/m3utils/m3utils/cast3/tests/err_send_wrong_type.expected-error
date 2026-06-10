@@ -1,1 +1,0 @@
-Type error: cannot send bool on port 'R' of type nat[8]. Use b2i() for explicit conversion.

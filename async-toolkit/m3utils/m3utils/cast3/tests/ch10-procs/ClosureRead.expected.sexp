@@ -1,11 +1,1 @@
-(cast3-file
-  (interface "ClosureRead"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
-  (module "ClosureRead" (exports "ClosureRead")
-    (reveal (ident "T") (process
-      (chp
-        (chp-proc-def "add_bias" (formals (formal "x" - (nat-unbounded)) (formal "b" - (nat-unbounded))) (nat-unbounded) (assign (ident "add_bias") (add (ident "x") (ident "b"))))
-        (chp-block (seq (var-decl "bias" (nat-sugar-type (int-lit 8))) (var-decl "v" (nat-sugar-type (int-lit 8))) (seq (assign (ident "bias") (int-lit 10)) (loop
-          (seq (recv (ident "L") (ident "v")) (send (ident "R") (call "add_bias" (ident "v") (ident "bias")))))))))))))
+(cast3-file (interface ClosureRead (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))) (port R + (integer #f #f 8 (0 255)))))) (module ClosureRead (exports ClosureRead) (reveal (id T) (process (chp (chp-proc-def add_bias (formals (formal x - (integer #f #f () ())) (formal b - (integer #f #f () ()))) (integer #f #f () ()) (assign (id add_bias) (+ (id x) (id b)))) (sequence (var1 (decl1 (id bias) (integer #f #f 8 (0 255)) none)) (var1 (decl1 (id v) (integer #f #f 8 (0 255)) none)) (sequence (assign (id bias) 10) (do (#t (sequence (recv (id L) (id v)) (send (id R) (apply (id add_bias) (id v) (id bias)))))))))))))

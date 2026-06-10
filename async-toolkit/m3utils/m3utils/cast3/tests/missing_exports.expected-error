@@ -1,1 +1,0 @@
-Semantic error: module 'Bad' reveals type 'T' which is not declared in any exported interface ('Empty').

@@ -1,0 +1,1 @@
+(cast3-file (interface Shared (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module Impl1 (exports (id Shared)) (reveal (id T) (process (chp (send (id R) 1))))) (interface Impl1) (module Impl2 (exports (id Shared)) (reveal (id T) (process (chp (send (id R) 2))))) (interface Impl2))

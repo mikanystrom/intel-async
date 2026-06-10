@@ -23,7 +23,7 @@ module TaskMixedParams;
              : else        -> overflow := false
             ]
           end
-        end;
+        end scale_and_offset;
       var x, f : nat[8];
       var ovfl : bool;
       begin

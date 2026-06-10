@@ -1,0 +1,1 @@
+(cast3-file (interface ErrProcSend (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module ErrProcSend (exports ErrProcSend) (reveal (id T) (process (chp (chp-proc-def bad_send (formals (formal P + (port-type (integer #f #f 8 (0 255)))) (formal v - (integer #f #f 8 (0 255)))) (void-type) (send (id P) (id v))) (apply (id bad_send) (id R) 42))))))

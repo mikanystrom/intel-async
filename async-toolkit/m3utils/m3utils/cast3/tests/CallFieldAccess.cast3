@@ -1,0 +1,15 @@
+(* Test: function call followed by field access — func().field *)
+(* Grammar: call_field ::= lvalue '(' expr_list ')' '.' IDENT *)
+interface CallFieldAccess;
+  type point = record x : nat[8]; y : nat[8]; end;
+  type T <: process (+R : port nat[8]);
+end CallFieldAccess.
+
+module CallFieldAccess;
+  procedure origin() : point =
+    var p : point;
+    begin p.x := 0; p.y := 0; origin := p end origin;
+  reveal T = process
+    chp { begin R!origin().x end }
+  end;
+begin end CallFieldAccess.

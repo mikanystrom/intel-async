@@ -1,0 +1,17 @@
+(* Test: LRM-reserved words that parser accepts as identifiers *)
+(* Parser bug: these are reserved per LRM Section 3.2 but the *)
+(* parser does not enforce it. They should NOT be usable as *)
+(* identifiers. See also: 'number' is reserved by parser but *)
+(* NOT listed in LRM reserved word table. *)
+interface ReservedWordGaps;
+  const abs_val = 1;
+  const ord_val = 2;
+  const succ_val = 3;
+  const pred_val = 4;
+  const pack_val = 5;
+  const b2i_val = 6;
+  const i2b_val = 7;
+  const log2_val = 8;
+  const max_val = 9;
+  const min_val = 10;
+end ReservedWordGaps.

@@ -4,7 +4,7 @@
 interface InterpOpenArray;
   procedure double(-x : nat[8]) : nat[8] = begin
     double := x + x
-  end;
+  end double;
   type T <: process (+R : port nat[16]);
 end InterpOpenArray.
 

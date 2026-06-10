@@ -1,0 +1,28 @@
+(* Test: module exports multiple generic interfaces *)
+(* LRM Section 7.4 *)
+interface Arith(W : nat);
+  procedure add(-a : bits[W]; -b : bits[W]) : bits[W];
+end Arith.
+
+interface Logic(W : nat);
+  procedure invert(-a : bits[W]) : bits[W];
+end Logic.
+
+interface ExportsMulti(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end ExportsMulti.
+
+module ExportsMulti exports Arith, Logic;
+  procedure add(-a : bits[W]; -b : bits[W]) : bits[W] =
+  begin add := a + b end add;
+
+  procedure invert(-a : bits[W]) : bits[W] =
+  begin invert := ~a end invert;
+
+  reveal T = process
+    chp {
+      var x : bits[W];
+      begin *[ L?x; R!x ] end
+    }
+  end;
+begin end ExportsMulti.

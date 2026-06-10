@@ -5,9 +5,8 @@ end ClosureRead.
 module ClosureRead;
   reveal T = process
     chp {
-      procedure add_bias(-x : nat; -b : nat) : nat = begin
-        add_bias := x + b
-      end;
+      procedure add_bias(-x : nat; -b : nat) : nat =
+        begin add_bias := x + b end add_bias;
       var bias : nat[8];
       var v : nat[8];
       begin

@@ -1,0 +1,22 @@
+(* Test: channel array + elab loop in subcells — ring topology *)
+(* Grammar: chan_array_decl, elab_loop in subcells *)
+interface Buf(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buf.
+
+interface ChanArrayElabLoop(N : nat; W : nat);
+  import Buf;
+  type T <: process ();
+end ChanArrayElabLoop.
+
+module ChanArrayElabLoop;
+  import Buf;
+  reveal T = process
+    subcells {
+      var ch[N] := new(channel(1));
+      (; i : N :
+        var b := new(Buf(W).T(ch[i], ch[(i+1) mod N]));
+      )
+    }
+  end;
+begin end ChanArrayElabLoop.

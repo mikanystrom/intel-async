@@ -1,11 +1,1 @@
-(cast3-file
-  (interface "TaskBasic"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
-  (module "TaskBasic" (exports "TaskBasic")
-    (reveal (ident "T") (process
-      (chp
-        (chp-task-def "do_copy" (formals (formal "A" - (port-type (nat-sugar-type (int-lit 8)))) (formal "B" + (port-type (nat-sugar-type (int-lit 8))))) (void-type) (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "A") (ident "x")) (send (ident "B") (ident "x"))))))
-        (chp-block (loop
-          (call "do_copy" (ident "L") (ident "R")))))))))
+(cast3-file (interface TaskBasic (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))) (port R + (integer #f #f 8 (0 255)))))) (module TaskBasic (exports TaskBasic) (reveal (id T) (process (chp (chp-task-def do_copy (formals (formal A - (port-type (integer #f #f 8 (0 255)))) (formal B + (port-type (integer #f #f 8 (0 255))))) (void-type) (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id A) (id x)) (send (id B) (id x))))) (do (#t (apply (id do_copy) (id L) (id R)))))))))

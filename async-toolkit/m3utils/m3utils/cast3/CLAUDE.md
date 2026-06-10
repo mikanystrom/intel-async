@@ -145,6 +145,15 @@ done right so it can be built on tomorrow. NO SHORTCUTS.
     This applies to ALL tools: cast3fe, cast3c, the elaborator,
     the interpreter, the synthesizer.
 
+## Roadmap
+
+`doc/roadmap-to-production.tex` — the master plan for getting
+to production quality. Three phases: (1) consolidation — zero
+warnings, clean tests, accessor discipline; (2) completeness —
+eval unification, open arrays, multi-package builds, new-design
+test; (3) production — synthesis, acceptance tests, user guide.
+All current agent work traces to items in this plan.
+
 ## What This Project Is
 
 - **CAST-3**: Structural hardware description language with Modula-3's module system (interfaces, modules, generics, qualified imports).

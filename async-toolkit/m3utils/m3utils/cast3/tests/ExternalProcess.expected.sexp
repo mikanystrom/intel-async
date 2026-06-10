@@ -1,0 +1,1 @@
+(cast3-file (interface ExternalProcess (type-opaque T (process-type (port L - (integer #f #f 32 ())) (port R + (integer #f #f 32 ()))))) (module ExternalProcess (exports ExternalProcess) (reveal-ext-proc (id T) (binding scheme "host-model-loop"))))

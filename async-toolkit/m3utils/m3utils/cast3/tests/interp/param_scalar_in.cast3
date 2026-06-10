@@ -9,7 +9,7 @@ module ParamScalarIn;
       procedure inc_copy(- x : nat[8]) : nat[8] =
         begin
           inc_copy := x + 1
-        end;
+        end inc_copy;
       var v, r : nat[8];
       begin
         v := 10;

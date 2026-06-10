@@ -1,1 +1,1 @@
-FAIL bitsize-bool build-error
+PASS bitsize-bool

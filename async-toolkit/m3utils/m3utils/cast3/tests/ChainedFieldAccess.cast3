@@ -1,0 +1,25 @@
+(* Test: chained field access on nested records — r.inner.field *)
+(* LRM Section 13.12 *)
+interface ChainedFieldAccess;
+  type inner = record
+    v : nat[8];
+  end;
+  type outer = record
+    left  : inner;
+    right : inner;
+  end;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end ChainedFieldAccess.
+
+module ChainedFieldAccess;
+  reveal T = process
+    chp {
+      var r : outer;
+      begin
+        L?r.left.v;
+        r.right.v := r.left.v + 1;
+        R!r.right.v
+      end
+    }
+  end;
+begin end ChainedFieldAccess.

@@ -9,7 +9,7 @@ module ParamOutArray;
       begin
         arr[0] := 10; arr[1] := 20; arr[2] := 30; arr[3] := 40;
         fill := 0
-      end;
+      end fill;
       var data : array [0..3] of nat[8];
     begin
       fill(data);

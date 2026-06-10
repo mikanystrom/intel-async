@@ -1,0 +1,1 @@
+(cast3-file (interface ProcessAllBlocks (type-opaque T (process-type (port L - (integer #f #f 8 ())) (port R + (integer #f #f 8 ()))))) (module ProcessAllBlocks (exports ProcessAllBlocks) (reveal (id T) (process (env) (chp (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (send (id R) (id x))))) (prs "")))))

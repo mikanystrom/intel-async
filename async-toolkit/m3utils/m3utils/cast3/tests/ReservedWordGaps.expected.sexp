@@ -1,0 +1,1 @@
+(cast3-file (interface ReservedWordGaps (const-def abs_val 1) (const-def ord_val 2) (const-def succ_val 3) (const-def pred_val 4) (const-def pack_val 5) (const-def b2i_val 6) (const-def i2b_val 7) (const-def log2_val 8) (const-def max_val 9) (const-def min_val 10)))

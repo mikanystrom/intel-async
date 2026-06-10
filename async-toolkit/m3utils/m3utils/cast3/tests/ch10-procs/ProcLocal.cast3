@@ -5,9 +5,8 @@ end ProcLocal.
 module ProcLocal;
   reveal T = process
     chp {
-      procedure inc(-x : nat) : nat = begin
-        inc := x + 1
-      end;
+      procedure inc(-x : nat) : nat =
+        begin inc := x + 1 end inc;
       var v : nat[8];
       begin
         *[ L?v; R!inc(v) ]

@@ -1,1 +1,1 @@
-FAIL ghost-var-scope no-binary
+PASS ghost-var-scope

@@ -1,0 +1,13 @@
+(* Test: concrete process type with inline body — no opaque + reveal *)
+(* LRM Section 11.3.1 *)
+interface ConcreteProcess;
+  type T = process (-L : port nat[8]; +R : port nat[8]) =
+    chp {
+      var x : nat[8];
+      begin *[ L?x; R!x ] end
+    }
+  end;
+end ConcreteProcess.
+
+module ConcreteProcess;
+begin end ConcreteProcess.

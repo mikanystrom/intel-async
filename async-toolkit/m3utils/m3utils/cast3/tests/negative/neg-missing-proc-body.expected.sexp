@@ -1,0 +1,1 @@
+(cast3-file (interface Lib (func-forward compute (formals (formal x - (integer #f #f () ()))) (integer #f #f () ())) (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module Lib (exports Lib) (reveal (id T) (process (chp (send (id R) 0))))))

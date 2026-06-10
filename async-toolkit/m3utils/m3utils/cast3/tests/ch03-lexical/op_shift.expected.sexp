@@ -1,0 +1,1 @@
+(cast3-file (interface OpShift (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module OpShift (exports OpShift) (reveal (id T) (process (chp (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (assign (id x) 1) (assign (id x) (<< (id x) 4)) (assign (id x) (>> (id x) 2)) (send (id R) (id x)))))))))

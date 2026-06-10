@@ -1,0 +1,9 @@
+(* Test: assume, guarantee, invariant declarations in interface *)
+(* LRM Section 15.3 *)
+interface ContractDecls;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+  ghost var count : nat;
+  assume input_valid : true;
+  guarantee output_bounded : count >= 0;
+  invariant monotone : count >= 0;
+end ContractDecls.

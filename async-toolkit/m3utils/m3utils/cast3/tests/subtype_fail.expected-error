@@ -1,1 +1,0 @@
-Type error: cannot send value of type nat[0..999] on port 'R' which expects nat[0..255]. The subrange [0..999] is not contained in [0..255].

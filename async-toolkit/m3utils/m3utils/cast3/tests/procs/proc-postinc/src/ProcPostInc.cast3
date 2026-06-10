@@ -6,7 +6,7 @@ end ProcPostInc.
 module ProcPostInc;
   reveal T = process
     chp {
-      var a : array [4] of nat[8];
+      var a : array [0..3] of nat[8];
       var i : nat[8];
       begin
         a[0] := 10;

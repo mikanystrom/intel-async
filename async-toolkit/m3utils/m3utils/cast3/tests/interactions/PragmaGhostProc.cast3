@@ -9,7 +9,7 @@ module PragmaGhostProc;
     chp {
       procedure scale(-x : nat) : nat = begin
         scale := x * 2
-      end;
+      end scale;
       var v : nat[8];
       begin
         ghost ops := 0;

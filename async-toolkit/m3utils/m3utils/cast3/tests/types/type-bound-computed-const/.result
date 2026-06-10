@@ -1,1 +1,1 @@
-FAIL type-bound-computed-const build-error
+PASS type-bound-computed-const

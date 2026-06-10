@@ -1,0 +1,17 @@
+(* Test: array constructor with literal values *)
+(* LRM Section 13.13 *)
+interface ArrayConstructorLiteral;
+  type T <: process (+R : port nat[8]);
+end ArrayConstructorLiteral.
+
+module ArrayConstructorLiteral;
+  reveal T = process
+    chp {
+      var a : array [0..3] of nat[8];
+      begin
+        a := array [0..3] of nat[8] { 10, 20, 30, 40 };
+        R!a[2]
+      end
+    }
+  end;
+begin end ArrayConstructorLiteral.

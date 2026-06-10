@@ -1,1 +1,0 @@
-Type error: channel 'c' carries nat[8] but port 'L' of instance 'snk' (Sink.T) expects bits[8]. The nat and bits type families are not interchangeable.

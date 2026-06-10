@@ -10,10 +10,10 @@ module InterpOverride;
     chp {
       procedure compute(-v : nat[8]) : nat[8] = begin
         v++; compute := v
-      end;
+      end compute;
       procedure compute(-v : nat[8]) : nat[8] = begin
         v *= 10; compute := v
-      end;
+      end compute;
       var x : nat[8];
     begin
       x := compute(5);

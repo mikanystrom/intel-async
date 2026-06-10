@@ -1,0 +1,18 @@
+(* Test: array range slice — a[lo..hi] *)
+(* Grammar: range_slice ::= lvalue '[' expr '..' expr ']' *)
+interface RangeSlice;
+  type T <: process (+R : port nat[8]);
+end RangeSlice.
+
+module RangeSlice;
+  reveal T = process
+    chp {
+      var a : array [0..7] of nat[8];
+      var b : array [0..3] of nat[8];
+      begin
+        b := a[0..3];
+        R!b[0]
+      end
+    }
+  end;
+begin end RangeSlice.

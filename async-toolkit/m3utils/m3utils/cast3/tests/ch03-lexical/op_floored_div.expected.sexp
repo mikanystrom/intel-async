@@ -1,0 +1,1 @@
+(cast3-file (interface OpFlooredDiv (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module OpFlooredDiv (exports OpFlooredDiv) (reveal (id T) (process (chp (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (assign (id x) 10) (send (id R) (id x)))))))))

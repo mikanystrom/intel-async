@@ -13,23 +13,19 @@ end TaskCallsTask.
 module TaskCallsTask;
   reveal T = process
     chp {
-      task recv_and_double(-In : port nat[8]; +val : nat[8]) =
-        begin
+      task recv_and_double(-In : port nat[8]; +v : nat[8]) =
           var tmp : nat[8];
-          begin
+        begin
             In?tmp;
-            val := tmp * 2
-          end
-        end;
+            v := tmp * 2
+        end recv_and_double;
 
       task forward_doubled(-In : port nat[8]; +Out : port nat[8]) =
-        begin
           var v : nat[8];
-          begin
+        begin
             recv_and_double(In, v);
             Out!v
-          end
-        end;
+        end forward_doubled;
 
       begin
         *[ forward_doubled(L, R) ]

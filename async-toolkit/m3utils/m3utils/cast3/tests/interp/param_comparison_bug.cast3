@@ -14,7 +14,7 @@ module CompBug;
       flag := (pc > 8);
       print(flag);
       pc := pc + 4
-    end;
+    end check;
 
     var pc : nat;
         flag : bool;

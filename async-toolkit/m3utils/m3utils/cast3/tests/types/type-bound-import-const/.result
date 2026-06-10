@@ -1,1 +1,1 @@
-FAIL type-bound-import-const build-error
+PASS type-bound-import-const

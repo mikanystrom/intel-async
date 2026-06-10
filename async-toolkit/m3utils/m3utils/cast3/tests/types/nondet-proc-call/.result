@@ -1,1 +1,1 @@
-FAIL nondet-proc-call build-error
+PASS nondet-proc-call

@@ -1,0 +1,20 @@
+(* Test: set literal with explicit type prefix *)
+(* LRM Section 4.6 *)
+interface SetLiteralTyped;
+  type color = { red, green, blue };
+  type T <: process (+R : port bool);
+end SetLiteralTyped.
+
+module SetLiteralTyped;
+  reveal T = process
+    chp {
+      var primary : set of color;
+      var warm : set of color;
+      begin
+        primary := set of color { red, blue };
+        warm := set of color { red };
+        R!(green in primary)
+      end
+    }
+  end;
+begin end SetLiteralTyped.

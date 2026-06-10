@@ -1,0 +1,26 @@
+(* Test: all compound assignment operators and ++/-- *)
+(* LRM Section 12.2 *)
+interface CompoundAssignAll;
+  type T <: process (-L : port bits[8]);
+end CompoundAssignAll.
+
+module CompoundAssignAll;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 10;
+        x += 1;
+        x -= 1;
+        x *= 2;
+        x &= 16_F0;
+        x |= 16_0F;
+        x ^= 16_FF;
+        x <<= 1;
+        x >>= 1;
+        x++;
+        x--
+      end
+    }
+  end;
+begin end CompoundAssignAll.

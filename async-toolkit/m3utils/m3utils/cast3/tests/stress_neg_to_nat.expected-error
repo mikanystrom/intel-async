@@ -1,1 +1,0 @@
-Semantic error: negative value assigned to nat variable 'x' in module StressNegNat. nat types cannot hold negative values.

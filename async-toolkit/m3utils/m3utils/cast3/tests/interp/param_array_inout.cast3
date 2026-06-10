@@ -9,7 +9,7 @@ module ParamArrayInout;
       procedure zero_first(+- a : array [0..3] of nat[8]) =
         begin
           a[0] := 0
-        end;
+        end zero_first;
       var arr : array [0..3] of nat[8];
       begin
         arr[0] := 10;

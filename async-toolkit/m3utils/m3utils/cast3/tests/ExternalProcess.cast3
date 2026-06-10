@@ -1,0 +1,10 @@
+(* Test: external process — foreign implementation *)
+(* LRM Chapter 20, Section 20.2 *)
+interface ExternalProcess;
+  type T <: process (-L : port bits[32]; +R : port bits[32]);
+end ExternalProcess.
+
+module ExternalProcess;
+  reveal T = external process = scheme "host-model-loop";
+begin
+end ExternalProcess.

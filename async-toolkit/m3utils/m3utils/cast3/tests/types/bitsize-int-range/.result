@@ -1,1 +1,1 @@
-FAIL bitsize-int-range wrong-output
+PASS bitsize-int-range

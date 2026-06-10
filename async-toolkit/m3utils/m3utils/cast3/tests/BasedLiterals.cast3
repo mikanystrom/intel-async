@@ -1,0 +1,22 @@
+(* Test: based integer literals — M3 syntax base_digits *)
+(* LRM Section 3.3.1 *)
+interface BasedLiterals;
+  type T <: process (-L : port bits[16]; +R : port bits[16]);
+end BasedLiterals.
+
+module BasedLiterals;
+  const HEX_MASK = 16_FF00;
+  const BIN_PATTERN = 2_10101010;
+  const OCT_VAL = 8_377;
+
+  reveal T = process
+    chp {
+      var x : bits[16];
+      begin
+        L?x;
+        x := x & 16_FF;
+        R!x
+      end
+    }
+  end;
+begin end BasedLiterals.

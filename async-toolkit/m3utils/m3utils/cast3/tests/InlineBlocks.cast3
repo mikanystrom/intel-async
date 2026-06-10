@@ -1,0 +1,25 @@
+(* Test: inline blocks introducing nested scopes in CHP *)
+(* LRM Section 12.16 *)
+interface InlineBlocks;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end InlineBlocks.
+
+module InlineBlocks;
+  reveal T = process
+    chp {
+      begin
+        *[ L#? ->
+          var x : nat[8];
+          begin
+            L?x;
+            var y : nat[8];
+            begin
+              y := x + 1;
+              R!y
+            end
+          end
+        ]
+      end
+    }
+  end;
+begin end InlineBlocks.

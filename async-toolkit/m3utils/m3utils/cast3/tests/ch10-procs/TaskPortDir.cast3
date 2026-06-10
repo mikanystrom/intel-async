@@ -5,10 +5,9 @@ end TaskPortDir.
 module TaskPortDir;
   reveal T = process
     chp {
-      task do_work(-In : port nat[8]; +Out : port nat[8]) = begin
+      task do_work(-In : port nat[8]; +Out : port nat[8]) =
         var x : nat[8];
-        begin In?x; Out!(x + 1) end
-      end;
+        begin In?x; Out!(x + 1) end do_work;
       begin
         *[ do_work(L, R) ]
       end

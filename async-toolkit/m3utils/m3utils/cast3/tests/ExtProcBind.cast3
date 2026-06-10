@@ -1,0 +1,6 @@
+(* Test: external procedure with language binding *)
+(* Grammar: ext_proc_bind ::= external procedure ident(formals) = lang "name"; *)
+interface ExtProcBind;
+  external procedure fast_sqrt(-x : nat) : nat = c "hw_sqrt";
+  external procedure sim_delay(-cycles : nat) = scheme "sim-delay-proc";
+end ExtProcBind.

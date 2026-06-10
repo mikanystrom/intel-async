@@ -1,0 +1,1 @@
+(cast3-file (generic-interface FIFO (params (param-nat W) (param-nat Depth)) (type-opaque T (process-type (port L - (integer #f #f (id W) ())) (port R + (integer #f #f (id W) ()))))) (interface-inst DerivedIntfExtend (instantiated-type (id FIFO) (actuals 8 4)) (const-def MAX_OCCUPANCY 3) (type-def status (enum-type empty partial full))))

@@ -1,1 +1,1 @@
-FAIL type-bound-neg-lit build-error
+PASS type-bound-neg-lit

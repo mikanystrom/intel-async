@@ -18,7 +18,7 @@ module TaskCallsProcedure;
       [ x > limit -> saturate := limit
       : x <= limit -> saturate := x
       ]
-    end;
+    end saturate;
 
   reveal T = process
     chp {
@@ -31,7 +31,7 @@ module TaskCallsProcedure;
             clamped := saturate(raw, hi);
             Out!clamped
           end
-        end;
+        end recv_clamp_send;
       begin
         *[ recv_clamp_send(L, R, 100) ]
       end

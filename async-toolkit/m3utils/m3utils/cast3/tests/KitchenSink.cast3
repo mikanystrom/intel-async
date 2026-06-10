@@ -1,0 +1,85 @@
+(* Test: comprehensive syntax coverage — many features in one file *)
+(* Exercises: generics, enums, records, represents, sets, arrays, *)
+(* procedures, tasks, ghost vars, contracts, imports, subcells,   *)
+(* all statement forms, all expression forms                      *)
+interface Defs;
+  type opcode = { add, sub, load, store, halt };
+  type op_enc = represents opcode as onehot;
+  const NUM_OPS = 5;
+end Defs.
+
+interface KitchenSink(W : nat);
+  import Defs;
+  from Defs import opcode;
+
+  type word = bits[W];
+  type addr = nat[0..255];
+  const MASK = (1 << W) - 1;
+
+  type instr = record
+    op   : opcode;
+    dst  : nat[4];
+    src1 : nat[4];
+    src2 : nat[4];
+  end;
+
+  type valid_ops = set of opcode;
+  type reg_file = array [0..15] of word;
+
+  type T <: process (
+    -Imem : port instr;
+    +Result : port word
+  );
+
+  ghost var trace : ghost seq of instr;
+  assume no_halt_first : true;
+  guarantee bounded : true;
+  invariant stable : true;
+
+  procedure do_decode(-raw : word) : instr;
+  procedure execute(-i : instr; -regs : reg_file) : word;
+end KitchenSink.
+
+module KitchenSink;
+  import Defs;
+
+  procedure do_decode(-raw : word) : instr =
+    var result : instr;
+    begin
+      result.op := val(raw{3:0}, opcode);
+      result.dst := raw{7:4};
+      result.src1 := raw{11:8};
+      result.src2 := raw{15:12};
+      do_decode := result
+    end do_decode;
+
+  procedure execute(-i : instr; -regs : reg_file) : word =
+    begin
+      [ i.op = Defs.add  -> execute := regs[i.src1] + regs[i.src2]
+      [] i.op = Defs.sub  -> execute := regs[i.src1] - regs[i.src2]
+      [] i.op = Defs.load -> execute := regs[i.src1]
+      [] else             -> execute := 0
+      ]
+    end execute;
+
+  reveal T = process
+    chp {
+      var i : instr;
+      var r : reg_file;
+      var res : word;
+      const ZERO = 0;
+      begin
+        ghost trace := seq_empty();
+        *[ Imem#? ->
+          Imem?i;
+          ghost trace := concat(trace, i);
+          #[ i.op # Defs.halt ->
+            res := execute(i, r);
+            r[i.dst] := res;
+            Result!res
+          ]
+        ]
+      end
+    }
+  end;
+begin end KitchenSink.

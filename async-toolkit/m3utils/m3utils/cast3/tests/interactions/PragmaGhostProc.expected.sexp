@@ -1,12 +1,1 @@
-(cast3-file
-  (interface "PragmaGhostProc"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8)))))
-    (ghost-var "ops" (nat-unbounded)))
-  (module "PragmaGhostProc" (exports "PragmaGhostProc")
-    (reveal (ident "T") (process
-      (chp
-        (chp-proc-def "scale" (formals (formal "x" - (nat-unbounded))) (nat-unbounded) (assign (ident "scale") (mul (ident "x") (int-lit 2))))
-        (chp-block (seq (var-decl "v" (nat-sugar-type (int-lit 8))) (seq (ghost-assign (ident "ops") (int-lit 0)) (loop
-          (seq (recv (ident "L") (ident "v")) (ghost-assign (ident "ops") (add (ident "ops") (int-lit 1))) (pragma "max_cycles" ((int-lit 2))) (send (ident "R") (call "scale" (ident "v")))))))))))))
+(cast3-file (interface PragmaGhostProc (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))) (port R + (integer #f #f 8 (0 255))))) (ghost-var ops (integer #f #f () ()))) (module PragmaGhostProc (exports PragmaGhostProc) (reveal (id T) (process (chp (chp-proc-def scale (formals (formal x - (integer #f #f () ()))) (integer #f #f () ()) (assign (id scale) (* (id x) 2))) (sequence (var1 (decl1 (id v) (integer #f #f 8 (0 255)) none)) (sequence (ghost-assign (id ops) 0) (do (#t (sequence (recv (id L) (id v)) (ghost-assign (id ops) (+ (id ops) 1)) (pragma max_cycles (2)) (send (id R) (apply (id scale) (id v)))))))))))))

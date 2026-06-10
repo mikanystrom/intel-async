@@ -1,1 +1,0 @@
-Type error: cannot send value of type 'color' on port 'F' which expects 'fruit'. Distinct enumeration types are not interchangeable.

@@ -17,19 +17,19 @@ module TaskDoubleConst;
       task C(+-acc : nat[8]; -delta : nat[8]) =
         begin
           acc := acc + delta
-        end;
+        end C;
 
       task B(+-acc : nat[8]; -delta : nat[8]) =
         begin
           C(acc, delta);
           C(acc, delta)
-        end;
+        end B;
 
       task A(+-acc : nat[8]; -delta : nat[8]) =
         begin
           B(acc, delta);
           B(acc, delta)
-        end;
+        end A;
 
       var v : nat[8];
       begin

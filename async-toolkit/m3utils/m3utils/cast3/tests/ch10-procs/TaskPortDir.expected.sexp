@@ -1,11 +1,1 @@
-(cast3-file
-  (interface "TaskPortDir"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
-  (module "TaskPortDir" (exports "TaskPortDir")
-    (reveal (ident "T") (process
-      (chp
-        (chp-task-def "do_work" (formals (formal "In" - (port-type (nat-sugar-type (int-lit 8)))) (formal "Out" + (port-type (nat-sugar-type (int-lit 8))))) (void-type) (chp-block (seq (var-decl "x" (nat-sugar-type (int-lit 8))) (seq (recv (ident "In") (ident "x")) (send (ident "Out") (add (ident "x") (int-lit 1)))))))
-        (chp-block (loop
-          (call "do_work" (ident "L") (ident "R")))))))))
+(cast3-file (interface TaskPortDir (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))) (port R + (integer #f #f 8 (0 255)))))) (module TaskPortDir (exports TaskPortDir) (reveal (id T) (process (chp (chp-task-def do_work (formals (formal In - (port-type (integer #f #f 8 (0 255)))) (formal Out + (port-type (integer #f #f 8 (0 255))))) (void-type) (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (recv (id In) (id x)) (send (id Out) (+ (id x) 1))))) (do (#t (apply (id do_work) (id L) (id R)))))))))

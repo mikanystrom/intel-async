@@ -1,0 +1,1 @@
+(cast3-file (generic-interface FIFO (params (param-nat W) (param-nat Depth)) (type-opaque T (process-type (port L - (integer #f #f (id W) ())) (port R + (integer #f #f (id W) ()))))) (interface NamedParams (import (id FIFO)) (type-def MyFIFO (instantiated-type (id FIFO) (actuals (named-actual Depth 4) (named-actual W 8))))))

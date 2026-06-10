@@ -1,1 +1,1 @@
-FAIL rec-nat-overflow should-abort
+PASS rec-nat-overflow

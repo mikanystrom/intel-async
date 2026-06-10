@@ -1,0 +1,1 @@
+(cast3-file (interface Defs (const-def VAL 42)) (module Main (exports Main) (import (id Defs)) (const-def Defs 99) (reveal (id T) (process (chp (send (id R) 0))))) (interface Main (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))))

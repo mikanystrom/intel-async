@@ -1,1 +1,1 @@
-FAIL type-bound-const-width-expr build-error
+PASS type-bound-const-width-expr

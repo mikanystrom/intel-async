@@ -1,1 +1,1 @@
-FAIL proc-open-array-intrinsics build-error
+PASS proc-open-array-intrinsics

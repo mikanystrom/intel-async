@@ -5,7 +5,7 @@ end ParamInOut.
 module ParamInOut;
   reveal T = process
     chp {
-      procedure double(+-x : nat[8]) : nat[8] = begin x := x * 2; double := 0 end;
+      procedure double(+-x : nat[8]) : nat[8] = begin x := x * 2; double := 0 end double;
       var a : nat[8];
     begin
       a := 21;

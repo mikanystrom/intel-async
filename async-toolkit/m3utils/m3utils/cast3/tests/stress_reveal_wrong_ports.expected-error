@@ -1,1 +1,0 @@
-Type error: sending bits[16] on port 'R' of type bits[8] would truncate data

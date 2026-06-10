@@ -1,0 +1,5 @@
+(* Test: nested block comments — LRM Section 3.5 says they nest *)
+(* outer (* inner *) still outer *)
+interface NestedComment;
+  const A = 42;
+end NestedComment.

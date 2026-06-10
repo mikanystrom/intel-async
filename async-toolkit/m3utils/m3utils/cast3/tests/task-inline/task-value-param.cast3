@@ -22,7 +22,7 @@ module TaskValueParam;
             ];
             R!result
           end
-        end;
+        end emit_sum;
       var x : nat[8];
       begin
         L?x;

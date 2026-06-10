@@ -14,7 +14,7 @@ module InterpProcAbort;
         [ true -> classify := 1
         : else -> classify := 2
         ]
-      end;
+      end classify;
       var x : nat[8];
     begin
       x := classify(50);

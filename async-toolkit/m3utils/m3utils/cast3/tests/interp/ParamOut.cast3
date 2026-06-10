@@ -7,7 +7,7 @@ module ParamOut;
     chp {
       procedure set_val(+x : nat[8]) : nat[8] = begin
         x := 42; set_val := 0
-      end;
+      end set_val;
       var a : nat[8];
     begin
       a := 0;

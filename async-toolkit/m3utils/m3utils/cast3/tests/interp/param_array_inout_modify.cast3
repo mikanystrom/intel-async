@@ -12,7 +12,7 @@ module ArrayModify;
     procedure add_reg(+-reg : array [0..7] of nat; -rd : nat; -rs : nat; -rt : nat) =
     begin
       reg[rd] := reg[rs] + reg[rt]
-    end;
+    end add_reg;
 
     var reg : array [0..7] of nat;
     begin

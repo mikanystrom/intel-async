@@ -18,7 +18,7 @@ module TaskGuardedSel;
           [ #X -> var a : nat[8]; begin X?a; Z!a end
           [] #Y -> var b : nat[8]; begin Y?b; Z!b end
           ]
-        end;
+        end merge_one;
       begin
         *[ merge_one(A, B, R) ]
       end

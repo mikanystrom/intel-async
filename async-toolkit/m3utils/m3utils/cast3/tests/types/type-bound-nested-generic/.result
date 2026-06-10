@@ -1,1 +1,1 @@
-FAIL type-bound-nested-generic build-error
+PASS type-bound-nested-generic

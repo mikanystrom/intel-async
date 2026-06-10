@@ -6,7 +6,7 @@ interface InterpVarParam;
     [ a >= b -> [ a >= c -> max3 := a : a < c -> max3 := c ]
     : a < b  -> [ b >= c -> max3 := b : b < c -> max3 := c ]
     ]
-  end;
+  end max3;
   type T <: process (+R : port nat[16]);
 end InterpVarParam.
 

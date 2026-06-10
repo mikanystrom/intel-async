@@ -6,7 +6,7 @@ module ParamMultiOut;
   reveal T = process
     chp {
       procedure divmod(-a : nat[8]; -b : nat[8]; +q : nat[8]; +r : nat[8]) : nat[8] =
-      begin q := a / b; r := a % b; divmod := 0 end;
+      begin q := a / b; r := a % b; divmod := 0 end divmod;
       var x : nat[8];
           y : nat[8];
     begin

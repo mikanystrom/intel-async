@@ -1,1 +1,0 @@
-Type error: cannot compare value of type 'state' with value of type 'mode'. Distinct enumeration types are not interchangeable even when they share member names.

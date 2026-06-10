@@ -1,0 +1,18 @@
+(* Test: multi-name variable declaration — var a, b, c : T *)
+(* LRM BNF: var <ident_list> ':' <type_expr> *)
+interface MultiNameVar;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end MultiNameVar.
+
+module MultiNameVar;
+  reveal T = process
+    chp {
+      var lo, hi : nat[8];
+      begin
+        L?lo;
+        L?hi;
+        R!(lo + hi)
+      end
+    }
+  end;
+begin end MultiNameVar.

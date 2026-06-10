@@ -5,13 +5,11 @@ end OpenArrayFormal.
 
 module OpenArrayFormal;
   procedure sum(- a : array of nat[8]) : nat[8] =
+    var s : nat[8];
     begin
-      var s : nat[8];
-      begin
-        s := a[0];
-        s := s + a[1]
-      end
-    end;
+      s := a[0];
+      sum := s + a[1]
+    end sum;
 
   reveal T = process
     chp {

@@ -6,9 +6,9 @@ module ProcCallsProc;
   reveal T = process
     chp {
       procedure double(-x : bits[8]) : bits[8] =
-      begin double := x + x end;
+      begin double := x + x end double;
       procedure quad(-x : bits[8]) : bits[8] =
-      begin quad := double(x) + double(x) end;
+      begin quad := double(x) + double(x) end quad;
       var x : bits[8];
       begin L?x; R!quad(x) end
     }

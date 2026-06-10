@@ -1,22 +1,13 @@
-(* Test: signed bit ring type sbits[W] *)
-interface SbitsType;
-  type T <: process (-A : port sbits[16]; +B : port sbits[16]);
+(* Test: sbits (signed truncating ring) type *)
+(* LRM Section 4.1.4 *)
+interface SbitsType(W : nat);
+  type sword = sbits[W];
+  procedure negate(-x : sword) : sword;
 end SbitsType.
 
 module SbitsType;
-  reveal T = process
-    chp {
-      var x : sbits[16];
-    begin
-      *[ A?x;
-         x := x + 1;
-         x := x - 1;
-         x := x * 2;
-         x := ~x;
-         B!x
-       ]
-    end
-    }
-  end;
-begin
-end SbitsType.
+  procedure negate(-x : sword) : sword =
+  begin
+    negate := 0 - x
+  end negate;
+begin end SbitsType.

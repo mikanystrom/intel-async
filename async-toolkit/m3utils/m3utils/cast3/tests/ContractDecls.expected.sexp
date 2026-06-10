@@ -1,0 +1,1 @@
+(cast3-file (interface ContractDecls (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))) (port R + (integer #f #f 8 (0 255))))) (ghost-var count (integer #f #f () ())) (assume input_valid #t) (guarantee output_bounded (>= (id count) 0)) (invariant monotone (>= (id count) 0))))

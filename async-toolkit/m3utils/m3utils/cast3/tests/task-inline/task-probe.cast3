@@ -23,7 +23,7 @@ module TaskProbe;
             end
           [] else -> skip
           ]
-        end;
+        end drain_if_ready;
       begin
         *[ drain_if_ready(L, R) ]
       end

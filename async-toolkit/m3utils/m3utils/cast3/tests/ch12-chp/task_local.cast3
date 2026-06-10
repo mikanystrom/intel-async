@@ -6,7 +6,8 @@ end TaskLocal.
 module TaskLocal;
   reveal T = process
     chp {
-      task relay(-x : bits[8]) = begin R!x end;
+      task relay(-x : bits[8]) =
+        begin R!x end relay;
       var x : bits[8];
       begin L?x; relay(x) end
     }

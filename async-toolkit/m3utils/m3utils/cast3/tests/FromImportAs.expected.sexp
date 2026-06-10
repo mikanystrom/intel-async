@@ -1,0 +1,1 @@
+(cast3-file (interface Lib (type-def word (integer #f #f 32 ())) (const-def WIDTH 32)) (interface FromImportAs (from-import (id Lib) (as word w) (as WIDTH W)) (type-opaque T (process-type (port L - (id w))))))

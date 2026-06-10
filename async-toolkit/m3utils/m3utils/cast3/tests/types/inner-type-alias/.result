@@ -1,1 +1,1 @@
-FAIL inner-type-alias wrong-output
+PASS inner-type-alias

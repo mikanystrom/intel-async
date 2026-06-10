@@ -13,7 +13,7 @@ module ThreeScalars;
       a := a + 1;
       b := b + 10;
       c := c + 100
-    end;
+    end inc;
 
     var x : nat;
         y : nat;

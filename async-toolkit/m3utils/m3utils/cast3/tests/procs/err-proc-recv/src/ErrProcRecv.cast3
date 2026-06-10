@@ -11,7 +11,7 @@ module ErrProcRecv;
       begin
         P?x;
         bad_recv := x
-      end;
+      end bad_recv;
       begin
         print(bad_recv(L))
       end

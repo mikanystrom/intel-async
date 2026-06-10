@@ -1,0 +1,1 @@
+(cast3-file (interface Bad (type-opaque T (process-type))) (module Bad (exports Bad) (reveal (id T) (process (chp (chp-proc-def bad (formals (formal y - (integer #f #f () ()) (id x))) (void-type) skip) (sequence (var1 (decl1 (id x) (integer #f #f () ()) none)) skip))))))

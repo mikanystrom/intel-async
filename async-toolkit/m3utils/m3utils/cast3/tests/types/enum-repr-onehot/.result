@@ -1,1 +1,1 @@
-FAIL enum-repr-onehot wrong-output
+PASS enum-repr-onehot

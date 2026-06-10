@@ -13,7 +13,7 @@ module InterpTaskCall;
         [ true -> clamp := 100
         : else -> clamp := v
         ]
-      end;
+      end clamp;
       var x : nat[8];
     begin
       x := clamp(50);

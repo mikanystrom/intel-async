@@ -1,0 +1,26 @@
+(* Test: conditional wiring in subcells — elab-time if *)
+(* LRM BNF: '[' expr '->' { subcells_stmt } ']' *)
+interface Buf(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end Buf.
+
+interface CondSubcells(W : nat; USE_BUF : bool);
+  import Buf;
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end CondSubcells.
+
+module CondSubcells;
+  import Buf;
+  reveal T = process
+    subcells {
+      [ USE_BUF ->
+        var mid := new(channel(1));
+        var b := new(Buf(W).T(mid, R));
+      ]
+    }
+    chp {
+      var x : bits[W];
+      begin *[ L?x; R!x ] end
+    }
+  end;
+begin end CondSubcells.

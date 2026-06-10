@@ -15,7 +15,7 @@ module TaskInoutParam;
       task triple(+-x : nat[8]) =
         begin
           x := x * 3
-        end;
+        end triple;
       var v : nat[8];
       begin
         v := 7;

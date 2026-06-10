@@ -15,7 +15,7 @@ module MultiInout;
       flag := true;
       target := pc + 100;
       pc := pc + 4
-    end;
+    end update;
 
     var pc : nat;
         flag : bool;

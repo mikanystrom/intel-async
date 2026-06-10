@@ -1,0 +1,14 @@
+(* Test: multi-name formal parameter — -a, b : T shares direction *)
+(* LRM BNF: formal ::= direction ident_list ':' type_expr *)
+interface MultiNameFormal;
+  procedure max(-a, b : nat[8]) : nat[8];
+end MultiNameFormal.
+
+module MultiNameFormal;
+  procedure max(-a, b : nat[8]) : nat[8] =
+  begin
+    [ a >= b -> max := a
+    [] else  -> max := b
+    ]
+  end max;
+begin end MultiNameFormal.

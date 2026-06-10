@@ -4,7 +4,7 @@ interface UnderscoreInCall;
 end UnderscoreInCall.
 module UnderscoreInCall;
   procedure f(-x : bits[8]) : bits[8] =
-  begin f := x end;
+  begin f := x end f;
   reveal T = process
     chp { var x : bits[8]; begin x := f(_) end }
   end;

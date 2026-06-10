@@ -1,0 +1,13 @@
+(* Test: enum parameter kind on a generic interface *)
+(* LRM Section 8.2 *)
+interface GenericEnumParam(T : enum);
+  type table = array T of bits[8];
+  procedure index(-v : T) : nat;
+end GenericEnumParam.
+
+module GenericEnumParam;
+  procedure index(-v : T) : nat =
+  begin
+    index := ord(v)
+  end index;
+begin end GenericEnumParam.

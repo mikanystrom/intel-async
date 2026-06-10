@@ -9,7 +9,7 @@ module ErrProcSend;
       procedure bad_send(+P : port nat[8]; -v : nat[8]) =
       begin
         P!v
-      end;
+      end bad_send;
       begin
         bad_send(R, 42)
       end

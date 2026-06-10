@@ -1,0 +1,1 @@
+(cast3-file (generic-interface ConstExpressions (params (param-nat W)) (const-def HALF_W (/ (id W) 2)) (const-def MASK (- (<< 1 (id W)) 1)) (const-def BIAS (- (<< 1 (- (id W) 1)) 1)) (const-def ZERO 0) (type-def word (integer #f #f (id W) ())) (type-def half (integer #f #f (id HALF_W) ()))))

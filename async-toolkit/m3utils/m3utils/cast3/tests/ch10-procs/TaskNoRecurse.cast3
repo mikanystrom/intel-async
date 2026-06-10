@@ -5,14 +5,12 @@ end TaskNoRecurse.
 module TaskNoRecurse;
   reveal T = process
     chp {
-      task add_one(-A : port nat[8]; +B : port nat[8]) = begin
+      task add_one(-A : port nat[8]; +B : port nat[8]) =
         var x : nat[8];
-        begin A?x; B!(x + 1) end
-      end;
-      task mul_two(-A : port nat[8]; +B : port nat[8]) = begin
+        begin A?x; B!(x + 1) end add_one;
+      task mul_two(-A : port nat[8]; +B : port nat[8]) =
         var x : nat[8];
-        begin A?x; B!(x * 2) end
-      end;
+        begin A?x; B!(x * 2) end mul_two;
       begin
         *[ add_one(L, R); mul_two(L, R) ]
       end

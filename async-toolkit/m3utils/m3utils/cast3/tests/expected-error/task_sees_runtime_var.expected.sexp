@@ -1,0 +1,1 @@
+(cast3-file (interface Bad (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))) (port R + (integer #f #f 8 (0 255)))))) (module Bad (exports Bad) (reveal (id T) (process (chp (chp-task-def helper (formals) (void-type) (recv (id L) (id x))) (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (apply (id helper)) (send (id R) (id x)))))))))

@@ -8,7 +8,7 @@ end Bad.
 module Bad;
   reveal T = process
     chp {
-      task helper() = begin L?x end;
+      task helper() = begin L?x end helper;
 
       var x : nat[8];
       begin

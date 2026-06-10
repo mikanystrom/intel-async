@@ -1,1 +1,1 @@
-FAIL proc-call-in-sel build-error
+PASS proc-call-in-sel

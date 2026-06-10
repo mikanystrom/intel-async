@@ -1,0 +1,25 @@
+(* Test: record constructors — named and positional forms *)
+(* LRM Section 13.14 *)
+interface RecordConstructor;
+  type point = record
+    x : nat[8];
+    y : nat[8];
+  end;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end RecordConstructor.
+
+module RecordConstructor;
+  reveal T = process
+    chp {
+      var p : point;
+      var q : point;
+      var v : nat[8];
+      begin
+        L?v;
+        p := point { x := v, y := v + 1 };
+        q := point { 0, 0 };
+        R!(p.x + q.y)
+      end
+    }
+  end;
+begin end RecordConstructor.

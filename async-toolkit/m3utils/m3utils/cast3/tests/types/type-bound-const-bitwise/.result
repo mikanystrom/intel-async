@@ -1,1 +1,1 @@
-FAIL type-bound-const-bitwise build-error
+PASS type-bound-const-bitwise

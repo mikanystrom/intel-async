@@ -1,0 +1,1 @@
+(cast3-file (interface ExtProcBind (func-external fast_sqrt (formals (formal x - (integer #f #f () ()))) (integer #f #f () ()) (binding c "hw_sqrt")) (func-external sim_delay (formals (formal cycles - (integer #f #f () ()))) (void-type) (binding scheme "sim-delay-proc"))))

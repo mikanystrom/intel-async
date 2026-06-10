@@ -1,1 +1,1 @@
-FAIL proc-call-in-while build-error
+PASS proc-call-in-while

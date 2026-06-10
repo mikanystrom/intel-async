@@ -1,0 +1,16 @@
+(* Test: process with env + chp + prs blocks together *)
+(* LRM Section 11.2 *)
+interface ProcessAllBlocks;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end ProcessAllBlocks.
+
+module ProcessAllBlocks;
+  reveal T = process
+    env { }
+    chp {
+      var x : bits[8];
+      begin L?x; R!x end
+    }
+    prs { }
+  end;
+begin end ProcessAllBlocks.

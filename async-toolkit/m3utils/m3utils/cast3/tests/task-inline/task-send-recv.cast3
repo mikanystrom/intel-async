@@ -22,7 +22,7 @@ module TaskSendRecv;
             In?x;
             Out!x
           end
-        end;
+        end forward;
       begin
         *[ forward(L, R) ]
       end

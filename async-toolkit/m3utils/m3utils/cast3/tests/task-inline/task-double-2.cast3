@@ -21,19 +21,19 @@ module TaskDouble2;
         begin
           var x : nat[8];
           begin In?x; Out!(x + 1) end
-        end;
+        end C;
 
       task B(-In : port nat[8]; +Out : port nat[8]) =
         begin
           C(In, Out);
           C(In, Out)
-        end;
+        end B;
 
       task A(-In : port nat[8]; +Out : port nat[8]) =
         begin
           B(In, Out);
           B(In, Out)
-        end;
+        end A;
 
       begin
         *[ A(L, R) ]

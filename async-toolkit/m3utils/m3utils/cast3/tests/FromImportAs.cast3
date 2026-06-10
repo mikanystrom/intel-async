@@ -1,0 +1,11 @@
+(* Test: selective import with renaming — from X import Y as Z *)
+(* LRM Section 9.3 *)
+interface Lib;
+  type word = bits[32];
+  const WIDTH = 32;
+end Lib.
+
+interface FromImportAs;
+  from Lib import word as w, WIDTH as W;
+  type T <: process (-L : port w);
+end FromImportAs.

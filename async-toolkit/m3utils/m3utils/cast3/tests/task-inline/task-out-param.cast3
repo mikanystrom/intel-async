@@ -16,7 +16,7 @@ module TaskOutParam;
       task compute(+result : nat[8]) =
         begin
           result := 42
-        end;
+        end compute;
       var v : nat[8];
       begin
         v := 0;

@@ -1,0 +1,14 @@
+(* Test: reveal with restated port list *)
+(* LRM Section 11.3.2 *)
+interface RevealRestatedPorts(W : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end RevealRestatedPorts.
+
+module RevealRestatedPorts;
+  reveal T = process (-L : port bits[W]; +R : port bits[W]) =
+    chp {
+      var x : bits[W];
+      begin *[ L?x; R!x ] end
+    }
+  end;
+begin end RevealRestatedPorts.

@@ -1,0 +1,305 @@
+\documentclass[11pt]{article}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+\title{\textbf{CAST-3 / CHP-3 Roadmap to Production}}
+\author{Mika Nystr\"om}
+\date{June 10, 2026}
+
+\begin{document}
+\maketitle
+
+%======================================================================
+\section{Context}
+%======================================================================
+
+The CHP-3 compiler works end-to-end for MiniMIPS: parse
+(\texttt{cast3fe}) $\to$ elaborate $\to$ lower
+(\texttt{cast3c-lower.scm}) $\to$ cspc 9-pass pipeline $\to$
+M3 code generation $\to$ \texttt{cm3} $\to$ native binary.
+The test suites are healthy: 585/585 type tests pass,
+1351 parser tests pass, 96 design files parse, 14 designs
+exist.
+
+But the system is not ready for someone to sit down and build
+a new hardware design with confidence.  There is
+partially-finished work everywhere:
+
+\begin{itemize}[nosep]
+\item The elaborator reimplements expression evaluation instead
+  of delegating to the interpreter.
+\item Multi-package library builds are untested.
+\item Open arrays are partially working
+  (\texttt{number}/\texttt{first}/\texttt{last} need a
+  hidden-length parameter).
+\item The build produces $\sim$86 M3 compiler warnings.
+\item $\sim$4900 bare \texttt{car}/\texttt{cdr} calls remain
+  in the elaborator (no accessor discipline).
+\item RTL synthesis is disconnected from the marked-graph IR.
+\end{itemize}
+
+The goal is to reach a \emph{good implementation} state---a
+clean, correct, well-tested system---and then start building
+real designs.
+
+%======================================================================
+\section{Design Principles}
+%======================================================================
+
+These principles govern all work on the compiler.
+
+\begin{enumerate}[nosep]
+\item \textbf{Elaboration is CAST, not CHP.}
+  All sequential computation during elaboration (constant
+  expressions, generic parameter evaluation, procedure calls,
+  type-bound arithmetic) runs through the interpreter.  There
+  must not be a separate CHP evaluator inside the elaborator.
+  Constructs not available during elaboration: processes,
+  channels, sends, receives, probes, shared variables,
+  parallel composition---these are the \emph{output} of
+  elaboration, not executed during it.
+
+\item \textbf{No workarounds.}
+  Fix root causes.  If the parser cannot handle a construct,
+  fix the parser.  Do not ship ugly syntax.
+
+\item \textbf{cspc is the authority on AST format.}
+  Everything upstream (parser, elaborator, driver) must emit
+  what cspc expects.
+
+\item \textbf{CM3 package system is the build mechanism.}
+  \texttt{cast3\_library}, \texttt{cast3\_simulation},
+  \texttt{cast3\_topology} in the \texttt{m3makefile}.
+\end{enumerate}
+
+%======================================================================
+\section{Phase 1: Consolidation}
+\label{sec:phase1}
+%======================================================================
+
+\textbf{Target:} 3--4 weeks.  \textbf{Goal:} Zero regressions,
+zero warnings, clean codebase.
+
+\begin{longtable}{clcl}
+\toprule
+\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Issue} \\
+\midrule
+1.1 & Generated-code warnings to zero & M & \#51 \\
+1.2 & Parser LRM discrepancies (8 bugs) & S & \#145 \\
+1.3 & Semantic test syntax fixes (13 tests) & S & --- \\
+1.4 & Node-type accessor migration & M & \#136 \\
+1.5 & Bare replicated-guard grammar fix & S & \#144 \\
+1.6 & Array-type tag unification & S & \#137 \\
+1.7 & \texttt{symbol->string} cleanup & S & \#118 \\
+\bottomrule
+\end{longtable}
+
+All items are independent and can proceed in parallel across
+four agents.
+
+\paragraph{Exit criteria.}
+\texttt{verify-minimips.sh} produces zero warnings.
+All parser tests pass.  All type tests pass.  No fake
+\texttt{expected-error} files.
+
+%======================================================================
+\section{Phase 2: Completeness}
+\label{sec:phase2}
+%======================================================================
+
+\textbf{Target:} 4--6 weeks after Phase~1.
+\textbf{Goal:} A user can write a new multi-file CHP-3 design,
+compile it to a simulation binary, and run it.
+
+\begin{longtable}{clcl}
+\toprule
+\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Depends} \\
+\midrule
+2.1 & Unify elaborator eval with interpreter & L & --- \\
+2.2 & Open arrays: \texttt{number}/\texttt{first}/\texttt{last} & M & --- \\
+2.3 & Multi-package library build & M & --- \\
+2.4 & Probe-guard compilation investigation & M & --- \\
+2.5 & End-to-end ``new design from scratch'' test & S & 2.2, 2.3 \\
+2.6 & Node migration continued & L & 2.1 \\
+\bottomrule
+\end{longtable}
+
+\paragraph{Critical path: 2.1.}
+The elaborator's \texttt{elab-const.scm} (367~lines)
+reimplements arithmetic, comparison, bitwise operations, and
+intrinsics (\texttt{number}, \texttt{first}, \texttt{last},
+\texttt{ord}, \texttt{val}, \texttt{b2i}, \texttt{i2b},
+\texttt{log2}, etc.) that all exist in the interpreter
+(\texttt{interp.scm}, 5421~lines).
+
+The fix: factor out a shared expression evaluator, make both
+the elaborator and interpreter use it, delete the duplicate.
+This is the design principle in action: elaboration is CAST,
+not CHP---all sequential computation runs through the
+interpreter.
+
+\paragraph{Exit criteria.}
+A brand-new design (not derived from MiniMIPS) compiles and
+runs through the full pipeline.  Multi-package import works.
+The elaborator delegates all value computation to the
+interpreter.
+
+%======================================================================
+\section{Phase 3: Production}
+\label{sec:phase3}
+%======================================================================
+
+\textbf{Target:} 4--6 weeks after Phase~2.
+\textbf{Goal:} Synthesis works for sequential processes.
+System is documented and regression-tested.
+
+\begin{longtable}{clcl}
+\toprule
+\textbf{Item} & \textbf{Description} & \textbf{Size} & \textbf{Depends} \\
+\midrule
+3.1 & Connect marked-graph IR to SV emission & L & 2.4 \\
+3.2 & Multi-phase latch target & L & 3.1 \\
+3.3 & User guide update & M & 2.3, 2.5 \\
+3.4 & Design acceptance test suite & M & 2.3 \\
+3.5 & Pipelined fadd synthesis & L & 3.1 \\
+\bottomrule
+\end{longtable}
+
+\paragraph{Critical path: 3.1.}
+The marked-graph IR exists (1065~lines in
+\texttt{marked-graph.scm}) and the ASAP scheduler is
+implemented.  What is missing is the bridge to SystemVerilog
+emission: given a CHP process, build the marked graph,
+schedule it, and emit synthesizable SV.
+
+\paragraph{Exit criteria.}
+At least one non-trivial design synthesizes to SystemVerilog
+that passes formal verification.  All 14~designs have automated
+acceptance tests.  The user guide covers the full workflow
+from source to simulation to synthesis.
+
+%======================================================================
+\section{Dependency Graph}
+%======================================================================
+
+\begin{center}
+\begin{tikzpicture}[
+  phase/.style={draw, rounded corners, minimum width=2.2cm,
+    minimum height=0.7cm, font=\small},
+  arr/.style={-{Stealth[length=5pt]}, thick},
+  node distance=0.5cm and 1.8cm
+]
+% Phase 1
+\node[phase, fill=blue!10] (p11) {1.1 warnings};
+\node[phase, fill=blue!10, below=of p11] (p12) {1.2 parser};
+\node[phase, fill=blue!10, below=of p12] (p13) {1.3 test fixes};
+\node[phase, fill=blue!10, below=of p13] (p14) {1.4 node types};
+\node[phase, fill=blue!10, below=of p14] (p15) {1.5--1.7 misc};
+
+% Phase 2
+\node[phase, fill=green!10, right=2.5cm of p11] (p21) {2.1 eval unify};
+\node[phase, fill=green!10, below=of p21] (p22) {2.2 open arrays};
+\node[phase, fill=green!10, below=of p22] (p23) {2.3 multi-pkg};
+\node[phase, fill=green!10, below=of p23] (p24) {2.4 probe guards};
+\node[phase, fill=green!10, below=of p24] (p25) {2.5 new design};
+
+% Phase 3
+\node[phase, fill=red!10, right=2.5cm of p21] (p31) {3.1 MG$\to$SV};
+\node[phase, fill=red!10, below=of p31] (p32) {3.2 latch};
+\node[phase, fill=red!10, below=of p32] (p33) {3.3 user guide};
+\node[phase, fill=red!10, below=of p33] (p34) {3.4 acceptance};
+\node[phase, fill=red!10, below=of p34] (p35) {3.5 fadd synth};
+
+% Arrows
+\draw[arr] (p22) -- (p25);
+\draw[arr] (p23) -- (p25);
+\draw[arr] (p24) -- (p31);
+\draw[arr] (p31) -- (p32);
+\draw[arr] (p31) -- (p35);
+\draw[arr] (p23) -- (p33);
+\draw[arr] (p25) -- (p33);
+\draw[arr] (p23) -- (p34);
+\draw[arr] (p21) -- node[above, font=\scriptsize] {informs} (p31);
+
+% Phase labels
+\node[above=0.3cm of p11, font=\bfseries] {Phase 1};
+\node[above=0.3cm of p21, font=\bfseries] {Phase 2};
+\node[above=0.3cm of p31, font=\bfseries] {Phase 3};
+\end{tikzpicture}
+\end{center}
+
+%======================================================================
+\section{Agent Assignments}
+%======================================================================
+
+Four agents (A--D) run in parallel.  Current dispatch as of
+June~10, 2026:
+
+\begin{longtable}{cl}
+\toprule
+\textbf{Agent} & \textbf{Queue} \\
+\midrule
+A & \#137 tag rename $\to$ \#126 warnings $\to$ \#130 channel triage $\to$ \#146 multi-pkg \\
+B & \#118 sym$\to$str audit $\to$ \#136 node audit $\to$ interp audit $\to$ \#93 elab study \\
+C & Semantic test fixes $\to$ \#144 grammar fix \\
+D & \#127 conflict audit $\to$ LRM test coverage audit $\to$ \#51 warnings audit \\
+\bottomrule
+\end{longtable}
+
+\paragraph{Next to queue (after current tasks complete).}
+\begin{enumerate}[nosep]
+\item \textbf{C}: \#145 parser LRM fixes (Phase~1.2).
+\item \textbf{D}: \#51 warning fixes (Phase~1.1, informed by audit).
+\item \textbf{A}: Open array completion (Phase~2.2).
+\item \textbf{B}: \texttt{eval-const} unification (Phase~2.1,
+  informed by \#93 study).
+\end{enumerate}
+
+%======================================================================
+\section{Timeline}
+%======================================================================
+
+\begin{longtable}{lll}
+\toprule
+\textbf{Milestone} & \textbf{Duration} & \textbf{Bottleneck} \\
+\midrule
+Phase 1 complete & 3--4 weeks & Node migration \\
+``Write and simulate'' & $\sim$8 weeks total & Phase 1 + 2.2 + 2.3 + 2.5 \\
+Phase 2 complete & 8--10 weeks total & 2.1 eval unification \\
+Phase 3 / full with synthesis & 14--16 weeks total & 3.1 marked-graph $\to$ SV \\
+\bottomrule
+\end{longtable}
+
+%======================================================================
+\section{Open Issues (as of June 10, 2026)}
+%======================================================================
+
+\begin{longtable}{rll}
+\toprule
+\textbf{\#} & \textbf{Title} & \textbf{Phase} \\
+\midrule
+51  & Eliminate all compiler warnings & 1.1 \\
+93  & Elaborator must use interpreter & 2.1 \\
+92  & Distributed simulation & Deferred \\
+89  & Channel type compatibility & Blocked on \#130 \\
+94  & Elaborator refactor & Long-term \\
+118 & Eliminate \texttt{symbol->string} on names & 1.7 \\
+123 & Main topology specification & Subsumed by \#146 \\
+127 & Parser shift-reduce conflict audit & 1 (audit) \\
+130 & Channel test failures & 1 (triage) \\
+135 & Enforce accessor functions & Blocked on \#136 \\
+136 & Structured node types & 1.4 \\
+137 & Unify \texttt{array-type} tag & 1.6 \\
+144 & Bare replicated guard & 1.5 \\
+145 & 5 parser LRM bugs & 1.2 \\
+146 & Multi-package library build & 2.3 \\
+\bottomrule
+\end{longtable}
+
+\end{document}

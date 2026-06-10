@@ -17,16 +17,16 @@ module TaskDouble3;
         begin
           var x : nat[8];
           begin In?x; Out!(x + 1) end
-        end;
+        end D;
 
       task C(-In : port nat[8]; +Out : port nat[8]) =
-        begin D(In, Out); D(In, Out) end;
+        begin D(In, Out); D(In, Out) end C;
 
       task B(-In : port nat[8]; +Out : port nat[8]) =
-        begin C(In, Out); C(In, Out) end;
+        begin C(In, Out); C(In, Out) end B;
 
       task A(-In : port nat[8]; +Out : port nat[8]) =
-        begin B(In, Out); B(In, Out) end;
+        begin B(In, Out); B(In, Out) end A;
 
       begin
         *[ A(L, R) ]

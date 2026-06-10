@@ -17,7 +17,7 @@ module TaskTest;
         assert(y = x * 2, "double correct");
         R!y
         end
-      end;
+      end forward_doubled;
 
       begin
         *[ forward_doubled() ]

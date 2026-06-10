@@ -8,7 +8,7 @@ interface ParamOpenArrayRenumber;
     print(arr[9]);
     arr[0] := 111;
     check := 0
-  end;
+  end check;
   type T <: process (+R : port nat[8]);
 end ParamOpenArrayRenumber.
 

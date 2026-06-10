@@ -1,0 +1,26 @@
+(* Test: procedure with out parameters — multiple return values *)
+(* LRM Section 10.1.4 *)
+interface OutParams;
+  type T <: process (-L : port nat[8]; +R : port nat[8]);
+end OutParams.
+
+module OutParams;
+  procedure split(-x : nat[8]; +hi : nat[4]; +lo : nat[4]) =
+  begin
+    hi := x >> 4;
+    lo := x & 16_0F
+  end split;
+
+  reveal T = process
+    chp {
+      var x : nat[8];
+      var h : nat[4];
+      var l : nat[4];
+      begin
+        L?x;
+        split(x, h, l);
+        R!(h + l)
+      end
+    }
+  end;
+begin end OutParams.

@@ -13,7 +13,7 @@ module RshiftIndex;
       reg[pc >> 2] := pc;
       flag := (pc > 8);
       pc := pc + 4
-    end;
+    end step;
 
     var reg : array [0..7] of nat;
         pc : nat;

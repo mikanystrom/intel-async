@@ -1,0 +1,23 @@
+(* Test: shared port type modifier *)
+(* LRM Section 11.5 *)
+interface SharedVarDecl;
+  type T <: process (
+    -Bias : shared nat[8];
+    -L : port nat[8];
+    +R : port nat[8]
+  );
+end SharedVarDecl.
+
+module SharedVarDecl;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        *[ L#? ->
+          L?x;
+          R!(x + Bias)
+        ]
+      end
+    }
+  end;
+begin end SharedVarDecl.

@@ -1,1 +1,1 @@
-FAIL proc-val-int-coerce build-error
+PASS proc-val-int-coerce

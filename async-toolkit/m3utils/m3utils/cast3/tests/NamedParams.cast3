@@ -1,0 +1,10 @@
+(* Test: named parameters in procedure calls and generic instantiation *)
+(* LRM Section 2.7 — named parameters anywhere *)
+interface FIFO(W : nat; Depth : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end FIFO.
+
+interface NamedParams;
+  import FIFO;
+  type MyFIFO = FIFO(Depth := 4, W := 8);
+end NamedParams.

@@ -19,7 +19,7 @@ module ParamOpenArray;
             ];
             sum_arr := s
           end
-        end;
+        end sum_arr;
       var arr : array [0..3] of nat[8];
       var total : nat[16];
       begin

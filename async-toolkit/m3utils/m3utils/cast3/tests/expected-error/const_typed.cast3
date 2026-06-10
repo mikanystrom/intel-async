@@ -1,0 +1,6 @@
+(* EXPECTED-ERROR: parser doesn't support typed constants *)
+(* LRM BNF says: const ident [ ':' type_expr ] '=' expr ';' *)
+(* Parser only accepts: const ident '=' expr ';' *)
+interface ConstTyped;
+  const A : nat[8] = 42;
+end ConstTyped.

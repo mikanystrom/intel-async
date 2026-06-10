@@ -1,0 +1,10 @@
+(* Test: derived interface with additional declarations *)
+(* LRM Section 8.3 *)
+interface FIFO(W : nat; Depth : nat);
+  type T <: process (-L : port bits[W]; +R : port bits[W]);
+end FIFO.
+
+interface DerivedIntfExtend = FIFO(8, 4);
+  const MAX_OCCUPANCY = 3;
+  type status = { empty, partial, full };
+end DerivedIntfExtend.

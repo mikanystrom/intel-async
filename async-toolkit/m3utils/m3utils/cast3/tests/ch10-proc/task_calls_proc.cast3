@@ -6,9 +6,9 @@ module TaskCallsProc;
   reveal T = process
     chp {
       procedure double(-x : bits[8]) : bits[8] =
-      begin double := x + x end;
-      task relay(-x : bits[8]) : void =
-      begin R!double(x) end;
+      begin double := x + x end double;
+      task relay(-x : bits[8]) =
+      begin R!double(x) end relay;
       var x : bits[8];
       begin L?x; relay(x) end
     }

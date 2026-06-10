@@ -1,1 +1,0 @@
-Semantic error: cannot receive on output port 'R' in module StressRecvOutput. Output ports (+) only support send (!).

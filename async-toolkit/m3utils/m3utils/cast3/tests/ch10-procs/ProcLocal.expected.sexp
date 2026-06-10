@@ -1,11 +1,1 @@
-(cast3-file
-  (interface "ProcLocal"
-    (type-opaque "T" (process-type
-        (port "L" - (nat-sugar-type (int-lit 8)))
-        (port "R" + (nat-sugar-type (int-lit 8))))))
-  (module "ProcLocal" (exports "ProcLocal")
-    (reveal (ident "T") (process
-      (chp
-        (chp-proc-def "inc" (formals (formal "x" - (nat-unbounded))) (nat-unbounded) (assign (ident "inc") (add (ident "x") (int-lit 1))))
-        (chp-block (seq (var-decl "v" (nat-sugar-type (int-lit 8))) (loop
-          (seq (recv (ident "L") (ident "v")) (send (ident "R") (call "inc" (ident "v"))))))))))))
+(cast3-file (interface ProcLocal (type-opaque T (process-type (port L - (integer #f #f 8 (0 255))) (port R + (integer #f #f 8 (0 255)))))) (module ProcLocal (exports ProcLocal) (reveal (id T) (process (chp (chp-proc-def inc (formals (formal x - (integer #f #f () ()))) (integer #f #f () ()) (assign (id inc) (+ (id x) 1))) (sequence (var1 (decl1 (id v) (integer #f #f 8 (0 255)) none)) (do (#t (sequence (recv (id L) (id v)) (send (id R) (apply (id inc) (id v))))))))))))

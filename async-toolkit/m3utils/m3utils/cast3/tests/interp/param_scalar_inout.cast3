@@ -9,7 +9,7 @@ module ParamScalarInout;
       procedure double(+- x : nat[8]) =
         begin
           x := x * 2
-        end;
+        end double;
       var v : nat[8];
       begin
         v := 21;

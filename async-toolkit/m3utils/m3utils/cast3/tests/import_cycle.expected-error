@@ -1,1 +1,0 @@
-Semantic error: circular import dependency between 'CycleA' and 'CycleB'.

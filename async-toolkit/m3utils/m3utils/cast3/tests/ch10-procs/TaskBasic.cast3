@@ -5,10 +5,9 @@ end TaskBasic.
 module TaskBasic;
   reveal T = process
     chp {
-      task do_copy(-A : port nat[8]; +B : port nat[8]) = begin
+      task do_copy(-A : port nat[8]; +B : port nat[8]) =
         var x : nat[8];
-        begin A?x; B!x end
-      end;
+        begin A?x; B!x end do_copy;
       begin
         *[ do_copy(L, R) ]
       end

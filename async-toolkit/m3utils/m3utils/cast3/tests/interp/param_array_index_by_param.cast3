@@ -12,7 +12,7 @@ module IndexByParam;
     begin
       reg[pc] := 99;
       pc := pc + 1
-    end;
+    end step;
 
     var reg : array [0..7] of nat;
         pc : nat;

@@ -16,7 +16,7 @@ module DebugMix;
       flag := true;
       print(pc);       (* should be 4 *)
       print(flag)      (* should be 1 *)
-    end;
+    end step;
 
     var reg : array [0..7] of nat;
         pc : nat;

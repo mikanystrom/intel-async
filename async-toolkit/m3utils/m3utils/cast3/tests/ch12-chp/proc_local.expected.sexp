@@ -1,13 +1,1 @@
-(cast3-file
-  (interface "ProcLocal"
-    (type-opaque "T" (process-type
-        (port "L" - (bits-type (int-lit 8)))
-        (port "R" + (bits-type (int-lit 8))))))
-  (module "ProcLocal" (exports "ProcLocal")
-    (func-def "double"
-      (formals (formal "x" - (bits-type (int-lit 8))))
-      (bits-type (int-lit 8))
-      (assign (ident "double") (add (ident "x") (ident "x"))))
-    (reveal (ident "T") (process
-      (chp
-        (chp-block (seq (var-decl "x" (bits-type (int-lit 8))) (seq (recv (ident "L") (ident "x")) (send (ident "R") (ident "x"))))))))))
+(cast3-file (interface ProcLocal (type-opaque T (process-type (port L - (integer #f #f 8 ())) (port R + (integer #f #f 8 ()))))) (module ProcLocal (exports ProcLocal) (func-def double (formals (formal x - (integer #f #f 8 ()))) (integer #f #f 8 ()) (assign (id double) (+ (id x) (id x)))) (reveal (id T) (process (chp (sequence (var1 (decl1 (id x) (integer #f #f 8 ()) none)) (sequence (recv (id L) (id x)) (send (id R) (id x)))))))))

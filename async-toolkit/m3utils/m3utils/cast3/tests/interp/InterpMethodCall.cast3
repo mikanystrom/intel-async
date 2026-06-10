@@ -11,7 +11,7 @@ module InterpMethodCall;
       procedure triple(-v : nat[8]) : nat[8] = begin
         v *= 3;
         triple := v
-      end;
+      end triple;
       var x : nat[8];
     begin
       x := triple(5);

@@ -1,1 +1,1 @@
-FAIL init-default-nat-range-no-zero wrong-output
+PASS init-default-nat-range-no-zero

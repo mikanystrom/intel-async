@@ -1,1 +1,1 @@
-FAIL scope-shadow-same-type build-error
+PASS scope-shadow-same-type

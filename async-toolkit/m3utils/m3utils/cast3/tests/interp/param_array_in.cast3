@@ -9,7 +9,7 @@ module ParamArrayIn;
       procedure sum2(- a : array [0..1] of nat[8]) : nat[8] =
         begin
           sum2 := a[0] + a[1]
-        end;
+        end sum2;
       var arr : array [0..1] of nat[8];
       var r : nat[8];
       begin
