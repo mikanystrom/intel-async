@@ -260,7 +260,10 @@
                                    (cons 'SInt w) (cons 'UInt w))))
                    (if (not (member entry *procedure-signature-imports*))
                        (set! *procedure-signature-imports*
-                             (cons entry *procedure-signature-imports*))))))))
+                             (cons entry *procedure-signature-imports*)))
+                   (if (not (member entry *procedure-i3-imports*))
+                       (set! *procedure-i3-imports*
+                             (cons entry *procedure-i3-imports*))))))))
      cspc-fields)
     name))
 
@@ -1353,8 +1356,9 @@
 ;; Compile all CHP-3 procedure declarations in a sexp.
 ;; Returns accumulated M3 PROCEDURE text as a string.
 (define (cast3c-compile-all-procedures sexp)
-  ;; Clear procedure-signature import accumulator before compiling procedures.
+  ;; Clear procedure-signature import accumulators before compiling procedures.
   (set! *procedure-signature-imports* '())
+  (set! *procedure-i3-imports* '())
   (let ((func-defs
          ;; Filter out func-defs with skeleton bodies (already
          ;; registered as skeletons, no body to compile).
