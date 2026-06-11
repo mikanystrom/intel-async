@@ -5,6 +5,7 @@ INTERFACE CspType;
 IMPORT CspSyntax;
 IMPORT CspRange;
 IMPORT CspDirection;
+IMPORT CspInterval;
 IMPORT Mpz;
 
 TYPE
