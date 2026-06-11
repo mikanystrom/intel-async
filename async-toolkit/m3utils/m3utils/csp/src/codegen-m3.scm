@@ -5379,10 +5379,12 @@
                                 ;; CHP-3: include types from procedure formals
                                 (if (chp3-mode?) *procedure-signature-imports* '())))
 
-         ;; Ops modules are only needed for struct pack/unpack operations,
-         ;; which reference UIntNOps.pack_native / .unpack_native.
-         ;; Only add Ops for widths that appear in struct field types.
-         (all-intfs  (set-union all-intfs0 (ops-intfs m3-struct-intfs)))
+         ;; Ops modules: needed for struct pack/unpack (UIntNOps, SIntNOps)
+         ;; and for signed-type sign extension (SIntNOps.SignExtend).
+         ;; Include Ops for both struct field types and variable types.
+         (all-intfs  (set-union all-intfs0
+                                (ops-intfs m3-struct-intfs)
+                                (ops-intfs m3-var-intfs)))
 
          ;; remove var1s and clean  up blocks
          (the-varfree-blocks (map filter-out-var1s the-blocks))
