@@ -5369,7 +5369,23 @@
          (sfields   (apply append (map cddr sdecls)))
          (sbases    (map base-type (map get-decl1-type sfields)))
          (m3-struct-intfs
-          (filter identity (map m3-map-declbuild sbases)))
+          (filter identity
+            (if (chp3-mode?)
+                ;; CHP-3: m3-map-declbuild returns #f for non-bigint widths.
+                ;; Use the same explicit width handling as m3-var-intfs.
+                (map (lambda (ty)
+                       (if (and (integer-type? ty)
+                                (let ((w (cadddr ty)))
+                                  (or (bigint? w)
+                                      (and (number? w) (integer? w) (> w 0)))))
+                           (let ((w (cadddr ty)))
+                             (if (eq? (caddr ty) #t)
+                                 (cons 'SInt w)
+                                 (cons 'UInt w)))
+                           #f))
+                     sbases)
+                ;; FCSP: original behavior
+                (map m3-map-declbuild sbases))))
 
          ;; all-intfs0 is all the types we need to generate interfaces for
          (all-intfs0 (set-union m3-port-data-intfs
@@ -5381,10 +5397,14 @@
 
          ;; Ops modules: needed for struct pack/unpack (UIntNOps, SIntNOps)
          ;; and for signed-type sign extension (SIntNOps.SignExtend).
-         ;; Include Ops for both struct field types and variable types.
+         ;; Include Ops for struct fields, variables, and procedure-signature
+         ;; types (which include anon struct field registrations).
          (all-intfs  (set-union all-intfs0
                                 (ops-intfs m3-struct-intfs)
-                                (ops-intfs m3-var-intfs)))
+                                (ops-intfs m3-var-intfs)
+                                (if (chp3-mode?)
+                                    (ops-intfs *procedure-signature-imports*)
+                                    '())))
 
          ;; remove var1s and clean  up blocks
          (the-varfree-blocks (map filter-out-var1s the-blocks))
