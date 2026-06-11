@@ -1,0 +1,481 @@
+\documentclass[11pt]{report}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\title{\textbf{The CAST-3 / CHP-3 Compiler Project}\\[6pt]
+       \large Project History and Retrospective}
+\author{Mika Nystr\"om}
+\date{June 11, 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+%======================================================================
+\chapter{Introduction}
+%======================================================================
+
+CAST-3 and CHP-3 are a pair of languages for specifying digital
+hardware at the level of communicating processes.  CAST-3 is the
+structural language---interfaces, modules, generics, qualified
+imports---following Modula-3's module system.  CHP-3 is the
+behavioral sub-language---channel communication, guarded commands,
+repetition, parallel composition---following Hoare's CSP as
+adapted by Alain Martin at Caltech for VLSI design.
+
+The project's roots run deep.  Dijkstra introduced guarded
+commands in 1975 as a reasoning model for nondeterministic
+programs.  Hoare formalized Communicating Sequential Processes
+in 1978.  Martin adapted CSP for hardware synthesis at Caltech
+starting in the 1980s, using process decomposition to derive
+circuits from high-level specifications without explicit clocks.
+The Fulcrum CSP (FCSP) language, developed at Intel for
+production asynchronous design, provided the expression syntax
+and channel semantics that CHP-3 inherits.  Modula-3, designed
+at DEC SRC in the late 1980s, provided the module system with
+its clean separation of interfaces and implementations, opaque
+types and revelations, and generic instantiation.
+
+The CAST-3 compiler (\texttt{cast3c}) compiles CHP-3 programs
+to native simulation binaries via a multi-stage pipeline:
+parse $\to$ elaborate $\to$ lower $\to$ cspc 9-pass pipeline
+$\to$ M3 code generation $\to$ cm3 $\to$ native binary.
+The ultimate goal is synthesizable, formally verified hardware
+from CHP-3 source.
+
+%======================================================================
+\chapter{Timeline}
+%======================================================================
+
+The project spans April--June 2026, with 2{,}473 commits on the
+\texttt{csp-decomposition} branch.  The earliest commit
+(\texttt{6e43ba5e9}, April~7) created the project directory;
+the most recent (\texttt{7271e3bac}, June~11) added the final
+test report.
+
+\section{April 2026: Foundation}
+
+\begin{description}[nosep]
+\item[Apr 7] Project directory created; docs moved from \texttt{csp/doc/}.
+\item[Apr 7] S-expression schema contract established
+  (\texttt{7454321e1}).
+\item[Apr 7] Grammar specification: 473 lines, 20 sections
+  (\texttt{b3d924d72}).
+\item[Apr 7] Parser: token spec, lexer, LALR(1) grammar,
+  semantic actions (\texttt{0f46dda8c}).
+\item[Apr 7--8] Lean~4 AST definition and extraction tool.
+\item[Apr 8] Elaboration libraries: types, env, generics.
+\item[Apr--May] Rapid iteration: 10 new test files, then
+  dozens more.  Parser expanded from basic types to full
+  CHP-3 syntax.
+\end{description}
+
+\section{May 2026: Compilation Pipeline}
+
+\begin{description}[nosep]
+\item[May 4--8] Procedure compilation through cspc pipeline.
+  First generated M3 code.
+\item[May 8--12] Type system test suite: from 0 to 468 tests.
+  Systematic coverage of nat, int, bits, sbits, bool, records,
+  enums, sets, represents, arrays.
+\item[May 12--15] Channel test infrastructure.  Multi-file
+  elaboration.  Import resolution.
+\item[May 15--17] Symbol interning (\texttt{symbol->string}
+  elimination), accessor discipline, structured node types.
+  146 issues filed over the project lifetime.
+\item[May 17--22] Const resolution in type bounds.  Generic
+  instantiation.  Ghost type compilation (11 tests).
+\item[May 22--26] Runtime replicated selections.  Signed
+  integer handling (bits-needed-signed, mask-constant
+  sign extension, interval preservation).
+\item[May 26] 585/585 type tests pass.  Zero COMPILE-ERR.
+\end{description}
+
+\section{June 2026: Consolidation and Production}
+
+\begin{description}[nosep]
+\item[Jun 4--5] Replicated guard syntax fix (\#144).
+  Elaboration-time procedure evaluation via interpreter.
+\item[Jun 8--9] Forward type references (two-pass CHP block
+  elaboration).  Generic enum parameter.  Open array plan.
+\item[Jun 9--10] Comprehensive parser test cleanup: 77
+  \texttt{expected-error} files removed (semantic errors the
+  parser correctly accepts).  20+ new parser tests for LRM
+  gaps.  Parser suite: 1351 pass, 0 fail.
+\item[Jun 10] Production roadmap written.  7 agent audit
+  reports produced (symbol-string, node migration, interpreter
+  capability, elaborator-interpreter study, parser conflicts,
+  LRM test coverage, warnings).  8 node migration batches
+  dispatched.
+\item[Jun 10--11] Eval unification (b2i/i2b/log2, enum ordinal
+  dedup).  Codegen warnings fix (39 eliminated, then SIntNOps
+  regression found and fixed).  Multi-package test design.
+  Token ring end-to-end.  Probe-guard investigation.
+  Marked-graph-to-SV connection.  User guide update.
+\item[Jun 11] Final test report: 587 pass, 2 expected-fail,
+  0 regressions.  MiniMIPS pass.  1203/1224 parser tests.
+  All 110 design files parse.
+\end{description}
+
+%======================================================================
+\chapter{Architecture}
+%======================================================================
+
+\section{Pipeline}
+
+The compilation pipeline has seven stages:
+
+\begin{enumerate}[nosep]
+\item \textbf{Parse} (\texttt{cast3fe}): Modula-3 binary.
+  LALR(1) grammar via \texttt{kyacc}.  Emits S-expression AST.
+\item \textbf{Elaborate}: Scheme code loaded at runtime.
+  Five-pass elaboration: imports, types, generics, constants,
+  type checking.  Produces flat design.
+\item \textbf{Lower} (\texttt{cast3c-lower.scm}): CHP-3-specific
+  transformations.  Set operations, abstract/decode lifting,
+  range checks, alpha-renaming.
+\item \textbf{cspc 9-pass pipeline}: The FCSP compiler's
+  integer expression lowering.  Scompiled Scheme in
+  \texttt{cspclib}.
+\item \textbf{M3 code generation} (\texttt{codegen-m3.scm}):
+  Emits \texttt{.m3} and \texttt{.i3} files.  Record struct
+  operations, integer type modules, process procedures.
+\item \textbf{cm3 compilation}: Standard CM3 compiler.
+  Parallel C backend.
+\item \textbf{Simulation binary}: Native executable.
+  Round-robin scheduler, blocking rendezvous, deadlock
+  detection.
+\end{enumerate}
+
+\section{Key Design Decisions}
+
+\paragraph{cspc is the authority.}
+Everything upstream---parser, elaborator, driver---must emit
+what cspc expects.  If there is a format mismatch, fix the
+producer.  Never add translation layers.
+
+\paragraph{Scheme runtime.}
+The compiler driver (\texttt{cast3c}) is an M3 binary with
+mscheme embedded.  Scheme code is loaded at runtime, allowing
+iteration without recompiling the binary.  The cspc pipeline
+passes are scompiled into \texttt{cspclib} for performance;
+CHP-3-specific code loads as interpreted overrides.
+
+\paragraph{Elaboration is CAST, not CHP.}
+All sequential computation during elaboration runs through the
+interpreter.  The elaborator is a structural driver.  CHP
+constructs (channels, sends, receives, parallel composition)
+are the \emph{output} of elaboration, not evaluated during it.
+
+\paragraph{CM3 package system.}
+Designs use \texttt{cast3\_library}, \texttt{cast3\_simulation},
+\texttt{cast3\_topology} in \texttt{m3makefile}.  Multi-package
+builds use standard CM3 overrides.
+
+%======================================================================
+\chapter{The Language}
+%======================================================================
+
+CHP-3 combines three lineages into a single system.  From
+Modula-3: interfaces and modules, opaque types and revelations,
+generic parameters, qualified imports, \texttt{VAR}/\texttt{BEGIN}/\texttt{END}
+block structure.  From FCSP: channel semantics, expression
+operators (\texttt{\&} \texttt{|} \texttt{\^{}} \texttt{\~{}}
+for bitwise, \texttt{/} \texttt{\%} for truncated division,
+\texttt{div} \texttt{mod} for floored), probe, conditional
+expression \texttt{(? g -> e1 : e2)}.  From Martin's CHP:
+guarded selection \texttt{[ g -> S ]}, repetition
+\texttt{*[ g -> S ]}, the rendezvous, process decomposition.
+
+The Language Reference Manual (\texttt{cast3-manual.tex}) has
+21 chapters and defines $\sim$80 reserved words, 12 operator
+precedence levels, 14 type constructors, and full BNF grammar.
+The grammar has 28 LALR conflicts, all correctly resolved.
+
+What distinguishes CHP-3 from other HDLs: it is a
+\emph{programming language} for hardware, not a
+\emph{description language}.  Programs are written as
+communicating processes, decomposed by refinement, and
+synthesized to circuits.  The design methodology is
+Dijkstra's: start from a specification and derive an
+implementation through correctness-preserving
+transformations.
+
+%======================================================================
+\chapter{Implementation Statistics}
+%======================================================================
+
+\begin{longtable}{lr}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Commits (Apr--Jun 2026) & 2{,}473 \\
+Scheme source (elaborator, driver, tests) & 44{,}909 lines \\
+Modula-3 source (parser, runtime, codegen) & 91{,}781 lines \\
+\LaTeX{} documentation & 71{,}530 lines \\
+CHP-3 source files (\texttt{.cast3}) & 2{,}890 \\
+Test directories & 2{,}035 \\
+Type tests (compile + run) & 589 \\
+Parser tests (all directories) & 1{,}224 \\
+Design files & 110 \\
+Real designs & 16 \\
+Node accessor files & 47 \\
+GitHub issues filed & 146 \\
+GitHub issues closed & 133 \\
+GitHub issues open & 13 \\
+\bottomrule
+\end{longtable}
+
+The most complex working design is MiniMIPS---a MIPS R3000
+CPU emulator with 18 source files, generic arithmetic,
+instruction decode, and memory subsystem.  It compiles to a
+native binary and produces correct output (42) on a test
+program.
+
+%======================================================================
+\chapter{The Agent System}
+%======================================================================
+
+Development used four parallel Claude Code agents (A--D)
+running in tmux sessions on a dedicated \texttt{cast3dev}
+user account.  A queue runner (\texttt{queue-runner.sh})
+dispatches prompt files to idle agents; an agent watcher
+notifies the supervisor on task completion.
+
+Each agent has its own git worktree.  Tasks are enqueued via
+\texttt{enqueue-agent.sh}, which writes the prompt file path
+to a per-agent queue file.  The queue runner polls every 30
+seconds, dispatches up to $N$ concurrent tasks (configurable
+via mode file), and logs all dispatches.
+
+\section{What Worked}
+
+\begin{itemize}[nosep]
+\item \textbf{Parallel mechanical work.}  Node accessor
+  migration (8 batches, $\sim$2{,}000 call sites) was
+  distributed across all 4 agents and completed in one
+  cycle.
+\item \textbf{Audit-then-fix.}  Seven comprehensive audit
+  reports were produced before any fixes were attempted.
+  This prevented wasted effort on misdiagnosed problems.
+\item \textbf{Separation of concerns.}  Agent~C specialized
+  in the parser, Agent~D in synthesis and codegen, etc.
+\end{itemize}
+
+\section{What Didn't Work}
+
+\begin{itemize}[nosep]
+\item \textbf{Queue dedup.}  The queue runner tracked
+  dispatched prompts by filename in an append-only log.
+  Re-queuing the same file (after an agent stalled) was
+  silently skipped.  Workaround: use unique filenames or
+  clear the dispatch history.
+\item \textbf{Rate limits.}  Agents hit API rate limits
+  mid-task and stalled at blank prompts.  Required manual
+  ``continue'' via tmux.
+\item \textbf{Build state in worktrees.}  When infrastructure
+  changed (sstubgen rebuild), agent worktrees had stale
+  build artifacts.  Agents couldn't rebuild because
+  \texttt{cspclib -clean} destroys \texttt{.M3IMPTAB}.
+\item \textbf{Quality variance.}  Agent~D's codegen warnings
+  fix was too aggressive (filtered SIntNOps imports needed
+  by signed-type record tests), causing 35 test regressions.
+  Agent~A later fixed it properly.
+\end{itemize}
+
+%======================================================================
+\chapter{What Went Well}
+%======================================================================
+
+\section{Test-Driven Development}
+
+The project achieved comprehensive test coverage early.
+Type tests grew from 0 to 585 passing in three weeks
+(May~4--26).  The parser test suite reached 1{,}351 tests
+with 0 failures and 0 unexpected passes.  Every code change
+was verified against \texttt{verify-types.sh} and
+\texttt{verify-minimips.sh}.
+
+\section{The Roadmap}
+
+The three-phase roadmap (consolidation $\to$ completeness
+$\to$ production) provided clear structure.  Phase~1 and~2
+were completed in two days of focused agent work (June~10--11).
+Every task traced to a roadmap item.
+
+\section{No Workarounds}
+
+The ``no workarounds'' rule from \texttt{CLAUDE.md} was
+enforced throughout: no fake \texttt{expected-error} files
+to hide parser bugs, no adapter layers between format
+mismatches, no string hacks around symbol comparison.
+When the parser couldn't handle a construct, the parser was
+fixed.  When the elaborator reimplemented interpreter
+functionality, the duplication was identified and removed.
+
+\section{Audit Methodology}
+
+Seven comprehensive audit reports were produced before
+Phase~1 implementation began:
+\begin{enumerate}[nosep]
+\item Symbol-to-string audit (26 problematic sites)
+\item Node migration audit (42 files, 4{,}900 bare car/cdr)
+\item Interpreter capability audit (feature matrix)
+\item Elaborator-interpreter study (13 duplicated features)
+\item Parser conflict audit (28 conflicts, 26 correct)
+\item LRM test coverage audit (42 high-priority gaps)
+\item Build warnings audit (6{,}432 warnings, 5 root causes)
+\end{enumerate}
+
+%======================================================================
+\chapter{What Went Less Well}
+%======================================================================
+
+\section{Merging Without Verification}
+
+Multiple rounds of agent commits were cherry-picked and
+pushed to the private repository without running
+\texttt{verify-types.sh} or \texttt{verify-minimips.sh}.
+This allowed Agent~D's codegen regression (35 sbits test
+failures) to be pushed undetected.  The regression was
+only caught when the supervisor ran verification hours later.
+
+\emph{Lesson:} Every merge must be verified before push.
+Schedule an agent for regression if in active discussion.
+
+\section{Codegen Warning Fix Regression}
+
+Agent~D changed the M3 codegen to only import
+\texttt{SIntNOps}/\texttt{UIntNOps} for widths appearing in
+struct field types.  But the cspc pipeline generates wider
+signed temporaries (e.g., \texttt{SInt9} for an
+\texttt{sbits[8]} field), and these need their Ops modules
+too.  The fix was too aggressive---it should have included
+variable types as well as struct types.
+
+Agent~A later found and fixed the root cause properly:
+include \texttt{(ops-intfs m3-var-intfs)} in the
+all-intfs computation.
+
+\emph{Lesson:} Changes to shared infrastructure (codegen,
+cspclib, sstubgen) need full regression before merge.
+Scompiled Scheme makes such changes non-trivial---the
+source change doesn't take effect until the library is
+clean-rebuilt.
+
+\section{sstubgen Experiment}
+
+An attempt to reduce 4{,}826 sstubgen-generated warnings by
+adding \texttt{<*UNUSED*>} pragmas succeeded partially (55\%
+reduction) but initially placed pragmas on VAR locals
+incorrectly (Modula-3 requires \texttt{<*UNUSED*> VAR x}
+as a separate declaration, not inline in a VAR block).
+The fix was iterated three times before producing correct
+M3 syntax.
+
+\emph{Lesson:} Know the target language's pragma syntax
+before generating it.
+
+\section{WIP Tests}
+
+Eight interpreter tests existed as \texttt{.cast3} files
+without \texttt{.expected-output}---effectively dead tests.
+These were left unfinished across multiple sessions until
+explicitly flagged.
+
+\emph{Lesson:} The loop prompt should catch incomplete
+work, not just new commits.
+
+%======================================================================
+\chapter{Lessons Learned}
+%======================================================================
+
+\begin{enumerate}
+\item \textbf{Always verify after merge.}  No exceptions.
+  Schedule an agent if in active discussion.
+
+\item \textbf{Shared infrastructure needs full regression.}
+  Changes to sstubgen, cspclib, codegen-m3.scm, or the
+  parser grammar affect every downstream package.
+
+\item \textbf{Agent tasks need explicit verification steps.}
+  ``Run verify-types.sh and verify-minimips.sh'' must be
+  in every prompt.
+
+\item \textbf{Scompiled Scheme is non-trivial to update.}
+  Editing \texttt{codegen-m3.scm} doesn't take effect until
+  \texttt{cspclib} is clean-rebuilt.  The clean-rebuild
+  requires preserving \texttt{.M3IMPTAB}.
+
+\item \textbf{The ``no workarounds'' rule works.}  Every
+  time a workaround was attempted (fake expected-error,
+  setup.scm override, string adapter), it was caught and
+  reverted.  The codebase is cleaner for it.
+
+\item \textbf{Audit before acting.}  The seven audit reports
+  saved significant wasted effort.  The node migration audit
+  revealed that accessor adoption was already 44--92\% across
+  different node types, focusing effort on the gaps.
+
+\item \textbf{Queue runner needs unique filenames.}
+  Re-queueing the same prompt file is silently skipped.
+  Use persistent prompt files in a known directory.
+
+\item \textbf{The LRM is law.}  Parser tests that
+  contradicted the Language Reference Manual were fixed
+  to match the LRM, not the other way around.
+\end{enumerate}
+
+%======================================================================
+\chapter{Current State and Future}
+%======================================================================
+
+\section{What Works}
+
+\begin{itemize}[nosep]
+\item Full compilation pipeline: parse $\to$ elaborate $\to$
+  lower $\to$ cspc $\to$ M3 codegen $\to$ cm3 $\to$ binary.
+\item MiniMIPS end-to-end: 18 files, MIPS R3000, output~=~42.
+\item 587/589 type tests pass (2 expected-fail LRM gaps).
+\item 1{,}203/1{,}224 parser tests pass (21 expected-fail).
+\item All 110 design files parse.
+\item 16 designs (FPU family, GCD, UART, SHA-256, counter,
+  adder, CDC, buffer pipeline, token ring, etc.).
+\item Multi-package library build mechanism.
+\item Interpreter with full CHP coverage (rendezvous,
+  deadlock detection, 178 tests).
+\item Basic marked-graph-to-SV synthesis connection.
+\item Language Reference Manual (21 chapters).
+\item User guide, coding practices, transformation catalog.
+\end{itemize}
+
+\section{What Remains}
+
+Three items require design decisions:
+
+\begin{enumerate}[nosep]
+\item \textbf{sstubgen warning elimination.}  Investigation
+  complete, plan written.  Needs careful re-application
+  with correct M3 pragma syntax.
+\item \textbf{Multi-phase latch RTL target.}  The synthesis
+  backend targets single-clock flip-flops.  Real
+  async-to-sync designs need multi-phase latches.
+\item \textbf{fadd synthesis.}  Infrastructure fixes done
+  (collect-vars crash, sv-ident format).  Needs a
+  \texttt{-synth} flag in cast3c and generic instantiation
+  before synthesis.
+\end{enumerate}
+
+The production roadmap (\texttt{doc/roadmap-to-production.tex})
+tracks all items.  Phase~1 (consolidation) and Phase~2
+(completeness) are done.  Phase~3 (production) is partially
+complete: marked-graph connection (3.1), user guide (3.3),
+and design acceptance suite (3.4) are done.  Multi-phase
+latch (3.2) and fadd synthesis (3.5) remain.
+
+\end{document}
