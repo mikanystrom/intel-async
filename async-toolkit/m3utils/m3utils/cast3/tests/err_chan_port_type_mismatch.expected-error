@@ -1,1 +1,0 @@
-Type error: channel 'c' carries bits[8] but port 'In' of instance 'dst' expects bits[16]

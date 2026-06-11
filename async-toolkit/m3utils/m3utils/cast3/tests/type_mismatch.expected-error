@@ -1,1 +1,0 @@
-Type error: channel 'mid' carries bits[8] but port 'L' of instance 's1' (Buf.T(16)) expects bits[16].

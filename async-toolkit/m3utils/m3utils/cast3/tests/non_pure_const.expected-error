@@ -1,1 +1,0 @@
-Semantic error: function 'impure' performs channel operations (send on 'L') and cannot be called at elaboration time in a const declaration.
