@@ -1,0 +1,12 @@
+interface FlooredDivZeroTest;
+  type T <: process ();
+end FlooredDivZeroTest.
+
+module FlooredDivZeroTest;
+  import FlooredDivZero;
+  reveal T = process () =
+  subcells {
+    var p := new(FlooredDivZero.T);
+  }
+  end;
+begin end FlooredDivZeroTest.

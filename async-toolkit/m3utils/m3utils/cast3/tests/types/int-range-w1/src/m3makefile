@@ -1,0 +1,9 @@
+% m3makefile -- int-range-w1
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("IntRangeW1")
+cast3_topology("IntRangeW1Test")
+cast3_simulation("test")

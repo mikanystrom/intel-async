@@ -1,0 +1,16 @@
+(* LRM Section 7.3: reduce OR over empty range returns additive identity 0 *)
+interface ReduceEmptyOr;
+  type T <: process ();
+end ReduceEmptyOr.
+
+module ReduceEmptyOr;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := (| i : 0 : 16_ff);
+        print(x)
+      end
+    }
+  end;
+begin end ReduceEmptyOr.

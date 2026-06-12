@@ -1,0 +1,15 @@
+(* LRM Section 4.2: int[-10..-1] does not include 0, default is first(T) = -10 *)
+interface IntNegRange;
+  type T <: process ();
+end IntNegRange.
+
+module IntNegRange;
+  reveal T = process
+    chp {
+      var x : int[-10..-1];
+      begin
+        print(x)
+      end
+    }
+  end;
+begin end IntNegRange.

@@ -1,0 +1,12 @@
+interface Sbits1ArithTest;
+  type T <: process ();
+end Sbits1ArithTest.
+
+module Sbits1ArithTest;
+  import Sbits1Arith;
+  reveal T = process () =
+  subcells {
+    var p := new(Sbits1Arith.T);
+  }
+  end;
+begin end Sbits1ArithTest.

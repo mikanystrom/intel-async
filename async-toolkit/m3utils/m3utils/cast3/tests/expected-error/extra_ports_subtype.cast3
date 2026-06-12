@@ -1,0 +1,17 @@
+(* ERROR TEST: reveal with extra ports not declared in the subtype constraint.
+   T is declared as a subtype of process (-L : port nat[8]).
+   The reveal adds +Extra : port nat[8], which is not in the declared interface.
+   This must be rejected: a reveal may not introduce ports beyond those declared. *)
+interface PortBase;
+  type T <: process (-L : port nat[8]);
+end PortBase.
+
+module PortBase;
+  reveal T = process
+    (-L : port nat[8]; +Extra : port nat[8])
+    chp {
+      begin L?; Extra!0 end
+    }
+  end;
+begin
+end PortBase.

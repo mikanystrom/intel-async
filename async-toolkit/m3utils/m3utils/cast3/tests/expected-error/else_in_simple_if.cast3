@@ -1,0 +1,21 @@
+(* ERROR TEST: else clause in simple-if (#[...]) is not permitted.
+   The LRM states: "An else clause is not permitted in the simple if."
+   The #[ form only accepts guards g -> S, never an else guard. *)
+interface ElseSimpleIf;
+  type T <: process ();
+end ElseSimpleIf.
+
+module ElseSimpleIf;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := 0;
+        #[ x = 0 -> x := 1
+        [] else -> x := 2
+        ]
+      end
+    }
+  end;
+begin
+end ElseSimpleIf.

@@ -1,0 +1,19 @@
+(* LRM Section 4.3: sbits[1] has range {-1, 0}; arithmetic wraps modulo 2 *)
+(* x := 0; print -> 0; x := x - 1 = -1 (wraps); print -> -1 *)
+interface Sbits1Arith;
+  type T <: process ();
+end Sbits1Arith.
+
+module Sbits1Arith;
+  reveal T = process
+    chp {
+      var x : sbits[1];
+      begin
+        x := 0;
+        print(x);
+        x := x - 1;
+        print(x)
+      end
+    }
+  end;
+begin end Sbits1Arith.

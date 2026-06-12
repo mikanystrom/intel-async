@@ -1,0 +1,12 @@
+interface ReduceEmptyXorTest;
+  type T <: process ();
+end ReduceEmptyXorTest.
+
+module ReduceEmptyXorTest;
+  import ReduceEmptyXor;
+  reveal T = process () =
+  subcells {
+    var p := new(ReduceEmptyXor.T);
+  }
+  end;
+begin end ReduceEmptyXorTest.

@@ -1,0 +1,22 @@
+(* ERROR TEST: literal passed to a + (out) parameter.
+   An output parameter requires a writable designator (a variable).
+   Passing a literal (42) is not allowed — literals are not writable. *)
+interface LitOut;
+  type T <: process ();
+end LitOut.
+
+module LitOut;
+  reveal T = process
+    chp {
+      procedure inc(+x : nat[8]) =
+      begin
+        x := x + 1
+      end inc;
+
+      begin
+        inc(42)   (* ERROR: 42 is not a writable designator *)
+      end
+    }
+  end;
+begin
+end LitOut.

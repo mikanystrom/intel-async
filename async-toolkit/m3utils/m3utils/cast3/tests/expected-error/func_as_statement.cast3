@@ -1,0 +1,25 @@
+(* ERROR TEST: function procedure called as bare statement.
+   A procedure with a return type may not be called as a statement;
+   the return value must be consumed (assigned to a variable). *)
+interface FuncStmt;
+  type T <: process ();
+end FuncStmt.
+
+module FuncStmt;
+  reveal T = process
+    chp {
+      procedure add(-a : nat[8]; -b : nat[8]) : nat[8] =
+      begin
+        add := a + b
+      end add;
+
+      var x : nat[8];
+      begin
+        x := 0;
+        add(1, 2);   (* ERROR: return value not consumed *)
+        print(x)
+      end
+    }
+  end;
+begin
+end FuncStmt.

@@ -1,0 +1,15 @@
+(* ERROR TEST: from X import of a name that does not exist in X.
+   FakeModule does not exist in the program; importing from it must error. *)
+interface FromBad;
+  from FakeModule import nonexistent;
+  type T <: process ();
+end FromBad.
+
+module FromBad;
+  reveal T = process
+    chp {
+      begin skip end
+    }
+  end;
+begin
+end FromBad.

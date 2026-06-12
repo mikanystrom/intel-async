@@ -1,0 +1,12 @@
+interface IntRangeW1Test;
+  type T <: process ();
+end IntRangeW1Test.
+
+module IntRangeW1Test;
+  import IntRangeW1;
+  reveal T = process () =
+  subcells {
+    var p := new(IntRangeW1.T);
+  }
+  end;
+begin end IntRangeW1Test.

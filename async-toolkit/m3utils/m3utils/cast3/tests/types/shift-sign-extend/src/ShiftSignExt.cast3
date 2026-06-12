@@ -1,0 +1,17 @@
+(* LRM Section 6.5: right shift of signed integer uses sign extension *)
+(* -2 in int[8] is 0b11111110; >> 1 with sign-extend = 0b11111111 = -1 *)
+interface ShiftSignExt;
+  type T <: process ();
+end ShiftSignExt.
+
+module ShiftSignExt;
+  reveal T = process
+    chp {
+      var x : int[8];
+      begin
+        x := -2 >> 1;
+        print(x)
+      end
+    }
+  end;
+begin end ShiftSignExt.

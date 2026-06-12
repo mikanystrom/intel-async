@@ -1,0 +1,17 @@
+(* LRM Section 6.1: intermediate values are unbounded; result 44 fits in nat[8] *)
+(* 200 * 200 = 40000; 40000 - 39956 = 44 *)
+interface UnboundedIntermediate;
+  type T <: process ();
+end UnboundedIntermediate.
+
+module UnboundedIntermediate;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := 200 * 200 - 39956;
+        print(x)
+      end
+    }
+  end;
+begin end UnboundedIntermediate.

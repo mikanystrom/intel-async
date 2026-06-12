@@ -1,0 +1,9 @@
+% m3makefile -- sbits1-arith
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Sbits1Arith")
+cast3_topology("Sbits1ArithTest")
+cast3_simulation("test")

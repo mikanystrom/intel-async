@@ -1,0 +1,15 @@
+(* LRM Section 4.2: int[1] has range -1..0; default init is 0 (includes zero) *)
+interface IntRangeW1;
+  type T <: process ();
+end IntRangeW1.
+
+module IntRangeW1;
+  reveal T = process
+    chp {
+      var x : int[1];
+      begin
+        print(x)
+      end
+    }
+  end;
+begin end IntRangeW1.

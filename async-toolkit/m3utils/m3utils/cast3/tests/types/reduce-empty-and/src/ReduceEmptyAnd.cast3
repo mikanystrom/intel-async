@@ -1,0 +1,17 @@
+(* LRM Section 7.3: reduce AND over empty range returns bitwise identity all-ones *)
+(* For bits[8], AND identity = 0xff = 255 *)
+interface ReduceEmptyAnd;
+  type T <: process ();
+end ReduceEmptyAnd.
+
+module ReduceEmptyAnd;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := (& i : 0 : 16_ff);
+        print(x)
+      end
+    }
+  end;
+begin end ReduceEmptyAnd.

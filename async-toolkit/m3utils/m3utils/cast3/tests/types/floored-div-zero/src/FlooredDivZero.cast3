@@ -1,0 +1,18 @@
+(* LRM Section 6.3: div by zero is a checked runtime error *)
+interface FlooredDivZero;
+  type T <: process ();
+end FlooredDivZero.
+
+module FlooredDivZero;
+  reveal T = process
+    chp {
+      var x : int[8];
+      var y : int[8];
+      begin
+        y := 0;
+        x := 5 div y;
+        print(x)
+      end
+    }
+  end;
+begin end FlooredDivZero.

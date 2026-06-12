@@ -1,0 +1,12 @@
+interface ReduceEmptyAndTest;
+  type T <: process ();
+end ReduceEmptyAndTest.
+
+module ReduceEmptyAndTest;
+  import ReduceEmptyAnd;
+  reveal T = process () =
+  subcells {
+    var p := new(ReduceEmptyAnd.T);
+  }
+  end;
+begin end ReduceEmptyAndTest.

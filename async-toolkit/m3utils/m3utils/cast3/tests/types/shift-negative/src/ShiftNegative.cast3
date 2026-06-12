@@ -1,0 +1,17 @@
+(* LRM Section 6.5: negative shift amount reverses direction *)
+(* 8 >> (-2) = 8 << 2 = 32 *)
+interface ShiftNegative;
+  type T <: process ();
+end ShiftNegative.
+
+module ShiftNegative;
+  reveal T = process
+    chp {
+      var x : bits[8];
+      begin
+        x := 8 >> (-2);
+        print(x)
+      end
+    }
+  end;
+begin end ShiftNegative.

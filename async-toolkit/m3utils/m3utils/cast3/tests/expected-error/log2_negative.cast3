@@ -1,0 +1,19 @@
+(* ERROR TEST: log2 of a negative value — must be a checked error.
+   The log2 builtin requires a positive integer argument; negative
+   values are not in its domain. *)
+interface Log2Neg;
+  type T <: process ();
+end Log2Neg.
+
+module Log2Neg;
+  reveal T = process
+    chp {
+      var x : int[8];
+      begin
+        x := log2(-1);   (* ERROR: log2 of negative value is undefined *)
+        print(x)
+      end
+    }
+  end;
+begin
+end Log2Neg.

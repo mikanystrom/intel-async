@@ -1,0 +1,15 @@
+(* ERROR TEST: string used as port type — not permitted.
+   Port types must be fixed-width (bits[N], nat[N], bool, enum, record of same).
+   Unbounded types such as string are not allowed as port types. *)
+interface StringPort;
+  type T <: process (-L : port string);
+end StringPort.
+
+module StringPort;
+  reveal T = process
+    chp {
+      begin skip end
+    }
+  end;
+begin
+end StringPort.

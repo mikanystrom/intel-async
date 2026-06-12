@@ -1,0 +1,9 @@
+% m3makefile -- shift-sign-extend
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ShiftSignExt")
+cast3_topology("ShiftSignExtTest")
+cast3_simulation("test")

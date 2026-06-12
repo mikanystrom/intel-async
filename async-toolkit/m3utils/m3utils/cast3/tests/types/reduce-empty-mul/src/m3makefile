@@ -1,0 +1,9 @@
+% m3makefile -- reduce-empty-mul
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReduceEmptyMul")
+cast3_topology("ReduceEmptyMulTest")
+cast3_simulation("test")

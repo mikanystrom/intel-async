@@ -1,0 +1,12 @@
+interface UnboundedIntermediateTest;
+  type T <: process ();
+end UnboundedIntermediateTest.
+
+module UnboundedIntermediateTest;
+  import UnboundedIntermediate;
+  reveal T = process () =
+  subcells {
+    var p := new(UnboundedIntermediate.T);
+  }
+  end;
+begin end UnboundedIntermediateTest.

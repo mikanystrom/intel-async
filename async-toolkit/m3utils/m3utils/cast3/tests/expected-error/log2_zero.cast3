@@ -1,0 +1,18 @@
+(* ERROR TEST: log2(0) — undefined; must be a checked error.
+   The log2 builtin is only defined for positive integers. *)
+interface Log2Zero;
+  type T <: process ();
+end Log2Zero.
+
+module Log2Zero;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := log2(0);   (* ERROR: log2 of zero is undefined *)
+        print(x)
+      end
+    }
+  end;
+begin
+end Log2Zero.

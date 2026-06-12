@@ -1,0 +1,9 @@
+% m3makefile -- reduce-empty-xor
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ReduceEmptyXor")
+cast3_topology("ReduceEmptyXorTest")
+cast3_simulation("test")

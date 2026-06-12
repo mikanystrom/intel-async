@@ -1,0 +1,19 @@
+(* ERROR TEST: bytesize applied to an unbounded type — must error.
+   bytesize (and bitsize) are only defined for fixed-width types.
+   Applying them to unbounded nat (or any unbounded type) is an error. *)
+interface BytesizeUnb;
+  type T <: process ();
+end BytesizeUnb.
+
+module BytesizeUnb;
+  reveal T = process
+    chp {
+      var x : nat[8];
+      begin
+        x := bytesize(nat);   (* ERROR: nat is unbounded, no fixed bytesize *)
+        print(x)
+      end
+    }
+  end;
+begin
+end BytesizeUnb.

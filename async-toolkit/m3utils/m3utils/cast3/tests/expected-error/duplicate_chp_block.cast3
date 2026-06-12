@@ -1,0 +1,13 @@
+(* ERROR TEST: two chp{} blocks in one process — must be rejected.
+   A process body may contain at most one chp{} behavioral block. *)
+interface DupChp;
+  type T <: process ();
+end DupChp.
+
+module DupChp;
+  reveal T = process
+    chp { begin skip end }
+    chp { begin skip end }
+  end;
+begin
+end DupChp.
