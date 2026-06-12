@@ -1,0 +1,20 @@
+(* LRM §16.2: map_get on missing key is a checked runtime error *)
+interface GhostMapGetMissing;
+  type T <: process ();
+end GhostMapGetMissing.
+
+module GhostMapGetMissing;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var m : ghost map from nat to nat;
+      begin
+        ghost m := map_put(map_empty(), 1, 100);
+        (* key 99 is not in the map — should abort *)
+        x := map_get(m, 99);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostMapGetMissing.

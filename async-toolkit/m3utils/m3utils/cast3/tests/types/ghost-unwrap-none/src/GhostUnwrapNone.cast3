@@ -1,0 +1,20 @@
+(* LRM §16.2: unwrap(none) is a checked runtime error *)
+interface GhostUnwrapNone;
+  type T <: process ();
+end GhostUnwrapNone.
+
+module GhostUnwrapNone;
+  reveal T = process
+    chp {
+      var x : nat;
+      ghost var o : ghost option nat;
+      begin
+        ghost o := none;
+        (* unwrap on none — should abort *)
+        x := unwrap(o);
+        print(x)
+      end
+    }
+  end;
+begin
+end GhostUnwrapNone.

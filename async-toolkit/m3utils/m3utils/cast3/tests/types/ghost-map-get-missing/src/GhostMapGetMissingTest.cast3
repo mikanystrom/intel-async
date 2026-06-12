@@ -1,0 +1,10 @@
+interface GhostMapGetMissingTest;
+  type T <: process ();
+end GhostMapGetMissingTest.
+
+module GhostMapGetMissingTest;
+  import GhostMapGetMissing;
+  reveal T = process () =
+  subcells { var p := new(GhostMapGetMissing.T); }
+  end;
+begin end GhostMapGetMissingTest.

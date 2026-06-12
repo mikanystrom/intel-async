@@ -1,0 +1,10 @@
+interface GhostUnwrapNoneTest;
+  type T <: process ();
+end GhostUnwrapNoneTest.
+
+module GhostUnwrapNoneTest;
+  import GhostUnwrapNone;
+  reveal T = process () =
+  subcells { var p := new(GhostUnwrapNone.T); }
+  end;
+begin end GhostUnwrapNoneTest.

@@ -1,0 +1,9 @@
+% m3makefile -- ghost-unwrap-none
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("GhostUnwrapNone")
+cast3_topology("GhostUnwrapNoneTest")
+cast3_simulation("test")
