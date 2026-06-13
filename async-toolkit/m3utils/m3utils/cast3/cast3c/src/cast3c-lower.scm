@@ -963,6 +963,33 @@
            (e (lower (get-cond-expr-else expr))))
        (list '|| (list '&& c t) (list '&& (list 'not c) e))))
 
+    ;; --- Reduce expressions: (loop-expression VAR (range LO HI) OP BODY) ---
+    ;; Unroll to cspc reduce form, or return identity for empty range.
+    ((eq? (car expr) 'loop-expression)
+     (let* ((var (cadr expr))
+            (rng (caddr expr))
+            (op  (cadddr expr))
+            (body (car (cddddr expr)))
+            (lo (lower (cadr rng)))
+            (hi (lower (caddr rng))))
+       ;; Check for empty range at compile time
+       (if (and (number? lo) (number? hi) (> lo hi))
+           ;; Empty range: return identity element for the operator
+           (cond ((eq? op '+) 0)
+                 ((eq? op '*) 1)
+                 ((eq? op '&) -1)   ;; all-ones (bitwise AND identity)
+                 ((eq? op '|) 0)
+                 ((eq? op '^) 0)
+                 (else 0))
+           ;; Non-empty: lower to cspc reduce form
+           (let ((cspc-tag (cond ((eq? op '+) 'reduce-add)
+                                 ((eq? op '*) 'reduce-mul)
+                                 ((eq? op '&) 'reduce-and)
+                                 ((eq? op '|) 'reduce-or)
+                                 ((eq? op '^) 'reduce-xor)
+                                 (else 'reduce-add))))
+             (list cspc-tag var (list 'range lo hi) (lower body))))))
+
     ;; --- cspc-native expressions: recurse into children ---
     ((memq (car expr) '(
         ;; Identifiers and literals
