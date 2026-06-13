@@ -405,8 +405,13 @@
   (let ((name-sym (if (string? name) (string->symbol name) name)))
     (cond
      ((not (pair? sexp)) sexp)
+     ;; (id name) → value
      ((and (id? sexp) (pair? (cdr sexp))
            (eq? (sexp-name (id-name sexp)) name-sym))
+      value)
+     ;; (loop-var name) → value (elaboration-time loop variable)
+     ((and (eq? (car sexp) 'loop-var) (pair? (cdr sexp))
+           (eq? (sexp-name (cadr sexp)) name-sym))
       value)
      (else (map (lambda (c) (lower-subst-ident c name-sym value)) sexp)))))
 
