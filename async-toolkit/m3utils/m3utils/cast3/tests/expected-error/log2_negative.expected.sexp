@@ -1,0 +1,1 @@
+(cast3-file (interface Log2Neg (type-opaque T (process-type))) (module Log2Neg (exports Log2Neg) (reveal (id T) (process (chp (sequence (var1 (decl1 (id x) (integer #f #t 8 (-128 127)) none)) (sequence (assign (id x) (apply (id log2) (- 1))) (eval (apply (id print) (id x))))))))))

@@ -1,0 +1,1 @@
+(cast3-file (interface ElseSimpleIf (type-opaque T (process-type))) (module ElseSimpleIf (exports ElseSimpleIf) (reveal (id T) (process (chp (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (assign (id x) 0) (if ((== (id x) 0) (assign (id x) 1)) (else (assign (id x) 2)) (else skip)))))))))

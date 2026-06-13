@@ -1,0 +1,1 @@
+(cast3-file (interface LitOut (type-opaque T (process-type))) (module LitOut (exports LitOut) (reveal (id T) (process (chp (chp-proc-def inc (formals (formal x + (integer #f #f 8 (0 255)))) (void-type) (assign (id x) (+ (id x) 1))) (apply (id inc) 42))))))

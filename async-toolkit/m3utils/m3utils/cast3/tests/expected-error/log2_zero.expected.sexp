@@ -1,0 +1,1 @@
+(cast3-file (interface Log2Zero (type-opaque T (process-type))) (module Log2Zero (exports Log2Zero) (reveal (id T) (process (chp (sequence (var1 (decl1 (id x) (integer #f #f 8 (0 255)) none)) (sequence (assign (id x) (apply (id log2) 0)) (eval (apply (id print) (id x))))))))))
