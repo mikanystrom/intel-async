@@ -1,0 +1,13 @@
+FIRST: git fetch origin && git checkout -B task-unify-string-type origin/csp-decomposition
+
+# Task: Unify string-type → string (cspc format) (#137)
+
+There is 1 reference to 'string-type in the cast3 codebase.
+cspc uses 'string. Change it.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+FAIL → revert. PASS → commit.
+
+Commit with "cast3: unify string-type → string (#137)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

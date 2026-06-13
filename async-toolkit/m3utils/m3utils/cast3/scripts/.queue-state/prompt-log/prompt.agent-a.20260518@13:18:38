@@ -1,0 +1,45 @@
+FIRST: git fetch origin && git reset --hard origin/csp-decomposition
+
+# Task: Migrate 'assign' in cast3c-lower.scm (2 sites) (#136)
+
+## The API (from node-assign.scm):
+
+  assign?
+  ghost-assign?
+  make-assign
+  make-ghost-assign
+  assign-valid?
+  ghost-assign-valid?
+  assign-lhs
+  assign-rhs
+  ghost-assign-lhs
+  ghost-assign-rhs
+
+## THE GOAL
+
+Every place in cast3/cast3c/src/cast3c-lower.scm that creates, tests, or reads
+a 'assign' node must use the abstraction layer.
+
+The data structures MUST remain identical. (make-assign a b)
+produces EXACTLY (list 'assign a b).
+
+## THREE changes:
+
+1. (eq? (car x) 'assign) → (assign? x)
+2. (cadr x) after tag check → (assign-FIELDNAME x)
+3. (list 'assign ...) or `(assign ...) → (make-assign ...)
+
+## DO NOT create new 'assign' nodes where none existed before.
+
+If a variable holds a bare symbol, do NOT wrap it in make-assign.
+
+## Verify — MANDATORY
+
+Run: bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert with "git checkout -- ." — do NOT commit broken code.
+PASS → commit.
+
+Commit with "cast3: migrate assign in cast3c-lower.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

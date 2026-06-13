@@ -1,0 +1,19 @@
+FIRST: git fetch origin && git checkout -B task-triage-67-fails origin/csp-decomposition
+
+# Task: Triage ALL 67 FAIL tests
+
+Run: bash cast3/scripts/verify-types.sh 2>/dev/null
+
+For EVERY test that produces FAIL (wrong output):
+1. Run individually, capture expected vs actual
+2. One-line root cause
+
+Group by root cause. Many will share the same underlying bug.
+
+Write report to /Users/cast3dev/shared/node-reports/triage-67-fails.md
+
+Format:
+| Root Cause | Count | Tests | Proposed Fix |
+|-----------|-------|-------|-------------|
+
+DO NOT fix. Report only. DO NOT COMMIT.

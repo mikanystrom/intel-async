@@ -1,0 +1,58 @@
+FIRST: git fetch origin && git checkout -B task-enum-array-tests origin/csp-decomposition
+
+# Task: Write tests for enum-indexed arrays (#138)
+
+Create test cases in cast3/tests/types/ for:
+
+## Test 1: enum-array-basic
+```
+interface EnumArrayBasic;
+  type color = enum { red, green, blue };
+  type T <: process (+Out : port nat[8]);
+end EnumArrayBasic.
+
+module EnumArrayBasic;
+  reveal T = process
+    chp {
+      var palette : array [color] of nat[8];
+      begin
+        palette[red] := 10;
+        palette[green] := 20;
+        palette[blue] := 30;
+        Out ! palette[green]
+      end
+    }
+  end;
+end EnumArrayBasic.
+```
+Expected output: 20
+
+## Test 2: enum-array-scope (block-scoped enum as index)
+```
+(* enum declared inside chp, used as array index *)
+```
+
+## Test 3: typerr-enum-array-cross (error test)
+```
+(* two different enums, same size — arrays must be incompatible *)
+type color = enum { red, green, blue };
+type fruit = enum { apple, banana, cherry };
+var a : array [color] of nat[8];
+var b : array [fruit] of nat[8];
+a := b   (* MUST be a compile error *)
+```
+
+## Test 4: enum-array-imported (imported enum as index)
+
+## Test 5: enum-array-loop (iterate over enum-indexed array)
+
+For each test: create the directory, src/m3makefile, src/m3overrides,
+the .cast3 source, and the expected output file.
+
+For error tests: create .expected-error instead of expected.
+
+Verify: the tests parse correctly with cast3fe.
+
+Commit with "cast3: enum array index test suite (#138)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

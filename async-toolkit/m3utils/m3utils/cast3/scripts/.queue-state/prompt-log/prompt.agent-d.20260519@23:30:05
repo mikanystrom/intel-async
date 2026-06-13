@@ -1,0 +1,21 @@
+FIRST: git fetch origin && git checkout -B task-fix-default-lower-bound origin/csp-decomposition
+
+# Task: Fix default value for nat subrange types
+
+## Problem
+
+The default value for a nat[lo..hi] type should be first(T) = lo,
+not 0. When lo > 0, initializing to 0 is outside the type's range.
+
+## Investigation
+
+Find where default/initial values are computed for variable
+declarations. It's likely in cast3c-lower.scm or codegen-m3.scm
+where var1 declarations are processed.
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: use first(T) as default for nat subrange types"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

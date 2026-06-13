@@ -1,0 +1,42 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-fix-structural-equiv-v3 origin/csp-decomposition
+
+TASK: Fix structural type equivalence — resolve types BEFORE comparison
+
+Test: proc-record-structural-equiv
+
+REJECTED APPROACH: The previous attempt added a "fallback" that tried
+nominal comparison first, then resolved types if that failed. That's
+WRONG. The LRM says structural equivalence IS the rule, not a fallback.
+
+CORRECT APPROACH: Types must be resolved to their concrete structure
+BEFORE assignment-compat is called. Not after it fails.
+
+The fix is at the CALL SITE of assignment-compat (elab-typecheck.scm
+~line 539), not inside assignment-compat itself:
+
+```scheme
+;; BEFORE calling assignment-compat, resolve both types fully:
+(let* ((deep-ftype (resolve-type-fully resolved-ftype type-env))
+       (deep-atype (resolve-type-fully resolved-atype type-env))
+       (compat (assignment-compat deep-ftype deep-atype)))
+  ...)
+```
+
+If resolve-type-fully already resolves named types to their definitions,
+this should just work. If it DOESN'T resolve named types (returns them
+unchanged), fix resolve-type-fully to do so.
+
+Check: what does resolve-type-fully return for (id point_a)?
+It should return (record-type (field x (integer #f #f 8 (0 255)))
+                              (field y (integer #f #f 8 (0 255)))).
+
+If it returns (id point_a) unchanged, THAT is the bug. Fix
+resolve-type-fully to look up named types in the environment and
+return their definitions.
+
+DO NOT add fallback patterns. DO NOT try nominal first. Resolve
+types fully, then compare. One path, not two.
+
+CRITICAL: No fallbacks. No "try X, if fails try Y." One correct path.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: resolve named types before type comparison (structural equiv)'

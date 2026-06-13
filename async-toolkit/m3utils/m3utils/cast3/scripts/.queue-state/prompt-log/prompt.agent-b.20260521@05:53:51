@@ -1,0 +1,17 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-investigate-set origin/csp-decomposition
+
+TASK: Investigate set-related COMPILE-ERR tests (DO NOT FIX, REPORT ONLY)
+
+Tests: set-in-record, set-proc-param, set-rt-equality, set-rt-inequality,
+set-rt-literal-empty, set-rt-medium, set-rt-subset
+
+For EACH test:
+1. Build: cd tests/types/TESTNAME/src && /Users/mika/cm3/install/bin/cm3 -override 2>&1
+2. Capture the EXACT error
+3. Read the test source
+4. Identify root cause
+
+Write your report to /Users/cast3dev/shared/node-reports/investigate-set.md
+
+Do NOT attempt fixes. Investigation only.
+Commit the report: 'cast3: set COMPILE-ERR investigation report'

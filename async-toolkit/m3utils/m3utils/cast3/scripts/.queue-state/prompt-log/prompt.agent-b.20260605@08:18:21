@@ -1,0 +1,12 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Investigate scope-mutual-reference COMPILE-ERR (NO CODING)
+
+Error: "Type error: cannot assign int to process()"
+Forward-referenced type T in CHP block.
+
+How does the elaborator process declarations in CHP blocks?
+Is there a two-pass mechanism? What would it take to add one?
+
+Write findings to /Users/cast3dev/shared/node-reports/investigate-scope-mutual.md
+Do NOT attempt fixes.

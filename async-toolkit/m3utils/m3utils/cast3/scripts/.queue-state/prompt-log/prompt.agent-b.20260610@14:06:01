@@ -1,0 +1,24 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Fix spurious undeclared identifier warnings (#126)
+
+An earlier investigation found spurious "Undeclared identifier" warnings
+during MiniMIPS elaboration. These are false positives.
+
+### What to do
+
+1. Run MiniMIPS and capture warnings:
+   ```
+   env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh 2>&1 | grep -i 'undeclared\|warning\|Warning'
+   ```
+
+2. For each "Undeclared identifier" warning, trace where in the
+   elaborator it's emitted (grep for the error string)
+
+3. Fix the scope lookup to find the identifier correctly
+
+4. Verify the warning is gone and no regressions
+
+Commit with message: "cast3: fix spurious undeclared identifier warnings (#126)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,108 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Audit interpreter CHP execution capability
+
+This is a RESEARCH task. Do NOT change any code. Produce a detailed report.
+
+### Background
+
+The cast3 interpreter (`cast3/interp/ARM64_DARWIN/cast3interp`) is an
+mscheme-based binary that can evaluate CHP-3 programs. It's used for
+elaboration-time procedure evaluation and for running tests. But its
+coverage of actual CHP constructs (channels, selections, loops, processes)
+may be incomplete.
+
+### What to investigate
+
+#### Part 1: What interpreter tests exist?
+
+List all tests in `cast3/tests/interp/`:
+```
+ls cast3/tests/interp/*.cast3 | wc -l
+```
+Categorize them by what they test:
+- Pure computation (arithmetic, procedures, records)
+- Channel operations (send, recv, probe)
+- Selections (deterministic, nondeterministic)
+- Loops (do-loops, counted loops, infinite loops)
+- Parallel composition
+- Tasks
+- Ghost state
+- Pack/unpack, type conversions
+
+#### Part 2: Run the interpreter tests
+
+For each test in `cast3/tests/interp/`, check:
+1. Does it parse? `cast3/parse/ARM64_DARWIN/cast3fe FILE`
+2. Does it have expected output? (`.expected-output` or similar)
+3. Can the interpreter run it?
+
+The interpreter is at `cast3/interp/ARM64_DARWIN/cast3interp`.
+Check how it's invoked — look at any test runner scripts or the
+interp directory for usage patterns.
+
+Also check `cast3/interp/src/` for the Scheme scripts that define
+CHP interpretation.
+
+#### Part 3: Feature coverage matrix
+
+For each CHP statement type from the LRM:
+| Feature | Interpreter support? | Test? | Notes |
+|---------|---------------------|-------|-------|
+| assign | ? | ? | |
+| send/recv | ? | ? | |
+| probe | ? | ? | |
+| selection (det) | ? | ? | |
+| selection (ndet) | ? | ? | |
+| do-loop | ? | ? | |
+| infinite loop | ? | ? | |
+| simple-if | ? | ? | |
+| parallel composition | ? | ? | |
+| counted loop (;i:N:) | ? | ? | |
+| parallel replication | ? | ? | |
+| replicated selection | ? | ? | |
+| wait(n) | ? | ? | |
+| skip | ? | ? | |
+| abort | ? | ? | |
+| print | ? | ? | |
+| assert | ? | ? | |
+| blocks (var/begin/end) | ? | ? | |
+| procedure call | ? | ? | |
+| task call | ? | ? | |
+| record field access | ? | ? | |
+| array access | ? | ? | |
+| bitrange | ? | ? | |
+| pack/unpack | ? | ? | |
+| ghost var/assign | ? | ? | |
+
+Check the interpreter source (`cast3/interp/src/*.scm` and
+`cast3/elaborate/src/*.scm`) to determine what's implemented.
+
+#### Part 4: Known limitations
+
+Look for:
+- TODO/FIXME/HACK comments in interpreter code
+- Error messages like "not implemented", "unsupported"
+- Features that the interpreter stubs out or skips
+- Channel semantics: does it simulate actual rendezvous?
+  Or does it just evaluate expressions?
+
+#### Part 5: Interpreter vs compiler test gap
+
+Compare what `cast3/tests/types/` tests (compiled code) vs what
+`cast3/tests/interp/` tests (interpreted code). Which features
+are tested compiled but NOT interpreted, and vice versa?
+
+### Output
+
+Write the report to `cast3/doc/interpreter-capability-audit.md`.
+
+Include:
+- Feature matrix
+- List of interpreter tests with pass/fail status
+- Known limitations and gaps
+- Priority ranking for what to implement next in the interpreter
+
+Commit with message: "cast3: add interpreter capability audit"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

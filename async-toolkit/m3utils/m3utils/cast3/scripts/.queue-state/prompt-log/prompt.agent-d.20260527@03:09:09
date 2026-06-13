@@ -1,0 +1,51 @@
+FIRST: Read cast3/CLAUDE.md before writing any code.
+
+TASK: Trace EXACTLY why runtime replicated selection fails in compile6!
+
+Test: repl-sel-det-n0r-simple
+
+Error: "dont understand assignment " with a sequential-loop
+
+## What we know
+
+1. The lowerer emits (runtime-repl-if i (range 1 (id hi)) guard body)
+2. cspc's make-runtime-repl-selection converts it to (sequential-loop i (range 1 (id hi)) body)
+3. compile5!'s unblock-loops skips it (non-blocking)
+4. compile6! calls make-the-tables → make-assignments-tbl
+5. make-assignments-tbl handles sequential-loop at line 98-100: adds loop dummy i as assignment entry with the sequential-loop as the statement
+6. interval.scm assignment-range gets this entry
+7. is-loop (loop? ass-stmt) should be #t for sequential-loop
+8. loop-range extracts (range lo hi) and computes the range
+
+Yet the error fires at line 252 ("dont understand assignment").
+
+## What to do
+
+Add display prints at EACH decision point in assignment-range
+(interval.scm lines 218-252) to trace:
+- What is ass-stmt?
+- What are is-recv, is-assn, is-loop, is-bits-lhs, simple-rhs?
+- If is-loop is #f, why? (loop? should match sequential-loop)
+
+Also check: is the error coming from the FIRST call to assignment-range,
+or from a RECURSIVE call? The function calls expr-range which might
+recursively encounter the sequential-loop in a different context.
+
+Also check: does this test work in pure FCSP? Create a minimal FCSP
+test with a non-blocking sequential-loop and see if compile6! handles it.
+Use the HELLOWORLD test as a template — replace the body with:
+  (var ((decl (id hi) (integer #f #f 8 (0 255)) none ())))
+  (var ((decl (id i) (integer #f #f () ()) none ())))
+  (assign (id hi) 5)
+  (sequential-loop i (range 0 (id hi))
+    (eval (call-intrinsic print (id i))))
+
+If FCSP works but CHP-3 doesn't, the difference is in the lowerer's
+output format — find what's different.
+
+Write comprehensive report to /Users/cast3dev/shared/node-reports/trace-runtime-repl-compile6.md
+If you find the bug, fix it.
+
+CRITICAL: No workarounds. Trace carefully. Report everything you find.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with appropriate message.

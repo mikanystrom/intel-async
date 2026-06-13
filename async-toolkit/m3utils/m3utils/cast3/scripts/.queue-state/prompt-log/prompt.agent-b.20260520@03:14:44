@@ -1,0 +1,37 @@
+FIRST: git fetch origin && git checkout -B task-fix-string-symbol-topo origin/csp-decomposition
+
+# Task: Fix string/symbol mismatch in topology and related code
+
+14 tests fail with: "expected a string, got: <symbol>"
+
+This is a string/symbol mismatch — a symbol reaching code that
+calls a string operation (string-append, string-length, etc.).
+
+Find where the error occurs. The error text "expected a string"
+comes from mscheme's string primitives when they receive a
+non-string argument.
+
+The fix: either convert at the boundary (symbol->string where
+the value crosses into string-expecting code) or fix the
+producer to emit the right type.
+
+DO NOT add defensive (if (symbol? x) (symbol->string x) x)
+patterns. Find the SOURCE of the mismatch and fix it there.
+
+## RULES — READ BEFORE WRITING ANY CODE
+
+1. Follow cast3/CLAUDE.md and cast3/doc/coding-practices.tex TO THE LETTER.
+2. Use accessors from node-*.scm files. NO bare car/cdr on AST nodes.
+3. Use constructors from node-*.scm files. NO bare (list 'tag ...).
+4. DO NOT create parallel data structures, workaround layers, or
+   compatibility shims. Fix the source of the problem.
+5. DO NOT work around bugs. If you find a bug in infrastructure,
+   STOP and report it. Do not paper over it.
+6. If you cannot figure out the fix, STOP. Report what you found
+   and what you tried. Do NOT commit broken or partial work.
+7. Verify: bash cast3/scripts/verify-minimips.sh
+   FAIL → revert. PASS → commit.
+
+Commit with "cast3: fix string/symbol mismatch in topology"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

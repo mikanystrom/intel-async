@@ -1,0 +1,46 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Investigate spurious 'Undeclared identifier' warnings (issue #126)
+
+During MiniMIPS elaboration, there are spurious "Undeclared identifier"
+warnings. These are false positives — the identifiers ARE declared but
+the elaborator's scope lookup fails to find them in some contexts.
+
+### What to do
+
+1. Run MiniMIPS elaboration and capture the warnings:
+   ```
+   cd cast3
+   env PATH="/Users/mika/cm3/install/bin:${PATH}" bash scripts/verify-minimips.sh 2>&1 | grep -i 'undeclared\|warning'
+   ```
+
+2. For each warning:
+   - What identifier is "undeclared"?
+   - What file/context does it appear in?
+   - Where IS the identifier actually declared?
+   - Why does the scope lookup miss it?
+
+3. Check the elaborator scope code in:
+   - `cast3/elaborate/src/elab-resolve.scm` — name resolution
+   - `cast3/elaborate/src/elab-typecheck.scm` — type checking
+   - `cast3/elaborate/src/elaborate.scm` — main elaboration
+
+4. Common causes:
+   - Forward references not handled (two-pass needed)
+   - Qualified names not resolved through imports
+   - Generic parameter names not in scope during instantiation
+   - Type aliases not followed during lookup
+
+### Output
+
+Write a report to `cast3/doc/undeclared-warnings-audit.md`:
+- List each spurious warning with context
+- Root cause analysis for each
+- Suggested fix (which function, what change)
+
+Do NOT fix the code — research only. If a fix is obvious and small
+(< 5 lines), you may include it, but verify it doesn't break anything.
+
+Commit with message: "cast3: add undeclared warnings audit (issue #126)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

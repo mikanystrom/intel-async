@@ -1,0 +1,41 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-add-nested-proc-tests origin/csp-decomposition
+
+TASK: Add tests for nested procedures in CHP processes
+
+We have inner-proc (one procedure in a CHP block) but NO tests for:
+
+1. **proc-call-proc** — a CHP procedure that calls another CHP procedure
+   ```
+   procedure double(-x : bits[8]) : bits[8] = ...
+   procedure quadruple(-x : bits[8]) : bits[8] =
+   begin quadruple := double(double(x)) end quadruple;
+   ```
+
+2. **proc-nested-def** — a procedure defined inside another procedure
+   (if the LRM allows this — check cast3-manual.tex first)
+
+3. **proc-mutual-call** — two procedures that call each other
+   ```
+   procedure is_even(-n : nat[8]) : bool = ...
+   procedure is_odd(-n : nat[8]) : bool =
+   begin is_odd := (? n = 0 -> false : is_even(n - 1)) end is_odd;
+   ```
+
+4. **proc-multiple** — multiple procedures in the same CHP block,
+   called from the main body in sequence
+
+For EACH test:
+- Use the standard test template (interface + module + *Test.cast3 + m3makefile + m3overrides + expected)
+- Follow existing test conventions (look at inner-proc for the pattern)
+- The expected output must be the CORRECT answer per the LRM
+- Keep it simple — test the feature, not complex algorithms
+
+Check cast3-manual.tex for what's legal:
+- Can procedures be nested?
+- Can procedures call other procedures in the same CHP block?
+- Are forward declarations needed for mutual recursion?
+
+If something isn't legal per the LRM, DON'T write a test for it.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: add nested/multi-procedure CHP test suite'

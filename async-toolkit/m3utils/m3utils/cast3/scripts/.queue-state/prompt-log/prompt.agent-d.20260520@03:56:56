@@ -1,0 +1,27 @@
+FIRST: git fetch origin && git checkout -B task-debug-undeclared-chan origin/csp-decomposition
+
+# Debug: Undeclared channel or port (5 COMPILE-ERR tests)
+
+5 tests fail with "undeclared channel or port 'R'" or similar.
+
+## Task
+
+1. These channels/ports ARE declared in the source — the error
+   is a false positive. Find where the check happens.
+
+2. Is this a scope issue (the declaration isn't visible at the
+   check point)? An import issue? A string/symbol mismatch?
+
+3. Pick 2 failing tests: set-rt-subset, set-rt-equality.
+   Read the source. Where is the channel declared? Where is
+   the error thrown?
+
+## RULES
+
+1. DO NOT fix anything unless the fix is 100% obvious after examination.
+2. If you do fix something, follow cast3/CLAUDE.md TO THE LETTER.
+3. Use accessors. NO bare car/cdr on AST nodes. NO parallel structures.
+4. If unsure, STOP. Report what you found. Do NOT guess.
+5. Write report to /Users/cast3dev/shared/node-reports/debug-LABEL.md
+6. DO NOT COMMIT unless you made a 100% obvious fix that passes verify-minimips.
+

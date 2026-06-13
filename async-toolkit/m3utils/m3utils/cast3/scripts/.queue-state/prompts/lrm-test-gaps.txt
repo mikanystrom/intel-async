@@ -1,0 +1,18 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Add tests for high-priority LRM gaps
+
+Read cast3/doc/lrm-test-coverage-audit.tex Chapter 18. Write tests for gaps needing NO code changes:
+- tests/expected-error/wait_in_procedure.cast3 (should error)
+- tests/expected-error/else_in_simple_if.cast3 (should error)
+- tests/types/div-truncated-zero/ (x / 0 returns 0, FCSP)
+- tests/types/reduce-empty-sum/ ((+ i : 0 : i) returns 0)
+- tests/types/succ-last-error/ (runtime error)
+- tests/types/pred-first-error/ (runtime error)
+- tests/types/log2-zero-error/ (runtime error)
+
+Tests CORRECT behavior per LRM. If tool does wrong thing, test FAILS.
+Run verify-types.sh after.
+
+Commit with message: "cast3: add tests for high-priority LRM gaps"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,30 @@
+FIRST: git fetch origin && git checkout -B task-fix-abstract-ordinal origin/csp-decomposition
+
+# Task: Fix abstract() to return ordinal, not encoding (#136)
+
+## Problem
+
+abstract() on a represents type should return the abstract enum
+value. ord(abstract(x)) should give the ordinal position, not
+the physical encoding.
+
+Failing tests: enum-repr-custom, enum-repr-onehot, rec-represents-field
+
+Example: cmd.reset has encoding 7, ordinal 3.
+  Expected: ord(abstract(c)) = 3
+  Actual: ord(abstract(c)) = 7
+
+## Investigation
+
+Find where abstract() / call-intrinsic abstract is handled in
+cast3c-lower.scm or codegen-m3.scm. It's returning the raw
+encoding instead of mapping back to the abstract ordinal.
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh (must PASS)
+Run the 3 failing tests individually.
+
+Commit with "cast3: fix abstract() to return ordinal not encoding"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

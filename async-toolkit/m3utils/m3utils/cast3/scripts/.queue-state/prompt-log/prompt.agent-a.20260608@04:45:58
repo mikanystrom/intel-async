@@ -1,0 +1,30 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Fix scope-mutual-reference — forward type reference in CHP block
+
+Error: "Type error: cannot assign int to process()"
+
+The CHP block has:
+  var a : T;
+  var b : T;
+  type T = bits[16];
+
+T is declared AFTER the var-decls that use it. Per the LRM, all
+declarations in a block are mutually visible.
+
+Fix: in the elaborator (elaborate.scm), when processing CHP block
+declarations, do TWO passes:
+1. First pass: collect all type-defs and bind them in the env
+2. Second pass: process var-decls (which can now resolve T)
+
+Look at how the elaborator currently processes CHP blocks — it
+likely iterates declarations in order. The fix adds a pre-scan
+for type-defs.
+
+Check: does the same issue apply to const-defs? (var x : bits[W]
+where const W = 8 is declared later.) If so, collect both type-defs
+and const-defs in the first pass.
+
+BEFORE COMMITTING: verify-minimips, sbits8-wrap (-128/127).
+CRITICAL: No regressions.
+Commit with 'cast3: two-pass CHP block elaboration for forward type refs'

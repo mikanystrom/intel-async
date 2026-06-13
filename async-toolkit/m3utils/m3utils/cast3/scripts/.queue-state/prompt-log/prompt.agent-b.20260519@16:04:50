@@ -1,0 +1,36 @@
+FIRST: git fetch origin && git checkout -B task-int-migrate-elab-resolve origin/csp-decomposition
+
+# Task: Migrate integer type accesses in elab-resolve.scm (6 sites) (#136)
+
+## The API (from node-integer.scm):
+
+  integer-type?           — predicate: (and (pair? x) (eq? (car x) 'integer))
+  make-integer            — constructor: (make-integer const? signed? width interval)
+  integer-type-const?     — field 1 (cadr)
+  integer-type-signed?    — field 2 (caddr)
+  integer-type-width      — field 3 (cadddr)
+  integer-type-interval   — field 4 (car cddddr)
+  integer-type-valid?     — validator
+
+## Task
+
+In cast3/elaborate/src/elab-resolve.scm, replace ALL bare access on (integer ...) nodes:
+
+1. (eq? (car ty) 'integer) → (integer-type? ty)
+2. (cadr ty) after integer check → (integer-type-const? ty)
+3. (caddr ty) after integer check → (integer-type-signed? ty)
+4. (cadddr ty) after integer check → (integer-type-width ty)
+5. (car (cddddr ty)) after integer check → (integer-type-interval ty)
+6. (list 'integer ...) or `(integer ...) → (make-integer ...)
+
+For EACH: read the code, confirm the accessor returns the EXACT
+same value. Only replace if certain.
+
+Do NOT touch non-integer bare accesses.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+FAIL → revert. PASS → commit.
+
+Commit with "cast3: migrate integer type accessors in elab-resolve.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

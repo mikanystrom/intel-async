@@ -1,0 +1,41 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-fix-set-lowering origin/csp-decomposition
+
+TASK: Fix set lowering for record fields and procedure parameters
+
+Tests: set-in-record, set-proc-param
+
+cspc doesn't handle sets — ALL set operations must be lowered to
+bitmask operations by cast3c-lower.scm before reaching cspc.
+
+The lowerer already handles:
+- set + → | (union)
+- set * → & (intersection)  
+- set - → & ~ (difference)
+- set <= → (a & b) = a (subset)
+- set >= → (a & b) = b (superset)
+- set literals → bitmask constants
+- `in` operator → bit test
+
+But it's INCOMPLETE for:
+1. Record field access: `s.pending * s.mask` where pending/mask are
+   set-typed fields. The lowerer's chp3-is-set-expr? checks
+   *chp3-set-typed-vars* but doesn't recognize member-access
+   expressions as set-typed.
+
+2. Procedure parameters: `count_members(-s : flagset)` — the set
+   type needs to be lowered to its bitmask integer type for the
+   procedure formal.
+
+For (1): extend chp3-is-set-expr? to handle member-access by
+looking up the record field type in the symtab. If the field type
+is a set type, it's a set expression.
+
+For (2): the set type `flagset = set of flag` should be converted
+to `(integer #f #f N ())` where N = enum count. This happens in
+convert-type-to-csp. Check if it works for procedure formals —
+the formal type might not go through convert-type-to-csp.
+
+CRITICAL: No parallel structures. Use existing set-typed-vars
+tracking and the symtab for record field type lookup.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: extend set lowering for record fields and procedure parameters'

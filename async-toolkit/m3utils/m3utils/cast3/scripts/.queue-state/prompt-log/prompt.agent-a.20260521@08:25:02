@@ -1,0 +1,41 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-proc-call-flatten origin/csp-decomposition
+
+TASK: Fix 21 proc-call tests that crash with "car of non-Pair" on chp-proc-def
+
+Root cause (from investigation): cast3c-driver.scm flattens the design
+by walking the AST, but doesn't handle chp-proc-def nodes. When it
+encounters one, it calls car on a non-pair.
+
+Tests: inner-proc, proc-array-2d, proc-array-fixed-same, proc-array-of-enums,
+proc-array-of-records, proc-combo-compound, proc-mixed-modes,
+proc-named-type-formal, proc-open-array-intrinsics, proc-open-array-sizes,
+proc-open-array-val, proc-out-nat8, proc-record-array-field,
+proc-record-nested, proc-record-structural-equiv, proc-return-nat8,
+proc-val-bits8, proc-val-int-coerce, proc-val-int-wide, proc-val-nat8,
+proc-var-nat8
+
+Fix location: cast3c/src/cast3c-driver.scm — find where the design
+flattening walks the AST and add handling for chp-proc-def nodes
+(and chp-task-def). These are procedure-like nodes with the same
+layout as func-def: (chp-proc-def NAME FORMALS RET-TYPE BODY).
+Use the existing accessor functions from node-func-def.scm (func-def-name,
+func-def-formals, func-def-ret-type, func-def-body) — they accept
+chp-proc-def via the proc-like? predicate.
+
+CRITICAL RULES:
+- Do NOT create any new symbol tables, registries, or parallel data structures.
+- Do NOT add adapter layers or translation functions.
+- Use the EXISTING hierarchical symbol table and EXISTING accessors.
+- Fix the code at the source — add the missing case, don't work around it.
+- Keep the fix minimal — add chp-proc-def/chp-task-def to the existing
+  node-type dispatch, don't restructure surrounding code.
+
+Steps:
+1. Find the crash site: grep for "car" calls in cast3c-driver.scm near
+   the design flattening logic
+2. Build a failing test to reproduce: cd tests/types/inner-proc/src &&
+   env PATH="/Users/mika/cm3/install/bin:$PATH" cm3 -override 2>&1
+3. Add the missing case
+4. Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+5. Build and run 3 of the failing tests to confirm they pass
+6. Commit with 'cast3: handle chp-proc-def in design flattening'

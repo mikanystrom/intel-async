@@ -1,0 +1,69 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Fix 13 semantic-error parser tests that have broken syntax
+
+These tests are INTENDED to test semantic errors (type mismatches, direction
+errors, etc.) but they currently FAIL at the PARSER because they have
+syntax bugs (wrong `end;` without name, missing `.` on derived interfaces,
+wrong `var` nesting, etc.). Fix the SYNTAX so they parse correctly. Keep
+the semantic error they're testing — just make the syntax valid.
+
+The parser binary is: `cast3/parse/ARM64_DARWIN/cast3fe`
+Run it to verify each file parses after fixing.
+
+### Rules
+
+- Procedure/task body: `begin ... end NAME;` (name after end is MANDATORY)
+- `var` block: `var decls; begin code end NAME;` (var BEFORE begin, not nested)
+- Derived interface: `interface Name = Parent(args); end Name.` (needs `end Name.`)
+- Record field access: `r.field` (dot, not `::`)
+- `+- param` mode exists in the grammar for var/inout parameters
+- `ghost seq of T` (two words, not `ghost_seq`)
+- Reserved words: `decode`, `val`, `number` etc. can't be identifiers
+
+### Files to fix (13 total)
+
+Group 1 — tests/negative/ (6 files):
+Each has `.expected-error` saying "semantic". Fix syntax, verify it parses.
+
+1. `tests/negative/neg-ghost-type-in-var.cast3` — line 11 `!` error
+2. `tests/negative/neg-partial-application.cast3` — line 7 end-of-input (missing `end Name.`)
+3. `tests/negative/neg-real-reads-ghost.cast3` — line 14 `!` error
+4. `tests/negative/neg-reveal-wrong-ports.cast3` — line 8 `?` error
+5. `tests/negative/neg-wrong-param-count.cast3` — line 7 end-of-input (missing `end Name.`)
+6. `tests/negative/neg-wrong-param-kind.cast3` — line 6 end-of-input (missing `end Name.`)
+
+Group 2 — tests/ top-level (8 files):
+Each has `.expected-error` describing a semantic error. Fix syntax.
+
+7. `tests/cast_err_two_outputs_one_chan.cast3` — subcells syntax issue
+8. `tests/cast_err_type_mismatch_chan.cast3` — subcells syntax issue
+9. `tests/err_chan_port_type_mismatch.cast3` — subcells syntax issue
+10. `tests/non_pure_const.cast3` — procedure body `end;` without name
+11. `tests/noncontiguous_slice_var.cast3` — procedure body `end;` without name
+12. `tests/param_literal_as_var.cast3` — procedure body `end;` without name
+13. `tests/param_type_mismatch_var.cast3` — procedure body `end;` without name
+14. `tests/type_mismatch.cast3` — subcells syntax issue
+
+### For each file:
+1. Read the file
+2. Understand what semantic error it tests
+3. Fix ONLY the syntax (don't change the semantic error being tested)
+4. Run `cast3/parse/ARM64_DARWIN/cast3fe FILE` — must exit 0
+5. Save the parser output as `.expected.sexp`
+6. The `.expected-error` file stays — it describes the SEMANTIC error
+   the elaborator should catch
+
+### Verification
+After all fixes, run:
+```
+PATH="/Users/mika/cm3/install/bin:$PATH"
+for f in tests/negative/neg-ghost-type-in-var tests/negative/neg-partial-application tests/negative/neg-real-reads-ghost tests/negative/neg-reveal-wrong-ports tests/negative/neg-wrong-param-count tests/negative/neg-wrong-param-kind tests/cast_err_two_outputs_one_chan tests/cast_err_type_mismatch_chan tests/err_chan_port_type_mismatch tests/non_pure_const tests/noncontiguous_slice_var tests/param_literal_as_var tests/param_type_mismatch_var tests/type_mismatch; do
+  cast3/parse/ARM64_DARWIN/cast3fe "${f}.cast3" >/dev/null 2>&1 && echo "OK: $f" || echo "FAIL: $f"
+done
+```
+All 14 must say OK.
+
+Commit with message: "cast3: fix syntax in 13 semantic-error tests so they parse"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

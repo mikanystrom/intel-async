@@ -1,0 +1,40 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Fix type-bound-computed-log2 — evaluate procedure calls at elaboration time
+
+Error: "cannot assign int to (integer #f #f (apply (id ceil_log2) 256) ())"
+
+The const ADDR_BITS = ceil_log2(DEPTH) is not evaluated. The elaborator's
+eval-const handles arithmetic but not procedure calls.
+
+## Key insight
+
+The elaborator runs inside the interpreter (mscheme). The FULL LANGUAGE
+is available at elaboration time. This is the entire point of having
+an interpreter — elaboration-time execution.
+
+## Fix
+
+In eval-const (elab-const.scm), when encountering (apply (id NAME) ARGS...):
+1. Look up NAME in the env — it should be a procedure definition
+2. Evaluate all ARGS via eval-const (they must be elaboration-time constants)
+3. Call the interpreter's eval-expr (or equivalent) to evaluate the
+   procedure body with the given arguments
+4. Return the result as a constant
+
+The interpreter's eval-expr is in interp.scm. The elaborator can call
+it directly — both run in the same mscheme process.
+
+Check: how does the interpreter evaluate a procedure call? Look at
+interp.scm for (apply ...) handling. The elaborator needs to:
+- Create a local env with formal parameters bound to actual values
+- Evaluate the procedure body in that env
+- Return the result
+
+For ceil_log2, the body uses var, while-loop, assignment — all handled
+by the interpreter.
+
+BEFORE COMMITTING: verify-minimips, sbits8-wrap (-128/127).
+CRITICAL: No regressions. Use the existing interpreter, don't build
+a mini-interpreter.
+Commit with 'cast3: evaluate procedure calls at elaboration time'

@@ -1,0 +1,29 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-polymorphic-ops origin/csp-decomposition
+
+TASK: Fix 2 tests where & | on booleans fail (polymorphic operators)
+
+Tests: sel-bool-and, sel-bool-or
+
+Root cause: The lowerer or an intermediate pass is rejecting & | operators
+on boolean operands. But & and | are polymorphic — on integers they are
+bitwise, on booleans they are logical AND/OR. FCSP and CHP-3 have the
+same semantics here. cspc already handles the polymorphism correctly.
+
+The fix: the CHP-3 lowerer must NOT touch these expressions. Pass them
+through to cspc as-is. cspc dispatches on operand type (see *boolean-binops*
+in setup.scm). If the lowerer is converting or rejecting these, remove
+that conversion/rejection and let them flow through unchanged.
+
+Look for places in cast3c-lower.scm where & | ^ are handled specially
+or where boolean expressions are rejected/converted. The fix is to
+REMOVE the special handling, not add more.
+
+CRITICAL RULES:
+- Do NOT add boolean-to-integer conversion. Booleans are NOT integers.
+- Do NOT add new dispatch tables or operator mappings.
+- REMOVE any lowerer interference with & | on booleans.
+- Let cspc handle the polymorphism — it already knows how.
+- No parallel structures. No adapter layers. No workarounds.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: pass polymorphic & | through to cspc for boolean operands'

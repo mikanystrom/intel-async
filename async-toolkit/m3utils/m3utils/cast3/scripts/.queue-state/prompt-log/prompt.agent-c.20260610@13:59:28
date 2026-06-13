@@ -1,0 +1,46 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Triage channel test failures (issue #130)
+
+The channel test suite has failures. Investigate each failure and
+categorize it.
+
+### What to do
+
+1. Find all channel tests:
+   ```
+   ls cast3/tests/channels/
+   find cast3/tests/channels/ -name '*.cast3'
+   ```
+
+2. For each test, try to parse it:
+   ```
+   env PATH="/Users/mika/cm3/install/bin:${PATH}" cast3/parse/ARM64_DARWIN/cast3fe FILE
+   ```
+
+3. For tests that parse, try to elaborate:
+   ```
+   cast3/cast3c FILE --elaborate 2>&1
+   ```
+
+4. Categorize each failure:
+   - **PARSE**: Parser rejects valid syntax → parser bug
+   - **ELAB**: Elaborator fails → elaborator bug (what error?)
+   - **COMPILE**: Compilation fails → cast3c/cspc bug
+   - **PASS**: Actually works now (may have been fixed since issue filed)
+
+5. Also check `cast3/tests/interactions/` for channel-related tests that
+   may have issues.
+
+### Output
+
+Write a report to `cast3/doc/channel-test-triage.md`:
+- Total tests, pass/fail counts
+- For each failure: test name, category, error message, likely cause
+- Priority ranking: which failures are easiest to fix?
+
+Do NOT fix any code — research and triage only.
+
+Commit with message: "cast3: add channel test triage report (issue #130)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

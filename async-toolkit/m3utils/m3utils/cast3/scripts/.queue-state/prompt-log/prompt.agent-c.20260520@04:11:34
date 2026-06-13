@@ -1,0 +1,14 @@
+FIRST: git fetch origin && git checkout -B task-full-test-run origin/csp-decomposition
+
+# Task: Run full verify-types and report results
+
+Run: bash cast3/scripts/verify-types.sh
+
+Capture the FULL output. Report:
+1. PASS / FAIL / COMPILE-ERR / TOTAL counts
+2. List ALL failing test names
+3. List ALL compile-err test names grouped by error
+
+Write to /Users/cast3dev/shared/node-reports/full-test-run-20260520.md
+
+DO NOT COMMIT.

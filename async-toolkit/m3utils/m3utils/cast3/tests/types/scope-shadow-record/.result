@@ -1,1 +1,1 @@
-PASS scope-shadow-record
+FAIL scope-shadow-record build-error

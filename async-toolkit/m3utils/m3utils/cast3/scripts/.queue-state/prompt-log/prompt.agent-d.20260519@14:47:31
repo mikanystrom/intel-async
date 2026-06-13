@@ -1,0 +1,28 @@
+FIRST: git fetch origin && git checkout -B task-rename-array-t origin/csp-decomposition
+
+# Task: Rename elaborator's array-type? to array-t? (#137)
+
+The elaborator's types.scm defines array-type? checking 'array-type.
+cspc defines array-type? checking 'array. They collide, requiring
+a save/restore hack in setup.scm.
+
+Fix: rename the elaborator's versions:
+- array-type? → array-t?
+- make-array-type → make-array-t
+
+In cast3/elaborate/src/types.scm and ALL files in elaborate/src/
+and cast3c/src/ that use these names (16 + 5 = 21 refs).
+
+Do NOT touch csp/src/ files.
+
+After renaming, delete the save/restore for array-type? and
+make-array-type in cast3c/src/setup.scm (lines that save
+saved-array-type? and saved-make-array-type, and lines that
+restore them).
+
+Verify: bash cast3/scripts/verify-minimips.sh
+FAIL → revert. PASS → commit.
+
+Commit with "cast3: rename array-type? → array-t? to avoid cspc collision (#137)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

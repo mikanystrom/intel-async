@@ -1,0 +1,32 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Fix fadd synthesis infrastructure blockers (Phase 3.5)
+
+Read cast3/doc/fadd-synth-status.md. Three blockers were identified:
+
+1. collect-vars crash on short var1 nodes — reportedly already fixed
+2. Variable name format mismatch — sv-ident receives non-string
+3. No standalone synthesis driver — synthesis needs SchemeStubs
+
+### What to do
+
+1. Check if blocker 1 is actually fixed in HEAD
+2. Fix blocker 2: ensure sv-ident handles both string and symbol names
+3. For blocker 3: add a `-synth` command to cast3c's Main.m3 that does
+   elaborate → synthesize in one pass (inside the cast3c binary which
+   has SchemeStubs). Look at how `-c` works and mirror it.
+4. For blocker 4 (generics): the synthesis should work on elaborated
+   output where generics are already instantiated. Check if cast3c
+   -c already produces instantiated processes.
+
+### Test
+
+Try to synthesize designs/counter/ (simplest design):
+```
+cast3c designs/counter/src/CounterImpl.cast3 -synth
+```
+
+If it produces .sv output, try svfe on it.
+
+Commit with message: "cast3: fix fadd synthesis infrastructure (Phase 3.5)"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

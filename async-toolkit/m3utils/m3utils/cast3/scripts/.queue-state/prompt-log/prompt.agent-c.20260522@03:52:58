@@ -1,0 +1,38 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-fix-structural-equiv-v2 origin/csp-decomposition
+
+TASK: Fix structural type equivalence in the elaborator
+
+Test: proc-record-structural-equiv
+
+The error is from the ELABORATOR (elab-typecheck.scm), NOT cspc.
+cspc never sees this program — it's rejected during elaboration.
+
+Error: "Type error: (id point_b) is not assignable to (id point_a)"
+
+Per LRM Section 10.3: CHP-3 uses structural type equivalence.
+
+The fix is in elab-typecheck.scm, in the assignment-compat function
+(or wherever type compatibility is checked for procedure parameters).
+
+When two named types are compared and their names differ, the checker
+should resolve both to their definitions via the environment. If both
+resolve to record-type nodes with the same fields (same names, same
+types, same order), they ARE compatible.
+
+Steps:
+1. Find assignment-compat in elab-typecheck.scm
+2. Find where it compares named types (id point_a) vs (id point_b)
+3. Add: when names differ, resolve both via env, compare structures
+4. For records: compare field count, field names, field types pairwise
+
+Also check: does this affect non-record types? Per the LRM,
+`type A = bits[8]` and `type B = bits[8]` should also be the same type.
+Make sure resolve-type-fully handles all named type aliases, not just
+records.
+
+cspc does NOT need changes — once the elaborator accepts the program,
+it reaches cspc with correct types.
+
+CRITICAL: Fix in the elaborator only. No parallel structures.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: implement structural type equivalence in elaborator'

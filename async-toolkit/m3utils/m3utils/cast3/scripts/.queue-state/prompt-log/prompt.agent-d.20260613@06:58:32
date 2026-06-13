@@ -1,0 +1,22 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Implement while-loop lowering — medium cases (Part 2/3)
+
+Building on the basic while-loop lowering (part 1), handle more
+complex patterns:
+- while-nested (loop inside loop)
+- while-in-sel (loop inside selection)
+- while-in-while-in-sel (deeply nested)
+- while-factorial
+- while-fibonacci
+- while-collatz
+- while-counter
+- while-modulo
+
+These require the lowerer to handle while-loops in nested contexts
+(inside selections, inside other loops).
+
+Run each test + verify-types.sh + verify-minimips.sh.
+
+Commit: "cast3: implement medium while-loop lowering (part 2/3)"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

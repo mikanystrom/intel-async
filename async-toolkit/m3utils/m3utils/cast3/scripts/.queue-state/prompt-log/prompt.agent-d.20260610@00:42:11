@@ -1,0 +1,68 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Audit all compiler warnings in the MiniMIPS build pipeline (issue #51)
+
+This is a RESEARCH task. Do NOT fix any warnings. Produce a detailed report.
+
+### What to do
+
+Run the full MiniMIPS build and capture ALL output:
+```
+cd cast3
+env PATH="/Users/mika/cm3/install/bin:${PATH}" bash scripts/verify-minimips.sh 2>&1 | tee /tmp/minimips-build.log
+```
+
+Then analyze every warning.
+
+### Categorize each warning
+
+For EVERY warning line in the build output, classify it:
+
+#### Category 1: Generated M3 code warnings
+Warnings in files like `m3__MipsSeq.m3`, `UInt*.m3`, etc.
+These are emitted by the code generator (`cast3c/src/` or `csp/src/codegen-m3.scm`).
+For each: what does the generator emit that's unused? Which codegen function produces it?
+
+#### Category 2: cspc pipeline warnings  
+Warnings from the 9-pass cspc pipeline.
+For each: which pass? What construct triggers it?
+
+#### Category 3: Elaborator warnings
+Warnings from type checking or name resolution.
+For each: is it a real issue or a false positive?
+
+#### Category 4: M3 library code warnings
+Warnings in cspsimlib, cspclib, cast3c M3 source.
+For each: which file, what's the issue?
+
+#### Category 5: cast3c driver/adapter warnings
+Warnings from the Scheme driver code.
+For each: which function, what triggers it?
+
+### For each warning, document:
+
+```
+WARNING: <exact warning text>
+FILE: <source file>
+CATEGORY: <1-5>
+SOURCE: <what code produces this warning>
+ROOT CAUSE: <why does the warning exist>
+FIX APPROACH: <how to eliminate it — codegen change, dead code removal, etc.>
+DIFFICULTY: Easy / Medium / Hard
+```
+
+### Summary section
+
+- Total warning count
+- Breakdown by category
+- Top 5 codegen functions that produce the most warnings
+- Estimated effort: how many are "same root cause" (fix once, eliminate many)
+- Suggested fix order (highest bang-for-buck first)
+
+### Output
+
+Write the report to `cast3/doc/warnings-audit.md`.
+
+Commit with message: "cast3: add build warnings audit (issue #51)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

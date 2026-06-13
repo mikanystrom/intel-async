@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Node accessor migration batch 7 (issue #136)
+
+Read `cast3/doc/node-migration-audit.md` Part 5 "Suggested batching"
+for context. This is batch 7 of 8.
+
+### Batch 7: Migrate cast3c-lower.scm to use accessors
+
+`cast3c/src/cast3c-lower.scm` has ~300 bare car/cdr calls.
+Systematically replace with existing node accessors:
+- id-name, assign-lhs, assign-rhs, send-port, send-val
+- recv-port, recv-var, member-access-base, member-access-field
+- sel-guards, guard-expr, guard-body, loop-body-stmts
+- var-decl-name, var-decl-type, const-def-name, const-def-expr
+
+Work through the file top to bottom. Each replacement is mechanical.
+
+### Verification
+
+After all changes:
+- `bash cast3/scripts/verify-types.sh` — must be 585/585
+- `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh` — must PASS
+- No new test failures
+
+### IMPORTANT
+
+- Do NOT change node semantics — only replace bare car/cdr with equivalent accessors
+- If an accessor doesn't exist for what you need, check cast3-accessors.scm first
+- If still missing, add the accessor to the appropriate node-*.scm file
+- Each replacement must be exactly equivalent — same position, same value
+
+Commit with message: "cast3: node accessor migration batch 7 (issue #136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

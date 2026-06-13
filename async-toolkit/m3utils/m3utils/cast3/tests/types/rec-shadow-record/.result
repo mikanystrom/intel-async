@@ -1,1 +1,1 @@
-PASS rec-shadow-record
+FAIL rec-shadow-record build-error

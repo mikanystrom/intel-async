@@ -1,0 +1,37 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-fix-generic-instantiation origin/csp-decomposition
+
+TASK: Fix 6 type-bound-generic tests — generic instantiation pipeline
+
+Tests: type-bound-generic-expr, type-bound-generic-nat,
+type-bound-generic-range, type-bound-generic-signed,
+type-bound-nested-generic, generic-enum-number
+
+Root cause: Generic modules are not instantiated before compilation.
+The cast3c compiler receives a generic module with unbound parameters
+and can't find a compilable process.
+
+Generic instantiation must happen in the ELABORATOR (the interpreter),
+not in the compiler. The elaborator should:
+1. Find the generic module definition
+2. Find its instantiation (interface-inst or module with parameters)
+3. Substitute the actual parameters for the formal parameters
+4. Produce a concrete (non-generic) module that the compiler can handle
+
+Check elaborate/src/generics.scm for the existing generic handling.
+The flat-design output must contain the INSTANTIATED module, not the
+generic template.
+
+If the elaborator already instantiates but doesn't include the result
+in the flat-design, fix that path. If the elaborator doesn't instantiate
+at all, this is a larger task — investigate and report what's needed.
+
+CRITICAL RULES:
+- Generic instantiation is the ELABORATOR's job (it runs in the interpreter).
+- Do NOT try to handle generics in the compiler (cast3c).
+- Use the existing generics.scm infrastructure.
+- No parallel structures. No workarounds.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+If the fix is too large, write a report to /Users/cast3dev/shared/node-reports/generic-instantiation.md
+describing exactly what's needed.
+Commit with 'cast3: fix generic instantiation in elaborator'

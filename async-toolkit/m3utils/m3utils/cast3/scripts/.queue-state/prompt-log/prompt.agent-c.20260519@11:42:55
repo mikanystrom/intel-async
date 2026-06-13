@@ -1,0 +1,25 @@
+FIRST: git fetch origin && git checkout -B task-investigate-fails origin/csp-decomposition
+
+# Task: Investigate the 16 FAIL tests
+
+Run: bash cast3/scripts/verify-types.sh 2>/dev/null | grep "FAIL:"
+
+For EACH failing test:
+1. Read the .cast3 source file
+2. Read the expected output
+3. Run the test and capture actual output
+4. Compare actual vs expected
+5. Identify the root cause (what semantic behavior is wrong)
+
+Write a report to /Users/cast3dev/shared/fail-test-report.md with:
+
+| Test | Expected | Actual | Root Cause |
+|------|----------|--------|------------|
+
+Group by root cause — how many tests share the same underlying bug?
+
+DO NOT fix anything. Investigate and report only.
+
+Commit with "cast3: investigate 16 FAIL tests"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

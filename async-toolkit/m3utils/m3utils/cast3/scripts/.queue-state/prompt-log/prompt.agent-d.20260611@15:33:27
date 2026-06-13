@@ -1,0 +1,61 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Write tests for ALL high-priority LRM gaps
+
+Read cast3/doc/lrm-test-coverage-audit.tex Chapter 18 (Summary of High-Priority Gaps). There are 42 gaps. Write tests for EVERY one that can be tested without code changes.
+
+For each gap, determine:
+- Can it be tested with current tools? → write the test
+- Does it need a code change first? → note it, skip
+
+### Negative tests (expected rejection)
+
+Put in cast3/tests/expected-error/ or cast3/tests/negative/:
+- wait(n) inside a procedure (should error)
+- else in simple-if #[...] (should error)
+- (: ...) replication in deterministic guard list (should error)
+- literal passed to + param (should error)
+- function proc called as bare statement (should error — return value unconsumed)
+- string in port type (should error — not fixed width)
+- extra ports on subtype (should error)
+- import inside procedure body (should error)
+- from X import nonexistent_name (should error)
+- log2(0) and log2(negative) (should error)
+- bytesize on unbounded type (should error)
+- duplicate chp blocks in one process (should error)
+
+### Positive tests (verify correct behavior)
+
+Put in cast3/tests/types/ (compile+run) or cast3/tests/interp/:
+- truncated / returns 0 on division by zero
+- floored div by zero is checked error
+- negative shift amount reverses direction
+- right shift of negative value (sign extension)
+- succ(last(T)) checked error
+- pred(first(T)) checked error
+- decode with invalid bit pattern checked error
+- reduce over empty range returns identity element (for each operator)
+- peek non-consuming (subsequent L? sees same value)
+- val(n, T) with n out of range
+- int[W] with W=1 (range -1..0)
+- negative-only range int[-10..-1]
+- sbits[1] arithmetic
+- large intermediate value assigned to nat[8] (unbounded intermediates)
+- map_get missing key (runtime error)
+- unwrap(none) (runtime error)
+- ghost concat, seq_empty, set_remove, card, map_has
+
+### For types/ tests follow the pattern:
+Directory with src/Name.cast3, src/NameTest.cast3, src/m3makefile, src/m3overrides.
+
+### For negative tests:
+.cast3 file + .expected-error describing the expected error.
+
+### IMPORTANT
+- Tests must expect CORRECT behavior per LRM
+- If the tool does the WRONG thing, the test FAILS — do NOT adjust to match bugs
+- Run verify-types.sh after adding tests
+- List what you added and what you skipped (with reason)
+
+Commit with message: "cast3: add tests for 42 high-priority LRM gaps"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

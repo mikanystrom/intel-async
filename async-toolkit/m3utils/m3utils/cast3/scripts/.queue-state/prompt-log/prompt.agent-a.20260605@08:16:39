@@ -1,0 +1,29 @@
+FIRST: Read cast3/CLAUDE.md AND cast3/doc/nested-procedures-plan.tex.
+The plan doc was just updated for the current codebase.
+
+TASK: Implement lambda-lifting for captured variables
+
+Follow the plan doc exactly. It specifies:
+1. cast3c-find-free-vars: walk procedure body, collect free variables
+2. cast3c-extend-formals: add VAR formals for each captured variable
+3. cast3c-rewrite-proc-calls: append frame.X actuals at call sites
+4. Integration in cast3c-driver.scm after constant substitution
+
+Estimated ~300 lines of new code across 4 functions.
+
+Tests: capture-basic, capture-none (in tests/types/ — need
+m3makefile/expected files if missing)
+
+BEFORE COMMITTING verify:
+- bash scripts/verify-minimips.sh
+- sbits8-wrap: -128\n127
+- enum-repr-onehot: 0\n2
+- inner-proc must still pass
+
+If modifying csp/src/ files, rebuild:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+CRITICAL: Follow the plan. No workarounds. No regressions.
+Commit with 'cast3: implement lambda-lifting for captured variables'

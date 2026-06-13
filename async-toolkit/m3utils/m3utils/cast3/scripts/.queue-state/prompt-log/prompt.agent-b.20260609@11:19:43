@@ -1,0 +1,37 @@
+FIRST: Read cast3/CLAUDE.md.
+
+IMPORTANT: Before doing ANYTHING else, run these commands EXACTLY:
+  cd /Users/cast3dev/worktree-b
+  git fetch origin
+  git checkout -B task-fix-final-5b origin/csp-decomposition
+
+This ensures you start from the EXACT same code as the main tree.
+Do NOT skip this step. Do NOT use your current branch.
+
+TASK: Fix the last 5 COMPILE-ERR tests
+
+Tests: proc-open-array-intrinsics, proc-open-array-sizes,
+proc-open-array-val, proc-array-of-records, proc-record-nested
+
+All infrastructure is in place:
+- Open-array hidden-length: codegen has __len signature/call-site code
+- Struct .i3 imports: codegen has procedure-interface-struct-types
+- peel-array override: lowerer handles open-array
+- open-array formal tracking: *open-array-formals* and helpers exist
+
+The tests still fail. Debug each one:
+
+1. Build each test, capture EXACT M3 error
+2. For open-array tests: add (display) in m3-expand-open-array-args
+   to see if formals are found. Check m3-oa-formal? return value.
+3. For struct tests: add (display) to see if struct_m3__point is in
+   *procedure-interface-struct-types*
+4. Fix whatever's wrong
+
+VERIFY BEFORE COMMITTING (ALL must pass):
+  env PATH="/Users/mika/cm3/install/bin:$PATH" bash cast3/scripts/verify-minimips.sh
+  rm -rf cast3/tests/types/sbits8-wrap/ARM64_DARWIN && build && run → -128/127
+  rm -rf cast3/tests/types/enum-repr-onehot/ARM64_DARWIN && build && run → 0/2
+
+CRITICAL: Start from origin/csp-decomposition. No regressions. Fix at source.
+Commit with 'cast3: fix final 5 COMPILE-ERR tests'

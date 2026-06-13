@@ -1,0 +1,36 @@
+FIRST: cd /Users/cast3dev/worktree-d && git fetch origin && git checkout -B task-investigate-typebound-const-deep origin/csp-decomposition
+
+TASK: Investigate and fix 5 type-bound const tests
+
+Tests: type-bound-array-expr, type-bound-chan-const, type-bound-computed-log2,
+type-bound-const-width-expr, type-bound-enum-number
+
+Previous attempt produced 0 commits. This time: for EACH test,
+build it, capture the EXACT error, read the source, and trace
+where the const value gets lost.
+
+For each test:
+1. cd cast3/tests/types/TESTNAME/src
+2. env PATH="/Users/mika/cm3/install/bin:$PATH" cm3 -override 2>&1 | tail -20
+3. Read the .cast3 source files
+4. Identify: what constant expression is in the type bound?
+   Is it an imported const? A computed expression? number()?
+
+The likely issue: the elaborator resolves imported constants during
+elaboration but the LOWERER or DRIVER doesn't substitute them into
+type width fields before the cspc pipeline sees them.
+
+Check cast3c-lower.scm's convert-type-to-csp and the var1 handler.
+When a type like bits[W] where W is a const arrives, does W get
+resolved to its numeric value?
+
+Check elaborate/src/elab-const.scm — does const evaluation happen
+before the flat-design is emitted?
+
+If you can fix it, fix it and commit. If not, write a precise report
+to /Users/cast3dev/shared/node-reports/typebound-const-deep.md with
+exact file/function/line where the fix goes.
+
+CRITICAL: No parallel data structures. Use existing const evaluation.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: resolve const expressions in type bounds'

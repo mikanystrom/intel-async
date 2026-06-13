@@ -1,0 +1,32 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-fix-signed-const-fold origin/csp-decomposition
+
+TASK: Fix signed constant folding — 3 FAIL tests
+
+Tests: type-bound-const-neg, type-bound-neg-lit, type-bound-neg-zero
+
+Symptom: Negative constants are folded as unsigned. For example,
+int[-128..127] with x := -1 prints 511 (= -1 mod 512 = 9-bit unsigned).
+The constant -1 is baked into the generated M3 as "511".
+
+Expected: print -1 (signed value).
+
+The constant folding happens in cspc's fold-constants pass. For signed
+types (int, sbits), negative values should be preserved as negative,
+not converted to unsigned bit patterns.
+
+Steps:
+1. Build type-bound-const-neg and check the generated .m3 file:
+   grep for "print" in the ARM64_DARWIN/m3__*.m3 file
+2. Is the value 511 baked in at compile time (fold-constants) or
+   at runtime (codegen)?
+3. If fold-constants: check csp/src/fold-constants.scm — how does it
+   handle negative values for signed integer types?
+4. If codegen: check csp/src/codegen-m3.scm — how does it emit
+   signed values?
+
+The issue may be in how the print intrinsic formats signed values.
+cspc's m3-compile-print-value may be treating all values as unsigned.
+
+CRITICAL: No parallel structures. Fix at the source.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix signed constant folding for negative values'

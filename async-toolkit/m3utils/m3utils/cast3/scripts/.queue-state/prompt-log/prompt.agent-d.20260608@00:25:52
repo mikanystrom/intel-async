@@ -1,0 +1,53 @@
+FIRST: Read cast3/CLAUDE.md carefully — especially the rules about
+NO parallel structures, NO adapter layers, NO workarounds, and the
+hierarchical symbol table being the ONLY symbol table.
+
+TASK: Audit ALL commits since the adapter elimination for unwanted
+parallel structures, shadow registries, or workaround code.
+
+## Background
+
+This project had a serious problem with agents creating parallel
+implementations — duplicate symbol tables, shadow registries,
+adapter layers, string=? workarounds, override hacks in setup.scm.
+These were cleaned up in a series of commits:
+- 86f0c1738: delete dead cast3c.scm
+- 634d1f22b: delete dead record-layout functions
+- 021d0fcec: delete string=? workarounds
+- 93426b0df: fix signed masking in vars.scm (remove setup.scm override)
+- 9b7cefc36: delete dead legacy integer type code
+
+## What to audit
+
+1. Run: git log --oneline 86f0c1738..HEAD
+   This shows all commits since the major cleanup.
+
+2. For EACH commit, check the diff for:
+   - New hash tables or registries (make-hash-table, make-object-hash-table)
+     that duplicate existing ones
+   - Override patterns: (let ((original-X X)) (set! X ...)) in setup.scm
+   - string=? on symbols (should be eq?)
+   - symbol->string for comparison (not for display/emission)
+   - Duplicate function definitions that shadow existing ones
+   - Filter patterns that could strip #f from AST nodes
+   - Any code that creates a SECOND source of truth for data that
+     should be in the hierarchical symbol table
+
+3. Check setup.scm specifically for any remaining overrides:
+   grep for (set! ... (lambda in setup.scm — each one needs justification
+
+4. Check for naming collisions between node-*.scm files and cspc:
+   - node-loop.scm had loop? that overrode cspc's loop? (fixed)
+   - Are there OTHER collisions?
+
+## Deliverable
+
+Write a comprehensive report to /Users/cast3dev/shared/node-reports/audit-parallel-structures.md
+
+For each finding:
+- File, line, code
+- VERDICT: LEGITIMATE or SUSPICIOUS or BUG
+- If suspicious: what it duplicates and what should be done
+
+Do NOT fix anything. Report only.
+Commit the report: 'cast3: audit for parallel structures post-cleanup'

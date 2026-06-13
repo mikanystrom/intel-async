@@ -1,0 +1,46 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate accessors in elaborate.scm (4 sites) (#136)
+
+## Node types to migrate in this file:
+
+  generic-interface (2 sites): generic-interface?, make-generic-interface, generic-interface-valid?, generic-interface-name, generic-interface-params-clause, generic-interface-body
+  generic-module (1 sites): generic-module?, make-generic-module, generic-module-valid?, generic-module-name, generic-module-params, generic-module-exports, generic-module-body
+  process-type (1 sites): process-type?, port?, strap-port?, port-array?, make-process-type, make-port, make-strap-port, make-port-array, valid-port-dir?, port-valid?, strap-port-valid?, port-array-valid?, process-type-valid?, process-type-children, process-type-ports, process-type-strap-ports, process-type-port-arrays, port-name, port-dir, port-type, port-array-name, port-array-range, port-array-dir, port-array-type
+
+## THE GOAL
+
+Every place in cast3/elaborate/src/elaborate.scm that creates, tests, or reads
+a tagged node must use the abstraction layer. Both sides —
+constructors AND accessors.
+
+The data structures MUST remain identical. Constructors produce
+EXACTLY the same lists as before. Same representation, encapsulated.
+
+## THREE changes per node type:
+
+1. Tag checks → predicate:
+   (eq? (car x) 'TAG) → (TAG? x)
+
+2. Field reads → accessor:
+   (cadr x) after tag check → (TAG-field x)
+
+3. Node construction → constructor:
+   (list 'TAG ...) → (make-TAG ...)
+   `(TAG ,a ,b) → (make-TAG a b)
+
+## DO NOT create new nodes where none existed before.
+
+If code has a bare symbol, do NOT wrap it in (make-TAG ...).
+Only use constructors where (list 'TAG ...) already exists.
+
+## Verify — MANDATORY
+
+Run: bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert with "git checkout -- ." — do NOT commit.
+PASS → commit.
+
+Commit with "cast3: migrate accessors in elaborate.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

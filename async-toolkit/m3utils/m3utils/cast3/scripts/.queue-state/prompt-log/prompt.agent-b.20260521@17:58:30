@@ -1,0 +1,20 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-investigate-repl-n0r origin/csp-decomposition
+
+TASK: Investigate 6 repl/sel n0r pattern COMPILE-ERR tests
+
+Tests: repl-loop-det-n5-nested, repl-loop-det-n5-simple,
+repl-sel-det-n0r-nested, repl-sel-det-n0r-proc, repl-sel-det-n0r-simple,
+repl-sel-ndet-n0r-nested, repl-sel-ndet-n0r-proc, repl-sel-ndet-n0r-simple
+
+These are replicated selection/loop tests with specific patterns (n0r, n5).
+Other repl tests pass. What's special about these?
+
+For EACH test:
+1. Build and capture the EXACT error
+2. Read the test source — what replication pattern does it use?
+3. Compare to a PASSING repl test (e.g., repl-sel-det-n1-simple)
+   What's different?
+
+Write report to /Users/cast3dev/shared/node-reports/investigate-repl-n0r.md
+If the fix is obvious, fix it.
+Commit with appropriate message.

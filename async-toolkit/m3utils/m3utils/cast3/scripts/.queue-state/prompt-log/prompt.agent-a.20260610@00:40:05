@@ -1,0 +1,130 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Build a multi-package test exercising cast3_library and cast3_simulation (issues #123, #66)
+
+Build a real multi-package design that proves the library/simulation
+split works. This is CODE, not research.
+
+### What to build
+
+A design with THREE CM3 packages:
+
+#### Package 1: `designs/multipackage-test/sharedlib/`
+
+A **library** package containing shared types and two reusable processes:
+
+```
+sharedlib/src/SharedTypes.cast3    — shared type definitions
+sharedlib/src/Doubler.cast3        — process: receives nat[8], sends 2*x
+sharedlib/src/Inverter.cast3       — process: receives bits[8], sends ~x
+sharedlib/src/m3makefile           — uses cast3_library("sharedlib")
+sharedlib/src/m3overrides          — includes ../../../../../../m3overrides
+```
+
+SharedTypes.cast3:
+```
+interface SharedTypes;
+  type word = bits[8];
+  const WIDTH = 8;
+end SharedTypes.
+```
+
+Doubler.cast3: imports SharedTypes, has process T with -L : port word, +R : port word, body doubles input.
+
+Inverter.cast3: imports SharedTypes, has process T with -L : port word, +R : port word, body inverts input.
+
+The m3makefile:
+```
+include("../../../cast3-build.quake")
+import("cast3")
+import("cspsimlib")
+import("cit_util")
+import("libm3")
+
+cast3_process("SharedTypes")
+cast3_process("Doubler")
+cast3_process("Inverter")
+cast3_library("sharedlib")
+```
+
+#### Package 2: `designs/multipackage-test/sim-doubler/`
+
+A **simulation** package that wires up a Source → Doubler → Sink topology:
+
+```
+sim-doubler/src/DoublerTop.cast3   — topology: source, doubler, sink
+sim-doubler/src/SimSource.cast3    — simple source process
+sim-doubler/src/SimSink.cast3      — simple sink process (prints result)
+sim-doubler/src/m3makefile         — imports sharedlib, uses cast3_simulation
+sim-doubler/src/m3overrides
+```
+
+The m3makefile:
+```
+include("../../../cast3-build.quake")
+import("cast3")
+import("cspsimlib")
+import("cit_util")
+import("libm3")
+import("sharedlib")
+
+cast3_process("SimSource")
+cast3_process("SimSink")
+cast3_process("DoublerTop")
+cast3_topology("DoublerTop")
+cast3_simulation("sim_doubler")
+```
+
+#### Package 3: `designs/multipackage-test/sim-inverter/`
+
+A **simulation** package that wires up a Source → Inverter → Sink topology:
+
+Same structure as sim-doubler but uses Inverter instead of Doubler.
+
+### m3overrides
+
+Each package needs an m3overrides that includes the top-level m3overrides.
+Count the `../` levels carefully from each package's `src/` directory.
+
+Also add an override for `sharedlib` in the top-level m3overrides if it
+doesn't exist. Check `m3overrides` at the m3utils level for the pattern.
+
+### Verification
+
+1. Build the library:
+```
+cd designs/multipackage-test/sharedlib/src
+env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override
+```
+
+2. Build each sim:
+```
+cd designs/multipackage-test/sim-doubler/src
+env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override
+
+cd designs/multipackage-test/sim-inverter/src
+env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override
+```
+
+3. Run each sim and verify output:
+```
+gtimeout 10 designs/multipackage-test/sim-doubler/ARM64_DARWIN/sim_doubler
+gtimeout 10 designs/multipackage-test/sim-inverter/ARM64_DARWIN/sim_inverter
+```
+
+Both should produce output showing the correct transformation was applied.
+
+### IMPORTANT
+
+- Use ONLY existing cast3 build infrastructure — cast3-build.quake,
+  cast3_process, cast3_topology, cast3_library, cast3_simulation
+- The source processes should be SIMPLE — just enough to prove the
+  library mechanism works (a few sends, a few receives)
+- Follow all CHP-3 syntax conventions (end name;, var/begin/end blocks, etc.)
+- Check the existing designs (designs/hello, designs/buf_pipeline,
+  designs/minimips/mips-seq) for working m3makefile patterns
+- If cast3_library() doesn't work, REPORT the failure — do not work around it
+
+Commit with message: "cast3: add multi-package test design (fixes #123)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

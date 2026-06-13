@@ -1,0 +1,30 @@
+FIRST: Read cast3/CLAUDE.md before writing any code.
+
+TASK: Fix set-in-record — lowerer loses member-access context for set field ops
+
+Test: set-in-record
+
+Previous investigation found: the issue is NOT in convert-type-to-csp
+(type conversion works). The issue is in the LOWERER — when set
+operations (+, *, -) are applied to record fields like s.pending,
+the lowerer's chp3-is-set-expr? checks *chp3-set-typed-vars* but
+the member-access expression loses its struct context after lowering.
+
+Specifically: s.pending * s.mask should become (& s.pending s.mask)
+(bitwise AND). But chp3-is-set-expr? may not recognize the lowered
+form of member-access as set-typed.
+
+Check:
+1. Does chp3-register-set-typed-var! register record fields with
+   composite keys "s.pending" and "s.mask"?
+2. Does chp3-is-set-expr? handle member-access expressions by
+   building the same composite key?
+3. Is the member-access form preserved through lowering, or does
+   it get rewritten before the set detection runs?
+
+The set detection was extended earlier (commit 8e0a362bb) to handle
+member-access. Trace why it still fails for this test.
+
+CRITICAL: Fix at the source. No workarounds.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix set operation detection for record field member-access'

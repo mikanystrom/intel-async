@@ -1,0 +1,46 @@
+FIRST: git fetch origin && git checkout -B task-fix-parser-chp-decls-v2 origin/csp-decomposition
+
+# Task: Add procedure/type/const to CHP block declarations in parser
+
+## Problem
+
+27 tests fail because the parser rejects procedure, type, and const
+declarations in CHP block declaration sections. The tests ARE correct
+per the LRM — declarations go BEFORE the block's begin.
+
+Example (CORRECT syntax):
+```
+chp {
+  procedure foo(-x : nat[8]) =
+  begin print(x) end foo;         (* procedure body, closed by end foo *)
+  var b : bool;                   (* var declaration *)
+  begin                           (* block body begins *)
+    foo(b)
+  end                             (* block body ends *)
+}
+```
+
+NOTE: `begin...end foo;` is the PROCEDURE BODY, not the block
+boundary. The procedure declaration (including its body) is part
+of the declaration section, before the block's begin.
+
+## Fix
+
+In cast3/parse/src/cast3ParseExt.e, find the CHP block declaration
+production. It currently accepts var declarations. Add:
+- procedure declarations (proc_decl)
+- type declarations (type_decl)
+- const declarations (const_decl)
+
+These go in the declaration section (before begin), alongside var.
+
+After modifying, rebuild: cd cast3/parse/src && env PATH="/Users/mika/cm3/install/bin:$PATH" cm3 -override
+
+## RULES
+Follow cast3/CLAUDE.md. The LRM is LAW. Read the grammar carefully.
+Procedures are terminated by `end <name>;` (M3 style).
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: add proc/type/const to CHP block declarations"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

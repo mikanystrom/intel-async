@@ -1,1 +1,1 @@
-PASS rec-process-level
+FAIL rec-process-level build-error

@@ -1,0 +1,41 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-repr-env origin/csp-decomposition
+
+TASK: Fix abstract/decode — repr-env is empty in expression context
+
+3 FAIL tests: enum-repr-onehot, rec-represents-onehot, repr-onehot-e2e
+
+## What works
+
+1. serialize-env.scm correctly serializes onehot encoding info
+2. symtab-enum-encoding 'ch_oh 0 returns 'onehot at lowering time
+3. lower-resolve-repr-type correctly resolves (id ch_oh) to ch_oh
+
+## What's broken
+
+When the abstract handler (cast3c-lower.scm line 675) runs for
+`ord(abstract(x))` inside `print(ord(abstract(x)))`, repr-env is
+EMPTY. Debug showed: repr-env=()
+
+The repr-env is built by the SEQUENCE handler (line 1135). For each
+var1 in the sequence, it extends the env. By the time the eval
+statement is processed, repr-env should have (x . ch_oh).
+
+But the abstract() is nested inside apply(ord, apply(print, ...)).
+The eval handler calls lower-e which calls chp3-lower-expr with
+repr-env. The apply handler maps lower over args. The lower lambda
+at line 562 captures repr-env from the chp3-lower-expr parameter.
+
+Yet debug shows repr-env=() at the abstract handler. FIND WHY.
+
+Add display prints at:
+1. The sequence handler where new-env is computed (line 1135) —
+   print new-env for var1 items
+2. The eval handler (line 1287) — print repr-env
+3. The apply handler (line 617) — print repr-env from the closure
+4. The abstract handler (line 675) — already confirmed empty
+
+Once you find where repr-env goes from populated to empty, fix it.
+
+CRITICAL: No parallel structures. Fix the repr-env flow.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix repr-env flow for abstract() in nested expressions'

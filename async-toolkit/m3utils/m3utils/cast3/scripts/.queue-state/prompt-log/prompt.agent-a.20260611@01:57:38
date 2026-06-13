@@ -1,0 +1,40 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Investigate 35 signed-type record test regressions
+
+verify-types.sh shows 553 PASS, 35 COMPILE-ERR (was 585 PASS). All failures are rec-*-sbits* and rec-*-int* tests (signed-type records).
+
+### What to do
+
+1. List all 35 failing tests:
+```
+grep 'build-error' cast3/tests/types/*/.result
+```
+
+2. Try to build ONE failing test manually and capture the full error:
+```
+cd cast3/tests/types/rec-1f-sbits8/src
+env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override 2>&1
+```
+
+3. Compare the generated M3 code for a failing test vs a passing test (e.g., rec-1f-bits8 which passes). What's different?
+
+4. Check git log for recent changes that could affect signed types:
+```
+git log --oneline -20
+```
+Look for commits touching codegen-m3.scm, cast3c-lower.scm, types.scm, or cast3-to-csp.scm.
+
+5. Determine: is this a regression from a specific merge, or a pre-existing issue?
+
+### Report
+
+Write findings to cast3/doc/sbits-regression-report.md:
+- Which tests fail
+- What the build error is
+- Root cause
+- Which commit introduced it (if identifiable)
+- Suggested fix
+
+Commit with message: "cast3: investigate sbits record test regressions"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

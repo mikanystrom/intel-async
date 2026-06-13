@@ -1,0 +1,27 @@
+FIRST: cd /Users/cast3dev/worktree-d && git fetch origin && git checkout -B task-fix-rec-nat-overflow origin/csp-decomposition
+
+TASK: Fix rec-nat-overflow — should abort but doesn't
+
+Test: rec-nat-overflow
+
+The range-check fix (chp3-maybe-range-assert) works for simple
+variables (nat-runtime-abort now passes) but not for record field
+assignments.
+
+Steps:
+1. Read the test source
+2. Build and run — what does it output?
+3. Check cast3c-lower.scm chp3-maybe-range-assert — does it handle
+   member-access (record field) LHS?
+4. Check if record field types are registered in the range-types
+   registry via cast3c-range-types-register!
+
+The fix from B already handles member-access with composite keys
+("var.field"), and registers record field types in the var1 handler.
+But something may be missing — maybe the field type isn't recognized
+as checked, or the composite key format doesn't match between
+registration and lookup.
+
+CRITICAL: No parallel structures. Use existing range-types registry.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix range check for record field nat assignments'

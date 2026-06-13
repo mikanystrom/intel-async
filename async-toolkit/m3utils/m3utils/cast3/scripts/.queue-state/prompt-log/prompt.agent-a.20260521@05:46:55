@@ -1,0 +1,21 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-investigate-ghost origin/csp-decomposition
+
+TASK: Investigate ghost type COMPILE-ERR tests (DO NOT FIX, REPORT ONLY)
+
+Tests: ghost-map-get, ghost-map-put, ghost-option-none, ghost-option-some,
+ghost-seq-append, ghost-seq-length, ghost-set-insert, ghost-set-member,
+ghost-set-ops, ghost-var-assign, ghost-var-scope
+
+These 11 tests use ghost types (ghost variables, ghost maps, ghost sets,
+ghost sequences, ghost options). They compile but produce no binary.
+
+For EACH test:
+1. Build it and capture the error
+2. Read the test source
+3. Identify what ghost type feature it uses
+4. Determine where in the pipeline it fails (elaboration? lowering? codegen?)
+
+Write your report to /Users/cast3dev/shared/node-reports/investigate-ghost.md
+
+Do NOT attempt fixes. Investigation only.
+Commit the report: 'cast3: ghost type COMPILE-ERR investigation report'

@@ -1,0 +1,30 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Implement while-loop lowering — basic cases (Part 1/3)
+
+The lowerer (cast3c-lower.scm) doesn't compile *[ guard -> body ]
+while-loops to M3. This is the most common CHP construct.
+
+cspc already handles loops — check how:
+grep -rn 'loop\|do-loop\|while' csp/src/*.scm | head -20
+
+The lowerer needs to emit the right format that cspc expects.
+Check how *[ S ] (infinite loop) is already lowered — the guarded
+version *[ g -> S ] should be similar but with a guard check.
+
+Start with the SIMPLEST while-loop tests:
+- while-basic
+- while-count-up
+- while-count-down
+- while-single-iter
+- while-immediate-exit
+- while-zero-iters
+- while-sequence
+
+Get these 7 passing first. Do NOT try to handle nested or complex
+cases yet.
+
+Run each test + verify-types.sh + verify-minimips.sh.
+
+Commit: "cast3: implement basic while-loop lowering (part 1/3)"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

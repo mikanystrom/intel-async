@@ -1,0 +1,47 @@
+FIRST: git fetch origin && git checkout -B task-fix-process-type-conflict origin/csp-decomposition
+
+# Task: Resolve process-type port accessor conflict (#136)
+
+## Problem
+
+node-process-type.scm defines port-name, port-dir, port-type
+which conflict with definitions in types.scm. This prevents
+loading node-process-type.scm, so process-type port accessors
+are unavailable.
+
+Currently only process-type? and process-type-children are
+defined (inline in setup.scm).
+
+## Task
+
+1. Rename the port accessors in node-process-type.scm to avoid
+   the conflict:
+   - port-name → port-def-name (matches the node name 'port)
+   - port-dir → port-def-dir
+   - port-type → port-def-type-expr
+   
+   Or prefix with process-: process-port-name, etc.
+   Pick names that don't collide with anything in types.scm.
+
+2. Check types.scm — what does its port-name/port-dir/port-type
+   do? If they're the same concept, unify. If different, rename
+   to avoid collision.
+
+3. After renaming, add (load "node-process-type.scm") to
+   setup.scm in the node modules section.
+
+4. Update all call sites that use the old bare accessors on
+   port nodes to use the new names.
+
+5. Remove the inline process-type?/process-type-children
+   definitions from setup.scm (they're now in the node file).
+
+## Verify — MANDATORY
+
+bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert. PASS → commit.
+
+Commit with "cast3: resolve process-type port accessor conflict (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

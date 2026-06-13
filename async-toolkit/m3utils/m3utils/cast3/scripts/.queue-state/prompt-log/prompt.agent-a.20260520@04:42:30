@@ -1,0 +1,24 @@
+FIRST: git fetch origin && git checkout -B task-debug-temp-file origin/csp-decomposition
+
+# Debug: Error opening temp file errno=2 (6 COMPILE-ERR tests)
+
+6 tests fail with a file-open error (errno=2 = ENOENT).
+
+## Task
+
+1. Run 2 failing tests. Capture the full error with path.
+
+2. What file is it trying to open? Is it a build directory
+   that doesn't exist? A generated file that wasn't created?
+
+3. Is this a build infrastructure issue (missing mkdir) or
+   a codegen issue (wrong path)?
+
+## RULES
+
+1. DO NOT fix anything unless 100% obvious after examination.
+2. Follow cast3/CLAUDE.md TO THE LETTER if you do fix.
+3. Use accessors. NO bare car/cdr. NO parallel structures.
+4. If unsure, STOP and report.
+5. Write report to /Users/cast3dev/shared/node-reports/debug-LABEL.md
+6. DO NOT COMMIT unless fix is obvious and passes verify-minimips.

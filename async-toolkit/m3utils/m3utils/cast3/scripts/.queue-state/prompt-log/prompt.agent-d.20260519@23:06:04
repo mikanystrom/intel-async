@@ -1,0 +1,25 @@
+FIRST: git fetch origin && git checkout -B task-fix-bitsize-subrange origin/csp-decomposition
+
+# Task: Fix bitsize() for signed integer subranges
+
+## Problem
+
+bitsize() returns 0 for int subrange types (signed bounded integers).
+
+Failing test: (check fail-test-report for the specific test name)
+
+## Investigation
+
+Find bitsize/lower-bitsize-of-type in cast3c-lower.scm. It handles
+(integer ...) nodes but may not compute width correctly when the
+type has explicit range bounds (lo hi) instead of a fixed width.
+
+For a signed integer with range (lo hi), the width should be
+ceil(log2(max(abs(lo), abs(hi)) + 1)) + 1 (sign bit).
+
+## Verify
+
+bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: fix bitsize for signed integer subranges"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

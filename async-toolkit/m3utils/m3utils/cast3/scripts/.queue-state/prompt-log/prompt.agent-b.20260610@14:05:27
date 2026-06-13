@@ -1,0 +1,23 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Fix probe-guard recv width mismatch in codegen
+
+Read `cast3/doc/probe-guard-investigation.md` for the full findings.
+
+Probe-guarded selections compile through cast3c but the generated M3
+code has a type width mismatch at channel recv sites that prevents
+cm3 compilation.
+
+Investigate the specific error, find the codegen bug, and fix it.
+The report should have details on the exact mismatch.
+
+### Verification
+
+- Write a test in `cast3/tests/types/probe-guard-basic/` that compiles
+  a probe-guarded selection through the full pipeline
+- `bash cast3/scripts/verify-types.sh`
+- `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh`
+
+Commit with message: "cast3: fix probe-guard recv width mismatch in codegen"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

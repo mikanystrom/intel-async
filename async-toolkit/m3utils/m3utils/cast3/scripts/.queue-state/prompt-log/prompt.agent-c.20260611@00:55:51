@@ -1,0 +1,30 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Verify sstubgen warning reduction
+
+The sstubgen binary has been updated with <*UNUSED*> pragmas on always-unused
+parameters and conditional <*UNUSED*> on CallStub_ params when RAISES {}.
+
+### Steps
+
+1. Clean-rebuild cspc (which uses SchemeStubs extensively):
+```
+cd csp/cspsimlib/src && env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override -clean && cm3 -override
+cd csp/cspclib/src && env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override -clean && cm3 -override  
+cd csp/src && env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override -clean && cm3 -override
+```
+
+2. Count warnings before and after in the rebuild output.
+
+3. Run verify-minimips.sh and count total warnings:
+```
+env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh 2>&1 | tee /tmp/sstubgen-verify.txt
+grep "warning:" /tmp/sstubgen-verify.txt | wc -l
+```
+
+4. Report: how many warnings eliminated, how many remain, which categories.
+
+Write findings to cast3/doc/sstubgen-warning-results.md.
+
+Commit with message: "cast3: verify sstubgen warning reduction"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

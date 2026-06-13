@@ -1,0 +1,47 @@
+FIRST: git fetch origin && git checkout -B task-migrate-cast3c-lower-id origin/csp-decomposition
+
+# Task: Migrate 'id' in cast3c-lower.scm (3 sites) (#136)
+
+## The API (from node-id.scm):
+
+  id?
+  make-id
+  id-valid?
+  id-name
+
+## THE GOAL
+
+Every place in cast3/cast3c/src/cast3c-lower.scm that creates, tests, or reads
+a 'id' node must use the abstraction layer. Both sides —
+constructors AND accessors.
+
+The data structures MUST remain identical. (make-id a b)
+produces EXACTLY (list 'id a b). Same representation,
+encapsulated.
+
+## THREE changes:
+
+1. (eq? (car x) 'id) → (id? x)
+   (and (pair? x) (eq? (car x) 'id)) → (id? x)
+
+2. (cadr x) after tag check → (id-FIELDNAME x)
+   (caddr x) after tag check → (id-FIELDNAME x)
+
+3. (list 'id ...) → (make-id ...)
+   `(id ,a ,b) → (make-id a b)
+
+## DO NOT create new 'id' nodes where none existed before.
+
+If code has a bare symbol, do NOT wrap it in (make-id ...).
+Only use the constructor where (list 'id ...) already exists.
+
+## Verify — MANDATORY
+
+Run: bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert with "git checkout -- ." — do NOT commit.
+PASS → commit.
+
+Commit with "cast3: migrate id in cast3c-lower.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,42 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Create design acceptance test suite (Phase 3.4)
+
+Create a script that verifies ALL designs in `cast3/designs/` parse
+and elaborate correctly.
+
+### What to build
+
+Script: `cast3/scripts/verify-designs.sh`
+
+For each design directory in `cast3/designs/`:
+1. Find all `.cast3` files
+2. Parse each with `cast3fe` — must succeed
+3. Try to elaborate the main module with `cast3c --elaborate`
+4. Report PASS/FAIL per design
+
+### Output format
+
+```
+=== verify-designs.sh ===
+hello:           PARSE ok  ELAB ok
+buf_pipeline:    PARSE ok  ELAB ok
+minimips:        PARSE ok  ELAB ok  BUILD ok  RUN ok (42)
+gcd:             PARSE ok  ELAB ok
+...
+SUMMARY: 14 designs, 14 parse, 12 elab, 1 build+run
+```
+
+For MiniMIPS specifically, also build and run (it's the only design
+with a full build+run test).
+
+### Verification
+
+Run the script:
+```
+env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-designs.sh
+```
+
+Commit with message: "cast3: add design acceptance test suite (Phase 3.4)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

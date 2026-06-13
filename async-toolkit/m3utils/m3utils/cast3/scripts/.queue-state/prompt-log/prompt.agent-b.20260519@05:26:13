@@ -1,0 +1,50 @@
+FIRST: git fetch origin && git checkout -B task-unified-integer-accessors origin/csp-decomposition
+
+# Task: Create accessors for unified (integer ...) type (#136)
+
+## Problem
+
+The codebase uses a unified integer type format:
+  (integer CONST? SIGNED? WIDTH INTERVAL)
+
+There are NO accessors for this format. Code uses bare cadr/caddr/cadddr:
+  (caddr ty)  → SIGNED?
+  (cadddr ty) → WIDTH
+  etc.
+
+## Task
+
+1. Create cast3/elaborate/src/node-integer.scm with:
+   - (integer-type? x) — predicate: (and (pair? x) (eq? (car x) 'integer))
+   - (make-integer-type const? signed? width interval)
+   - (integer-type-const? ty)    — cadr
+   - (integer-type-signed? ty)   — caddr
+   - (integer-type-width ty)     — cadddr
+   - (integer-type-interval ty)  — car of cddddr
+   - (integer-type-valid? ty)    — validator
+
+   Follow the template in node-var-decl.scm exactly.
+   All accessors must have type-dispatch checks.
+
+2. Add (load "node-integer.scm") to cast3c/src/setup.scm
+   in the node-type modules section (near the top, before cspc).
+
+3. In ALL .scm files in elaborate/src/ and cast3c/src/, replace
+   bare accesses on (integer ...) nodes:
+   - (eq? (car ty) 'integer) → (integer-type? ty)
+   - (cadr ty) after integer check → (integer-type-const? ty)
+   - (caddr ty) after integer check → (integer-type-signed? ty)
+   - (cadddr ty) after integer check → (integer-type-width ty)
+
+4. Also replace construction:
+   - (list 'integer ...) → (make-integer-type ...)
+
+## Verify — MANDATORY
+
+bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert. PASS → commit.
+
+Commit with "cast3: unified integer type accessors (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

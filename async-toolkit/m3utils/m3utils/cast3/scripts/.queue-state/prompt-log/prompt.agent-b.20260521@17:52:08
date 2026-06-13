@@ -1,0 +1,32 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-audit-make-integer origin/csp-decomposition
+
+TASK: Audit ALL integer type construction for truncated/malformed types
+
+The canonical integer type is ALWAYS 5 elements:
+  (integer CONST? SIGNED? WIDTH INTERVAL)
+
+We found bugs where 3-element or 4-element types were produced.
+Search for ANY place that constructs an integer type list WITHOUT
+using make-integer (the 5-element constructor).
+
+Search for patterns like:
+- (list 'integer ...)  with fewer than 5 elements
+- `(integer ...) with fewer than 5 elements
+- Any place that builds an integer type by hand instead of using make-integer
+
+Search in:
+- cast3/cast3c/src/*.scm
+- cast3/elaborate/src/*.scm
+- csp/src/*.scm
+
+For EACH occurrence:
+1. File, line, code
+2. How many elements does it produce?
+3. VERDICT: CORRECT (5 elements) or BUG (fewer than 5)
+
+If you find bugs, FIX THEM by replacing with make-integer calls.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Write report to /Users/cast3dev/shared/node-reports/audit-make-integer.md
+Commit fixes with 'cast3: fix truncated integer type construction'
+Commit report with 'cast3: audit integer type construction'

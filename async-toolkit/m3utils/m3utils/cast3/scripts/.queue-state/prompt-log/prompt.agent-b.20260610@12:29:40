@@ -1,0 +1,48 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Eval unification remainder — 2.1a (rest), 2.1c, 2.1d, 2.1e (issue #93)
+
+Read `cast3/doc/elaborator-interpreter-study.md` for full context.
+b2i/i2b/log2 have already been delegated to eval-expr. Now do the rest.
+
+### 2.1a remainder: succ, pred, ord, val, number, unary minus
+
+In `cast3/elaborate/src/elab-const.scm`, route these through eval-expr:
+- `succ` (line ~214-215)
+- `pred` (line ~218-219)
+- `ord` (line ~222)
+- `val` (line ~229-230)
+- `number` (line ~207-210)
+
+In `cast3/elaborate/src/elab-resolve.scm`:
+- Unary minus (line ~812-821): delegate to eval-expr
+
+### 2.1c: first/last/bitsize/bytesize
+
+In `elab-const.scm`, route through eval-expr or shared function:
+- `first` (line ~192-196)
+- `last` (line ~199-203)
+- `bitsize` (line ~177-181)
+- `bytesize` (line ~183-188)
+
+Keep the type-level versions in types.scm — those are NOT duplication.
+
+### 2.1d: reduce-* unification
+
+In `elab-resolve.scm` (line ~1019-1047): replace reduce loop
+unrolling with a call to the interpreter's `interp-reduce`.
+
+### 2.1e: Remove csp-eval-const-expr
+
+In `cast3/elaborate/src/cast3-to-csp.scm` (line ~444-457): replace
+the standalone mini-evaluator with `(eval-const expr env)`.
+
+### Verification after EACH sub-phase
+
+- `bash cast3/scripts/verify-types.sh` — 585/585
+- `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh`
+- If something breaks, commit what works and report the failure
+
+Commit with message: "cast3: unify elaborator eval remainder (2.1a+c+d+e, issue #93)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

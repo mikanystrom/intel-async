@@ -1,0 +1,125 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Full regression test — comprehensive report
+
+Run ALL test suites against HEAD and produce a detailed report.
+
+### 1. Type tests (585+ dirs)
+
+```
+export PATH="/Users/mika/cm3/install/bin:${PATH}"
+bash cast3/scripts/verify-types.sh 2>&1 | tee /tmp/type-test-results.txt
+```
+
+Record: total, pass, fail, compile-err, skip. List every FAIL and COMPILE-ERR by name.
+
+### 2. MiniMIPS end-to-end
+
+```
+bash cast3/scripts/verify-minimips.sh 2>&1 | tee /tmp/minimips-results.txt
+```
+
+Record: pass/fail, output value, warning count. List every warning.
+
+### 3. Parser tests (all directories)
+
+```
+PATH="/Users/mika/cm3/install/bin:${PATH}"
+PASS=0; FAIL=0; EF=0; UP=0; T=0
+for f in $(find cast3/tests/ -name '*.cast3' -not -path '*/types/*' | sort); do
+  name=$(basename "$f" .cast3); dir=$(dirname "$f"); T=$((T+1))
+  if [ -f "${dir}/${name}.expected-error" ]; then
+    cast3/parse/ARM64_DARWIN/cast3fe "$f" >/dev/null 2>&1 && { UP=$((UP+1)); echo "UP: $f"; } || EF=$((EF+1))
+  elif [ -f "${dir}/${name}.expected.sexp" ]; then
+    actual=$(cast3/parse/ARM64_DARWIN/cast3fe "$f" 2>/dev/null)
+    expected=$(cat "${dir}/${name}.expected.sexp")
+    [ "$actual" = "$expected" ] && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL: $f"; }
+  else
+    cast3/parse/ARM64_DARWIN/cast3fe "$f" >/dev/null 2>&1 && PASS=$((PASS+1)) || { FAIL=$((FAIL+1)); echo "FAIL(no-exp): $f"; }
+  fi
+done
+echo "TOTAL=$T PASS=$PASS FAIL=$FAIL EF=$EF UP=$UP"
+```
+
+Record every FAIL and UNEXPECTED-PASS.
+
+### 4. Interpreter tests
+
+```
+bash cast3/scripts/run-interp-tests.sh 2>&1 | tee /tmp/interp-results.txt
+```
+
+If no batch runner exists, run individually:
+```
+for f in cast3/tests/interp/*.cast3; do
+  name=$(basename "$f" .cast3)
+  expected="cast3/tests/interp/${name}.expected-output"
+  [ -f "$expected" ] || continue
+  # try to run and compare
+done
+```
+
+Record pass/fail/skip counts.
+
+### 5. Design files parse check
+
+```
+for f in $(find cast3/designs/ -name '*.cast3'); do
+  cast3/parse/ARM64_DARWIN/cast3fe "$f" >/dev/null 2>&1 && echo "OK: $f" || echo "FAIL: $f"
+done
+```
+
+### 6. verify-designs.sh (if it exists)
+
+```
+bash cast3/scripts/verify-designs.sh 2>&1 | tee /tmp/designs-results.txt
+```
+
+### Report
+
+Write a comprehensive report to `cast3/doc/regression-report-20260611.md`:
+
+```markdown
+# Full Regression Report — 2026-06-11
+
+## Summary
+| Suite | Total | Pass | Fail | Notes |
+|-------|-------|------|------|-------|
+
+## Type Tests
+- Total: X
+- Pass: X
+- Fail: X (list each)
+- Compile-err: X (list each)
+
+## MiniMIPS
+- Result: PASS/FAIL
+- Output: X
+- Warnings: X (list notable ones)
+
+## Parser Tests
+- Total: X
+- Pass: X
+- Fail: X (list each)
+- Expected-fail: X
+- Unexpected-pass: X (list each)
+
+## Interpreter Tests
+- Total: X
+- Pass: X
+- Fail: X (list each)
+
+## Design Files
+- Total: X
+- Parse OK: X
+- Parse FAIL: X (list each)
+
+## Regressions Since Last Known Good (June 9)
+List any new failures not present in the June 9 baseline.
+
+## Recommendations
+Priority fixes for any regressions found.
+```
+
+Commit with message: "cast3: full regression report 2026-06-11"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

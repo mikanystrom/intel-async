@@ -1,0 +1,32 @@
+FIRST: cd /Users/cast3dev/worktree-d && git fetch origin && git checkout -B task-fix-rec-shadow-v2 origin/csp-decomposition
+
+TASK: Fix rec-shadow-record — struct table uses wrong record
+
+Test: rec-shadow-record
+
+Symptom: Inner-scope record field r.b (width 10, range 0..999) produces
+44 instead of 300. 300 mod 256 = 44 → field compiled as 8-bit not 10-bit.
+
+Previous investigation found: the struct table has both inner and outer
+records, but codegen picks the outer one.
+
+The struct table is populated by cast3c-register-structs-with-cspc! in
+cast3c-driver.scm. It calls symtab-all-record-types which returns records
+with scope-mangled names for shadowed types.
+
+Steps:
+1. Read the test source
+2. Add debug prints in cast3c-register-structs-with-cspc! to see what
+   names are registered for each record
+3. Check what name the lowerer/codegen uses when looking up the struct
+   for r.b — does it use the mangled name or the raw name?
+4. If the lookup uses the raw name and gets the outer record, fix it
+   to use the scope-appropriate mangled name
+
+The symtab has scope-mangled names like "R_s1" for inner scope. The
+codegen must use the correct mangled name. Check cast3-to-csp.scm's
+named-type handler (line ~531) — it calls symtab-record-mangled-name.
+
+CRITICAL: Use existing scoping. No parallel registries.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix struct table lookup for shadowed record types'

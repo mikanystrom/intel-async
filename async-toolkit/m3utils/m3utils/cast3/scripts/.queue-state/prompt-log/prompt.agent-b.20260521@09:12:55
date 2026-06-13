@@ -1,0 +1,35 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-investigate-polymorphic-ops-deep origin/csp-decomposition
+
+TASK: Investigate and fix 2 polymorphic operator tests
+
+Tests: sel-bool-and, sel-bool-or
+
+Previous attempt produced 0 commits. The issue: & and | on boolean
+operands fail somewhere in the pipeline. These operators are POLYMORPHIC —
+on integers they are bitwise, on booleans they are logical AND/OR.
+FCSP and CHP-3 have identical semantics. cspc already handles this
+via *boolean-binops* in setup.scm.
+
+The fix should be: the CHP-3 lowerer must NOT interfere with these
+expressions. They should pass through to cspc unchanged.
+
+Steps:
+1. Build each test and capture the EXACT error message
+2. Read the test source
+3. Trace where the & or | expression fails:
+   - Does the LOWERER reject it? (cast3c-lower.scm)
+   - Does the ELABORATOR reject it? (elab-typecheck.scm)
+   - Does CSPC reject it? (fold-constants, codegen-m3)
+4. If the lowerer is interfering, find the code and REMOVE the
+   interference. These expressions should flow through as-is.
+5. If the elaborator rejects it, check if it's a type-checking
+   issue (bool operands to &)
+
+If you can fix it, fix it and commit. If not, report to
+/Users/cast3dev/shared/node-reports/polymorphic-ops-deep.md
+with exact error, file, function, line.
+
+CRITICAL: Do NOT add bool-to-int conversion. Booleans are NOT integers.
+Let cspc handle the polymorphism.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: pass polymorphic & | through to cspc for boolean operands'

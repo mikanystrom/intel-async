@@ -1,0 +1,23 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Fix proc-array-of-records and proc-record-nested — missing struct import in .i3
+
+Error: "undefined (struct_m3__point)" in the generated .i3 file.
+
+The procedure's .i3 interface declares formals that reference struct
+types (e.g., struct_m3__point), but the .i3 doesn't IMPORT the struct
+module.
+
+The .i3 import generation in codegen-m3.scm scans FRAME fields for
+type modules to import, but doesn't scan PROCEDURE FORMAL types.
+
+Fix: in the .i3 generation path, scan procedure formal types for
+struct references and add them to the import list. The struct module
+name is struct_m3__NAME where NAME is the struct type name.
+
+Look at where the .i3 IMPORT lines are generated in codegen-m3.scm.
+Find where UIntN imports are added and add struct imports the same way.
+
+BEFORE COMMITTING: verify-minimips, sbits8-wrap (-128/127).
+CRITICAL: No regressions.
+Commit with 'cast3: import struct modules in procedure .i3 interface'

@@ -1,0 +1,31 @@
+FIRST: cd /Users/cast3dev/worktree-d && git fetch origin && git checkout -B task-fix-typebound-const origin/csp-decomposition
+
+TASK: Fix 5 type-bound tests where const expressions aren't evaluated
+
+Tests: type-bound-array-expr, type-bound-chan-const, type-bound-computed-log2,
+type-bound-const-width-expr, type-bound-enum-number
+
+Root cause (from investigation): Constant expressions in type bounds
+(e.g., array size, port width) are not fully evaluated before compilation.
+The elaborator resolves imported constants but the values don't reach
+the type width fields.
+
+For EACH test:
+1. Build it and capture the exact error
+2. Read the test source to see what const expression is used
+3. Trace where the const value gets lost in the pipeline
+
+The fix is likely in elaborate/src/elab-const.scm or cast3c/src/cast3c-lower.scm
+where type expressions are processed. Constant values from imported
+interfaces need to be substituted into type width fields before
+compilation.
+
+CRITICAL RULES:
+- Do NOT create parallel symbol tables or registries.
+- Use the EXISTING hierarchical symbol table for const lookups.
+- Fix the const substitution at the source — where types are built,
+  not where they are consumed.
+- No adapter layers. No workarounds.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: substitute const expressions in type bounds before compilation'

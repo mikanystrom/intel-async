@@ -1,0 +1,27 @@
+FIRST: git fetch origin && git checkout -B task-debug-make-binop origin/csp-decomposition
+
+# Debug: make-binop of empty list (8 COMPILE-ERR tests)
+
+8 tests fail with "make-binop of empty list" or similar.
+
+## Task
+
+1. Find make-binop in the codebase (probably in cspc or cast3c).
+
+2. What calls it with an empty list? Trace the call chain.
+
+3. Pick 2 failing tests: while-two-cond, while-shift, sel-multi-nested.
+   Run them. Capture traceback.
+
+4. What CHP construct produces the empty list? Is it a multi-guard
+   selection? A while-loop with complex guards?
+
+## RULES
+
+1. DO NOT fix anything unless the fix is 100% obvious after examination.
+2. If you do fix something, follow cast3/CLAUDE.md TO THE LETTER.
+3. Use accessors. NO bare car/cdr on AST nodes. NO parallel structures.
+4. If unsure, STOP. Report what you found. Do NOT guess.
+5. Write report to /Users/cast3dev/shared/node-reports/debug-LABEL.md
+6. DO NOT COMMIT unless you made a 100% obvious fix that passes verify-minimips.
+

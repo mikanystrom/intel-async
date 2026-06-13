@@ -1,0 +1,51 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-fix-vars-signed origin/csp-decomposition
+
+TASK: Fix mask-constant-assignments in vars.scm for signed types, REMOVE the setup.scm override
+
+The current "fix" overrides mask-constant-assignments in setup.scm.
+That's a WORKAROUND. The real fix goes in csp/src/vars.scm directly.
+
+## Problem
+
+mask-constant-assignments in vars.scm masks all constant values to
+width bits via (big& rhs mask). For signed types, -1 becomes 255
+(8-bit unsigned). It needs to sign-extend after masking.
+
+## Fix
+
+Edit csp/src/vars.scm directly. In the mask-constant-assignments
+function, after masking with (big& rhs mask), check if the type is
+signed (caddr type = #t). If signed and the masked value >= 2^(w-1),
+sign-extend: result = masked - 2^w.
+
+Gate it on (chp3-mode?) so FCSP behavior is unchanged.
+
+## After editing vars.scm, REBUILD:
+
+```
+cd /Users/cast3dev/worktree-b/async-toolkit/m3utils/m3utils
+env PATH="/Users/mika/cm3/install/bin:$PATH" CM3=yes
+
+# Rebuild cspsimlib (vars.scm is scompiled here)
+cd csp/cspsimlib/src && cm3 -override
+
+# Rebuild cspc (links cspsimlib)
+cd ../../src && cm3 -override
+
+# Rebuild cast3c (links cspc)
+cd ../../cast3/cast3c/src && cm3 -override
+```
+
+## Then REMOVE the setup.scm override
+
+Delete the `(let ((original-mask-constant-assignments ...` block
+from cast3c/src/setup.scm. The fix is now in vars.scm — the
+override is dead code.
+
+## Test
+
+env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Then: rm -rf tests/types/type-bound-const-neg/ARM64_DARWIN && build && run
+Expected: -1 (not 255)
+
+Commit with 'cast3: fix signed masking in vars.scm (remove setup.scm override)'

@@ -1,0 +1,34 @@
+FIRST: Read cast3/CLAUDE.md before writing any code.
+
+TASK: Fix alpha-rename to also rename var1 declarations
+
+Test: scope-shadow-same-type
+Error: "retrieve-defn : sym not found : x_s1"
+
+## Problem
+
+alpha-rename-refs in cast3c-lower.scm renames (id x) → (id x_s1) in
+expression and statement bodies. But it does NOT rename the variable
+in (var1 (decl1 (id x) type init)) declarations. cspc's fold-constants
+sees references to x_s1 but only knows about a declaration for x.
+
+## Fix
+
+In alpha-rename-refs (search for "alpha-rename-refs" in cast3c-lower.scm),
+find where it recurses into sub-expressions. It already skips
+chp-proc-def/chp-task-def/func-def (line ~1304). For var1 nodes,
+it should rename the id inside the decl1:
+
+When (car sexp) = 'var1:
+  The decl1 is (cadr sexp) = (decl1 (id NAME) TYPE INIT)
+  If NAME is in the rename mapping, replace it with the new name.
+  Also recurse into TYPE and INIT in case they reference renamed vars.
+
+This is the same rename applied to id references — just also applied
+to the declaration site.
+
+CRITICAL: Fix at the source. Use the existing rename mapping.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Then: rm -rf cast3/tests/types/scope-shadow-same-type/ARM64_DARWIN &&
+      cd cast3/tests/types/scope-shadow-same-type/src && cm3 -override
+Commit with 'cast3: alpha-rename var1 declarations alongside references'

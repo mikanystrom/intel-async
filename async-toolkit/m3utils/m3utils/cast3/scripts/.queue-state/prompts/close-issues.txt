@@ -1,0 +1,20 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Close resolved issues and update roadmap
+
+Check the GitHub issue tracker (mikanystrom/async-toolkit-private) and close issues that have been resolved by recent work:
+
+1. Run: cd /Users/mika/cm3/intel-async/async-toolkit && gh issue list --repo mikanystrom/async-toolkit-private --state open --limit 30
+2. For each open issue, check if the work has been done (check git log, check test results)
+3. Close issues that are resolved with a summary comment
+4. Update cast3/doc/roadmap-to-production.tex to mark completed items
+
+Issues likely closeable:
+- #144 (bare repl guard) — done
+- #136 (node types) — 8 batches done
+- #146 (multi-package) — test design created
+- #130 (channel tests) — triage done
+- #51 (warnings) — codegen warnings fixed
+
+Commit with message: "cast3: update roadmap, close resolved issues"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

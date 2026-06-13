@@ -1,0 +1,38 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Node accessor migration batch 2 (issue #136)
+
+Read `cast3/doc/node-migration-audit.md` Part 5 "Suggested batching"
+for context. This is batch 2 of 8.
+
+### Batch 2: Migrate `id` bare access in interp.scm
+
+Single-file focused migration. `id` is the most-accessed node type
+with 156 bare car/cdr uses.
+
+node-id.scm defines: `id-name`, `id?`, `make-id`
+
+In `cast3/elaborate/src/interp.scm`, find all `(cadr x)` where `x`
+is an `id` node and replace with `(id-name x)`. Look for patterns like:
+- `(cadr expr)` after a `(eq? (car expr) 'id)` check
+- `(cadr lhs)`, `(cadr rhs)` in assignment/lookup contexts
+
+~100+ sites in this one file.
+
+### Verification
+
+After all changes:
+- `bash cast3/scripts/verify-types.sh` — must be 585/585
+- `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh` — must PASS
+- No new test failures
+
+### IMPORTANT
+
+- Do NOT change node semantics — only replace bare car/cdr with equivalent accessors
+- If an accessor doesn't exist for what you need, check cast3-accessors.scm first
+- If still missing, add the accessor to the appropriate node-*.scm file
+- Each replacement must be exactly equivalent — same position, same value
+
+Commit with message: "cast3: node accessor migration batch 2 (issue #136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,19 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Fix set-proc-param — set type not lowered consistently for proc formal
+
+Error: NativeInt actual not assignable to DynamicInt formal.
+
+The set type (flagset = set of flag) is lowered to an integer bitmask.
+But the procedure formal type in the proc-tbl still has the set type
+which gets converted to DynamicInt instead of the correct bounded
+integer type (UInt4 for a 4-element enum set).
+
+Fix: ensure the set type is converted to its bitmask integer type
+BEFORE it reaches the proc-tbl formal registration. The conversion
+happens in convert-type-to-csp — check if it handles set-type in
+procedure formal context.
+
+BEFORE COMMITTING: verify-minimips, sbits8-wrap (-128/127).
+CRITICAL: No regressions.
+Commit with 'cast3: convert set type to bitmask in procedure formals'

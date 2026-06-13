@@ -1,0 +1,44 @@
+FIRST: Read cast3/CLAUDE.md before writing any code.
+
+TASK: Fix runtime replicated selection WITHOUT regressing other tests
+
+## Context — REVERTED ATTEMPT
+
+A previous attempt (commit b470efb53, now reverted) tried to fix
+runtime-repl by:
+1. Removing apply nodes from cast3c-extract-proc-call-vars
+2. Guarding var-ass-range against hash table miss in interval.scm
+
+This REGRESSED sbits8-wrap (128 instead of -128) because removing
+apply from var extraction broke patch-uninitialized-uses protection.
+
+## Current state
+
+The elab-resolve fix (bb6cf0eb4) correctly preserves #t guards in
+replicated selections. The n0r tests now get further but crash with
+"hash-table-search-failed" in interval.scm.
+
+## What to fix
+
+The interval.scm var-ass-range crash: when a loop dummy variable (i)
+is declared but never assigned (only used as loop index), the assignment
+table has no entry for it. var-ass-range calls ass-tbl 'retrieve which
+returns *hash-table-search-failed*.
+
+Fix ONLY the interval.scm issue — guard var-ass-range against hash
+table miss. Do NOT change cast3c-extract-proc-call-vars.
+
+## BEFORE COMMITTING, verify ALL of these pass:
+
+1. env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+2. rm -rf cast3/tests/types/sbits8-wrap/ARM64_DARWIN && build && run
+   Expected: -128\n127
+3. rm -rf cast3/tests/types/enum-array-basic/ARM64_DARWIN && build
+   (should not crash)
+4. rm -rf cast3/tests/types/scope-parallel-same/ARM64_DARWIN && build
+   (should not crash)
+
+If ANY of these regress, do NOT commit. Report what went wrong.
+
+CRITICAL: No regressions. Fix at the source. No workarounds.
+Commit with 'cast3: guard interval analysis against unassigned loop dummies'

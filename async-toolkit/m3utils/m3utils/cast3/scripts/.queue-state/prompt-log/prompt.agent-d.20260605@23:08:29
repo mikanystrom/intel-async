@@ -1,0 +1,11 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Investigate channel test suite status (NO CODING)
+
+50 channel tests in tests/channels/. A's demand-loading fix was merged.
+How many now pass? How many still fail? What are the root causes?
+
+For each test: build, capture result, categorize.
+
+Write findings to /Users/cast3dev/shared/node-reports/channel-test-status.md
+Do NOT attempt fixes.

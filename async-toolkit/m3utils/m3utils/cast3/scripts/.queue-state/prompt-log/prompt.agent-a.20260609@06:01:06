@@ -1,0 +1,38 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Fix the last 5 COMPILE-ERR tests
+
+## Tests
+
+proc-open-array-intrinsics, proc-open-array-sizes, proc-open-array-val,
+proc-array-of-records, proc-record-nested
+
+## Context
+
+All the code for these fixes has been merged:
+- Open-array hidden-length parameter (codegen, lowerer, driver)
+- Struct import in .i3 interface
+- cast3c-convert-formals-types for proc-tbl
+
+These tests PASS on agent worktree-b but FAIL on the main tree.
+The issue is likely that one of the copies/merges was incomplete
+or that two fixes conflict.
+
+## Debug approach
+
+1. Build each test, capture exact error
+2. Add display prints in the codegen to trace:
+   - What does the proc-tbl entry look like for the procedure?
+   - Does m3-expand-open-array-args find the formals?
+   - Does m3-oa-formal? return #t?
+   - For struct tests: is struct_m3__point in *procedure-interface-struct-types*?
+3. Find the mismatch and fix it
+
+If modifying csp/src/ files, rebuild:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+BEFORE COMMITTING: verify-minimips, sbits8-wrap (-128/127).
+CRITICAL: No regressions. Fix at the source.
+Commit with 'cast3: fix remaining proc COMPILE-ERR tests'

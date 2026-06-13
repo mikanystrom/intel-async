@@ -1,0 +1,31 @@
+FIRST: git fetch origin && git checkout -B task-debug-empty-unknown origin/csp-decomposition
+
+# Debug: Classify the 62 "empty/unknown" COMPILE-ERR tests
+
+62 tests are categorized as COMPILE-ERR but their error wasn't
+captured in the triage report.
+
+## Task
+
+1. Run bash cast3/scripts/verify-types.sh and capture ALL
+   test output (not just summary).
+
+2. For each COMPILE-ERR test, capture the actual error message.
+
+3. Group them by error type — many will fall into existing
+   categories (parse failure, topology, etc.) that were
+   miscounted.
+
+4. Are any of these actually PASSING now? (The triage may
+   be stale after recent fixes.)
+
+Write a COMPLETE categorized list to the report.
+
+## RULES
+
+1. DO NOT fix anything unless 100% obvious after examination.
+2. Follow cast3/CLAUDE.md TO THE LETTER if you do fix.
+3. Use accessors. NO bare car/cdr. NO parallel structures.
+4. If unsure, STOP and report.
+5. Write report to /Users/cast3dev/shared/node-reports/debug-LABEL.md
+6. DO NOT COMMIT unless fix is obvious and passes verify-minimips.

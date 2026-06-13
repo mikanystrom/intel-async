@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Node accessor migration batch 5 (issue #136)
+
+Read `cast3/doc/node-migration-audit.md` Part 5 "Suggested batching"
+for context. This is batch 5 of 8.
+
+### Batch 5: Migrate remaining `recv`/`send` bare access
+
+node-recv.scm defines: `recv-port`, `recv-var`, `recv-discard-port`
+node-send.scm defines: `send-port`, `send-val`
+
+Find remaining bare access (~70 sites total):
+- `(cadr node)` on recv → `(recv-port node)` or `(recv-var node)`
+- `(cadr node)` on send → `(send-port node)` or `(send-val node)`
+
+Key files: `interp.scm`, `cast3c-lower.scm`, `extract-lean.scm`
+
+### Verification
+
+After all changes:
+- `bash cast3/scripts/verify-types.sh` — must be 585/585
+- `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh` — must PASS
+- No new test failures
+
+### IMPORTANT
+
+- Do NOT change node semantics — only replace bare car/cdr with equivalent accessors
+- If an accessor doesn't exist for what you need, check cast3-accessors.scm first
+- If still missing, add the accessor to the appropriate node-*.scm file
+- Each replacement must be exactly equivalent — same position, same value
+
+Commit with message: "cast3: node accessor migration batch 5 (issue #136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,17 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Run channel tests and report results (#130)
+
+Run the channel test suite. The tests are in cast3/tests/ with
+names containing "chan" or in the channel test directories.
+
+For each failing test:
+1. What error does it produce?
+2. Is it a build error or wrong output?
+3. What's the likely root cause?
+
+Write results to /Users/cast3dev/shared/channel-test-report.md
+
+DO NOT fix anything. Report only.
+
+DO NOT COMMIT.

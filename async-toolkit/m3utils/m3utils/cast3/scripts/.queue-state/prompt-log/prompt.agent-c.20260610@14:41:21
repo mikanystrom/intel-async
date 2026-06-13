@@ -1,0 +1,8 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: End-to-end new design — token ring (Phase 2.5)
+
+Build designs/token_ring/: TokenTypes.cast3, TokenNode.cast3 (generic), TokenPrinter.cast3, TokenRing.cast3 (topology with elab-loop), TokenRingTest.cast3 (harness, N=4). Uses cast3_process, cast3_topology, cast3_simulation. Build and run with gtimeout 10. Report failures, don't work around them.
+
+Commit with message: "cast3: add token ring end-to-end test design (Phase 2.5)"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

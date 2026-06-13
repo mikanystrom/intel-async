@@ -1,0 +1,16 @@
+FIRST: git fetch origin && git checkout -B task-verify-types origin/csp-decomposition
+
+# Task: Run verify-types and report results
+
+Run: bash cast3/scripts/verify-types.sh 2>/dev/null
+
+Report the full summary (PASS/FAIL/COMPILE-ERR/TOTAL).
+
+Then run with --fail-list (or equivalent) to get the names of
+ALL failing tests.
+
+Write the results to /Users/cast3dev/shared/verify-types-report.md
+
+DO NOT fix anything. Report only.
+
+DO NOT COMMIT.

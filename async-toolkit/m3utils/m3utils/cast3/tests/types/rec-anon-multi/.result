@@ -1,1 +1,1 @@
-PASS rec-anon-multi
+FAIL rec-anon-multi build-error

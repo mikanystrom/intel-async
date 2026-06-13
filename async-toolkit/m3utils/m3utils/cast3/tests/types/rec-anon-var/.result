@@ -1,1 +1,1 @@
-PASS rec-anon-var
+FAIL rec-anon-var build-error

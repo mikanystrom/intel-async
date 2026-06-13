@@ -1,0 +1,18 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Fix 9 parser unexpected-pass tests
+
+These tests have .expected-error but the parser now accepts them
+(error detection moved to elaborator). For each:
+1. Remove the .expected-error file
+2. Generate .expected.sexp: cast3/parse/ARM64_DARWIN/cast3fe FILE > FILE.expected.sexp
+
+The 9 tests (find them with grep):
+bytesize_unbounded, duplicate_chp_block, else_in_simple_if,
+from_import_nonexistent, func_as_statement, literal_to_out_param,
+log2_negative, log2_zero, string_port_type
+
+Run the parser test sweep after — 0 FAIL, 0 UNEXPECTED-PASS.
+
+Commit: "cast3: reclassify 9 parser tests as semantic errors"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

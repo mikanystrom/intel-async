@@ -1,0 +1,26 @@
+Do NOT reset git. Just merge: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Normalize legacy type tags in cast3c-lower.scm (5 sites) (#136)
+
+node-integer.scm accessors for unified (integer CONST? SIGNED? WIDTH INTERVAL):
+  integer-type?, make-integer, integer-type-const?, integer-type-signed?,
+  integer-type-width, integer-type-interval
+
+In cast3/cast3c/src/cast3c-lower.scm, find every legacy type tag:
+  nat-type, bits-type, int-type, sbits-type,
+  nat-sugar-type, int-sugar-type, nat-unbounded, int-unbounded
+
+For EACH: read the code, read the accessor, confirm IDENTICAL behavior, then replace.
+
+Mappings:
+  (eq? (car ty) 'nat-type)   → (and (integer-type? ty) (not (integer-type-signed? ty)))
+  (eq? (car ty) 'bits-type)  → same as nat-type
+  (eq? (car ty) 'int-type)   → (and (integer-type? ty) (integer-type-signed? ty))
+  (eq? (car ty) 'sbits-type) → same as int-type
+  (memq (car ty) '(nat-type bits-type ...)) → (integer-type? ty) if sign doesn't matter
+
+Verify: bash cast3/scripts/verify-minimips.sh
+FAIL → revert THIS FILE: git checkout -- cast3/cast3c/src/cast3c-lower.scm
+PASS → commit with "cast3: normalize legacy types in cast3c-lower.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

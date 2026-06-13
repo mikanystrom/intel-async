@@ -1,0 +1,28 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Remove 4 dead parser rules (#127)
+
+The parser conflict audit (doc/parser-conflict-audit.md §5) found
+4 unreduced rules — dead code:
+
+```
+Rule never reduced: single_port_binding_list
+Rule never reduced: cons_port_binding_list
+Rule never reduced: x_port_binding
+Rule never reduced: named_port_binding
+```
+
+These define `port_binding_list` and `port_binding` but no production
+references them. Remove them from `cast3/parse/src/cast3.y`.
+
+### Steps
+
+1. Find the rules in cast3.y (look for `port_binding_list` and `port_binding`)
+2. Delete them
+3. Rebuild: `cd cast3/parse/src && env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override`
+4. Verify build succeeds and conflict count drops by 0 (these were dead, not conflicting)
+5. Run parser regression on a sample of tests
+
+Commit with message: "cast3fe: remove 4 dead parser rules (#127)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

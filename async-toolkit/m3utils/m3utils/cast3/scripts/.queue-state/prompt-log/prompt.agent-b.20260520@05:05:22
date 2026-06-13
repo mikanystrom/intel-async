@@ -1,0 +1,32 @@
+FIRST: git fetch origin && git checkout -B task-debug-topo-name origin/csp-decomposition
+
+# Debug: Topology cannot extract process name (10 COMPILE-ERR tests)
+
+10 tests fail with: "cannot extract process name from: (integer ...)"
+The topology phase receives an integer type where it expects a
+process name.
+
+## Task
+
+1. Find the error in cast3c-topology.scm — where does it try to
+   extract a process name?
+
+2. What data structure does it receive? Print/display the actual
+   node that triggers the error.
+
+3. Trace BACKWARDS: what produces this node? Is it the elaborator,
+   the driver, or the lowerer?
+
+4. Pick 2 failing tests, run them, capture the full traceback.
+
+5. What is the minimal reproduction? What kind of test triggers this?
+
+## RULES
+
+1. DO NOT fix anything unless the fix is 100% obvious after examination.
+2. If you do fix something, follow cast3/CLAUDE.md TO THE LETTER.
+3. Use accessors. NO bare car/cdr on AST nodes. NO parallel structures.
+4. If unsure, STOP. Report what you found. Do NOT guess.
+5. Write report to /Users/cast3dev/shared/node-reports/debug-LABEL.md
+6. DO NOT COMMIT unless you made a 100% obvious fix that passes verify-minimips.
+

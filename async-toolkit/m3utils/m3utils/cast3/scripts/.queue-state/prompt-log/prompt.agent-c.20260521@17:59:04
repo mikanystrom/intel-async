@@ -1,0 +1,35 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-fix-rec-shadow origin/csp-decomposition
+
+TASK: Fix rec-shadow-record — shadowed record uses wrong field widths
+
+Test: rec-shadow-record
+
+Symptom: Inner-scope record field r.b (width 10, range 0..999) produces
+44 instead of 300. 300 mod 256 = 44 → field compiled as 8-bit not 10-bit.
+
+The struct table has both the inner and outer records registered. The
+issue is that when the codegen looks up the struct for field access,
+it finds the OUTER record (8-bit fields) instead of the INNER one
+(10-bit fields).
+
+The struct table lookup uses the record type NAME. If both inner and
+outer records share the same name (one shadows the other), the lookup
+must respect block scoping — use the INNER record's struct definition
+when inside the inner block.
+
+Steps:
+1. Read the test source
+2. Check what names are registered in *the-struct-tbl* for this test
+   (add a temporary display in cast3c-register-structs-with-cspc!)
+3. Check how the struct lookup works when codegen accesses r.b
+4. Find where the wrong struct is returned and fix the lookup
+   to respect scope
+
+The symtab already handles scoping via frame IDs. The struct table
+registration (cast3c-register-structs-with-cspc!) calls
+symtab-all-record-types which includes scope-mangled names. Check if
+the mangled name is used correctly at the lookup site.
+
+CRITICAL: Use existing scoping. No parallel registries.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix struct table lookup for shadowed record types'

@@ -1,0 +1,30 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Fix reduce expressions with empty range — return identity element
+
+In cast3c-lower.scm or the relevant lowering code, find where reduce
+expressions `(+ i : N : expr)` are lowered. When the range is empty
+(N=0 or lo > hi), emit the identity constant instead of building a loop:
+
+| Operator | Identity (int) | Identity (bool) |
+|----------|---------------|-----------------|
+| + | 0 | — |
+| * | 1 | — |
+| & | -1 (all ones) | true |
+| \| | 0 | false |
+| ^ | 0 | false |
+
+Check: `grep -rn 'reduce\|interp-reduce' cast3/cast3c/src/*.scm cast3/elaborate/src/*.scm`
+
+After fix, these 5 tests should pass:
+- tests/types/reduce-empty-sum/
+- tests/types/reduce-empty-and/
+- tests/types/reduce-empty-mul/
+- tests/types/reduce-empty-or/
+- tests/types/reduce-empty-xor/
+
+Run: `bash cast3/scripts/verify-types.sh` — check these 5 specifically.
+Run: `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh`
+
+Commit: "cast3: return identity element for reduce over empty range"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

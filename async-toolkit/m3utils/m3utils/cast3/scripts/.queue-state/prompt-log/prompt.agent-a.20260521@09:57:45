@@ -1,0 +1,47 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-truncated-integer origin/csp-decomposition
+
+TASK: Find and fix where (integer 8 ()) is produced (truncated integer type)
+
+## Precise finding
+
+The test inner-proc has var r : bits[8]. The parser produces:
+  (var1 (decl1 (id r) (integer #f #f 8 ()) none))
+This is correct — 5 elements.
+
+But by the time it reaches the lowerer's var1 handler, it is:
+  (integer 8 ())
+This is WRONG — only 3 elements. Missing CONST? and SIGNED? fields.
+
+The canonical integer type is ALWAYS 5 elements:
+  (integer CONST? SIGNED? WIDTH INTERVAL)
+per cspc's integer-types.scm make-integer-type.
+
+## What to find
+
+Something between the parser and the lowerer transforms the type.
+The pipeline is: parser → elaborator → cast3c-driver → lowerer.
+
+1. Check the elaborator output: what does the flat-design look like
+   for inner-proc? Add a temporary (display) in cast3c-driver.scm
+   right before chp3-lower is called to print the CHP body.
+
+2. Check cast3c-driver.scm — does it transform types anywhere?
+   Search for places that construct integer types. The driver has
+   cast3c-extract-process which walks the AST.
+
+3. Check elaborate/src/elaborate.scm and cast3-to-csp.scm — does
+   the elaborator produce truncated types for procedure return values?
+
+4. The chp-proc-def has return type (integer #f #f 8 ()). When
+   strip-tasks processes the CHP body and the procedure is compiled
+   separately, does the MAIN BODY get a var1 with the procedure's
+   return type? Where does that var1 come from?
+
+## Fix
+
+Once you find where the 3-element type is produced, fix it to produce
+the correct 5-element form using make-integer.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Then build inner-proc: cd cast3/tests/types/inner-proc/src && cm3 -override
+Commit with 'cast3: fix truncated integer type in procedure return variable'

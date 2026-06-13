@@ -1,0 +1,51 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+# Task: Migrate accessors in interp.scm (21 sites) (#136)
+
+## Node types to migrate in this file:
+
+  id (10 sites): id?, make-id, id-valid?, id-name
+  sel (4 sites): sel?, nondet-if?, ndet-sel?, det-sel?, if?, simple-if?, nondeterministic-sel?, deterministic-sel?, any-sel?, guard-expr, guard-body, make-sel, make-nondet-if, make-ndet-sel, make-det-sel, make-if, make-simple-if, guard-valid?, sel-family-valid?, sel-valid?, nondet-if-valid?, ndet-sel-valid?, det-sel-valid?, if-valid?, simple-if-valid?, sel-guards
+  represents-type (2 sites): represents-type?, make-represents-type, represents-type-valid?, represents-type-abs, represents-type-encoding
+  encoding-explicit (1 sites): encoding-explicit?, make-encoding-explicit, encoding-explicit-pair-valid?, encoding-explicit-valid?, encoding-explicit-pairs, encoding-explicit-pair-name, encoding-explicit-pair-value
+  enum-type (1 sites): enum-type?, make-enum-type, enum-type-valid?, enum-type-vals
+  record-type (1 sites): record-type?, field?, make-record-type, make-field, field-valid?, record-type-valid?, record-type-fields, field-name, field-type
+  recv (1 sites): recv?, recv-discard?, make-recv, make-recv-discard, recv-valid?, recv-discard-valid?, recv-port, recv-var, recv-discard-port
+  send (1 sites): send?, make-send, send-valid?, send-port, send-val
+
+## THE GOAL
+
+Every place in cast3/elaborate/src/interp.scm that creates, tests, or reads
+a tagged node must use the abstraction layer. Both sides —
+constructors AND accessors.
+
+The data structures MUST remain identical. Constructors produce
+EXACTLY the same lists as before. Same representation, encapsulated.
+
+## THREE changes per node type:
+
+1. Tag checks → predicate:
+   (eq? (car x) 'TAG) → (TAG? x)
+
+2. Field reads → accessor:
+   (cadr x) after tag check → (TAG-field x)
+
+3. Node construction → constructor:
+   (list 'TAG ...) → (make-TAG ...)
+   `(TAG ,a ,b) → (make-TAG a b)
+
+## DO NOT create new nodes where none existed before.
+
+If code has a bare symbol, do NOT wrap it in (make-TAG ...).
+Only use constructors where (list 'TAG ...) already exists.
+
+## Verify — MANDATORY
+
+Run: bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert with "git checkout -- ." — do NOT commit.
+PASS → commit.
+
+Commit with "cast3: migrate accessors in interp.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

@@ -1,0 +1,40 @@
+FIRST: git fetch origin && git reset --hard origin/csp-decomposition
+
+# Task: Migrate 'instantiated-type' in elab-typecheck.scm (1 sites) (#136)
+
+## The API (from node-instantiated-type.scm):
+
+  instantiated-type?
+  make-instantiated-type
+  instantiated-type-valid?
+  instantiated-type-base
+  instantiated-type-actuals-clause
+
+## THE GOAL
+
+Every place in cast3/elaborate/src/elab-typecheck.scm that creates, tests, or reads
+a 'instantiated-type' node must use the abstraction layer.
+
+The data structures MUST remain identical. (make-instantiated-type a b)
+produces EXACTLY (list 'instantiated-type a b).
+
+## THREE changes:
+
+1. (eq? (car x) 'instantiated-type) → (instantiated-type? x)
+2. (cadr x) after tag check → (instantiated-type-FIELDNAME x)
+3. (list 'instantiated-type ...) or `(instantiated-type ...) → (make-instantiated-type ...)
+
+## DO NOT create new 'instantiated-type' nodes where none existed before.
+
+If a variable holds a bare symbol, do NOT wrap it in make-instantiated-type.
+
+## Verify — MANDATORY
+
+Run: bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert with "git checkout -- ." — do NOT commit broken code.
+PASS → commit.
+
+Commit with "cast3: migrate instantiated-type in elab-typecheck.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

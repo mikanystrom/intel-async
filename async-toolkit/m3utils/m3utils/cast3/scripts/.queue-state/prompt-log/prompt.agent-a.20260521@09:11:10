@@ -1,0 +1,63 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-investigate-proc-call-deep origin/csp-decomposition
+
+TASK: Deep investigation of proc-call crash — propose specific code changes (NO CODING)
+
+## What we know
+
+21 proc-* tests crash with "car of non-Pair:()" during lowering.
+The crash is in integer-type-width called on an empty list ().
+A var1 declaration has () as its type — this happens when the
+procedure's return variable is synthesized with an empty type.
+
+The crash trace:
+```
+(called from) eval (number? (integer-type-width ty))
+(called from) eval (if (integer-type? ty) ...)
+(called from) cast3c-range-types-register!
+(called from) chp3-lower-stmt var1 handler
+```
+
+## The question
+
+Is this a PROPER PROCEDURE (no return value, void return type)?
+CHP-3 procedures can be proper (void return) or functions (with return type).
+For proper procedures, there should be NO return variable synthesized.
+
+## What to investigate
+
+1. Read the test source for inner-proc to see the procedure signature:
+   cast3/tests/types/inner-proc/src/InnerProc.cast3
+   Is it a function (returns a value) or a proper procedure (void)?
+
+2. Read how cspc handles proper procedures vs functions:
+   - csp/src/codegen-m3.scm — search for void-return-type?, do-m3-procedure!
+   - How does cspc distinguish void from non-void return types?
+   - What does cspc emit for the return variable of a function vs proper procedure?
+
+3. Read how cast3c-driver.scm sets up procedure compilation:
+   - cast3c/src/cast3c-driver.scm — search for proc, procedure, chp-proc-def
+   - Where is the return variable created?
+   - Where is its type determined?
+   - What happens when the return type is (void-type) or empty?
+
+4. Read how the lowerer processes the procedure body:
+   - cast3c/src/cast3c-lower.scm — the chp-proc-def handling
+   - Where does the procedure body get extracted and lowered?
+   - Where does the var1 for the return variable come from?
+
+5. Compare: how does FCSP's procedure path (non-CHP-3 mode) avoid this crash?
+   The FCSP path works. What does it do differently?
+
+## Deliverable
+
+Write a report to /Users/cast3dev/shared/node-reports/proc-call-deep.md with:
+
+1. Is inner-proc a function or proper procedure?
+2. Where exactly is the empty () type produced? (file, function, line)
+3. How does cspc handle the same case?
+4. PROPOSED FIX: specific code changes needed — which function, what logic,
+   pseudocode for the fix. NOT actual code, but precise enough that an agent
+   can implement it in one pass.
+
+Do NOT write code. Investigation and design only.
+Commit the report: 'cast3: proc-call deep investigation report'

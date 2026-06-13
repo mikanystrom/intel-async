@@ -1,0 +1,30 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-fix-range-checks origin/csp-decomposition
+
+TASK: Fix nat runtime range checks — 2 FAIL tests
+
+Tests: nat-runtime-abort, rec-nat-overflow
+
+Problem: nat variables accept negative values or exceed range without
+aborting. nat-runtime-abort prints -2 instead of aborting.
+rec-nat-overflow exits 0 silently.
+
+Per the LRM: nat[N] checks range and ABORTS on violation. This is
+different from bits[N] which wraps silently.
+
+The range check infrastructure is in cast3c/src/cast3c-rangecheck.scm.
+It needs to:
+- Check unbounded nat >= 0 on every assignment
+- Check record field assignments against field type range
+
+Files to investigate:
+- cast3c/src/cast3c-rangecheck.scm — existing range check emission
+- cast3c/src/cast3c-lower.scm — where assignments are lowered
+- csp/src/codegen-m3.scm — where M3 assignment code is generated
+
+Steps:
+1. Read the failing test sources
+2. Read cast3c-rangecheck.scm to understand current range check emission
+3. Add nat range checks for unbounded nat and record field assignments
+4. Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+5. Run the 2 failing tests individually to confirm they abort correctly
+6. Commit with 'cast3: emit runtime range checks for nat assignments'

@@ -1,0 +1,59 @@
+FIRST: cd /Users/cast3dev/worktree-d && git fetch origin && git checkout -B task-fix-generic-instantiation-v2 origin/csp-decomposition
+
+TASK: Fix generic instantiation — 6 tests
+
+Tests: type-bound-generic-expr, type-bound-generic-nat,
+type-bound-generic-range, type-bound-generic-signed,
+type-bound-nested-generic, generic-enum-number
+
+## Two fixes needed
+
+### Fix 1: m3makefiles (trivial)
+
+The test m3makefiles use cast3_process("GenWidth8") on the interface
+instantiation file instead of the implementation. Each test needs:
+- cast3_interface for the generic definition
+- cast3_interface for the interface instantiation
+- cast3_process for the implementation module (the one with chp{})
+
+Look at how other multi-file tests work (e.g., import-proc-formal)
+for the correct pattern.
+
+### Fix 2: Elaborator interface-inst (the real fix)
+
+File: cast3/elaborate/src/elaborate.scm, lines ~131-260
+
+The interface-inst handler (e.g., `GenWidth8 = GenWidth(8)`) does:
+1. Finds the generic interface definition ✓
+2. Substitutes actuals for formals (env-substitute) ✓
+3. INCOMPLETE: doesn't build a full interface-record from the result
+
+After substitution, the elaborator has the generic body with N=8
+substituted. It needs to register ALL declarations from that body
+(types, constants, opaque types) as exports of the instantiated
+interface "GenWidth8".
+
+Look at how the elaborator processes a normal (non-generic) interface
+and produces its interface-record. Do the same thing for the substituted
+generic body.
+
+The error is: "module 'GenWidth8' reveals type 'P' which is not declared
+in any exported interface." — because P isn't registered as an export
+of GenWidth8.
+
+### Steps
+
+1. Fix the m3makefiles first
+2. Build a test to see the elaborator error
+3. Read elaborate.scm interface-inst handler (~line 131-260)
+4. Read how normal interfaces register their exports
+5. Add the missing registration for substituted generic declarations
+6. Build and test
+
+CRITICAL:
+- Use existing elaborator infrastructure (build-interface-record, env-register, etc.)
+- No parallel data structures
+- The fix must handle: type declarations, opaque types, constants, procedures
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix generic interface instantiation in elaborator'

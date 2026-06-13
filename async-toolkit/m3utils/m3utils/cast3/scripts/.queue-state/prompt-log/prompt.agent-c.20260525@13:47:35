@@ -1,0 +1,30 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-fix-repl-n0r-v2 origin/csp-decomposition
+
+TASK: Fix 7 runtime replicated selection COMPILE-ERR tests
+
+Tests: repl-loop-det-n5-nested, repl-sel-det-n0r-{nested,proc,simple},
+repl-sel-ndet-n0r-{nested,proc,simple}
+
+The lowerer emits (runtime-repl-if idx (range lo hi) guard body).
+cspc has make-runtime-repl-selection in csp/src/selection.scm (line 442)
+that handles this node.
+
+The previous investigation found that cspc's compile6! or a later pass
+fails because the runtime-repl-if isn't dispatched to the selection
+handler.
+
+Check csp/src/cspc.scm — where selections are processed. The visitor
+at ~line 1298 dispatches if/nondet-if to make-selection-implementation.
+Does it also dispatch runtime-repl-if?
+
+If not, add runtime-repl-if to the dispatch. It should route to
+make-runtime-repl-selection.
+
+If modifying csp/src/ files, rebuild:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+CRITICAL: Fix at the source in cspc.scm. No workarounds.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: route runtime-repl-if to cspc selection handler'

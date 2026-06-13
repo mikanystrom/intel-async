@@ -1,0 +1,31 @@
+FIRST: git fetch origin && git checkout -B task-fix-make-binop-empty origin/csp-decomposition
+
+# Task: Fix make-binop of empty list (6-8 tests)
+
+## Problem
+
+Tests fail with "make-binop of empty list". A binary operator
+receives an empty operand list.
+
+## Investigation
+
+Find make-binop in the codebase. What calls it? Trace back to
+find what produces the empty list.
+
+The debug report says this happens with record field access and
+replicated loops with 0 iterations. An empty expression is
+generated where a value is needed.
+
+## Fix
+
+Handle the empty case explicitly — either produce a default value
+(0 for arithmetic) or detect and report the error earlier.
+
+## RULES
+Follow cast3/CLAUDE.md. Check the LRM for what 0-iteration
+replicated loops should produce.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: handle empty operand list in make-binop"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

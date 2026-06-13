@@ -1,0 +1,24 @@
+FIRST: git fetch origin && git checkout -B task-debug-output-prefix origin/csp-decomposition
+
+# Task: Investigate output format "1: p:" prefix (3 FAIL tests)
+
+Tests: rec-represents-field, rec-shadow-record, scope-reinit-loop
+
+These tests produce correct VALUES but with cspc debug prefix
+"1: p: " before each value. Expected output is bare values.
+
+## Investigation
+
+1. Run one test, capture actual output
+2. Where does "1: p:" come from? Is it the print() intrinsic?
+   Is it cspc's debug output mode?
+3. Is there a flag to suppress it? Or should the test expected
+   output include the prefix?
+4. Check: does MiniMIPS output have this prefix? (No — it prints
+   bare "5: cpu: 42")
+
+Write report to /Users/cast3dev/shared/node-reports/debug-output-prefix.md
+
+Fix if obvious. Otherwise report only.
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

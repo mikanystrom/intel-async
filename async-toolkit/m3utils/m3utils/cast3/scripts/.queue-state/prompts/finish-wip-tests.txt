@@ -1,0 +1,40 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Complete 8 WIP interpreter tests + verify MiniMIPS builds
+
+### Part 1: Finish 8 interpreter tests missing expected-output
+
+These .cast3 files exist but have no .expected-output:
+- param_array_and_scalar_inout
+- param_array_index_by_param
+- param_array_inout_modify
+- param_comparison_bug
+- param_debug_mix
+- param_multi_inout_scalar
+- param_rshift_index
+- param_three_scalars
+
+For each:
+1. Read the .cast3 file to understand what it tests
+2. Run it through the interpreter pipeline (parse → elaborate → interpret)
+3. Capture the output as .expected-output
+4. If the interpreter can't run it, document WHY and fix if possible
+
+### Part 2: Verify MiniMIPS builds and runs
+
+```
+env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh
+```
+
+This must PASS. If it doesn't, fix the issue.
+
+### Part 3: Verify type tests
+
+```
+bash cast3/scripts/verify-types.sh
+```
+
+585/585 must pass.
+
+Commit with message: "cast3: complete 8 WIP interpreter tests, verify full regression"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

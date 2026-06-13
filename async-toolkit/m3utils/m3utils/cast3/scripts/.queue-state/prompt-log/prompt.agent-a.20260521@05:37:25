@@ -1,0 +1,26 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-abstract-decode origin/csp-decomposition
+
+TASK: Fix abstract() on record fields — 3 FAIL tests
+
+Tests: enum-repr-onehot, rec-represents-onehot, repr-onehot-e2e
+
+Problem: abstract() on a record field doesn't apply the represents-type
+decoding table. ord(abstract(r.mode)) returns 5 (the encoding) instead
+of 1 (the ordinal). The decode chain works for direct variables but not
+member-access (record field) expressions.
+
+The fix is in the abstract/decode handler — when the argument is a
+member-access expression (record field), resolve the represents-type
+encoding table for the FIELD's type, not just the variable's type.
+
+Files to investigate:
+- cast3c/src/cast3c-lower.scm — chp3-lower-expr, look for 'abstract handling
+- csp/src/codegen-m3.scm — m3-compile-intrinsic, abstract/decode cases
+
+Steps:
+1. Read the failing test source to understand the expected behavior
+2. Read the abstract() handling in cast3c-lower.scm and codegen-m3.scm
+3. Fix the member-access case
+4. Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+5. Run the 3 failing tests individually to confirm they pass
+6. Commit with 'cast3: fix abstract() decode for record field expressions'

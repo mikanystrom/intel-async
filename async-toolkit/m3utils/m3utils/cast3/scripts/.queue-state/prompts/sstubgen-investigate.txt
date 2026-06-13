@@ -1,0 +1,16 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Investigate sstubgen warning elimination (Phase 1.1e)
+
+The sstubgen tool (~/cm3-git/m3-scheme/sstubgen/) generates M3 glue code that produces 4826 warnings. Read cast3/doc/warnings-audit.md Category 1 for details.
+
+Investigate:
+1. Read ~/cm3-git/m3-scheme/sstubgen/src/ — how does it generate stubs?
+2. Where are the unused params (interp, excHandler, args, obj) emitted?
+3. Can we add <*UNUSED*> pragmas to suppress them?
+4. Can we track which imports are actually used and only emit those?
+
+Write a plan to doc/sstubgen-fix-plan.md. Do NOT modify cm3 tree code without explicit approval — investigation only.
+
+Commit with message: "cast3: investigate sstubgen warning elimination (Phase 1.1e)"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

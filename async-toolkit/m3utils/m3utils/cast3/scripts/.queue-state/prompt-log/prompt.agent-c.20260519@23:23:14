@@ -1,0 +1,26 @@
+FIRST: git fetch origin && git checkout -B task-triage-compile-err origin/csp-decomposition
+
+# Task: Triage all COMPILE-ERR tests
+
+Run: bash cast3/scripts/verify-types.sh 2>/dev/null
+
+For EVERY test that produces COMPILE-ERR:
+1. Capture the error message
+2. Categorize by error type (group tests with the same error)
+
+Write a report to /Users/cast3dev/shared/node-reports/compile-err-triage.md with:
+
+## Summary table
+
+| Error Category | Count | Example Error | Example Test |
+|---------------|-------|---------------|-------------|
+
+## Detailed groups
+
+For each error category, list all affected tests.
+
+Focus on the TOP 5 error categories (most tests blocked).
+
+DO NOT fix anything. Report only.
+
+DO NOT COMMIT.

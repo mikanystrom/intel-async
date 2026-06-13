@@ -1,0 +1,36 @@
+FIRST: Read cast3/CLAUDE.md before doing anything.
+
+TASK: Update cast3/doc/nested-procedures-plan.tex to match current codebase
+
+The plan was written May 2. The codebase has changed significantly since:
+- Procedure compilation pipeline reworked
+- Frame parameter added to compiled procedures
+- filter-identity sentinel fix
+- proc-tbl changes
+- Various lowerer restructuring
+
+## What to do
+
+1. Read the ENTIRE plan doc (1392 lines)
+2. For each function and line number referenced:
+   - Find the CURRENT line number in the actual source file
+   - Verify the function still exists and has the same structure
+   - Note any changes that affect the plan
+3. Check the integration points:
+   - cast3c-compile-all-procedures — does it still exist? What line?
+   - cast3c-compile-sexp! — current location?
+   - do-m3-procedure! — current location?
+   - The "after constant substitution" insertion point
+4. Check: does the plan account for the frame parameter (added since
+   the plan was written)? Procedures now receive frame : Process.Frame
+   as their first parameter. Captured variables could use frame.X
+   directly — but the plan uses lambda-lifting (extra formals) instead.
+   Is the plan still the right approach given the frame is available?
+5. Update all stale line numbers
+6. Add notes for any sections that need revision
+7. Verify the pseudocode is still correct for the current AST format
+
+Do NOT implement the feature. Just update the plan document.
+
+CRITICAL: Read first, understand, then update. Don't guess line numbers.
+Commit with 'cast3: update nested-procedures-plan.tex for current codebase'

@@ -1,0 +1,26 @@
+FIRST: git fetch origin && git checkout -B task-debug-m3-errors origin/csp-decomposition
+
+# Debug: M3 compilation errors (5 COMPILE-ERR tests)
+
+5 tests pass the Scheme pipeline but fail during M3 (Modula-3)
+compilation — syntax errors, unknown qualifications, etc.
+
+## Task
+
+1. Pick 2-3 failing tests. Run them and capture the M3 compiler
+   error output.
+
+2. Find the generated .m3 file and read the offending line.
+
+3. What Scheme codegen produced the bad M3 code? Is it a missing
+   type import? A wrong identifier? A syntax error in the template?
+
+## RULES
+
+1. DO NOT fix anything unless the fix is 100% obvious after examination.
+2. If you do fix something, follow cast3/CLAUDE.md TO THE LETTER.
+3. Use accessors. NO bare car/cdr on AST nodes. NO parallel structures.
+4. If unsure, STOP. Report what you found. Do NOT guess.
+5. Write report to /Users/cast3dev/shared/node-reports/debug-LABEL.md
+6. DO NOT COMMIT unless you made a 100% obvious fix that passes verify-minimips.
+

@@ -1,0 +1,59 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Unify array-type tag with cspc (issue #137) — careful approach
+
+A previous attempt at this failed with regressions. Take a careful,
+incremental approach.
+
+The goal: change `array-type` tag to `array` so cast3 output matches
+what cspc expects. But cspc may ALREADY have code handling `array-type`
+as input, so you need to trace the full path.
+
+### Step 1: Understand the current state
+
+Search for BOTH tags across the entire codebase:
+```
+grep -rn "'array-type\|'array\b" cast3/elaborate/src/*.scm cast3/cast3c/src/*.scm csp/src/*.scm
+```
+
+Map where `array-type` is produced and where it's consumed.
+Map where `array` (bare) is produced and consumed.
+
+### Step 2: Check if cspc handles both
+
+The cspc pipeline may already handle `array-type` via adapter code in
+cast3c-lower.scm or setup.scm. If so, the "unification" may just mean
+removing the adapter and changing the producer.
+
+### Step 3: Change the producer
+
+The parser emits the tag. Check `cast3/parse/src/cast3ParseExt.m3` or
+`cast3ParseExt.e` for where `array-type` is emitted. Change to `array`.
+
+### Step 4: Update all consumers
+
+Every file that matches on `array-type` must be updated to match `array`.
+
+### Step 5: Update ALL expected.sexp files
+
+```
+find cast3/tests/ -name '*.expected.sexp' -exec grep -l 'array-type' {} \;
+```
+Replace `array-type` with `array` in each.
+
+### Step 6: Verify
+
+- Rebuild parser: `cd cast3/parse/src && env PATH="/Users/mika/cm3/install/bin:${PATH}" cm3 -override`
+- `bash cast3/scripts/verify-types.sh` — 585/585
+- `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh`
+- Run parser tests on a sample
+
+### IMPORTANT
+
+- If you see regressions, STOP and investigate. Don't push through.
+- The previous attempt regressed because it changed the tag in one place
+  but not all consumers. Be thorough.
+
+Commit with message: "cast3: unify array-type tag to array (fixes #137)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

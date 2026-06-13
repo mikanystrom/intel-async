@@ -1,0 +1,16 @@
+FIRST: Read cast3/CLAUDE.md AND cast3/doc/open-array-plan.md.
+
+TASK: Fix 2 remaining open-array tests after hidden-length implementation
+
+proc-open-array-intrinsics and proc-open-array-val still fail.
+proc-open-array-sizes now passes.
+
+Build each, capture the exact error. The hidden-length implementation
+was just merged — these 2 may have a different issue than number(a).
+
+Check: does the __len parameter work? Is it the intrinsics (first/last)
+or the val (element access with open array) that's broken?
+
+BEFORE COMMITTING: verify-minimips, sbits8-wrap (-128/127).
+CRITICAL: No regressions.
+Commit with appropriate message.

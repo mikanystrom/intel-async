@@ -1,0 +1,38 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-fix-import-demand origin/csp-decomposition
+
+TASK: Investigate and fix 27 repl/sel-proc tests that fail during demand-loading
+
+These tests parse fine when run standalone through cast3fe, but fail
+with "Semantic error: parse failed for imported file" during compilation.
+
+Tests: repl-det-proc, repl-loop-det-n0c-proc, repl-loop-det-n0r-proc,
+repl-loop-det-n1-proc, repl-loop-det-n16-proc, repl-loop-det-n5-proc,
+repl-loop-det-n5-nested, repl-loop-ndet-n0c-proc, repl-loop-ndet-n0r-proc,
+repl-loop-ndet-n1-proc, repl-loop-ndet-n16-proc, repl-loop-ndet-n5-proc,
+repl-nondet-proc, repl-sel-det-n0c-proc, repl-sel-det-n0r-nested,
+repl-sel-det-n0r-proc, repl-sel-det-n0r-simple, repl-sel-det-n1-proc,
+repl-sel-det-n16-proc, repl-sel-det-n5-proc, repl-sel-ndet-n0c-proc,
+repl-sel-ndet-n0r-nested, repl-sel-ndet-n0r-proc, repl-sel-ndet-n0r-simple,
+repl-sel-ndet-n1-proc, repl-sel-ndet-n16-proc, repl-sel-ndet-n5-proc
+
+The demand-loading path is in elaborate/src/elab-util.scm, function
+parse-cast3-file. Known issue: it uses a shared temp file
+/tmp/cast3-elab-import.sexp (bug #11 in doc/open-bugs-20260520.md).
+
+Investigation steps:
+1. Build ONE failing test with verbose output to see the exact error
+2. Read elab-util.scm parse-cast3-file to understand the demand-loading path
+3. Check if the temp file race condition is the cause (try running serially)
+4. Check if the imported file path is resolved correctly
+5. Check if the parser is being invoked with the right arguments
+
+If it's the temp file race, fix it by using unique temp files (mktemp or
+PID-based). If it's something else, fix the actual cause.
+
+CRITICAL RULES:
+- Do NOT create parallel data structures or adapter layers.
+- Fix at the source.
+- Use existing infrastructure.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix demand-loading parse path for imported files'

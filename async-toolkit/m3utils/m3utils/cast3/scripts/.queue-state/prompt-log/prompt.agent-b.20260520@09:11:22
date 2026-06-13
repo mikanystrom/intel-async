@@ -1,0 +1,36 @@
+FIRST: git fetch origin && git checkout -B task-generic-enum-elab origin/csp-decomposition
+
+# Task: Handle generic enum parameter in elaborator (#138)
+
+## Context
+
+The parser will emit (param-enum NAME) for generic enum parameters.
+The elaborator needs to handle this during generic instantiation.
+
+## Task
+
+1. Read cast3/elaborate/src/generics.scm and elab-util.scm to
+   understand how generic parameters are substituted.
+
+2. Find where param-nat and param-int are handled. Add handling
+   for param-enum alongside them.
+
+3. When instantiating a generic with an enum type:
+   - The actual must be an enum type
+   - Substitute every occurrence of the formal name with the
+     actual enum type in the body
+   - number(E) must resolve to the enum's cardinality
+   - first(E), last(E) must resolve to the enum's first/last values
+
+4. Write a test: instantiate a generic with an enum type and
+   verify it elaborates correctly.
+
+## RULES
+Follow cast3/CLAUDE.md. Use accessors. NO parallel structures.
+If you cannot figure out the substitution mechanism, STOP and
+report what you found.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: handle generic enum parameter in elaborator (#138)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

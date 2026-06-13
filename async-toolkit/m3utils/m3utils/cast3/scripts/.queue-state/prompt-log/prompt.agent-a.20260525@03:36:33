@@ -1,0 +1,47 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-abstract-expr origin/csp-decomposition
+
+TASK: Fix abstract() decoding chain in expression context
+
+3 FAIL tests: enum-repr-onehot, rec-represents-onehot, repr-onehot-e2e
+
+## Problem
+
+abstract() generates a local-if decoding chain, but cspc can't handle
+local-if as an expression (only as a statement). When abstract() appears
+inside print(ord(abstract(x))), the local-if is nested in expression
+position and cspc's codegen hits a bare (error).
+
+## What to do
+
+The decoding chain needs to be at STATEMENT level, not expression level.
+When abstract() is used in expression context, the lowerer should:
+
+1. Generate a temporary variable for the decoded result
+2. Emit the decoding chain as a statement-level local-if that assigns
+   to the temp
+3. Return the temp variable as the expression result
+
+This means the STATEMENT handler for sequences needs to detect when
+an expression contains abstract() with a non-ordinal encoding and
+lift it to a temp-assign before the statement that uses it.
+
+Alternatively: modify the expression-level abstract handler to NOT
+generate the decoding chain inline. Instead, leave it as
+(abstract (id x)) and let the statement-level assign handler
+(which already has the local-if decoding at line ~1030) handle it.
+
+The cleanest approach: in the statement handler, when processing
+(eval (apply (id print) (apply (id ord) (abstract (id x))))):
+1. Walk the expression tree looking for abstract() nodes
+2. For each one with non-ordinal encoding, lift to a temp
+3. Replace the abstract node with the temp reference
+4. Emit the temp assignment + decoding chain BEFORE the eval
+
+If modifying csp/src/ files, rebuild:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+CRITICAL: Fix at the source. No workarounds.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: lift abstract() decoding chain to statement level'

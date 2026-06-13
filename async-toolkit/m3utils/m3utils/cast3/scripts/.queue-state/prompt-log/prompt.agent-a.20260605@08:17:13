@@ -1,0 +1,10 @@
+FIRST: Read cast3/CLAUDE.md.
+
+TASK: Investigate repl-loop-det-n5-nested wrong output (NO CODING)
+
+Test produces wrong output after the elab-resolve guard fix.
+What exactly is wrong? What does it output vs expected?
+What does the generated M3 look like?
+
+Write findings to /Users/cast3dev/shared/node-reports/investigate-n5-nested.md
+Do NOT attempt fixes.

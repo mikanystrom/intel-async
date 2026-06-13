@@ -1,0 +1,31 @@
+FIRST: cd /Users/cast3dev/worktree-d && git fetch origin && git checkout -B task-fix-proc-codegen-remaining origin/csp-decomposition
+
+TASK: Fix remaining proc COMPILE-ERR tests
+
+Tests: proc-array-of-records, proc-mutual-call, proc-record-nested,
+proc-open-array-intrinsics, proc-open-array-sizes, proc-open-array-val
+
+Previous investigation found:
+- proc-mutual-call: DynamicInt vs NativeInt at call site
+- proc-open-array-*: peel-array on non-array type (integer #f #f () ())
+- proc-array-of-records: missing struct import in .i3
+- proc-record-nested: missing struct import in .i3
+
+For each: build, capture exact error, trace root cause, fix.
+
+The mutual-call issue: *the-proc-tbl* doesn't have the CHP-local
+procedure registered with the right key, so cast3c-insert-proc-call-temps
+can't find the formal types for conversion.
+
+The open-array issue: the formal type is (open-array-type ELEM) but
+the lowerer/codegen treats it as a plain integer. Open array formals
+need different M3 codegen (ARRAY OF T, not a fixed-size type).
+
+If modifying csp/src/ files, rebuild:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+CRITICAL: Fix at the source. No workarounds.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with appropriate message.

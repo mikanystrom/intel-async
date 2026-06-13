@@ -1,0 +1,31 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-record-tests origin/csp-decomposition
+
+TASK: Fix 6 record-related COMPILE-ERR tests
+
+Tests: rec-anon-multi, rec-anon-var, rec-import-scope, rec-process-level,
+rec-represents-field, rec-set-field
+
+Root causes (from investigation):
+- 3 tests: anonymous/CHP-local record not in struct table
+- 1 test: interface import not found
+- 1 test: cspc visit-expr doesn't handle lowered if
+- 1 test: cspc derive-type can't resolve set-typed field
+
+For EACH test:
+1. Build and read the exact error
+2. Read the test source
+3. Identify the root cause in the compiler
+
+For anonymous records: the struct table must include records declared
+inside CHP blocks, not just module-level records. Scan the CHP AST
+for record-type declarations and register them in *the-struct-tbl*.
+Use the EXISTING struct table — do NOT create a parallel registry.
+
+CRITICAL RULES:
+- The hierarchical symbol table is the ONLY symbol table.
+- Do NOT create parallel struct registries or shadow tables.
+- Fix at the source — register structs where they should be registered.
+- No adapter layers. No workarounds.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix record type registration for CHP-local records'

@@ -1,0 +1,37 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-fix-scope-9 origin/csp-decomposition
+
+TASK: Fix 2 retrieve-defn-not-found errors (group 9)
+
+### Test 1: scope-shadow-same-type
+Error: ("retrieve-defn : sym not found : " x_s1)
+The lowerer alpha-renames shadowed variable x to x_s1. But cspc's
+fold-constants doesn't know about x_s1 — it was never declared in
+the program text that fold-constants sees.
+
+Check: does the lowered CSP have a (var1 (decl1 (id x_s1) ...)) ?
+If not, the lowerer produces the renamed reference but not the
+renamed declaration. Fix the alpha-rename to also rename the var1.
+
+### Test 2: type-bound-array-expr
+Error: ("retrieve-defn : sym not found : " N)
+N is a generic parameter or imported const. cspc's fold-constants
+can't find it. Check: is N substituted during elaboration? If it's
+a generic parameter that wasn't instantiated, this is the generic
+instantiation gap. If it's an imported const, it needs to be in the
+symtab.
+
+For EACH test:
+1. Build and capture error with backtrace
+2. Read the lowered CSP (ARM64_DARWIN/*.csp) to see if the
+   declaration is missing
+3. Fix at the source — either the lowerer needs to emit the
+   declaration, or the elaborator needs to resolve the reference
+
+If modifying csp/src/ files:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+CRITICAL: Fix at the source. No workarounds. No overrides.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix alpha-rename declaration and const scope'

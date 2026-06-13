@@ -1,0 +1,82 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Comprehensive audit of structured node type migration (issue #136)
+
+This is a RESEARCH task. Do NOT change any code. Produce a thorough report.
+
+### Background
+
+Issue #136 calls for giving every AST node type proper constructors,
+predicates, and accessors instead of bare `car`/`cdr` access. Significant
+work has been done — there are 42 `node-*.scm` files in
+`cast3/elaborate/src/`. But ~4900 bare `car`/`cdr` calls remain across
+the elaborator and cast3c.
+
+### What to investigate
+
+#### Part 1: Inventory of existing node files
+
+For each of the 42 `cast3/elaborate/src/node-*.scm` files:
+- What constructors does it define? (`make-*`)
+- What predicates? (`*?`)
+- What accessors? (`*-name`, `*-type`, etc.)
+- How many lines / how complete does it look?
+- Is it actually loaded? Check `cast3/elaborate/src/elaborate.scm` or
+  whatever the main load file is for `(load "node-*.scm")` calls.
+
+Produce a table: `| node file | constructors | predicates | accessors | loaded? |`
+
+#### Part 2: Usage of node accessors vs bare car/cdr
+
+For each node type that HAS accessors, how widely are they used?
+```
+# Example: count uses of node-var-decl accessors vs bare access
+grep -rn 'var-decl-name\|var-decl-type' cast3/elaborate/src/*.scm cast3/cast3c/src/*.scm | wc -l
+grep -rn 'cadr.*var-decl\|caddr.*var-decl' cast3/elaborate/src/*.scm cast3/cast3c/src/*.scm | wc -l
+```
+
+For each node type, estimate: what % of access sites use accessors vs bare car/cdr?
+
+#### Part 3: Node types WITHOUT files
+
+Check the parser output (`contracts/sexp-schema.md` or parse a few files)
+for S-expression tags that do NOT have a corresponding `node-*.scm` file.
+Which node types are missing?
+
+#### Part 4: Bare car/cdr hotspots
+
+Which FILES have the most bare `car`/`cdr` calls? Rank them:
+```
+for f in cast3/elaborate/src/*.scm cast3/cast3c/src/*.scm; do
+  count=$(grep -c '\bca[d]*r\b' "$f" 2>/dev/null)
+  [ "$count" -gt 0 ] && echo "$count $f"
+done | sort -rn | head -20
+```
+
+#### Part 5: Migration priority
+
+Based on the data, rank node types by migration priority:
+- High: frequently accessed, no accessors or accessors exist but rarely used
+- Medium: moderately accessed
+- Low: rarely accessed or already well-migrated
+
+Also identify which files would benefit MOST from migration (the hotspot
+files from Part 4).
+
+#### Part 6: Estimate of remaining work
+
+- How many node types need new files?
+- How many existing files need more accessors?
+- Roughly how many bare car/cdr sites need updating?
+- Suggested batching: which node types could an agent tackle in one session?
+
+### Output
+
+Write the full report to `cast3/doc/node-migration-audit.md`.
+
+Make it comprehensive — this will be the planning document for the
+remaining migration work.
+
+Commit with message: "cast3: add comprehensive node migration audit (issue #136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

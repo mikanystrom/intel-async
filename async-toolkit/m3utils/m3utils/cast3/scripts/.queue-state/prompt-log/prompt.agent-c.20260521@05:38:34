@@ -1,0 +1,41 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-investigate-proc-call origin/csp-decomposition
+
+TASK: Investigate proc-call COMPILE-ERR tests (DO NOT FIX, REPORT ONLY)
+
+These ~26 tests fail with various errors during compilation of CHP-3
+procedure calls. Categorize the root causes.
+
+Tests: inner-proc, nondet-proc-call, proc-array-2d, proc-array-fixed-same,
+proc-array-of-enums, proc-array-of-records, proc-call-in-sel,
+proc-call-in-while, proc-combo-compound, proc-mixed-modes,
+proc-named-type-formal, proc-open-array-intrinsics, proc-open-array-sizes,
+proc-open-array-val, proc-out-nat8, proc-record-array-field,
+proc-record-nested, proc-record-structural-equiv, proc-return-nat8,
+proc-sel, proc-val-bits8, proc-val-int-coerce, proc-val-int-wide,
+proc-val-nat8, proc-var-nat8, proc-while
+
+For EACH test:
+1. Build it: cd tests/types/TESTNAME/src && env PATH="/Users/mika/cm3/install/bin:$PATH" /Users/mika/cm3/install/bin/cm3 -override 2>&1
+2. Capture the EXACT error message
+3. Read the test source (.cast3 files) to understand what CHP-3 feature it uses
+4. Identify the root cause (which compiler phase fails and why)
+
+Write your report to /Users/cast3dev/shared/node-reports/investigate-proc-call.md
+with this format:
+
+# Proc-Call COMPILE-ERR Investigation
+
+## Summary
+| Root Cause | Count | Tests |
+|-----------|-------|-------|
+
+## Details per root cause
+### 1. <root cause name>
+**Error**: exact error message
+**Tests**: list
+**Root cause**: explanation of what's wrong
+**Fix location**: which file(s) and function(s) need changing
+**Fix complexity**: trivial / small / medium / large
+
+Do NOT attempt fixes. Investigation only.
+Commit the report: 'cast3: proc-call COMPILE-ERR investigation report'

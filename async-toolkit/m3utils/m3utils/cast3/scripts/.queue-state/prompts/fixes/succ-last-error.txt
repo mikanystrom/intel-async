@@ -1,0 +1,18 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Fix succ(last(T)) and pred(first(T)) — must abort at runtime
+
+LRM §13.14: succ(last(T)) and pred(first(T)) are checked runtime errors.
+Currently they wrap. Fix the interpreter and/or codegen to abort instead.
+
+Find: `grep -rn 'succ\|pred' cast3/elaborate/src/interp.scm cast3/cast3c/src/cast3c-lower.scm`
+
+Add a range check: if value is at boundary, emit abort/raise error.
+
+Test: tests/types/succ-last-error/ should change from FAIL to PASS.
+Also check tests/types/pred-first-error/ if it exists.
+
+Run verify-types.sh and verify-minimips.sh.
+
+Commit: "cast3: abort on succ(last(T)) and pred(first(T)) per LRM"
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

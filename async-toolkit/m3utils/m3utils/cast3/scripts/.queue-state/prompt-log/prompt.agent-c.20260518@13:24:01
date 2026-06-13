@@ -1,0 +1,39 @@
+FIRST: git fetch origin && git reset --hard origin/csp-decomposition
+
+# Task: Migrate 'enum-type' in elab-resolve.scm (2 sites) (#136)
+
+## The API (from node-enum-type.scm):
+
+  enum-type?
+  make-enum-type
+  enum-type-valid?
+  enum-type-vals
+
+## THE GOAL
+
+Every place in cast3/elaborate/src/elab-resolve.scm that creates, tests, or reads
+a 'enum-type' node must use the abstraction layer.
+
+The data structures MUST remain identical. (make-enum-type a b)
+produces EXACTLY (list 'enum-type a b).
+
+## THREE changes:
+
+1. (eq? (car x) 'enum-type) → (enum-type? x)
+2. (cadr x) after tag check → (enum-type-FIELDNAME x)
+3. (list 'enum-type ...) or `(enum-type ...) → (make-enum-type ...)
+
+## DO NOT create new 'enum-type' nodes where none existed before.
+
+If a variable holds a bare symbol, do NOT wrap it in make-enum-type.
+
+## Verify — MANDATORY
+
+Run: bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert with "git checkout -- ." — do NOT commit broken code.
+PASS → commit.
+
+Commit with "cast3: migrate enum-type in elab-resolve.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

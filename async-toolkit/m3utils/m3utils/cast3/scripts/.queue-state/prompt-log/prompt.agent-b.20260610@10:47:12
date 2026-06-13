@@ -1,0 +1,62 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Eval unification sub-phases 2.1a, 2.1c, 2.1d, 2.1e (issue #93)
+
+Route duplicated evaluation in the elaborator through the interpreter
+instead of reimplementing it. The interpreter is already loaded and
+the env adapter works — this is pure deletion of duplicate code.
+
+Read `cast3/doc/elaborator-interpreter-study.md` for full context.
+
+### Sub-phase 2.1a: Trivial delegations (~50 lines deleted, ~30 added)
+
+In `cast3/elaborate/src/elab-const.scm`, find these reimplementations
+and replace each with a call to `(eval-expr ...)`:
+
+- `succ` (line ~214-215): `(+ v 1)` → `(eval-expr (list 'succ v) env)`
+- `pred` (line ~218-219): `(- v 1)` → `(eval-expr (list 'pred v) env)`
+- `ord` (line ~222): identity → `(eval-expr ...)`
+- `val` (line ~229-230): extract → `(eval-expr ...)`
+- `b2i` (line ~234-235): → `(eval-expr ...)`
+- `i2b` (line ~239-241): → `(eval-expr ...)`
+- `log2` (line ~245-248): → `(eval-expr ...)`
+- `number` (line ~207-210): → `(eval-expr ...)`
+
+Also in `cast3/elaborate/src/elab-resolve.scm`:
+- Unary minus (line ~812-821): delegate to eval-expr
+
+For each: build the appropriate S-expression and call eval-expr with
+the current environment. The env adapter handles the rest.
+
+### Sub-phase 2.1c: first/last/bitsize/bytesize
+
+In `elab-const.scm`:
+- `first` (line ~192-196): route through shared function or eval-expr
+- `last` (line ~199-203): same
+- `bitsize` (line ~177-181): keep the type-level version in types.scm,
+  but route the eval-const version through eval-expr
+- `bytesize` (line ~183-188): same
+
+### Sub-phase 2.1d: reduce-* unification
+
+In `elab-resolve.scm` (line ~1019-1047): replace the reduce loop
+unrolling with a call to the interpreter's `interp-reduce`.
+
+### Sub-phase 2.1e: Remove csp-eval-const-expr
+
+In `cast3/elaborate/src/cast3-to-csp.scm` (line ~444-457): replace
+the standalone mini-evaluator with `(eval-const expr env)`.
+
+### IMPORTANT
+
+- Read the study document first: `cast3/doc/elaborator-interpreter-study.md`
+- The env adapter already works — interp.scm lines 603-674
+- Do NOT change types.scm type-level computation (~350 lines) — that's
+  NOT duplication
+- Test after EACH sub-phase: `bash cast3/scripts/verify-types.sh` (585/585)
+  and `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh`
+- If a delegation breaks something, STOP and report — don't work around it
+
+Commit with message: "cast3: unify elaborator eval with interpreter (2.1a,c,d,e)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

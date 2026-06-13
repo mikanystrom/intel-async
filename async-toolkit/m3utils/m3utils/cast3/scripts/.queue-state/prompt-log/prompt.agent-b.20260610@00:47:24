@@ -1,0 +1,101 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Study elaborator vs interpreter code duplication (issue #93, Phase 1)
+
+This is a RESEARCH task. Do NOT change any code. Produce a detailed report.
+
+### Design Principle
+
+Elaboration is CAST, not CHP. The elaborator should be a STRUCTURAL
+driver that calls the interpreter for ALL value computation. There must
+NOT be a separate CHP/expression evaluator inside the elaborator.
+
+Sequential constructs (arithmetic, procedures, type ops) available at
+elaboration time must run through the interpreter. CHP constructs
+(channels, sends, receives, parallel composition, selections with
+channel guards) are NOT available during elaboration — they are the
+OUTPUT of elaboration.
+
+### What to investigate
+
+#### Part 1: Where does the elaborator evaluate expressions?
+
+Search for code in `cast3/elaborate/src/` that evaluates expressions
+or computes values WITHOUT calling the interpreter:
+
+```
+grep -rn 'eval\|compute\|calculate\|resolve.*value\|fold\|reduce' cast3/elaborate/src/*.scm
+```
+
+Key files:
+- `elab-const.scm` — const evaluation (partially uses interpreter)
+- `elab-resolve.scm` — name resolution (may inline-evaluate)
+- `elab-typecheck.scm` — type checking (may evaluate bounds)
+- `elaborate.scm` — main elaboration
+- `cast3-to-csp.scm` — conversion (may compute values)
+
+For each evaluation site:
+1. What is being evaluated? (const expr, type bound, generic param, etc.)
+2. Does it call the interpreter or reimplement evaluation?
+3. If reimplemented: how complex is the reimplementation?
+
+#### Part 2: What does the interpreter handle?
+
+Check `cast3/interp/src/` and `cast3/elaborate/src/` for interpreter
+invocation patterns:
+
+```
+grep -rn 'interp\|cast3interp\|eval-expr\|csp-eval' cast3/elaborate/src/*.scm
+```
+
+What evaluation is already routed through the interpreter? What was
+recently added (elab-time procedure calls)?
+
+#### Part 3: Duplicated semantics inventory
+
+For each language feature that involves computation, classify:
+
+| Feature | Elaborator reimplements? | Interpreter handles? | Duplicated? |
+|---------|------------------------|---------------------|-------------|
+| Integer arithmetic (+,-,*,/,%) | ? | ? | ? |
+| Bitwise ops (&,|,^,~,<<,>>) | ? | ? | ? |
+| Comparison (=,#,<,>,<=,>=) | ? | ? | ? |
+| Boolean ops (&&, ||) | ? | ? | ? |
+| number/first/last/ord/val | ? | ? | ? |
+| succ/pred | ? | ? | ? |
+| b2i/i2b | ? | ? | ? |
+| log2/min/max/abs | ? | ? | ? |
+| pack/unpack | ? | ? | ? |
+| Procedure calls | ? | ? | ? |
+| Record field access | ? | ? | ? |
+| Array access | ? | ? | ? |
+| Conditional expression (? :) | ? | ? | ? |
+| String operations | ? | ? | ? |
+| Type bound computation | ? | ? | ? |
+| Generic parameter evaluation | ? | ? | ? |
+
+#### Part 4: What would break?
+
+If we ripped out the elaborator's evaluation code and routed everything
+through the interpreter:
+- What functions would need to change?
+- What interpreter capabilities are missing?
+- What's the dependency on the interpreter binary (cast3interp) vs
+  embedded mscheme?
+- Are there circular dependencies? (elaborator needs interpreter,
+  interpreter needs elaboration results?)
+
+#### Part 5: Migration plan
+
+Propose an incremental migration order:
+1. Which evaluation sites are easiest to route through the interpreter?
+2. Which require interpreter enhancements first?
+3. What's the testing strategy for each migration step?
+
+### Output
+
+Write the report to `cast3/doc/elaborator-interpreter-study.md`.
+
+Commit with message: "cast3: add elaborator-interpreter study (issue #93 phase 1)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

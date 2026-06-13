@@ -1,0 +1,40 @@
+FIRST: Read cast3/CLAUDE.md before writing any code.
+
+TASK: Fix #142 — proc-tbl key mismatch for CHP-local procedures
+
+6 tests: proc-array-of-records, proc-mutual-call, proc-record-nested,
+proc-open-array-intrinsics, proc-open-array-sizes, proc-open-array-val
+
+## Problem
+
+cast3c-insert-proc-call-temps looks up procedures in *the-proc-tbl*
+to get their formal types for NativeInt/DynamicInt conversion. But
+CHP-local procedures (chp-proc-def) are registered under a different
+key than what the lookup uses.
+
+## Investigation steps
+
+1. Find where CHP-local procedures are registered in *the-proc-tbl*:
+   grep for proc-tbl.*add in cast3c-driver.scm
+2. Find what key is used: is it the raw name symbol? A mangled name?
+3. Find where cast3c-insert-proc-call-temps looks up the proc:
+   grep for proc-tbl.*retrieve in cast3c-driver.scm
+4. Compare the keys — what's different?
+
+## Fix
+
+Make the registration and lookup use the SAME key. The key should be
+the procedure name as a symbol (since that's what appears in proc-call
+nodes). If registration uses a different format, change it to match.
+
+Also: for proc-open-array tests, check if the formal type (open-array-type)
+is handled correctly. Open arrays need ARRAY OF T in M3, not a fixed type.
+
+If modifying csp/src/ files, rebuild:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+CRITICAL: Fix at the source. No workarounds.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix proc-tbl key for CHP-local procedure lookup'

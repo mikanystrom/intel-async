@@ -1,0 +1,45 @@
+FIRST: Read cast3/CLAUDE.md before writing any code.
+
+TASK: Fix runtime replicated selection — spurious var1 for loop index
+
+7 tests: repl-sel-det-n0r-{nested,proc,simple}, repl-sel-ndet-n0r-{nested,proc,simple}, repl-loop-det-n5-nested
+
+## Problem
+
+The lowerer emits (var1 (decl1 (id i) (integer #f #f () ()) none)) for
+the replicated selection's index variable. Then make-runtime-repl-selection
+in cspc converts the runtime-repl-if to (sequential-loop i (range lo hi) body).
+
+cspc's sequential-loop declares its own loop dummy (bare symbol i).
+The extra var1 for i from the lowerer conflicts — it makes the interval
+analysis treat i as a regular assigned variable instead of a loop dummy.
+
+## What to investigate
+
+1. Where does the var1 for i come from? Is it in the parser output,
+   the elaborator output, or created by the lowerer?
+
+   Parse the test: cast3/parse/ARM64_DARWIN/cast3fe tests/types/repl-sel-det-n0r-simple/src/ReplSelDetN0rSimple.cast3
+   Check if (var1 (decl1 (id i) ...)) is in the parsed output.
+
+2. If it's from the parser/elaborator: the lowerer's runtime-repl
+   handler should STRIP the var1 for the loop index from the
+   enclosing sequence when it detects a runtime replication.
+
+3. If it's from the lowerer: find where and remove it.
+
+4. Check how FCSP's sequential-loop works — does FCSP ever have a
+   separate var1 for the loop dummy? (It shouldn't.)
+
+## Fix
+
+Remove the spurious var1 for the loop index. The sequential-loop
+declares its own dummy — no external declaration needed.
+
+Test with: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Then: rm -rf cast3/tests/types/repl-sel-det-n0r-simple/ARM64_DARWIN &&
+      cd cast3/tests/types/repl-sel-det-n0r-simple/src && cm3 -override
+Expected: no output (range 1..0 is empty, loop body never executes)
+
+CRITICAL: Fix at the source. No workarounds.
+Commit with 'cast3: remove spurious var1 for runtime-repl loop index'

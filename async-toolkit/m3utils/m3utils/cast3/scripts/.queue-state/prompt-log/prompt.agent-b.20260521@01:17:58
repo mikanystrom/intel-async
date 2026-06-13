@@ -1,0 +1,12 @@
+FIRST: git fetch origin && git checkout -B task-triage-103 origin/csp-decomposition
+
+# Task: Triage 103 COMPILE-ERR tests
+
+Run: bash cast3/scripts/verify-types.sh 2>/dev/null
+
+For every COMPILE-ERR: capture error, group by root cause.
+Focus on the TOP 5 categories.
+
+Write to /Users/cast3dev/shared/node-reports/triage-103-ce.md
+
+DO NOT fix. DO NOT COMMIT.

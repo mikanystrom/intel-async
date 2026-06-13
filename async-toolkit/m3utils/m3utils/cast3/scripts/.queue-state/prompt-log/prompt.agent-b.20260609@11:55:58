@@ -1,0 +1,22 @@
+FIRST: Read cast3/CLAUDE.md.
+
+IMPORTANT: Run these commands FIRST:
+  cd /Users/cast3dev/worktree-b
+  git fetch origin
+  git checkout -B task-fix-set-record-final origin/csp-decomposition
+
+TASK: Fix set-in-record and rec-set-field COMPILE-ERR
+
+set-in-record: "derive-type : don't know type of pending"
+rec-set-field: check error
+
+Set-typed record fields aren't lowered to bitmask integers.
+The lowerer converts set OPERATIONS to bitwise but the FIELD TYPE
+stays as set-type. convert-type-to-csp handles set-type (produces
+bits[N]) but the record field conversion path may bypass it.
+
+Debug each test, trace the field type, fix at the source.
+
+VERIFY: verify-minimips, sbits8-wrap (-128/127).
+CRITICAL: No regressions. No parallel structures.
+Commit with 'cast3: fix set-typed record field conversion'

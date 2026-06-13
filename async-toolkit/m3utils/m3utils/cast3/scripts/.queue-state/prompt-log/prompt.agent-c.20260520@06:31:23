@@ -1,0 +1,27 @@
+FIRST: git fetch origin && git checkout -B task-lrm-review-parser origin/csp-decomposition
+
+# Task: LRM review — validate parser against grammar
+
+Read cast3/doc/cast3-manual.tex and cast3/doc/cast3-grammar.md.
+
+33 tests fail because the parser rejects imported .cast3 files.
+The debug report (at /Users/cast3dev/shared/node-reports/debug-parse-import-failures.md)
+lists the specific syntax that fails.
+
+## Task
+
+1. Read the debug report to understand what syntax the parser rejects.
+
+2. For each rejected syntax pattern, check the LRM grammar:
+   - Is the syntax valid per the LRM?
+   - If yes: the parser has a bug (missing grammar production)
+   - If no: the test file is wrong
+
+3. Classify the 33 parse failures:
+   - Parser bug (valid LRM syntax, parser rejects)
+   - Test bug (invalid syntax per LRM)
+   - Unclear (LRM is ambiguous)
+
+Write report to /Users/cast3dev/shared/node-reports/lrm-review-parser.md
+
+DO NOT COMMIT.

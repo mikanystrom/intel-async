@@ -1,0 +1,33 @@
+FIRST: git fetch origin && git checkout -B task-fix-chp-body-decls origin/csp-decomposition
+
+# Task: Fix CHP body dropping when type/const decls present (5 FAIL tests)
+
+Tests: chp-type-def-inline, inner-const, inner-type-alias,
+rec-process-level, scope-local-type
+
+These compile but produce no output — the CHP body is just
+(label START) with no statements.
+
+When type-def or const-def appears in the CHP block's declaration
+section, subsequent statements are lost during compilation.
+
+## Investigation
+
+1. Find where the CHP body is extracted in cast3c-driver.scm
+   (cast3c-extract-process or similar)
+2. Trace what happens when the body has type-def/const-def
+   declarations followed by statements
+3. The declarations should be stripped (they're compile-time
+   only) and the statements preserved
+
+The get-stmt-kw fix already handles #f from strip-tasks.
+This is a DIFFERENT issue — the body extraction itself drops
+everything after a type-def.
+
+## RULES
+Follow cast3/CLAUDE.md. LRM is LAW. NO parallel structures.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: preserve CHP body after type/const declarations"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

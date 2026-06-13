@@ -1,0 +1,35 @@
+FIRST: git fetch origin && git merge origin/csp-decomposition
+
+## Task: Node accessor migration batch 8 (issue #136)
+
+Read `cast3/doc/node-migration-audit.md` Part 5 "Suggested batching"
+for context. This is batch 8 of 8.
+
+### Batch 8: Migrate codegen files to use accessors
+
+Lower priority but high volume. Migrate bare car/cdr in:
+- `elaborate/src/extract-lean.scm` (~328 hits)
+- `elaborate/src/synth-rtl.scm` (~255 hits)
+- `cast3c/src/cast3c-topology.scm` (~151 hits)
+
+Use existing node accessors. These files are output-only codegen
+so the risk is low — if the accessor returns the same value as
+the bare car/cdr, behavior is unchanged.
+
+### Verification
+
+After all changes:
+- `bash cast3/scripts/verify-types.sh` — must be 585/585
+- `env PATH="/Users/mika/cm3/install/bin:${PATH}" bash cast3/scripts/verify-minimips.sh` — must PASS
+- No new test failures
+
+### IMPORTANT
+
+- Do NOT change node semantics — only replace bare car/cdr with equivalent accessors
+- If an accessor doesn't exist for what you need, check cast3-accessors.scm first
+- If still missing, add the accessor to the appropriate node-*.scm file
+- Each replacement must be exactly equivalent — same position, same value
+
+Commit with message: "cast3: node accessor migration batch 8 (issue #136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

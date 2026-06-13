@@ -1,0 +1,56 @@
+FIRST: git fetch origin && git checkout -B task-fix-chan-auto-import origin/csp-decomposition
+
+# Task: Fix channel types interface auto-import (#130)
+
+## Problem
+
+21 channel tests fail with "Semantic error: interface 'XxxTypes'
+not imported." The cast3c pipeline generates a types interface
+for each channel type (e.g., ChanEnumTypes) but doesn't make it
+available to the module that uses the channel.
+
+## Investigation
+
+1. Find where types interfaces are generated (cast3c-topology.scm,
+   cast3c-driver.scm, or cast3c-generics.scm).
+
+2. Find where imports are resolved during elaboration
+   (elab-util.scm find-source-file, elab-resolve.scm).
+
+3. Determine WHY the generated interface isn't found. Is it:
+   a. Not written to disk before the elaborator looks for it?
+   b. Written but not in the search path?
+   c. Written and findable but not registered as an import?
+
+## Fix
+
+The generated types interface must be available to the elaborator
+through the EXISTING import resolution mechanism. Do NOT create
+a parallel lookup table, a side channel, a special-case path, or
+any other workaround.
+
+The correct fix is ONE of:
+- Generate the types interface BEFORE elaboration runs
+- Add the generated file's directory to the search path
+- Register the import in the module's declaration list
+
+Whatever you do, it MUST work through the normal import/elaboration
+pipeline. The elaborator already knows how to find and load
+interfaces — use that mechanism.
+
+## CRITICAL RULES
+
+1. NO side tables. NO global registries. NO special-case lookups.
+2. NO parallel data structures that bypass the normal import path.
+3. The fix must respect block structure, module structure, and
+   interface boundaries. A generated interface is a REAL interface
+   — it goes through the same path as any other import.
+4. Follow cast3/CLAUDE.md TO THE LETTER.
+5. If you can't figure out the right approach, STOP and report.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+FAIL → revert. PASS → commit.
+
+Commit with "cast3: auto-import generated channel types interfaces (#130)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

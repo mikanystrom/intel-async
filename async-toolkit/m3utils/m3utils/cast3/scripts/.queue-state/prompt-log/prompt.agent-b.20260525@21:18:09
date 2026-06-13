@@ -1,0 +1,38 @@
+FIRST: Read cast3/CLAUDE.md before writing any code.
+
+TASK: Fix #141 — register nested record types in struct table
+
+5 tests: rec-nest-2, rec-nest-3, rec-nest-bool-deep, rec-nest-unbounded, rec-proc-bool-field
+
+## Problem
+
+cast3c-register-structs-with-cspc! (cast3c-driver.scm ~line 175) registers
+records from symtab-all-record-types. But it doesn't check if any FIELD
+type is itself a record. When codegen computes struct width and encounters
+a field of record type, lookup-struct-decl returns #f.
+
+## Fix
+
+In cast3c-register-structs-with-cspc!, after building cspc-fields for
+each record, check each field's type. If a field type is a named type
+that resolves to a record (via symtab-record-fields), ensure that
+record is ALSO registered in *the-struct-tbl* and *the-struct-decls*.
+
+Do this recursively — a nested record may contain another nested record.
+
+Use symtab-record-fields to check if a type name is a record.
+Use the EXISTING registration code (the same cons/structdecl pattern)
+to register nested records.
+
+Avoid infinite recursion: track already-registered names and skip them.
+
+## Verification
+
+env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Then build and run rec-nest-2:
+  rm -rf cast3/tests/types/rec-nest-2/ARM64_DARWIN
+  cd cast3/tests/types/rec-nest-2/src && cm3 -override
+  Expected output: 9\n42\n1
+
+CRITICAL: Fix at the source. No workarounds. Use existing symtab lookups.
+Commit with 'cast3: recursively register nested record types in struct table'

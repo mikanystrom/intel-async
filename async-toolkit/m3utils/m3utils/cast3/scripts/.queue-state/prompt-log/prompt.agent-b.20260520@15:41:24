@@ -1,0 +1,33 @@
+FIRST: git fetch origin && git checkout -B task-fix-rec-represents origin/csp-decomposition
+
+# Task: Fix abstract/decode for record-embedded represents fields
+
+Test: rec-represents-field
+Expected: 1, 99. Actual: 5, 99.
+
+ord(abstract(r.mode)) returns 5 (the raw encoding) instead of
+1 (the ordinal). The abstract/decode chain works for plain
+variables but not for record field access (member-access).
+
+## Investigation
+
+1. Find where abstract() is handled in the lowerer/codegen
+2. Trace the path for member-access expressions vs plain id
+3. The encoding table lookup likely fails to find the
+   represents-type for a record field's type
+
+The fix must use the field's type to find the encoding table,
+not the variable's type.
+
+## RULES
+Follow cast3/CLAUDE.md TO THE LETTER. Use accessors. NO bare car/cdr.
+NO parallel structures. NO implicit bool↔int conversion.
+Booleans are booleans, integers are integers.
+If unsure, STOP and report.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+FAIL → revert. PASS → commit.
+
+Commit with "cast3: fix abstract/decode for record field represents"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

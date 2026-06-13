@@ -1,0 +1,36 @@
+FIRST: git fetch origin && git checkout -B task-generic-enum-lower origin/csp-decomposition
+
+# Task: Handle generic enum parameter in lowerer/codegen (#138)
+
+## Context
+
+After the parser and elaborator handle generic enum parameters,
+the lowerer and codegen need to handle the instantiated result.
+
+## Task
+
+1. Check if the lowerer (cast3c-lower.scm) and driver
+   (cast3c-driver.scm) need any changes to handle types that
+   were substituted from a generic enum parameter.
+
+2. The key operations on generic enum types:
+   - number(E) → cardinality (used for array bounds, bit widths)
+   - first(E), last(E) → enum values
+   - Enum-indexed arrays: array [E] of T
+   - Set of E
+
+3. Verify that after elaboration, the substituted types look
+   like normal enum types to the lowerer. If they do, no
+   lowerer changes are needed.
+
+4. Write a test that instantiates a generic with an enum,
+   uses number(E) for array bounds, and compiles through
+   the full pipeline.
+
+## RULES
+Follow cast3/CLAUDE.md. Use accessors. NO parallel structures.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: generic enum parameter in lowerer/codegen (#138)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

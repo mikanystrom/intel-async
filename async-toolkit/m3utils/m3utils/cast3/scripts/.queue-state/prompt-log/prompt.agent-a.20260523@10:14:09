@@ -1,0 +1,33 @@
+FIRST: cd /Users/cast3dev/worktree-a && git fetch origin && git checkout -B task-fix-serialize-repr origin/csp-decomposition
+
+TASK: Fix serialize-env to populate represents-type encoding info
+
+3 FAIL tests: enum-repr-onehot, rec-represents-onehot, repr-onehot-e2e
+
+The abstract() function in the lowerer looks up encoding info via
+symtab-enum-encoding. For represents-types like ch_oh (represents ch
+as onehot), symtab-enum-encoding returns #f — no encoding info.
+
+serialize-env.scm ALREADY handles onehot represents-types (lines 118-135)
+but only when the encoding is (encoding-named onehot). Check:
+
+1. Does the onehot case at line 118 actually fire for these tests?
+   Add a display print to verify.
+2. Are there other encoding patterns (ord, gray, explicit) that need
+   the same treatment?
+3. The encoding-named check at line 122 uses eq? on the symbol 'onehot'.
+   Is the encoding symbol interned correctly?
+
+Read the test: enum-repr-onehot has `type ch_oh = represents ch as onehot`.
+The parser produces (represents-type (id ch) (encoding-named onehot)).
+
+After serialization, symtab-enum-info for ch_oh should return
+((a . 1) (b . 2) (c . 4) (d . 8)) and symtab-enum-encoding should
+return 'onehot (not 'ord).
+
+If serialize-env IS producing the right output but the symtab isn't
+loading it, check cast3c-symtab.scm deserialization.
+
+CRITICAL: Fix at the source. No parallel registries.
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix represents-type encoding serialization'

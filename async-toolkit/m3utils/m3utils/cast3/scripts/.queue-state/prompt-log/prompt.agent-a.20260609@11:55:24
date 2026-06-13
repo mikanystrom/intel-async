@@ -1,0 +1,22 @@
+FIRST: Read cast3/CLAUDE.md.
+
+IMPORTANT: Run these commands FIRST:
+  cd /Users/cast3dev/worktree-a
+  git fetch origin
+  git checkout -B task-fix-enum-array-final origin/csp-decomposition
+
+TASK: Fix 5 enum-array COMPILE-ERR tests
+
+Tests: enum-array-basic, enum-array-imported, enum-array-index,
+enum-array-loop, enum-array-scope
+
+Error: "Attempt to car of a non-Pair:()" in array-type-bounds
+
+The array-type-bounds function in cast3c-lower.scm expects arrays
+to have a specific format but enum-indexed arrays after elaboration
+have a different structure. Debug: build one test with traces to
+see what the array type looks like, then fix array-type-bounds.
+
+VERIFY: verify-minimips, sbits8-wrap (-128/127), enum-repr-onehot (0/2).
+CRITICAL: No regressions. No parallel structures.
+Commit with 'cast3: fix array-type-bounds for elaborated enum-indexed arrays'

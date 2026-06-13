@@ -1,0 +1,45 @@
+FIRST: cd /Users/cast3dev/worktree-c && git fetch origin && git checkout -B task-fix-proc-type-convert origin/csp-decomposition
+
+TASK: Fix NativeInt/DynamicInt mismatch at procedure call boundaries
+
+6 tests: proc-array-2d, proc-record-array-field, proc-return-nat8,
+proc-mutual-call, proc-open-array-intrinsics, set-proc-param
+
+## Problem
+
+Process variables use DynamicInt (Mpz). Compiled procedure formals
+use NativeInt (bounded types) or CspBoolean.T. The proc-call codegen
+at line ~3124 passes args via m3-format-designator without type
+conversion. M3 rejects the type mismatch.
+
+## Fix
+
+codegen-m3.scm already has m3-force-type (line 1678) which converts
+between native and dynamic representations. The proc-call codegen
+needs to use it.
+
+At the proc-call site (line ~3117-3141):
+1. Look up the procedure's formal types (stored during do-m3-procedure!)
+2. For each argument, determine the formal's expected M3 type category
+   (native, dynamic, boolean, struct)
+3. Use m3-force-type to convert the actual to match the formal
+4. For return values assigned to process variables, convert back
+
+The procedure formal types are available in *procedure-signature-imports*
+or can be retrieved from the compiled procedure's .i3 output.
+
+Also fix the .i3 IMPORT generation (Category A from investigation):
+scan procedure parameter types and add IMPORTs for UIntN and struct
+modules used in formals.
+
+If modifying csp/src/ files, rebuild:
+  cd csp/cspsimlib/src && cm3 -override
+  cd ../../src && cm3 -override
+  cd ../../cast3/cast3c/src && cm3 -override
+
+CRITICAL: Fix at the source in codegen-m3.scm. No workarounds.
+Use m3-force-type for conversions — don't duplicate its logic.
+Range checks must be preserved through conversions.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: convert types at procedure call boundaries in codegen'

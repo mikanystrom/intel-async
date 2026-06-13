@@ -1,0 +1,13 @@
+# CRITICAL: Reset your worktree to a clean state.
+
+Run these commands IN ORDER:
+
+git fetch origin
+git checkout cast3-agent-$(hostname | sed 's/.*-//')
+git reset --hard origin/csp-decomposition
+git clean -fd
+
+Then confirm: git log --oneline -1
+It should show the tip of csp-decomposition.
+
+Do NOT do anything else. Just reset and confirm.

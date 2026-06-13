@@ -1,0 +1,40 @@
+FIRST: git fetch origin && git reset --hard origin/csp-decomposition
+
+# Task: Migrate 'interface' in test-elaborate.scm (1 sites) (#136)
+
+## The API (from node-interface.scm):
+
+  interface?
+  make-interface
+  interface-valid?
+  interface-name
+  interface-body
+
+## THE GOAL
+
+Every place in cast3/elaborate/src/test-elaborate.scm that creates, tests, or reads
+a 'interface' node must use the abstraction layer.
+
+The data structures MUST remain identical. (make-interface a b)
+produces EXACTLY (list 'interface a b).
+
+## THREE changes:
+
+1. (eq? (car x) 'interface) → (interface? x)
+2. (cadr x) after tag check → (interface-FIELDNAME x)
+3. (list 'interface ...) or `(interface ...) → (make-interface ...)
+
+## DO NOT create new 'interface' nodes where none existed before.
+
+If a variable holds a bare symbol, do NOT wrap it in make-interface.
+
+## Verify — MANDATORY
+
+Run: bash cast3/scripts/verify-minimips.sh
+
+FAIL → revert with "git checkout -- ." — do NOT commit broken code.
+PASS → commit.
+
+Commit with "cast3: migrate interface in test-elaborate.scm (#136)"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>

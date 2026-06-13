@@ -1,0 +1,34 @@
+FIRST: cd /Users/cast3dev/worktree-b && git fetch origin && git checkout -B task-fix-scope-tests origin/csp-decomposition
+
+TASK: Fix 3 scope-related COMPILE-ERR tests
+
+Tests: scope-parallel-same, scope-shadow-record, scope-shadow-same-type
+
+Root causes (from investigation):
+- scope-parallel-same: multi-file elaborate expects single cast3-file
+- scope-shadow-record: shadowed record type not in struct hash
+- scope-shadow-same-type: alpha-renamed variable not in symtab
+
+For EACH test:
+1. Build and read the exact error
+2. Read the test source
+3. Fix the issue
+
+For scope-shadow-record: the struct table lookup must respect block
+scoping. When a record type is shadowed in an inner block, the inner
+record's struct definition must be used, not the outer one. This is
+the EXISTING hierarchical symbol table's job — make sure the struct
+lookup goes through it.
+
+For scope-shadow-same-type: after alpha-rename, the renamed variable
+must be registered in the symtab. Check cast3c-lower.scm's
+alpha-rename-block to ensure renamed variables get registered.
+
+CRITICAL RULES:
+- The hierarchical symbol table is the ONLY symbol table.
+- Block scoping is handled by the existing scope mechanism.
+- Do NOT create shadow registries or parallel lookups.
+- Fix at the source.
+
+Verify: env PATH="/Users/mika/cm3/install/bin:$PATH" bash scripts/verify-minimips.sh
+Commit with 'cast3: fix scope handling for shadowed records and renamed variables'

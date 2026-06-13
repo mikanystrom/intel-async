@@ -1,0 +1,31 @@
+FIRST: git fetch origin && git checkout -B task-debug-get-stmt-kw origin/csp-decomposition
+
+# Debug: get-stmt-kw: not a statement #f (27 COMPILE-ERR tests)
+
+27 tests fail with "get-stmt-kw" errors — the cspc pipeline
+receives something it doesn't recognize as a statement.
+
+## Task
+
+1. Find get-stmt-kw in csp/src/. What does it do? What tags
+   does it recognize?
+
+2. Run 3 representative tests and capture the full traceback.
+   Include the actual node that get-stmt-kw rejects.
+
+3. Is it a CHP-3 node type that cspc doesn't know about?
+   Or a malformed node from the lowerer?
+
+4. List ALL 27 failing test names if possible.
+
+5. What is the minimal fix? (Add a case to get-stmt-kw? Or
+   fix the lowerer to not produce the unrecognized node?)
+
+## RULES
+
+1. DO NOT fix anything unless 100% obvious after examination.
+2. Follow cast3/CLAUDE.md TO THE LETTER if you do fix.
+3. Use accessors. NO bare car/cdr. NO parallel structures.
+4. If unsure, STOP and report.
+5. Write report to /Users/cast3dev/shared/node-reports/debug-LABEL.md
+6. DO NOT COMMIT unless fix is obvious and passes verify-minimips.

@@ -1,0 +1,26 @@
+FIRST: git fetch origin && git checkout -B task-fix-bool-bitwise origin/csp-decomposition
+
+# Task: Fix bool→int conversion for bitwise operations (2 tests)
+
+2 tests fail with "bitwise op: not exact integer" when applying
+bitwise operators to boolean values.
+
+## LRM
+
+§Expression Semantics: & | ^ on (bool, bool) → bool.
+Booleans are 0/1 integers for bitwise purposes.
+
+## Fix
+
+Where bitwise operations are compiled, convert boolean operands
+to integers (0/1) before the operation. The LRM says & | ^ on
+bools returns bool — so convert bool→int, apply op, convert
+int→bool.
+
+## RULES
+Follow cast3/CLAUDE.md. LRM is LAW.
+
+Verify: bash cast3/scripts/verify-minimips.sh
+Commit with "cast3: bool→int conversion for bitwise ops"
+
+Co-Authored-By: Claude Opus 4.6 (1M context) <noreply@anthropic.com>
