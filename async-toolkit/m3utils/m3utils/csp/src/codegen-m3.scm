@@ -5408,16 +5408,12 @@
                                 ;; CHP-3: include types from procedure formals
                                 (if (chp3-mode?) *procedure-signature-imports* '())))
 
-         ;; Ops modules: needed for struct pack/unpack (UIntNOps, SIntNOps)
-         ;; and for signed-type sign extension (SIntNOps.SignExtend).
-         ;; Include Ops for struct fields, variables, and procedure-signature
-         ;; types (which include anon struct field registrations).
-         (all-intfs  (set-union all-intfs0
-                                (ops-intfs m3-struct-intfs)
-                                (ops-intfs m3-var-intfs)
-                                (if (chp3-mode?)
-                                    (ops-intfs *procedure-signature-imports*)
-                                    '())))
+         ;; Ops modules: needed for struct pack/unpack (UIntNOps, SIntNOps),
+         ;; signed-type sign extension (SIntNOps.SignExtend), and arithmetic
+         ;; on pipeline-widened types (e.g., bits[8]*bits[8] → UInt10).
+         ;; Include Ops for all types in all-intfs0 to cover widths that
+         ;; the cspc pipeline introduces during type promotion.
+         (all-intfs  (set-union all-intfs0 (ops-intfs all-intfs0)))
 
          ;; remove var1s and clean  up blocks
          (the-varfree-blocks (map filter-out-var1s the-blocks))
