@@ -67,6 +67,18 @@
 
 (define *open-array-formals* '())
 
+;; Enum-typed variable registry: ((sym . count) ...)
+;; Built from var1 declarations; used by succ/pred bounds checks.
+(define *enum-typed-vars* '())
+
+(define (register-enum-typed-var! sym count)
+  (if (not (assq sym *enum-typed-vars*))
+      (set! *enum-typed-vars* (cons (cons sym count) *enum-typed-vars*))))
+
+(define (lookup-enum-var-count sym)
+  (let ((e (assq sym *enum-typed-vars*)))
+    (if e (cdr e) #f)))
+
 (define (cast3c-is-open-array-formal? sym)
   (memq sym *open-array-formals*))
 
@@ -742,6 +754,11 @@
               (pair? (apply-args expr))
               (id? (lower (car (apply-args expr)))))
          (lower (car (apply-args expr))))
+        ;; succ/pred: emit plain call-intrinsic.
+        ;; Enum bounds checking is handled at statement level (see assign handler).
+        ((and (memq name '(succ pred))
+              (pair? (apply-args expr)))
+         (list 'call-intrinsic name (lower (car (apply-args expr)))))
         (is-proc
          (cons 'proc-call (cons name (map lower (apply-args expr)))))
         (else
@@ -785,12 +802,33 @@
                       (if (> c 0) c (lower arg)))
                  (lower arg))))))
 
-    ;; --- succ/pred/ord/val: emit call-intrinsic ---
-    ;; Codegen (codegen-m3.scm m3-compile-intrinsic) handles semantics.
+    ;; --- succ/pred: emit call-intrinsic with enum bounds check ---
+    ;; LRM §13.14: succ(last(T)) and pred(first(T)) are runtime errors.
+    ;; When the argument has a known enum type, emit a bounds-checking
+    ;; assertion before the operation.
     ((eq? (car expr) 'succ)
-     (list 'call-intrinsic 'succ (lower (get-typed-op-expr expr))))
+     (let* ((arg (get-typed-op-expr expr))
+            (lowered (lower arg))
+            ;; Check if arg is an enum-typed variable
+            (var-type (and (id? arg)
+                          (lower-type-def (id-name arg))))
+            (enum-count (and var-type (enum-type? var-type)
+                            (length (get-enum-type-vals var-type)))))
+       (if (and enum-count (> enum-count 0))
+           ;; Emit: assert(x < N-1) then x+1
+           ;; The assert is lowered to a call-intrinsic assert which
+           ;; generates CspIntrinsics.assert at codegen time.
+           (list 'call-intrinsic 'succ-checked lowered (- enum-count 1))
+           (list 'call-intrinsic 'succ lowered))))
     ((eq? (car expr) 'pred)
-     (list 'call-intrinsic 'pred (lower (get-typed-op-expr expr))))
+     (let* ((arg (get-typed-op-expr expr))
+            (lowered (lower arg))
+            (var-type (and (id? arg)
+                          (lower-type-def (id-name arg))))
+            (is-enum (and var-type (enum-type? var-type))))
+       (if is-enum
+           (list 'call-intrinsic 'pred-checked lowered 0)
+           (list 'call-intrinsic 'pred lowered))))
     ((eq? (car expr) 'val)
      (if (pair? (cddr expr))
          (list 'call-intrinsic 'val (lower (get-typed-op-expr expr)) (get-typed-op-type expr))
@@ -1270,6 +1308,28 @@
                            (list 'eval (list 'call-intrinsic 'assert #f))))
                      ;; Runtime value: pass through (validation at runtime)
                      (make-assign lhs v)))))
+         ;; succ/pred on enum-typed variable: bounds check per LRM §13.14.
+         ;; Emits: assert(x < N-1); lhs := x + 1  (for succ)
+         ;; Emits: assert(x > 0); lhs := x - 1    (for pred)
+         ((and (pair? rhs) (eq? (car rhs) 'apply)
+               (pair? (cdr rhs)) (id? (cadr rhs))
+               (memq (id-name (cadr rhs)) '(succ pred))
+               (pair? (cddr rhs)) (id? (caddr rhs))
+               (lookup-enum-var-count (id-name (caddr rhs))))
+          (let* ((op (id-name (cadr rhs)))
+                 (arg (caddr rhs))
+                 (lowered-arg (lower-e arg))
+                 (lowered-lhs (lower-e (assign-lhs stmt)))
+                 (count (lookup-enum-var-count (id-name arg)))
+                 (check (if (eq? op 'succ)
+                            (list '< lowered-arg (- count 1))
+                            (list '> lowered-arg 0)))
+                 (incr (if (eq? op 'succ)
+                           (list '+ lowered-arg 1)
+                           (list '- lowered-arg 1))))
+            (list 'sequence
+                  (list 'eval (list 'call-intrinsic 'assert check))
+                  (make-assign lowered-lhs incr))))
          ;; Normal assign — recurse.
          ;; For CHECKED types (nat[lo..hi]): pre-assignment range check.
          ;;   Compute RHS into temp → assert temp in range → assign temp.
@@ -1341,6 +1401,21 @@
             (name-sym (id-name id-node))
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
+       ;; Register enum-typed variables for succ/pred bounds checking.
+       ;; Register enum-typed variables for succ/pred bounds checking.
+       ;; ty may be (id EnumName), (enum-type ...), or a resolved type.
+       (let ((tn (lower-resolve-type-name ty)))
+         (cond
+          ;; Named type: look up in symtab
+          ((and tn (let ((td (lower-type-def tn)))
+                     (and td (enum-type? td) td)))
+           => (lambda (td)
+                (register-enum-typed-var! name-sym
+                  (length (get-enum-type-vals td)))))
+          ;; Inline enum type: already resolved
+          ((enum-type? ty)
+           (register-enum-typed-var! name-sym
+             (length (get-enum-type-vals ty))))))
        ;; Register type info for runtime range checks and bit-width masking.
        (cond
         ;; Checked type (has explicit ranges or unbounded nat):
@@ -1772,6 +1847,7 @@
   (set! *chp3-set-typed-vars* '())
   (set! *alpha-rename-counter* 0)
   (set! *chp3-lift-temp-counter* 0)
+  (set! *enum-typed-vars* '())
   (cast3c-range-types-reset!)
   ;; Set up symtab scope for this process.
   (let ((pname (if (null? opt-process-name) #f (car opt-process-name))))
