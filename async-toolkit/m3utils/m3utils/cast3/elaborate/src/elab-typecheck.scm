@@ -49,6 +49,15 @@
                            (actual (eval-const (car as) global-env)))
                       (env-bind! sub-env fname actual)
                       (bind-loop (cdr fs) (cdr as))))))
+          ;; Import the module's interface declarations (type-def,
+          ;; const-def) into sub-env so the CHP body can reference
+          ;; types like enum names for first/last/succ/pred.
+          (let ((ir (env-lookup global-env intf-name)))
+            (if (and ir (interface-record? ir))
+                (for-each
+                 (lambda (binding)
+                   (env-bind! sub-env (car binding) (cdr binding)))
+                 (interface-record-bindings ir))))
           ;; Find the reveal in the module body
           (let* ((mod-body (if is-generic (generic-module-body mod-decl)
                                 (module-items mod-decl)))   ;; skip name, params/exports
