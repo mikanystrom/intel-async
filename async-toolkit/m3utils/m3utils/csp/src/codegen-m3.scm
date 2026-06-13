@@ -3837,16 +3837,29 @@
     (define (iw . x) (Wr.PutText iwr (apply string-append x)))
     (define (mw . x) (Wr.PutText mwr (apply string-append x)))
 
+    ;; Generate Ops instantiation files directly so they can be
+    ;; registered with derived_interface/derived_implementation
+    ;; (build_generic_intf has build-ordering issues on clean builds)
+    (let* ((ops-kind (if native "NarrowIntOps" "WideIntOps"))
+           (ops-name (sa inm "Ops"))
+           (ops-i3 (FileWr.Open (sa (build-dir) ops-name ".i3")))
+           (ops-m3 (FileWr.Open (sa (build-dir) ops-name ".m3"))))
+      (Wr.PutText ops-i3
+        (sa "INTERFACE  " ops-name " = " ops-kind " (" inm ") END " ops-name "." dnl))
+      (Wr.PutText ops-m3
+        (sa "MODULE  " ops-name " = " ops-kind " (" inm ") END " ops-name "." dnl))
+      (Wr.Close ops-i3)
+      (Wr.Close ops-m3))
+
     (mkfile-write "Module      (\"" inm "\")" dnl
                   "SchemeStubs (\"" inm "\")" dnl
                   "Channel     (\"" inm "\" , \"" inm "\")" dnl
                   "Node        (\"" inm "\" , \"" inm "\")" dnl
                   "SchemeStubs (\"" inm "Chan\")" dnl
-                  (if native
-                      "NarrowIntOps"
-                      "WideIntOps")  " (\"" inm "Ops\",\"" inm "\")" dnl
-                  "SchemeStubs (\"" inm "Ops\")" dnl ;; CM3 issue #1205
-                       
+                  "derived_interface(\"" inm "Ops\", HIDDEN)" dnl
+                  "derived_implementation(\"" inm "Ops\")" dnl
+                  "SchemeStubs (\"" inm "Ops\")" dnl
+
                   )
     
     (iw "INTERFACE " inm ";" dnl

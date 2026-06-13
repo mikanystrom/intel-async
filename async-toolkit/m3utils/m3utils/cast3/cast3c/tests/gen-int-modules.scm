@@ -296,10 +296,10 @@
 
 (define (gen-makefile-entries kind width)
   (let* ((name (string-append kind (number->string width)))
-         (native (is-native? kind width))
-         (ops (if native "NarrowIntOps" "WideIntOps")))
+         (native (is-native? kind width)))
     (list (string-append "Module (\"" name "\")")
-          (string-append ops " (\"" name "Ops\", \"" name "\")"))))
+          (string-append "derived_interface(\"" name "Ops\", HIDDEN)")
+          (string-append "derived_implementation(\"" name "Ops\")"))))
 
 ;; ===================================================================
 ;; Main
@@ -320,6 +320,15 @@
              (width (cdr t)))
          (gen-interface kind width dir)
          (gen-module kind width dir)
+         ;; Generate Ops instantiation files directly
+         (let* ((name (string-append kind (number->string width)))
+                (native (is-native? kind width))
+                (ops-kind (if native "NarrowIntOps" "WideIntOps"))
+                (ops-name (string-append name "Ops")))
+           (call-with-output-file (string-append dir ops-name ".i3")
+             (lambda (p) (display (string-append "INTERFACE  " ops-name " = " ops-kind " (" name ") END " ops-name ".\n") p)))
+           (call-with-output-file (string-append dir ops-name ".m3")
+             (lambda (p) (display (string-append "MODULE  " ops-name " = " ops-kind " (" name ") END " ops-name ".\n") p))))
          (set! mk-lines (append mk-lines (gen-makefile-entries kind width)))
 
          ;; Node for UInt1
