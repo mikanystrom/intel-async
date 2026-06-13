@@ -3943,7 +3943,7 @@
         dnl)
 
     (mw dnl
-        "VAR One : T;" dnl
+        (if native "VAR One : INTEGER;" "VAR One : T;") dnl
         "BEGIN" dnl
         )
     

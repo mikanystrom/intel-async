@@ -251,7 +251,9 @@
           (emit "  END ForceRange;")))
 
     (emit "")
-    (emit "VAR One : T;")
+    (if native
+        (emit "VAR One : INTEGER;")
+        (emit "VAR One : T;"))
     (emit "BEGIN")
 
     (if native
