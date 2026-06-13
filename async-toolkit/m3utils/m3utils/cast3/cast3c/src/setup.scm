@@ -91,6 +91,17 @@
 (define (range-== a b) *range-bit*)
 (define (range-!= a b) *range-bit*)
 
+;; CHP-3 floored div/mod: override bigdiv/bigmod to not crash the
+;; constant folder on division by zero.  The compiled bigdiv/bigmod
+;; from bigint.scm throw (error "div: division by zero") which aborts
+;; the entire compilation.  Return 0 (like big/ for truncated FCSP)
+;; so constant folding doesn't crash.  The runtime zero-check is
+;; emitted by the lowerer for div/mod expressions.
+(let ((orig-bigdiv bigdiv)
+      (orig-bigmod bigmod))
+  (set! bigdiv (lambda (a b) (if (zero? b) 0 (orig-bigdiv a b))))
+  (set! bigmod (lambda (a b) (if (zero? b) 0 (orig-bigmod a b)))))
+
 ;; CHP-3 truncated mod range function.
 ;; The compiled expr-range dispatches via (eval (symbol-append 'range- op))
 ;; for the % operator.  range-% is defined in bigint.scm but may not

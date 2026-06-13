@@ -1330,6 +1330,18 @@
             (list 'sequence
                   (list 'eval (list 'call-intrinsic 'assert check))
                   (make-assign lowered-lhs incr))))
+         ;; Floored div/mod by zero: LRM §13.2 — checked runtime error.
+         ;; Emit assert(divisor != 0) before the division.
+         ((and (pair? rhs)
+               (memq (car rhs) '(div mod))
+               (pair? (cddr rhs)))
+          (let* ((lowered-lhs (lower-e (assign-lhs stmt)))
+                 (lowered-rhs (lower-e rhs))
+                 (divisor (caddr lowered-rhs)))
+            (list 'sequence
+                  (list 'eval (list 'call-intrinsic 'assert
+                                    (list '!= divisor 0)))
+                  (make-assign lowered-lhs lowered-rhs))))
          ;; Normal assign — recurse.
          ;; For CHECKED types (nat[lo..hi]): pre-assignment range check.
          ;;   Compute RHS into temp → assert temp in range → assign temp.
