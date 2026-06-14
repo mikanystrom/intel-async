@@ -1635,6 +1635,57 @@
 ;;; Returns a resolved type S-expression, or #f if undetermined.
 ;;; Pure query — NEVER calls elab-error or crashes.
 
+;; Helper: infer the return type of a function/procedure call.
+;; Handles (apply ...), (call ...), and (call-qualified ...) nodes.
+(define (static-type-of-call tag expr type-env)
+  (case tag
+    ((apply)
+     (let* ((callee (apply-callee expr))
+            (proc-key (cond
+                       ((symbol? callee) callee)
+                       ((string? callee) (string->symbol callee))
+                       ((id? callee) (id-name callee))
+                       (else #f)))
+            (info (if proc-key (env-lookup type-env proc-key) #f)))
+       (cond
+        ((and proc-key (eq? proc-key 'b2i))
+         (make-integer #f #f 1 '()))
+        ((and proc-key (eq? proc-key 'i2b))
+         '(bool-type #f))
+        ((not info) #f)
+        (else (let ((unwrapped (unwrap-type info)))
+                (cond
+                 ((and (pair? unwrapped)
+                       (memq (car unwrapped) '(proc-def task-def func-def func-external)))
+                  (resolve-type-fully (cadddr unwrapped) type-env))
+                 (else #f)))))))
+    ((call)
+     (let* ((proc-name (cadr expr))
+            (proc-key (sexp-name proc-name))
+            (info (env-lookup type-env proc-key)))
+       (if (not info) #f
+           (let ((unwrapped (unwrap-type info)))
+             (cond
+              ((and (pair? unwrapped)
+                    (memq (car unwrapped) '(proc-def task-def)))
+               (resolve-type-fully (cadddr unwrapped) type-env))
+              ((and (pair? unwrapped)
+                    (memq (car unwrapped) '(func-def func-external)))
+               (resolve-type-fully (cadddr unwrapped) type-env))
+              (else #f))))))
+    ((call-qualified)
+     (let* ((mod-name-q (call-qualified-module expr))
+            (proc-name (call-qualified-proc expr)))
+       (check-qualified-import! type-env mod-name-q proc-name)
+       (let ((info (env-lookup-qualified type-env mod-name-q proc-name)))
+         (if (not info) #f
+             (cond
+              ((and (pair? info)
+                    (memq (car info) '(func-def func-external)))
+               (resolve-type-fully (cadddr info) type-env))
+              (else #f))))))
+    (else #f)))
+
 (define (static-type-of expr type-env)
   (cond
    ;; New AST: bare literals
@@ -1797,75 +1848,8 @@
                  (make-integer #f #t '() '())))))
 
         ;; --- Function / procedure call → return type ---
-        ;; New: (apply (id name) args ...), Legacy: (call "name" args ...)
-        ((apply)
-         (let* ((callee (apply-callee expr))
-                (proc-key (cond
-                           ((symbol? callee) callee)
-                           ((string? callee) (string->symbol callee))
-                           ((id? callee)
-                            (id-name callee))
-                           (else #f)))
-                (proc-name proc-key)
-                (info (if proc-key (env-lookup type-env proc-key) #f)))
-           ;; Intrinsic return types: b2i → integer, i2b → bool
-           (cond
-            ((and proc-name (eq? proc-name 'b2i))
-             (make-integer #f #f 1 '()))
-            ((and proc-name (eq? proc-name 'i2b))
-             '(bool-type #f))
-            ((not info) #f)
-            (else (let ((unwrapped (unwrap-type info)))
-                 (cond
-                  ((and (pair? unwrapped)
-                        (memq (car unwrapped) '(proc-def task-def)))
-                   (resolve-type-fully (cadddr unwrapped) type-env))
-                  ((and (pair? unwrapped)
-                        (memq (car unwrapped) '(func-def func-external)))
-                   (resolve-type-fully (cadddr unwrapped) type-env))
-                  (else #f)))))))
-        ((call)
-         (let* ((proc-name (cadr expr))
-                (proc-key (sexp-name proc-name))
-                (info (env-lookup type-env proc-key)))
-           (if (not info) #f
-               (let ((unwrapped (unwrap-type info)))
-                 (cond
-                  ;; (proc-def name formals ret-type body)
-                  ((and (pair? unwrapped)
-                        (memq (car unwrapped) '(proc-def task-def)))
-                   (resolve-type-fully (cadddr unwrapped) type-env))
-                  ;; (func-def name formals ret-type body)
-                  ((and (pair? unwrapped)
-                        (memq (car unwrapped) '(func-def func-external)))
-                   (resolve-type-fully (cadddr unwrapped) type-env))
-                  (else #f))))))
-
-        ;; --- Qualified call: Mod.f(args) → return type of Mod.f ---
-        ((call-qualified)
-         (let* ((mod-name-q (call-qualified-module expr))
-                (proc-name (call-qualified-proc expr)))
-           (check-qualified-import! type-env mod-name-q proc-name)
-           (let ((info (env-lookup-qualified type-env mod-name-q proc-name)))
-           (if (not info)
-               (let ((ir (env-lookup-import type-env mod-name-q)))
-                 (if (not ir)
-                     (elab-error (string-append
-                      "Semantic error: interface '"
-                      (if (symbol? mod-name-q) (symbol->string mod-name-q)
-                          (if (string? mod-name-q) mod-name-q "?"))
-                      "' not imported. Cannot call '"
-                      (if (symbol? mod-name-q) (symbol->string mod-name-q)
-                          (if (string? mod-name-q) mod-name-q "?"))
-                      "." (if (symbol? proc-name) (symbol->string proc-name)
-                              (if (string? proc-name) proc-name "?"))
-                      "'.")))
-                 #f)
-               (cond
-                ((and (pair? info)
-                      (memq (car info) '(func-def func-external)))
-                 (resolve-type-fully (cadddr info) type-env))
-                (else #f))))))
+        ((apply call call-qualified)
+         (static-type-of-call tag expr type-env))
 
         ;; --- Type builtins ---
         ((unpack)

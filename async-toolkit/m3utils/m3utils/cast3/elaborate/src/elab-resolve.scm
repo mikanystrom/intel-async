@@ -385,6 +385,90 @@
 ;; Expression concretizer — resolve idents and types in CHP exprs
 ;; ===================================================================
 
+;; Helper: resolve a member-access expression.
+;; Dispatches on whether the base is an interface-record, an enum
+;; type-def, a chained access, or a runtime record field.
+(define (resolve-member-access-expr expr env)
+  (let* ((base (member-access-base expr))
+         (raw-field (member-access-field expr))
+         (field (if (string? raw-field) (string->symbol raw-field) raw-field))
+         (base-key (and (pair? base) (eq? (sexp-tag base) 'id)
+                        (id-name base)))
+         (base-name (and base-key (symbol->string base-key)))
+         (ir (and base-key (env-lookup env base-key))))
+    (cond
+     ;; Interface-record: qualified access
+     ((and ir (interface-record? ir))
+      (let ((member (interface-record-lookup ir field)))
+        (if member
+            (cond
+              ((and (pair? member) (eq? (car member) 'const-def))
+               (const-def-expr member))
+              ((and (pair? member) (eq? (car member) 'type-def))
+               (type-def-type member))
+              ((and (pair? member) (eq? (car member) 'type-opaque))
+               (caddr member))
+              (else member))
+            `(member-access ,(resolve-expr base env) ,field))))
+     ;; Enum type: T.value — return represents encoding or ordinal
+     ((and ir (pair? ir) (eq? (car ir) 'type-def)
+           (pair? (type-def-type ir)) (eq? (car (type-def-type ir)) 'enum-type))
+      (let* ((enum-ty (type-def-type ir))
+             (val (enum-member-value enum-ty field base-name env)))
+        (if val
+            `(enum-val ,enum-ty ,val)
+            (begin
+              (elab-error (string-append
+                "Semantic error: '" (symbol->string (sexp-name field))
+                "' is not a value of enum type '" base-name "'."))
+              `(enum-val ,enum-ty 0)))))
+     ;; Chained access: base is not a simple ident
+     ((not base-name)
+      (let ((base-val (resolve-expr base env)))
+        (if (enum-type? base-val)
+            (let find ((vs (enum-type-vals base-val)) (idx 0))
+              (cond
+               ((null? vs)
+                `(member-access ,base-val ,field))
+               ((eq? (sexp-name (car vs)) (sexp-name field))
+                `(enum-val ,base-val ,idx))
+               (else (find (cdr vs) (+ idx 1)))))
+            `(member-access ,base-val ,field))))
+     ;; Runtime record field access
+     (else
+      `(member-access ,(resolve-expr base env) ,field)))))
+
+;; Helper: resolve a guard pair within a selection.
+;; Handles else guards, replicated guards, and bare-pair guards.
+(define (resolve-guard g env)
+  (cond
+    ((memq (sexp-tag g) '(else-guard else))
+     `(else ,@(map (lambda (s) (resolve-expr s env))
+                   (guard-body g))))
+    ((memq (sexp-tag g) '(repl-det-guard repl-nondet-guard
+                          repl-if repl-nondet-if))
+     ;; Replicated guard: resolve range and inner guard
+     (let* ((var-name (sexp-name (cadr g)))
+            (var-key  (sexp-name (cadr g)))
+            (range-expr (caddr g))
+            (inner-guard (cadddr g))
+            (loop-env (make-env env)))
+       (env-bind! loop-env var-key `(loop-var ,var-name))
+       `(,(sexp-tag g) ,var-name
+         (range ,(resolve-expr (cadr range-expr) env)
+                ,(resolve-expr (caddr range-expr) env))
+         ,(if (memq (sexp-tag inner-guard) '(else-guard else))
+              `(else ,@(map (lambda (s) (resolve-expr s loop-env))
+                            (guard-body inner-guard)))
+              (cons (resolve-expr (guard-expr inner-guard) loop-env)
+                    (map (lambda (s) (resolve-expr s loop-env))
+                         (guard-body inner-guard)))))))
+    (else
+     ;; bare-pair guard (expr body...)
+     (cons (resolve-expr (guard-expr g) env)
+           (map (lambda (s) (resolve-expr s env))
+                (guard-body g))))))
+
 (define (resolve-expr expr env)
   (cond
    ((not (pair? expr)) expr)
@@ -631,36 +715,7 @@
         ;; ndet-sel: explicit nondeterministic (legacy)
         ;; New format: if (deterministic), nondet-if (nondeterministic)
         ((sel det-sel ndet-sel if nondet-if)
-         `(,(car expr) ,@(map (lambda (g)
-                                (cond
-                                  ((memq (sexp-tag g) '(else-guard else))
-                                   ;; else: emit cspc (else body...)
-                                   `(else ,@(map (lambda (s) (resolve-expr s env))
-                                                 (guard-body g))))
-                                  ((memq (sexp-tag g) '(repl-det-guard repl-nondet-guard
-                                                        repl-if repl-nondet-if))
-                                   ;; Replicated guard: resolve range and inner guard
-                                   (let* ((var-name (sexp-name (cadr g)))
-                                          (var-key  (sexp-name (cadr g)))
-                                          (range-expr (caddr g))
-                                          (inner-guard (cadddr g))
-                                          (loop-env (make-env env)))
-                                     (env-bind! loop-env var-key `(loop-var ,var-name))
-                                     `(,(sexp-tag g) ,var-name
-                                       (range ,(resolve-expr (cadr range-expr) env)
-                                              ,(resolve-expr (caddr range-expr) env))
-                                       ,(if (memq (sexp-tag inner-guard) '(else-guard else))
-                                            `(else ,@(map (lambda (s) (resolve-expr s loop-env))
-                                                          (guard-body inner-guard)))
-                                            ;; guard pair (guard-expr body...)
-                                            (cons (resolve-expr (guard-expr inner-guard) loop-env)
-                                                  (map (lambda (s) (resolve-expr s loop-env))
-                                                       (guard-body inner-guard)))))))
-                                  (else
-                                   ;; bare-pair guard (expr body...)
-                                   (cons (resolve-expr (guard-expr g) env)
-                                         (map (lambda (s) (resolve-expr s env))
-                                              (guard-body g))))))
+         `(,(car expr) ,@(map (lambda (g) (resolve-guard g env))
                               (sel-guards expr))))
 
         ;; Replicated selection (standalone statement):
@@ -819,58 +874,7 @@
         ;; The parser cannot distinguish these; we resolve here by
         ;; checking whether the base is an interface-record or enum type.
         ((member-access)
-         (let* ((base (member-access-base expr))
-                (raw-field (member-access-field expr))
-                (field (if (string? raw-field) (string->symbol raw-field) raw-field))
-                (base-key (and (pair? base) (eq? (sexp-tag base) 'id)
-                               (id-name base)))
-                (base-name (and base-key (symbol->string base-key)))
-                (ir (and base-key (env-lookup env base-key))))
-           (cond
-            ;; Interface-record: qualified access
-            ((and ir (interface-record? ir))
-             (let ((member (interface-record-lookup ir field)))
-               (if member
-                   ;; Found: unwrap const-def/type-def to get the value
-                   (cond
-                     ((and (pair? member) (eq? (car member) 'const-def))
-                      (const-def-expr member))   ;; const-def value
-                     ((and (pair? member) (eq? (car member) 'type-def))
-                      (type-def-type member))   ;; type body
-                     ((and (pair? member) (eq? (car member) 'type-opaque))
-                      (caddr member))
-                     (else member))
-                   ;; Member not found — leave as member-access
-                   `(member-access ,(resolve-expr base env) ,field))))
-            ;; Enum type: T.value — return the represents encoding if a
-            ;; _repr type exists, otherwise the ordinal.
-            ((and ir (pair? ir) (eq? (car ir) 'type-def)
-                  (pair? (type-def-type ir)) (eq? (car (type-def-type ir)) 'enum-type))
-             (let* ((enum-ty (type-def-type ir))
-                    (val (enum-member-value enum-ty field base-name env)))
-               (if val
-                   `(enum-val ,enum-ty ,val)
-                   (begin
-                     (elab-error (string-append
-                       "Semantic error: '" (symbol->string (sexp-name field))
-                       "' is not a value of enum type '" base-name "'."))
-                     `(enum-val ,enum-ty 0)))))
-            ;; Chained access: base is not a simple ident (e.g.,
-            ;; MipsTypes.opcode.OP_SUB).  Resolve the base first;
-            ;; if it resolves to an enum-type, look up the field.
-            ((not base-name)
-             (let ((base-val (resolve-expr base env)))
-               (if (enum-type? base-val)
-                   (let find ((vs (enum-type-vals base-val)) (idx 0))
-                     (cond
-                      ((null? vs)
-                       `(member-access ,base-val ,field))
-                      ((eq? (sexp-name (car vs)) (sexp-name field)) `(enum-val ,base-val ,idx))
-                      (else (find (cdr vs) (+ idx 1)))))
-                   `(member-access ,base-val ,field))))
-            ;; Not an interface or enum — runtime record field access
-            (else
-             `(member-access ,(resolve-expr base env) ,field)))))
+         (resolve-member-access-expr expr env))
 
         ((array-access)
          `(array-access ,(resolve-expr (array-access-base expr) env)
