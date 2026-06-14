@@ -84,7 +84,6 @@
 (define (proc-cont p) (cadddr p))
 (define (proc-status p) (car (cddddr p)))
 (define (proc-set-env! p e) (set-car! (cddr p) e))
-(define (proc-set-cont! p c) (set-car! (cdddr p) c))
 (define (proc-set-status! p s) (set-car! (cddddr p) s))
 
 
@@ -432,11 +431,6 @@
         (error (string-append "vec-array-set!: index "
                               (number->string idx) " out of range")))))
 
-(define (vec-array-load-list! arr lst)
-  (let loop ((rest lst) (i 0))
-    (if (not (null? rest))
-        (begin (vec-array-set! arr i (car rest))
-               (loop (cdr rest) (+ i 1))))))
 
 ;; ---- Sparse arrays: alist-backed fallback for dynamic arrays ----
 ;; Representation: (sparse-array default-value entries-alist)
@@ -470,11 +464,6 @@
                 (set-cdr! (car entries) val)
                 (loop (cdr entries)))))))
 
-(define (sparse-array-load-list! arr lst)
-  (let loop ((i 0) (rest lst))
-    (if (null? rest) i
-        (begin (sparse-array-set! arr i (car rest))
-               (loop (+ i 1) (cdr rest))))))
 
 ;; ---- Hex file reader (for readHexInts built-in) ----
 
@@ -784,8 +773,6 @@
 ;; Populated when processing type-defs from parsed S-expressions.
 (define *record-type-registry* '())
 
-(define (record-type-registry-reset!)
-  (set! *record-type-registry* '()))
 
 (define (record-type-register! name fields-with-widths)
   ;; fields-with-widths: list of (field-name . bit-width)
@@ -1046,32 +1033,21 @@
     ;; (not implemented — would need array type decomposition)
     (else #f)))
 
-;; Extract a numeric width from a type-width expression.
-;; Handles plain number N.
-(define (type-width-value w)
-  (cond
-    ((number? w) w)
-    (else 32)))  ;; fallback: 32 bits
 
 ;; S-expression accessors loaded from cast3-accessors.scm
 ;; (node-tag, get-id-name, get-binop-*, get-assign-*, get-send-*,
 ;;  get-recv-*, get-var-decl-*, get-guard-*, get-range-*, etc.)
 
 ;; ---- Internal interpreter values ----
-(define (const-binding? v) (and (pair? v) (eq? (car v) 'const-binding)))
 ;; (get-const-binding-val v) = (cadr v)
 (define (get-const-binding-val v) (cadr v))
-(define (some-val? v) (and (pair? v) (eq? (car v) 'some-val)))
 ;; (get-some-val-value v) = (cadr v)
 (define (get-some-val-value v) (cadr v))
-(define (unpack-pending? v) (and (pair? v) (eq? (car v) 'unpack-pending)))
 ;; (get-unpack-pending-bits v) = (cadr v)
 (define (get-unpack-pending-bits v) (cadr v))
 (define (pending-send? s) (and (pair? s) (eq? (car s) 'pending-send)))
 (define (pending-recv? s) (and (pair? s) (eq? (car s) 'pending-recv)))
 ;; Channel action predicates: (send PORT VAL) and (recv PORT)
-(define (send-action? a) (and (pair? a) (eq? (car a) 'send)))
-(define (recv-action? a) (and (pair? a) (eq? (car a) 'recv)))
 (define (input-queue? s) (and (pair? s) (eq? (car s) 'input-queue)))
 ;; (get-input-queue-data s) = (cadr s)
 (define (get-input-queue-data s) (cadr s))
@@ -3719,7 +3695,6 @@
 (define (sproc-name p)    (list-ref p 1))
 (define (sproc-body p)    (list-ref p 2))
 (define (sproc-env p)     (list-ref p 3))
-(define (sproc-trace p)   (list-ref p 4))
 (define (sproc-status p)  (list-ref p 5))
 (define (sproc-pending p) (list-ref p 6))
 (define (sproc-k p)       (list-ref p 7))

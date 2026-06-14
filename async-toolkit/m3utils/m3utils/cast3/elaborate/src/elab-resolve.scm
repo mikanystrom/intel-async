@@ -380,33 +380,6 @@
         (else
          (if (number? texpr) texpr texpr)))))))
 
-;; Resolve types in a (formals (formal name dir type [default]) ...) clause
-;; Also validates: only - (input) formals may have defaults.
-(define (resolve-formals formals-clause env)
-  (if (and (pair? formals-clause) (eq? (car formals-clause) 'formals))
-      `(formals
-        ,@(map (lambda (f)
-                 (if (and (pair? f) (eq? (sexp-tag f) 'formal))
-                     (let* ((name (sexp-name (formal-name f)))
-                            (dir (formal-direction f))
-                            (ty (formal-type f))
-                            (has-default (> (length f) 4))
-                            (resolved-ty (resolve-type ty env)))
-                       ;; Reject defaults on output/inout formals
-                       (if (and has-default (not (eq? dir '-)))
-                           (elab-error (string-append
-                            "Semantic error: default parameter values are only "
-                            "allowed on input (-) formals, not on '"
-                            (symbol->string name) "' (direction "
-                            (symbol->string dir) ").")))
-                       (if has-default
-                           `(formal ,name ,dir ,resolved-ty
-                                    ,(resolve-expr (formal-default f) env))
-                           `(formal ,name ,dir ,resolved-ty)))
-                     f))
-               (cdr formals-clause)))
-      formals-clause))
-
 
 ;; ===================================================================
 ;; Expression concretizer — resolve idents and types in CHP exprs

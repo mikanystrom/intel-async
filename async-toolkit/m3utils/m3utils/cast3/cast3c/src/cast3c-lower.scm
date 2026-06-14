@@ -249,40 +249,6 @@
                   (list '& rhs (- (expt 2 w) 1))))
             rhs))))
 
-;; Range check assertion for checked types (nat[lo..hi], unbounded nat).
-;; If lhs is an identifier whose declared type is a checked integer,
-;; emit (eval (call-intrinsic assert CONDITION)) that aborts on violation.
-;; Returns the assert statement or #f if no check needed.
-(define (chp3-maybe-range-assert lhs)
-  (let* ((name (cond
-                ((id? lhs) (id-name lhs))
-                ;; member-access: look up "var.field" composite key
-                ((and (pair? lhs) (eq? (sexp-tag lhs) 'member-access))
-                 (let ((base (member-access-base lhs))
-                       (field (member-access-field lhs)))
-                   (if (id? base)
-                       (string->symbol
-                        (string-append (symbol->string (id-name base))
-                                       "." (symbol->string (sexp-name field))))
-                       #f)))
-                (else #f)))
-         (ty (if name (cast3c-lookup-proc-var-type name) #f)))
-        (if (not (and ty (cast3c-checked-type? ty))) #f
-            (let ((range (cast3c-type-range ty)))
-              (if (not range) #f
-                  (let ((lo (car range))
-                        (hi (cadr range)))
-                    (cond
-                     ;; Bounded range: lo <= x <= hi
-                     ((and (number? lo) (number? hi))
-                      (list 'eval (list 'call-intrinsic 'assert
-                                        (list '&& (list '>= lhs lo)
-                                                  (list '<= lhs hi)))))
-                     ;; Unbounded nat: x >= 0 (no upper bound)
-                     ((and (number? lo) (not hi))
-                      (list 'eval (list 'call-intrinsic 'assert
-                                        (list '>= lhs lo))))
-                     (else #f))))))))
 
 ;; Compute bit-width directly from a type expression (#124).
 ;; Handles both cspc-format and raw CHP-3 type expressions.
@@ -338,13 +304,6 @@
                (if td (lower-bitsize-of-type td) #f)))))
     (else #f)))
 
-;; Width extraction for sized-integer types.
-(define (lower-type-width-of ty)
-  (cond
-    ((not (pair? ty)) #f)
-    ((integer-type? ty)
-     (let ((w (integer-type-width ty))) (if (number? w) w #f)))
-    (else (let ((w (cadr ty))) (if (number? w) w #f)))))
 
 ;; Resolve a const expression to a number using the symtab.
 ;; Handles (id W) → lookup W in symtab, and simple arithmetic
@@ -627,12 +586,6 @@
       (map (lambda (e) (list (list '== val-expr (car e)) (cdr e))) table)
       (list (list 'else val-expr)))))
 
-;; Emit a decoding chain: encoded value → ordinal.
-(define (lower-decoding-chain val-expr table)
-  (cons 'local-if
-    (append
-      (map (lambda (e) (list (list '== val-expr (cdr e)) (car e))) table)
-      (list (list 'else 0)))))
 
 ;; ===================================================================
 ;; Type intrinsic helpers: first(T), last(T), val(n,T)

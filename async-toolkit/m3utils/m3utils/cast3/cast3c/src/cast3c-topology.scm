@@ -1604,48 +1604,6 @@
   (sampling-profiler-report 30))
 
 
-;; ===================================================================
-;; 8. Topology pretty-printer (for debugging)
-;; ===================================================================
-
-(define (cast3c-print-topology topology)
-  (display (string-append "System: " (topo-name topology)))
-  (newline)
-  (display "Channels:")
-  (newline)
-  (for-each
-   (lambda (ch)
-     (display (string-append "  " (tchan-name ch)
-                             " : " (cspc-type-chan-name (tchan-cspc-type ch))))
-     (newline))
-   (topo-channels topology))
-  (display "Instances:")
-  (newline)
-  (for-each
-   (lambda (inst)
-     (display (string-append "  " (tinst-name inst)
-                             " : " (tinst-proc-type inst)))
-     (newline)
-     (for-each
-      (lambda (b)
-        (display (string-append "    " (tbind-port b)
-                                " => " (tbind-channel b)))
-        (newline))
-      (tinst-bindings inst)))
-   (topo-instances topology))
-  (if (not (null? (topo-straps topology)))
-      (begin
-        (display "Straps:")
-        (newline)
-        (for-each
-         (lambda (s)
-           (display (string-append "  " (tstrap-inst s)
-                                   "." (tstrap-port s)
-                                   " = " (number->string (tstrap-value s))))
-           (newline))
-         (topo-straps topology)))))
-
-
 ;; (First copy of cast3c-topology-one! removed — second copy below
 ;;  has additional leaf-parsing logic and overrides it.)
 
