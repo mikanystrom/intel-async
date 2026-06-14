@@ -1,0 +1,9 @@
+% m3makefile -- capture-basic
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("CaptureBasic")
+cast3_topology("CaptureBasicTest")
+cast3_simulation("test")

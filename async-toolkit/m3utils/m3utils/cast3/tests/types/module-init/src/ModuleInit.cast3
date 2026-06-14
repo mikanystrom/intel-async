@@ -1,22 +1,22 @@
 (* Module with executable code in begin..end block.
-   Tests that the parser accepts statements in module bodies. *)
+   Tests that the parser accepts statements in module bodies.
+   Also tests module-level const visible in CHP body. *)
 interface ModuleInit;
   const SIZE = 4;
-  type T <: process (+R : port bits[8]);
+  type T <: process ();
 end ModuleInit.
 
 module ModuleInit;
   const BIAS = 10;
 
-  procedure double(-x : bits[8]) : bits[8] =
-  begin
-    double := x + x
-  end double;
-
   reveal T = process
     chp {
+      procedure double(-x : bits[8]) : bits[8] =
       begin
-        R ! double(BIAS)
+        double := x + x
+      end double;
+      begin
+        print(double(BIAS))
       end
     }
   end;

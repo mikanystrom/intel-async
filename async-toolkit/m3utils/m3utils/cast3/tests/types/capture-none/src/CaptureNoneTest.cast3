@@ -1,0 +1,14 @@
+interface CaptureNoneTest;
+  type T <: process ();
+end CaptureNoneTest.
+
+module CaptureNoneTest;
+  import CaptureNone;
+
+  reveal T = process () =
+  subcells {
+    var p := new(CaptureNone.T);
+  }
+  end;
+begin
+end CaptureNoneTest.

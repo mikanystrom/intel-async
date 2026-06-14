@@ -1,0 +1,14 @@
+interface ModuleInitTest;
+  type T <: process ();
+end ModuleInitTest.
+
+module ModuleInitTest;
+  import ModuleInit;
+
+  reveal T = process () =
+  subcells {
+    var p := new(ModuleInit.T);
+  }
+  end;
+begin
+end ModuleInitTest.

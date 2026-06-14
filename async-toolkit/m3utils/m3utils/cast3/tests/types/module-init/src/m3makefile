@@ -1,0 +1,9 @@
+% m3makefile -- module-init
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ModuleInit")
+cast3_topology("ModuleInitTest")
+cast3_simulation("test")

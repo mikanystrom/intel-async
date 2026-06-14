@@ -1,0 +1,9 @@
+% m3makefile -- proc-narrow-word
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("ProcNarrowWord")
+cast3_topology("ProcNarrowWordTest")
+cast3_simulation("test")

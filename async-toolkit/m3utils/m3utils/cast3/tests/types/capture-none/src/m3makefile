@@ -1,0 +1,9 @@
+% m3makefile -- capture-none
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("CaptureNone")
+cast3_topology("CaptureNoneTest")
+cast3_simulation("test")
