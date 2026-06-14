@@ -759,6 +759,13 @@
         ((and (memq name '(succ pred))
               (pair? (apply-args expr)))
          (list 'call-intrinsic name (lower (car (apply-args expr)))))
+        ;; Ghost operations: erased at compile time.  Ghost expressions
+        ;; that can fail (map_get, unwrap) compile to assert(false).
+        ;; Ghost state has no runtime representation; the compiler
+        ;; conservatively rejects ghost-expression use at runtime.
+        ((memq name '(map_get map_has map_empty unwrap is_some is_none
+                      ghost-seq-length ghost-set-card))
+         (list 'call-intrinsic name))
         (is-proc
          (cons 'proc-call (cons name (map lower (apply-args expr)))))
         (else

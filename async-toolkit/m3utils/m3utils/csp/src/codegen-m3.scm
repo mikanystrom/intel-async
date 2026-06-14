@@ -3334,8 +3334,19 @@
        (let ((val (caddr expr)))
          (sa "(" (m3-compile-value pc 'native val) " # 0)")))
 
+      ;; Ghost operations: erased at compile time.  Ghost expressions that
+      ;; can fail (map_get on missing key, unwrap of none) compile to an
+      ;; assert(false) that always aborts — the compiler does not track
+      ;; ghost state, so it conservatively rejects all ghost-expression uses.
+      ((map_get map_has unwrap is_some is_none ghost-seq-length ghost-set-card)
+       (sa "CspIntrinsics.assert(FALSE, "
+           (CitTextUtils.MakeM3Literal
+            (string-append "ghost operation " (symbol->string in-sym)
+                           " not available at runtime"))
+           ")"))
+
       (else (error "unknown intrinsic : " expr))
-      
+
       );;esac
     
     );;tel
