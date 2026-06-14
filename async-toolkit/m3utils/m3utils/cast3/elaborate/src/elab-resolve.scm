@@ -1003,6 +1003,27 @@
 ;; and process instance records. Resolves generic parameters on
 ;; instances.
 
+;; Resolve a chan-decl subcell item.
+;; Handles both new format (chan-decl name (slack N)) and old format
+;; (chan-decl name type [(slack N)]).
+(define (resolve-chan-decl item env)
+  (let* ((cname (sexp-name (chan-decl-name item)))
+         (third (chan-decl-type item)))
+    (if (and (pair? third) (eq? (car third) 'slack))
+        (let ((v (eval-const (cadr third) env)))
+          `(chan-decl ,cname (slack ,(if (number? v) v v))))
+        (let* ((slack-clause (cdddr item))
+               (slack-evaled
+                (if (and (not (null? slack-clause))
+                         (pair? (car slack-clause))
+                         (eq? (caar slack-clause) 'slack))
+                    (let ((v (eval-const (cadr (car slack-clause)) env)))
+                      (list (list 'slack (if (number? v) v v))))
+                    '())))
+          (cons 'chan-decl
+                (cons cname (cons (resolve-type third env)
+                                  slack-evaled)))))))
+
 (define (expand-subcells subcells-body env global-env)
   ;; subcells-body is the list of statements inside (subcells ...)
   ;; Returns: list of expanded subcell items
@@ -1013,32 +1034,7 @@
               (loop (cdr items) acc)
               (case (sexp-tag item)
                 ((chan-decl)
-                 ;; New format: (chan-decl "name" (slack expr))
-                 ;; Old format: (chan-decl "name" type-expr [(slack expr)])
-                 ;; Channel type is inferred from port connections.
-                 (let* ((cname (sexp-name (chan-decl-name item)))
-                        (third (chan-decl-type item))
-                        (resolved
-                         (if (and (pair? third) (eq? (car third) 'slack))
-                             ;; New format: slack only
-                             (let ((v (eval-const (cadr third) env)))
-                               `(chan-decl ,cname
-                                           (slack ,(if (number? v) v v))))
-                             ;; Old format: type + optional slack
-                             (let* ((slack-clause (cdddr item))
-                                    (slack-evaled
-                                     (if (and (not (null? slack-clause))
-                                              (pair? (car slack-clause))
-                                              (eq? (caar slack-clause) 'slack))
-                                         (let ((v (eval-const (cadr (car slack-clause)) env)))
-                                           (list (list 'slack
-                                                       (if (number? v) v v))))
-                                         '())))
-                               (cons 'chan-decl
-                                     (cons cname
-                                           (cons (resolve-type third env)
-                                                 slack-evaled)))))))
-                   (loop (cdr items) (cons resolved acc))))
+                 (loop (cdr items) (cons (resolve-chan-decl item env) acc)))
 
                 ((instance new-instance)
                  ;; Parser may emit either:
