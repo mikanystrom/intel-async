@@ -230,11 +230,6 @@
 ;; channel-type
 (define (channel-data-type t) (cadr t))
 
-;; Portable filter (also defined in env.scm; safe to define here)
-(define (filter pred lst)
-  (cond ((null? lst) '())
-        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
-        (else (filter pred (cdr lst)))))
 
 ;; process-type — list of (port ...) and (strap-port ...)
 ;; process-ports returns only regular port entries (not strap-port)

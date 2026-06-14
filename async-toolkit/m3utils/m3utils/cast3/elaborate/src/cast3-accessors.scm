@@ -28,6 +28,9 @@
 ;; Alias: sexp-tag (used in elab-resolve.scm).
 (define (sexp-tag node) (car node))
 
+;; cddddr — (cdr (cdddr x)), used by node-arg4 and elsewhere.
+(define (cddddr x) (cdr (cdddr x)))
+
 ;; Generic positional accessors for tagged nodes:
 ;;   (node-arg1 '(tag A B C)) = A
 ;;   (node-arg2 '(tag A B C)) = B

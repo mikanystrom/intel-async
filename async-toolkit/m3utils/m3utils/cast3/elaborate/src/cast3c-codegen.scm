@@ -21,9 +21,6 @@
 ;; These replace bare car/cdr on known node types, per
 ;; coding-practices.tex.
 
-;; Generic tag accessor for any tagged S-expression node.
-;; (sexp-tag '(assign lhs rhs)) = (car '(assign lhs rhs)) = 'assign
-(define (sexp-tag node) (car node))
 
 ;; Bounds pair from get-check-bounds: (lo hi)
 ;; (get-bounds-lo b) = (car b) for (LO hi)

@@ -148,7 +148,6 @@
                 old-body)   ;; body
           old-cellinfo)))
 
-(define (cddddr x) (cdr (cdddr x)))
 
 (define (find-chp-block blocks)
   (cond

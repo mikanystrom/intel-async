@@ -140,9 +140,6 @@
 ;; file.  These replace bare car/cdr on known node types, per
 ;; coding-practices.tex.
 
-;; Generic tag accessor for any tagged S-expression node.
-;; (sexp-tag '(foo bar baz)) = (car '(foo bar baz)) = 'foo
-(define (sexp-tag node) (car node))
 
 ;; flat-design node: (flat-design item1 item2 ...)
 ;; (get-design-items d) = (cdr d) for (flat-design ITEM1 ITEM2 ...)

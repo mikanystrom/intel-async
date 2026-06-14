@@ -1171,8 +1171,6 @@
                 (else
                  (loop (cdr items) (cons item acc))))))))
 
-;; cddddr helper
-(define (cddddr x) (cdr (cdddr x)))
 
 ;; Extract strap-port bindings from actuals list.
 ;; Given a resolved process-type and a list of actual values,

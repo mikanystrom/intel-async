@@ -268,12 +268,6 @@
          (env-bind! env name decl)))
      decls)))
 
-;; Portable filter (in case not provided)
-(define (filter pred lst)
-  (cond
-   ((null? lst) '())
-   ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
-   (else (filter pred (cdr lst)))))
 
 
 ;; ===================================================================

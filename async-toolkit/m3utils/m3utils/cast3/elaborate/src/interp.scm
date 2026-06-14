@@ -87,7 +87,6 @@
 (define (proc-set-cont! p c) (set-car! (cdddr p) c))
 (define (proc-set-status! p s) (set-car! (cddddr p) s))
 
-(define (cddddr x) (cdr (cdddr x)))
 
 ;; ====================================================================
 ;; 3. Environment interface and hash-table implementation
@@ -3768,12 +3767,6 @@
       (set-car! lst v)
       (list-set! (cdr lst) (- i 1) v)))
 
-;; mscheme filter polyfill (in case stdlib doesn't have it)
-(define (filter pred lst)
-  (cond
-    ((null? lst) '())
-    ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
-    (else (filter pred (cdr lst)))))
 
 ;; Step a single process: run its k once. Update status/pending based on
 ;; the result.  Returns #t if the process made progress, #f otherwise.

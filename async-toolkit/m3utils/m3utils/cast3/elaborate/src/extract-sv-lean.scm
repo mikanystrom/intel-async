@@ -379,11 +379,6 @@
   (let ((sexp (call-with-input-file sexp-path (lambda (p) (read p)))))
     (extract-sv-to-lean sexp output-path)))
 
-;; filter (may already be defined)
-(define (filter pred lst)
-  (cond ((null? lst) '())
-        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
-        (else (filter pred (cdr lst)))))
 
 
 ;; ===================================================================

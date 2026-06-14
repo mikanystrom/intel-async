@@ -512,8 +512,6 @@
 (define (emit-subcell-stmt-parens sexp)
   (emit-subcell-stmt sexp))
 
-;; cddddr helper
-(define (cddddr x) (cdr (cdddr x)))
 
 ;; ============================================================
 ;; Process block emitter
@@ -794,11 +792,6 @@
 (define (filter-non-imports lst)
   (filter (lambda (x) (not (is-import? x))) lst))
 
-;; R5RS filter (in case not built in)
-(define (filter pred lst)
-  (cond ((null? lst) '())
-        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
-        (else (filter pred (cdr lst)))))
 
 ;; ============================================================
 ;; Cast3File emitter

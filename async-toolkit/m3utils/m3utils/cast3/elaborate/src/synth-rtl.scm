@@ -691,8 +691,6 @@
           (lambda (p) (display sv p)))
         (display (string-append "Wrote " output-path NL))))))
 
-;; cddddr helper
-(define (cddddr x) (cdr (cdddr x)))
 
 ;; Flatten nested seq
 (define (flatten-seq stmts)

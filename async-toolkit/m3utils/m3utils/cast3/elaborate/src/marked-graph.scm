@@ -454,11 +454,6 @@
         (mg-set-marking! mg (filter (lambda (e) (not (string=? (car e) p2)))
                                     (mg-marking mg))))))
 
-;; filter polyfill
-(define (filter pred lst)
-  (cond ((null? lst) '())
-        ((pred (car lst)) (cons (car lst) (filter pred (cdr lst))))
-        (else (filter pred (cdr lst)))))
 
 ;; ===================================================================
 ;; 7. ASAP Scheduler

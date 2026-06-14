@@ -33,9 +33,6 @@
 ;; These replace bare car/cdr on known node types, per
 ;; coding-practices.tex.
 
-;; Generic tag accessor for any tagged S-expression node.
-;; (sexp-tag '(foo bar)) = (car '(foo bar)) = 'foo
-(define (sexp-tag node) (car node))
 
 ;; Port node: (port "name" dir type)
 ;; (get-port-name p) = (cadr p) for (port NAME dir type)
