@@ -1,9 +1,0 @@
-% m3makefile -- probe-guard-basic
-import("cast3")
-import("libm3")
-import("cit_util")
-import("cspsimlib")
-
-cast3_process("ProbeGuardBasic")
-cast3_topology("ProbeGuardBasicTest")
-cast3_simulation("test")

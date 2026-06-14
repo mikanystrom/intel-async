@@ -1,9 +1,0 @@
-% m3makefile — port array basic test
-import("cast3")
-import("libm3")
-import("cit_util")
-import("cspsimlib")
-
-cast3_process("PortArrayBasic")
-cast3_topology("PortArrayBasicTest")
-cast3_simulation("test")
