@@ -1,0 +1,7 @@
+interface G(N : nat);
+  type T <: process ();
+end G.
+interface X;
+  import G;
+  type U = G(1, 2).T;
+end X.

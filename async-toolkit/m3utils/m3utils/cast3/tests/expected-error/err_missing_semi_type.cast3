@@ -1,0 +1,1 @@
+interface X; type T = nat[8] end X.

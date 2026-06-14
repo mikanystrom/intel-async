@@ -1,0 +1,4 @@
+interface X;
+  const A = 5;
+  const A = 10;
+end X.

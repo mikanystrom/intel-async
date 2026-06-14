@@ -1,0 +1,1 @@
+interface X; const import = 5; end X.

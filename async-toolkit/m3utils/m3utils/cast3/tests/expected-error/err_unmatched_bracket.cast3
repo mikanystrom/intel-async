@@ -1,0 +1,2 @@
+interface X; type T <: process (); end X.
+module X; reveal T = process chp { begin [ true -> skip } end; begin end X.

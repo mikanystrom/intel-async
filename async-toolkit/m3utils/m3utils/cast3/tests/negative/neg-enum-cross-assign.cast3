@@ -1,0 +1,9 @@
+interface X;
+  type color = { red, green, blue };
+  type shape = { circle, square };
+  type T <: process ();
+end X.
+module X; reveal T = process chp {
+  var c : color; var s : shape;
+  begin c := shape.circle end
+} end; begin end X.

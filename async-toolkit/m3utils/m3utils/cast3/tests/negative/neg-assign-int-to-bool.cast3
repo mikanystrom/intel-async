@@ -1,0 +1,2 @@
+interface X; type T <: process (); end X.
+module X; reveal T = process chp { var b : bool; begin b := 42 end } end; begin end X.

@@ -1,0 +1,2 @@
+interface X; type T <: process (); end X.
+module X; import NonExistent; reveal T = process chp { begin skip end } end; begin end X.

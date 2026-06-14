@@ -1,0 +1,1 @@
+interface X; type enum = { a }; end X.

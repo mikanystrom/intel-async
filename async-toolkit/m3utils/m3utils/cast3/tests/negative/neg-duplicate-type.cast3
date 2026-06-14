@@ -1,5 +1,4 @@
-(* NEGATIVE: two type declarations with the same name. *)
-interface DupType;
-  type word = bits[32];
-  type word = bits[16];
-end DupType.
+interface X;
+  type T = nat[8];
+  type T = bits[16];
+end X.

@@ -1,0 +1,1 @@
+interface X; const ghost = 5; end X.
