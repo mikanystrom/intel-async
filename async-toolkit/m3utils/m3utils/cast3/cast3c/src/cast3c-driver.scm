@@ -103,11 +103,6 @@
   (if (not *the-proc-tbl*) '*hash-table-search-failed*
       (*the-proc-tbl* 'retrieve sym-name)))
 
-(define (cast3c-is-procedure? sym-name)
-  (and *the-proc-tbl*
-       (not (eq? (cast3c-proc-tbl-lookup sym-name)
-                 '*hash-table-search-failed*))))
-
 ;; ===================================================================
 ;; 1. Initialize cspc global state for a CHP-3 process
 ;; ===================================================================
@@ -450,12 +445,6 @@
 
 ;; func-def accessors: use node-func-def.scm (func-def-name,
 ;; func-def-formals, func-def-ret-type, func-def-body).
-
-;; proc-table entry: (name formals-node ret-type body)
-(define (get-proc-entry-name pe)    (car pe))
-(define (get-proc-entry-formals pe) (cadr pe))
-(define (get-proc-entry-ret-type pe)(caddr pe))
-(define (get-proc-entry-body pe)    (cadddr pe))
 
 ;; ===================================================================
 ;; 4. Main compilation flow
@@ -843,44 +832,6 @@
 
 ;; Build a var→record-type-name map from var1 decl nodes in the body.
 ;; Scans for (var1 (decl1 (id name) (structure #f record-name) ...))
-(define (cast3c-build-var-type-map body)
-  (define result '())
-  (define (walk node)
-    (cond
-      ((not (pair? node)) #f)
-      ((and (eq? (car node) 'var1)
-            (pair? (cadr node))
-            (eq? (car (cadr node)) 'decl1))
-       (let* ((decl (cadr node))
-              (id-node (cadr decl))
-              (ty (caddr decl)))
-         (if (id? id-node)
-             (cond
-               ((and (pair? ty) (eq? (car ty) 'structure))
-                (let ((var-name (id-name id-node))
-                      (rec-name (caddr ty)))
-                  (set! result
-                        (cons (cons var-name
-                                    (if (string? rec-name)
-                                        (string->symbol rec-name)
-                                        rec-name))
-                              result))))
-               ;; Also track array-typed vars for skip-zero-init
-               ((and (pair? ty) (eq? (car ty) 'array))
-                (set! result
-                      (cons (cons (id-name id-node) '__array__)
-                            result)))))))
-      (else (for-each (lambda (c) (if (pair? c) (walk c))) (cdr node)))))
-  (walk body)
-  result)
-
-;; Look up which record type a variable has
-(define (cast3c-var-record-type-map var-name var-map)
-  ;; Normalize to symbol for lookup
-  (let ((entry (assoc (if (string? var-name)
-                          (string->symbol var-name) var-name) var-map)))
-    (if entry (cdr entry) #f)))
-
 ;; cast3c-normalize-booleans: DELETED.
 ;; Booleans are booleans throughout.  The codegen handles (boolean ...)
 ;; types natively via m3-compile-boolean-assign (CspBoolean = M3 BOOLEAN).
