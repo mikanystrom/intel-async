@@ -1236,6 +1236,100 @@
 ;; repr-env: alist of (var-name . enum-type-name) from enclosing var1 decls.
 ;;   Built up as var1 nodes are encountered in sequences; passed down to
 ;;   chp3-lower-expr for abstract() type inference.
+;; --- var1 helpers (extracted from chp3-lower-stmt var1 handler) ---
+
+;; Resolve const references in integer type width/range fields.
+;; Parser emits (integer #f #f (id W) ()) when W is a const;
+;; substitute to (integer #f #f 16 ()) using symtab lookup.
+(define (chp3-resolve-integer-type raw-ty)
+  (if (and (integer-type? raw-ty) (>= (length raw-ty) 5))
+      (let* ((w (integer-type-width raw-ty))
+             (rng (integer-type-interval raw-ty))
+             (resolved-w
+              (if (number? w) w
+                  (if (null? w) w
+                      (let ((v (lower-resolve-const-expr w)))
+                        (if (number? v) v w)))))
+             (resolved-rng
+              (if (null? rng) rng
+                  (map (lambda (r)
+                         (if (number? r) r
+                             (let ((v (lower-resolve-const-expr r)))
+                               (if (number? v) v r))))
+                       rng))))
+        (make-integer (integer-type-const? raw-ty)
+                      (integer-type-signed? raw-ty)
+                      resolved-w resolved-rng))
+      raw-ty))
+
+;; Register enum/range/mask type info for a variable declaration.
+;; Populates *enum-typed-vars*, *cast3c-range-types*, etc.
+(define (chp3-register-var-type-info! name-sym ty)
+  ;; Enum-typed variables for succ/pred bounds checking.
+  (let ((tn (lower-resolve-type-name ty)))
+    (cond
+     ((and tn (let ((td (lower-type-def tn)))
+                (and td (enum-type? td) td)))
+      => (lambda (td)
+           (register-enum-typed-var! name-sym
+             (length (get-enum-type-vals td)))))
+     ((enum-type? ty)
+      (register-enum-typed-var! name-sym
+        (length (get-enum-type-vals ty))))))
+  ;; Range checks and bit-width masking.
+  (cond
+   ((cast3c-checked-type? ty)
+    (let ((range (cast3c-type-range ty)))
+      (cond
+       ((and range (number? (car range)) (number? (cadr range)))
+        (let* ((lo (car range)) (hi (cadr range))
+               (signed? (and (integer-type? ty) (integer-type-signed? ty)))
+               (width (or (lower-bitsize-of-type ty) 32)))
+          (cast3c-range-types-register! name-sym
+            (make-integer #f signed? width (list lo hi)))))
+       ((and range (number? (car range)) (not (cadr range)))
+        (cast3c-range-types-register! name-sym ty)))))
+   ((and (integer-type? ty) (number? (integer-type-width ty))
+         (null? (integer-type-interval ty)))
+    (cast3c-range-types-register! name-sym ty))
+   ((and (pair? ty) (eq? (car ty) 'record-type))
+    (for-each
+     (lambda (f)
+       (if (field? f)
+           (let ((fty (field-type f)))
+             (if (cast3c-checked-type? fty)
+                 (let ((range (cast3c-type-range fty)))
+                   (if range
+                       (cast3c-range-types-register!
+                        (string->symbol (string-append (symbol->string name-sym)
+                                                       "." (symbol->string (field-name f))))
+                        fty)))))))
+     (record-type-fields ty)))))
+
+;; Emit a var1 node with LRM-correct default initialization.
+;; If type has a non-zero lower bound and no explicit init,
+;; emit (sequence var1 (assign id lo)) so the variable starts
+;; at first(T) instead of cspc's default 0.
+(define (chp3-emit-var1 id-node ty init name-sym)
+  (let ((cspc-ty (convert-type-to-csp ty)))
+    (validate-cspc-type cspc-ty
+      (string-append "var1 " (symbol->string name-sym)))
+    (if (and (eq? init 'none)
+             (integer-type? ty)
+             (pair? (integer-type-interval ty)))
+        (let* ((interval (integer-type-interval ty))
+               (lo (lower-lit-value (car interval) #f))
+               (hi (if (pair? (cdr interval))
+                       (lower-lit-value (cadr interval) #f) #f))
+               (includes-zero (and (number? lo) (number? hi)
+                                   (<= lo 0) (>= hi 0))))
+          (if (or (not (number? lo)) (= lo 0) includes-zero)
+              (list 'var1 (list 'decl1 id-node cspc-ty init))
+              (list 'sequence
+                    (list 'var1 (list 'decl1 id-node cspc-ty 'none))
+                    (make-assign id-node lo))))
+        (list 'var1 (list 'decl1 id-node cspc-ty init)))))
+
 (define (chp3-lower-stmt stmt repr-env)
   (let ((lower-e (lambda (e) (chp3-lower-expr e repr-env))))
   (cond
@@ -1395,110 +1489,12 @@
     ((eq? (car stmt) 'var1)
      (let* ((decl (cadr stmt)) (id-node (cadr decl))
             (raw-ty (caddr decl))
-            ;; Resolve const references in integer type width/range fields.
-            ;; Parser emits (integer #f #f (id W) ()) when W is a const;
-            ;; substitute to (integer #f #f 16 ()) using symtab lookup.
-            (ty (if (and (integer-type? raw-ty) (>= (length raw-ty) 5))
-                    (let* ((w (integer-type-width raw-ty))
-                           (rng (integer-type-interval raw-ty))
-                           (resolved-w
-                            (if (number? w) w
-                                (if (null? w) w
-                                    (let ((v (lower-resolve-const-expr w)))
-                                      (if (number? v) v w)))))
-                           (resolved-rng
-                            (if (null? rng) rng
-                                (map (lambda (r)
-                                       (if (number? r) r
-                                           (let ((v (lower-resolve-const-expr r)))
-                                             (if (number? v) v r))))
-                                     rng))))
-                      (make-integer (integer-type-const? raw-ty)
-                                    (integer-type-signed? raw-ty)
-                                    resolved-w resolved-rng))
-                    raw-ty))
+            (ty (chp3-resolve-integer-type raw-ty))
             (name-sym (id-name id-node))
             (init (if (> (length decl) 3) (cadddr decl) 'none)))
        (chp3-register-set-typed-var! name-sym ty)
-       ;; Register enum-typed variables for succ/pred bounds checking.
-       ;; Register enum-typed variables for succ/pred bounds checking.
-       ;; ty may be (id EnumName), (enum-type ...), or a resolved type.
-       (let ((tn (lower-resolve-type-name ty)))
-         (cond
-          ;; Named type: look up in symtab
-          ((and tn (let ((td (lower-type-def tn)))
-                     (and td (enum-type? td) td)))
-           => (lambda (td)
-                (register-enum-typed-var! name-sym
-                  (length (get-enum-type-vals td)))))
-          ;; Inline enum type: already resolved
-          ((enum-type? ty)
-           (register-enum-typed-var! name-sym
-             (length (get-enum-type-vals ty))))))
-       ;; Register type info for runtime range checks and bit-width masking.
-       (cond
-        ;; Checked type (has explicit ranges or unbounded nat):
-        ;; register for range checks.
-        ((cast3c-checked-type? ty)
-         (let ((range (cast3c-type-range ty)))
-           (cond
-            ;; Bounded range: both lo and hi are numbers
-            ((and range (number? (car range)) (number? (cadr range)))
-             (let* ((lo (car range))
-                    (hi (cadr range))
-                    (signed? (and (integer-type? ty) (integer-type-signed? ty)))
-                    (width (or (lower-bitsize-of-type ty) 32)))
-               (cast3c-range-types-register! name-sym
-                 (make-integer #f signed? width (list lo hi)))))
-            ;; Unbounded nat: lo=0, hi=#f — register with the original type
-            ;; so range check emits non-negative check only
-            ((and range (number? (car range)) (not (cadr range)))
-             (cast3c-range-types-register! name-sym ty)))))
-        ;; Unchecked integer with known width (bits[N], sbits[N]):
-        ;; register so assignments can mask to width.
-        ((and (integer-type? ty)
-              (number? (integer-type-width ty))
-              (null? (integer-type-interval ty)))
-         (cast3c-range-types-register! name-sym ty))
-        ;; Record type: register checked field types for field-level range checks.
-        ((and (pair? ty) (eq? (car ty) 'record-type))
-         (for-each
-          (lambda (f)
-            (if (field? f)
-                (let ((fty (field-type f)))
-                  (if (cast3c-checked-type? fty)
-                      (let ((range (cast3c-type-range fty)))
-                        (if range
-                            (cast3c-range-types-register!
-                             (string->symbol (string-append (symbol->string name-sym)
-                                                            "." (symbol->string (field-name f))))
-                             fty)))))))
-          (record-type-fields ty))))
-       (let ((cspc-ty (convert-type-to-csp ty)))
-         (validate-cspc-type cspc-ty
-           (string-append "var1 " (symbol->string name-sym)))
-         ;; If no explicit init and the type has a non-zero lower bound,
-         ;; emit (sequence (var1 ...) (assign id lo)) so the variable
-         ;; starts at the LRM-specified default instead of cspc's default 0.
-         ;; LRM §Default Initializers: 0 if type includes 0, else first(T).
-         (if (and (eq? init 'none)
-                  (integer-type? ty)
-                  (pair? (integer-type-interval ty)))
-             (let* ((interval (integer-type-interval ty))
-                    (lo (lower-lit-value (car interval) #f))
-                    (hi (if (pair? (cdr interval))
-                            (lower-lit-value (cadr interval) #f)
-                            #f))
-                    (includes-zero (and (number? lo) (number? hi)
-                                        (<= lo 0) (>= hi 0))))
-               (if (or (not (number? lo)) (= lo 0) includes-zero)
-                   ;; 0 is in the range (or lo=0): cspc's default is correct
-                   (list 'var1 (list 'decl1 id-node cspc-ty init))
-                   ;; 0 is NOT in the range: default to first(T) = lo
-                   (list 'sequence
-                         (list 'var1 (list 'decl1 id-node cspc-ty 'none))
-                         (make-assign id-node lo))))
-             (list 'var1 (list 'decl1 id-node cspc-ty init))))))
+       (chp3-register-var-type-info! name-sym ty)
+       (chp3-emit-var1 id-node ty init name-sym)))
 
     ;; --- Replicated selections ---
     ((memq (car stmt) '(repl-sel repl-if))
