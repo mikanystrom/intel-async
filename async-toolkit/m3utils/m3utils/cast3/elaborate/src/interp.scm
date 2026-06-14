@@ -3124,101 +3124,70 @@
                            (symbol->string (car stmt)))))))
 
 ;; Default value for a type: 0 if type includes 0, otherwise first(T).
+;; Look up a type name in the record-type registry and return
+;; a zero-initialized field alist, or #f if not a record type.
+(define (record-type-default-by-name name)
+  (let ((layout (record-type-lookup name)))
+    (if layout
+        (map (lambda (fw) (cons (car fw) 0)) layout)
+        #f)))
+
+;; Default value for a fixed-size array type.
+(define (array-type-default idx-type elem-ty)
+  (let* ((lo (cond
+              ((and (integer-type? idx-type)
+                    (pair? (integer-type-interval idx-type)))
+               (car (integer-type-interval idx-type)))
+              ((and (pair? idx-type)
+                    (memq (car idx-type) '(subrange-type)))
+               (let ((v (cadr idx-type))) (if (number? v) v 0)))
+              ((number? idx-type) idx-type)
+              (else 0)))
+         (hi (cond
+              ((and (integer-type? idx-type)
+                    (pair? (integer-type-interval idx-type)))
+               (cadr (integer-type-interval idx-type)))
+              ((and (pair? idx-type)
+                    (memq (car idx-type) '(subrange-type)))
+               (let ((v (caddr idx-type))) (if (number? v) v 0)))
+              (else 0)))
+         (size (if (and (number? lo) (number? hi)) (+ (- hi lo) 1) 0))
+         (elem-default (type-default elem-ty)))
+    (if (and (> size 0) (<= size *vec-array-max-size*))
+        (make-vec-array size elem-default)
+        (make-sparse-array elem-default))))
+
 (define (type-default ty)
   (cond
     ((not (pair? ty)) 0)
-    ;; New format integer types
     ((integer-type? ty)
-     (let ((signed (integer-type-signed? ty))
-           (w (integer-type-width ty))
-           (ranges (integer-type-interval ty)))
-       (cond
-         ;; nat/int with ranges
-         ((pair? ranges)
-          (let ((lo (car ranges)) (hi (cadr ranges)))
-            (if signed
-                ;; int[lo..hi]: 0 if lo≤0≤hi, else lo
-                (if (and (<= lo 0) (>= hi 0)) 0 lo)
-                ;; nat: lo (nat lo ≥ 0: lo=0 → 0, lo>0 → first(T))
-                lo)))
-         ;; bits/sbits/unbounded: all include 0
-         (else 0))))
-    ((eq? (car ty) 'boolean) 0)            ; false
-    ;; Enum types: default is first value (ordinal 0)
-    ((enum-type? ty) 0)
-    ;; Record types: default is alist of field defaults (string keys)
-    ((record-type? ty)
-     (let ((fields (record-type-fields ty)))
-       (map (lambda (f)
-              (if (and (field? f) (> (length f) 2))
-                  (cons (field-name f) (type-default (field-type f)))
-                  (cons "?" 0)))
-            fields)))
-    ;; Named types: check if it's a registered record type
-    ((named-type? ty)
-     (let ((layout (record-type-lookup (named-type-name ty))))
-       (if layout
-           ;; Create alist with zero-initialized fields
-           (map (lambda (fw) (cons (car fw) 0)) layout)
+     (let ((ranges (integer-type-interval ty)))
+       (if (pair? ranges)
+           (let ((lo (car ranges)) (hi (cadr ranges)))
+             (if (integer-type-signed? ty)
+                 (if (and (<= lo 0) (>= hi 0)) 0 lo) lo))
            0)))
-    ;; Qualified types: try the qualified name
+    ((eq? (car ty) 'boolean) 0)
+    ((enum-type? ty) 0)
+    ((record-type? ty)
+     (map (lambda (f)
+            (if (and (field? f) (> (length f) 2))
+                (cons (field-name f) (type-default (field-type f)))
+                (cons "?" 0)))
+          (record-type-fields ty)))
+    ((named-type? ty)
+     (or (record-type-default-by-name (named-type-name ty)) 0))
     ((eq? (car ty) 'qualified-type)
      (if (> (length ty) 2)
-         (let ((layout (record-type-lookup (caddr ty))))
-           (if layout
-               (map (lambda (fw) (cons (car fw) 0)) layout)
-               0))
-         0))
-    ;; Identifier as type: (id name) — from parsed (not elaborated) code
-    ;; Treat like named-type: look up in record-type registry
+         (or (record-type-default-by-name (caddr ty)) 0) 0))
     ((id? ty)
-     (let ((layout (record-type-lookup (id-name ty))))
-       (if layout
-           (map (lambda (fw) (cons (car fw) 0)) layout)
-           0)))
-    ;; Field access as type: (member-access (id Module) field)
-    ;; Qualified type reference from parsed code
+     (or (record-type-default-by-name (id-name ty)) 0))
     ((member-access? ty)
-     (let* ((type-name (member-access-field ty))
-            (layout (record-type-lookup type-name)))
-       (if layout
-           (map (lambda (fw) (cons (car fw) 0)) layout)
-           0)))
-    ;; Set types: default is empty set
+     (or (record-type-default-by-name (member-access-field ty)) 0))
     ((eq? (car ty) 'set-type) 0)
-    ;; Open array: default is empty
     ((eq? (car ty) 'open-array-type) (list 'open-array 0 -1 '()))
-    ;; Fixed-size array: vector-backed for O(1) access
-    ;; New format: (array-type index-type elem-type)
     ((eq? (car ty) 'array)
-     (let* ((idx-type (cadr ty))
-            (elem-ty (caddr ty))
-            ;; Extract lo/hi from index type
-            ;; New format: index type is (integer #f #f W (lo hi)) or plain number
-            (lo (cond
-                 ((and (integer-type? idx-type)
-                       (pair? (integer-type-interval idx-type)))
-                  (car (integer-type-interval idx-type)))
-                 ((and (pair? idx-type)
-                       (memq (car idx-type) '(subrange-type)))
-                  (let ((v (cadr idx-type)))
-                    (if (number? v) v 0)))
-                 ((number? idx-type) idx-type)
-                 (else 0)))
-            (hi (cond
-                 ((and (integer-type? idx-type)
-                       (pair? (integer-type-interval idx-type)))
-                  (cadr (integer-type-interval idx-type)))
-                 ((and (pair? idx-type)
-                       (memq (car idx-type) '(subrange-type)))
-                  (let ((v (caddr idx-type)))
-                    (if (number? v) v 0)))
-                 (else 0)))
-            (size (if (and (number? lo) (number? hi)) (+ (- hi lo) 1) 0))
-            (elem-default (type-default elem-ty)))
-       (if (and (> size 0) (<= size *vec-array-max-size*))
-           (make-vec-array size elem-default)
-           (make-sparse-array elem-default))))
+     (array-type-default (cadr ty) (caddr ty)))
     (else 0)))
 
 ;; Build a loop continuation that properly wraps nested blocking ops.
