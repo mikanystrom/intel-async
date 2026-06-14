@@ -1037,28 +1037,6 @@
                                       chan-name " in module "
                                       mod-name ".")))))))))))))))
 
-(define (tc-selection! stmt type-env mod-name)
-  (for-each
-   (lambda (g)
-     (cond
-       ((and (pair? g) (memq (guard-expr g) '(else-guard else)))
-        (let ((branch-env (make-env type-env)))
-          (type-check-chp! (guard-body g) branch-env mod-name)))
-       ((pair? g)
-        ;; Bare-pair guard: (expr body...)
-        (let ((branch-env (make-env type-env)))
-          (check-guard-expr! (guard-expr g) type-env mod-name)
-          (type-check-chp! (guard-body g) branch-env mod-name)))))
-   (sel-guards stmt)))
-
-(define (tc-par! stmt type-env mod-name)
-  (for-each
-   (lambda (branch)
-     (let ((par-env (make-env type-env)))
-       (if (pair? branch)
-           (type-check-chp! (list branch) par-env mod-name))))
-   (cdr stmt)))
-
 ;; Bind procedure/task formal parameters into the type environment.
 ;; formals is (formals (formal NAME DIR TYPE [DEFAULT]) ...)
 (define (tc-bind-formals! env formals-node)
@@ -1095,52 +1073,6 @@
     (tc-bind-formals! task-env formals)
     (tc-check-formal-initializers! formals name mod-name)
     (type-check-chp! (list body) task-env mod-name)))
-
-(define (tc-block! stmt type-env mod-name)
-  (let* ((block-env (make-env type-env))
-         (decls (cdr (block-decls stmt))) (body (cdr (block-body stmt))))
-    (for-each
-     (lambda (d)
-       (if (pair? d)
-           (case (car d)
-             ((var-decl)
-              (env-bind! block-env (sexp-name (get-var-decl-name d)) (resolve-type-fully (get-var-decl-type d) block-env)))
-             ((var-decl-init)
-              (let* ((vk (sexp-name (get-var-decl-name d)))
-                     (vn (sexp-name (get-var-decl-name d)))
-                     (vt (resolve-type-fully (get-var-decl-type d) block-env)))
-                (env-bind! block-env vk vt)
-                (check-range-init! vn vt (get-var-decl-init-expr d) mod-name)))
-             ((ghost-var-decl)
-              (env-bind! block-env (sexp-name (get-var-decl-name d))
-                         (list 'ghost-info (resolve-type-fully (get-var-decl-type d) block-env))))
-             ((ghost-var-decl-init)
-              (env-bind! block-env (sexp-name (get-var-decl-name d))
-                         (list 'ghost-info (resolve-type-fully (get-var-decl-type d) block-env))))
-             ((chp-proc-def)
-              (let* ((nk (sexp-name (chp-proc-def-name d)))
-                     (nm nk)
-                     (fm (chp-proc-def-formals d))
-                     (rt (chp-proc-def-ret-type d))
-                     (bd (chp-proc-def-body d))
-                     (pe (make-env block-env)))
-                (env-bind! block-env nk `(proc-def ,nm ,fm ,rt ,bd))
-                (tc-bind-formals! pe fm)
-                (check-proc-body-blocking! bd nm mod-name block-env)
-                (type-check-chp! (list bd) pe mod-name)))
-             ((chp-task-def)
-              (let* ((nk (sexp-name (chp-task-def-name d)))
-                     (nm nk)
-                     (fm (chp-task-def-formals d))
-                     (rt (chp-task-def-ret-type d))
-                     (bd (chp-task-def-body d))
-                     (te (make-env block-env)))
-                (env-bind! block-env nk `(task-def ,nm ,fm ,rt ,bd))
-                (tc-bind-formals! te fm)
-                (type-check-chp! (list bd) te mod-name)))
-             (else #f))))
-     decls)
-    (type-check-chp! body block-env mod-name)))
 
 ;;; ================================================================
 ;;; type-check-chp! — dispatch to per-statement helpers
@@ -3376,20 +3308,6 @@
                            "' expects " (type->string pt)
                            ". Incompatible type families.")))))))
           (loop (cdr ps) (cdr bs) (+ idx 1))))))
-
-;; Check encoding injectivity (for bad_enum_encoding)
-(define (check-encoding-injective! type-name encoding)
-  (if (and (pair? encoding) (eq? (car encoding) 'encoding-explicit))
-      (let ((mappings (cdr encoding)))
-        (let loop ((ms mappings) (seen '()))
-          (if (pair? ms)
-              (let* ((m (car ms))
-                     (val (if (and (pair? m) (pair? (cdr m))) (cadr m) #f)))
-                (if (and val (member val seen))
-                    (elab-error (string-append
-                     "Explicit encoding for type '"
-                     type-name "' is not injective."))
-                    (loop (cdr ms) (if val (cons val seen) seen)))))))))
 
 ;; Check that a revealed process has matching ports
 ;; (stale check-reveal-ports! removed — using the 5-arg version above)

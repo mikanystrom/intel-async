@@ -81,9 +81,6 @@
 (define (make-encoding-explicit pairs)   `(encoding-explicit ,@pairs))
 
 ;; Types without node files
-(define (make-nil-type)                '(nil-type))
-(define (make-string-type)              '(string #f))
-(define (make-shared-type inner)        `(shared-type ,inner))
 (define (make-qualified-type intf name)  `(qualified-type ,intf ,name))
 
 
@@ -811,15 +808,6 @@
 
    ;; Everything else
    (else 'error)))
-
-;; Check if a type is in the "checked" family (nat/int, bounded or unbounded)
-(define (checked-family? t)
-  (or (nat-type? t) (int-type? t) (nat-unbounded? t) (int-unbounded? t)))
-
-;; Check if a type is in the "ring" family (bits/sbits)
-(define (ring-family? t)
-  (or (bits-type? t) (sbits-type? t)))
-
 
 ;; Portable string-join (in case not provided by the Scheme)
 (define (string-join strs sep)
