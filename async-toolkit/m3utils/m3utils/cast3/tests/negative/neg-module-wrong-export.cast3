@@ -1,0 +1,10 @@
+interface X;
+  type T <: process ();
+end X.
+interface Y;
+  type U <: process ();
+end Y.
+module X;
+  exports Y;
+  reveal T = process chp { begin skip end } end;
+begin end X.

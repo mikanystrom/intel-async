@@ -1,0 +1,12 @@
+interface TyperrSetWrongBase;
+  type color = { red, green, blue };
+  type shape = { circle, square };
+  type T <: process ();
+end TyperrSetWrongBase.
+module TyperrSetWrongBase;
+  reveal T = process chp {
+    var cs : set of color;
+    var ss : set of shape;
+    begin cs := ss; print(0) end
+  } end;
+begin end TyperrSetWrongBase.

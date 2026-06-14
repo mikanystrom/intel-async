@@ -1,0 +1,8 @@
+% m3makefile -- typerr-record-mismatch
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TyperrRecordMismatch")
+cast3_topology("TyperrRecordMismatchTest")
+cast3_simulation("test")

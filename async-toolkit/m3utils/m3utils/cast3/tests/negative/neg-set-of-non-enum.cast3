@@ -1,0 +1,3 @@
+interface X;
+  type S = set of nat[8];
+end X.

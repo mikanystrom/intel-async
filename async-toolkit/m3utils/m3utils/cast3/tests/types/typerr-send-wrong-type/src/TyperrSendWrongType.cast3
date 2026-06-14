@@ -1,0 +1,9 @@
+interface TyperrSendWrongType;
+  type T <: process (+R : port nat[8]);
+end TyperrSendWrongType.
+module TyperrSendWrongType;
+  reveal T = process chp {
+    var b : bool;
+    begin b := true; R!b end
+  } end;
+begin end TyperrSendWrongType.

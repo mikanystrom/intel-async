@@ -1,0 +1,5 @@
+interface X;
+end X.
+module X;
+  reveal T = process chp { begin skip end } end;
+begin end X.

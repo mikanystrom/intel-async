@@ -1,0 +1,4 @@
+interface X;
+  type A = B;
+  type B = A;
+end X.

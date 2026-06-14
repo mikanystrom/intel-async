@@ -1,0 +1,11 @@
+interface X;
+  type T <: process (-L : port nat[8]);
+end X.
+module X;
+  reveal T = process chp {
+    procedure foo() : nat[8] =
+    var x : nat[8];
+    begin L?x; foo := x end foo;
+    begin skip end
+  } end;
+begin end X.

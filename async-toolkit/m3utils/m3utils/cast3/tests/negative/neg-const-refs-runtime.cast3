@@ -1,0 +1,10 @@
+interface X;
+  type T <: process ();
+end X.
+module X;
+  reveal T = process chp {
+    var x : nat[8];
+    const C = x;
+    begin x := 0 end
+  } end;
+begin end X.

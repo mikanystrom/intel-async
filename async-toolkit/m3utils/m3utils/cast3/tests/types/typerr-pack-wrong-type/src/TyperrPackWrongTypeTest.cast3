@@ -1,0 +1,8 @@
+interface TyperrPackWrongTypeTest;
+  type T <: process ();
+end TyperrPackWrongTypeTest.
+module TyperrPackWrongTypeTest;
+  import TyperrPackWrongType;
+  reveal T = process () =
+  subcells { var p := new(TyperrPackWrongType.T); } end;
+begin end TyperrPackWrongTypeTest.

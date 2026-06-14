@@ -1,0 +1,9 @@
+interface TyperrBoolArith;
+  type T <: process ();
+end TyperrBoolArith.
+module TyperrBoolArith;
+  reveal T = process chp {
+    var b : bool;
+    begin b := true + false; print(b2i(b)) end
+  } end;
+begin end TyperrBoolArith.

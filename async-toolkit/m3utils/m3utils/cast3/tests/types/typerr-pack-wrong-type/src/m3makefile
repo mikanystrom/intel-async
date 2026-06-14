@@ -1,0 +1,8 @@
+% m3makefile -- typerr-pack-wrong-type
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TyperrPackWrongType")
+cast3_topology("TyperrPackWrongTypeTest")
+cast3_simulation("test")

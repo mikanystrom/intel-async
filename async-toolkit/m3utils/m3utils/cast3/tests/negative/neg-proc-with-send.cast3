@@ -1,0 +1,10 @@
+interface X;
+  type T <: process (+R : port nat[8]);
+end X.
+module X;
+  reveal T = process chp {
+    procedure bar() =
+    begin R!42 end bar;
+    begin skip end
+  } end;
+begin end X.

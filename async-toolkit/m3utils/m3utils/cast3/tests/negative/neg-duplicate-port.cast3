@@ -1,5 +1,3 @@
-(* NEGATIVE: two ports with the same name *)
 interface X;
-  type T <: process (+x : port nat[8]; +x : port nat[8]);
+  type T <: process (-L : port nat[8]; -L : port nat[8]);
 end X.
-module X; reveal T = process chp { begin skip end } end; begin end X.

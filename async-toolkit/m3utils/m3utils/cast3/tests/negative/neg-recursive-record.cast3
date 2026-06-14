@@ -1,0 +1,3 @@
+interface X;
+  type R = record next : R; end;
+end X.

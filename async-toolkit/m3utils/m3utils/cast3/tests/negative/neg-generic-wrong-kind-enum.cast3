@@ -1,0 +1,7 @@
+interface G(T : enum);
+  type U <: process ();
+end G.
+interface X;
+  import G;
+  type V = G(8).U;
+end X.

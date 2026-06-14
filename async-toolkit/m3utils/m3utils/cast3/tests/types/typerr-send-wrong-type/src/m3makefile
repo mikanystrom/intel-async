@@ -1,0 +1,8 @@
+% m3makefile -- typerr-send-wrong-type
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TyperrSendWrongType")
+cast3_topology("TyperrSendWrongTypeTest")
+cast3_simulation("test")

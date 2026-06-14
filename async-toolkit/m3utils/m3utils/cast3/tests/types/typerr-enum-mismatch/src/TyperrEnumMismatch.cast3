@@ -1,0 +1,11 @@
+interface TyperrEnumMismatch;
+  type color = { red, green, blue };
+  type shape = { circle, square };
+  type T <: process ();
+end TyperrEnumMismatch.
+module TyperrEnumMismatch;
+  reveal T = process chp {
+    var c : color; var s : shape;
+    begin c := s; print(ord(c)) end
+  } end;
+begin end TyperrEnumMismatch.

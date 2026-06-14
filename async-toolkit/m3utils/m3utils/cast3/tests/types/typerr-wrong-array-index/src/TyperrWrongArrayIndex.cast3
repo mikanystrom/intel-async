@@ -1,0 +1,10 @@
+interface TyperrWrongArrayIndex;
+  type T <: process ();
+end TyperrWrongArrayIndex.
+module TyperrWrongArrayIndex;
+  reveal T = process chp {
+    var arr : array [0..3] of nat[8];
+    var b : bool;
+    begin b := true; arr[b] := 5; print(arr[0]) end
+  } end;
+begin end TyperrWrongArrayIndex.

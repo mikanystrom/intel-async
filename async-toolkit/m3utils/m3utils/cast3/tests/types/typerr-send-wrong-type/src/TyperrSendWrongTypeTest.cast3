@@ -1,0 +1,8 @@
+interface TyperrSendWrongTypeTest;
+  type T <: process ();
+end TyperrSendWrongTypeTest.
+module TyperrSendWrongTypeTest;
+  import TyperrSendWrongType;
+  reveal T = process () =
+  subcells { var p := new(TyperrSendWrongType.T); } end;
+begin end TyperrSendWrongTypeTest.

@@ -1,0 +1,8 @@
+% m3makefile -- typerr-recv-wrong-type
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TyperrRecvWrongType")
+cast3_topology("TyperrRecvWrongTypeTest")
+cast3_simulation("test")

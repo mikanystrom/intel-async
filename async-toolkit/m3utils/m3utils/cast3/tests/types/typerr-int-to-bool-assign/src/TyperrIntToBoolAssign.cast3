@@ -1,0 +1,9 @@
+interface TyperrIntToBoolAssign;
+  type T <: process ();
+end TyperrIntToBoolAssign.
+module TyperrIntToBoolAssign;
+  reveal T = process chp {
+    var b : bool;
+    begin b := 42; print(b2i(b)) end
+  } end;
+begin end TyperrIntToBoolAssign.

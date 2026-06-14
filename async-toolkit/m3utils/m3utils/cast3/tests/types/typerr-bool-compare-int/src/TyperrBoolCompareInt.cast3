@@ -1,0 +1,12 @@
+interface TyperrBoolCompareInt;
+  type T <: process ();
+end TyperrBoolCompareInt.
+module TyperrBoolCompareInt;
+  reveal T = process chp {
+    var b : bool; var x : nat[8];
+    begin
+      b := true; x := 5;
+      [ b > x -> print(1) ]
+    end
+  } end;
+begin end TyperrBoolCompareInt.

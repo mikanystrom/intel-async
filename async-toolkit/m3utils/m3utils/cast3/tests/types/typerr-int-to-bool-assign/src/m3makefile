@@ -1,0 +1,8 @@
+% m3makefile -- typerr-int-to-bool-assign
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+cast3_process("TyperrIntToBoolAssign")
+cast3_topology("TyperrIntToBoolAssignTest")
+cast3_simulation("test")

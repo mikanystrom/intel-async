@@ -1,8 +1,8 @@
-% m3makefile -- typerr-bool-arith (type error test)
+% m3makefile -- typerr-bool-arith
 import("cast3")
 import("libm3")
 import("cit_util")
 import("cspsimlib")
-
-cast3_process("TypeerrBoolArith")
+cast3_process("TyperrBoolArith")
+cast3_topology("TyperrBoolArithTest")
 cast3_simulation("test")

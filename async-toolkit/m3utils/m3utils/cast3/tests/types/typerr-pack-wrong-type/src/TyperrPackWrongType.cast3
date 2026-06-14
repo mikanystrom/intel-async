@@ -1,0 +1,10 @@
+interface TyperrPackWrongType;
+  type R = record x : nat[8]; y : nat[8]; end;
+  type T <: process ();
+end TyperrPackWrongType.
+module TyperrPackWrongType;
+  reveal T = process chp {
+    var x : nat[8]; var packed : bits[16];
+    begin packed := pack(x); print(packed) end
+  } end;
+begin end TyperrPackWrongType.

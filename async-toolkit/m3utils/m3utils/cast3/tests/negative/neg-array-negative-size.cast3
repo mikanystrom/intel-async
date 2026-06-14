@@ -1,0 +1,3 @@
+interface X;
+  type T = array [0..-1] of nat[8];
+end X.

@@ -1,0 +1,3 @@
+interface X;
+  type R = represents nat[8] as onehot;
+end X.

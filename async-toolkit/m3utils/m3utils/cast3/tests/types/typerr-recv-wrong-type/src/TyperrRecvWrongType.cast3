@@ -1,0 +1,9 @@
+interface TyperrRecvWrongType;
+  type T <: process (-L : port nat[8]);
+end TyperrRecvWrongType.
+module TyperrRecvWrongType;
+  reveal T = process chp {
+    var b : bool;
+    begin L?b; print(b2i(b)) end
+  } end;
+begin end TyperrRecvWrongType.

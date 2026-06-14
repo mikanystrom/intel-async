@@ -1,0 +1,3 @@
+interface X;
+  type color = { red, green, red };
+end X.

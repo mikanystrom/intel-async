@@ -1,0 +1,11 @@
+interface TyperrRecordMismatch;
+  type R1 = record x : nat[8]; end;
+  type R2 = record y : nat[8]; end;
+  type T <: process ();
+end TyperrRecordMismatch.
+module TyperrRecordMismatch;
+  reveal T = process chp {
+    var a : R1; var b : R2;
+    begin a := b; print(a.x) end
+  } end;
+begin end TyperrRecordMismatch.

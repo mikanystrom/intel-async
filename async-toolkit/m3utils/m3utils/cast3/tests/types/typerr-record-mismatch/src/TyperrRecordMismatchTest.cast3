@@ -1,0 +1,8 @@
+interface TyperrRecordMismatchTest;
+  type T <: process ();
+end TyperrRecordMismatchTest.
+module TyperrRecordMismatchTest;
+  import TyperrRecordMismatch;
+  reveal T = process () =
+  subcells { var p := new(TyperrRecordMismatch.T); } end;
+begin end TyperrRecordMismatchTest.

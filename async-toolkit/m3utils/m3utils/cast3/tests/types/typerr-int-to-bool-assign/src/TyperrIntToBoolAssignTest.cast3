@@ -1,0 +1,8 @@
+interface TyperrIntToBoolAssignTest;
+  type T <: process ();
+end TyperrIntToBoolAssignTest.
+module TyperrIntToBoolAssignTest;
+  import TyperrIntToBoolAssign;
+  reveal T = process () =
+  subcells { var p := new(TyperrIntToBoolAssign.T); } end;
+begin end TyperrIntToBoolAssignTest.
