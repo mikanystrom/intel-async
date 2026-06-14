@@ -255,12 +255,9 @@
 (define (ensure-elaborator-loaded!)
   (if (not *elaborator-loaded*)
       (begin
-        (load (string-append *m3utils* "/cast3/elaborate/src/types.scm"))
-        (load (string-append *m3utils* "/cast3/elaborate/src/env.scm"))
-        (load (string-append *m3utils* "/cast3/elaborate/src/generics.scm"))
-        (load (string-append *m3utils* "/cast3/elaborate/src/elab-util.scm"))
+        ;; Node accessor modules FIRST — types.scm depends on predicates
+        ;; like enum-type?, record-type?, channel-type? etc.
         (load (string-append *m3utils* "/cast3/elaborate/src/cast3-accessors.scm"))
-        ;; Node accessor modules (predicates, constructors, accessors)
         (load (string-append *m3utils* "/cast3/elaborate/src/node-id.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-named-type.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-sel.scm"))
@@ -307,6 +304,11 @@
         (load (string-append *m3utils* "/cast3/elaborate/src/node-ghost-var-decl.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-elab-loop.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-range.scm"))
+        ;; types.scm AFTER node modules — it uses their predicates
+        (load (string-append *m3utils* "/cast3/elaborate/src/types.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/env.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/generics.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/elab-util.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/interp.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-const.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/elab-resolve.scm"))

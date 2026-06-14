@@ -59,50 +59,31 @@
 ;; sbits[W] — signed ring (two's complement)
 (define (make-sbits-type w)        (make-integer #f #t w '()))
 
-;; --- Compound types ---
+;; --- Compound type constructors ---
+;; Constructors defined in node-*.scm files (loaded before types.scm):
+;;   make-record-type    → node-record-type.scm
+;;   make-enum-type      → node-enum-type.scm
+;;   make-set-type       → node-set-type.scm
+;;   make-channel-type   → node-channel-type.scm
+;;   make-named-type     → node-named-type.scm
+;;   make-represents-type → node-represents-type.scm
+;;   make-integer        → node-integer.scm
 
-;; record-type: fields is list of (field "name" type)
-(define (make-record-type fields)  `(record-type ,@fields))
-
-;; enum-type: vals is list of strings
-(define (make-enum-type vals)      `(enum-type ,@vals))
-
-;; set of T
-(define (make-set-type base)       `(set-type ,base))
-
-;; array[lo..hi] of T
+;; array[lo..hi] of T — no node file, defined here
 (define (make-array-t lo hi elem)  `(array ,lo ,hi ,elem))
 
-;; channel(T)
-(define (make-channel-type data)   `(channel-type ,data))
-
-;; --- Process type ---
-;; ports is list of (port "name" direction type)
-;; direction is one of the symbols: - + +-
+;; process-type — defined in node-process-type.scm
 (define (make-process-type ports)  `(process-type ,@ports))
-
 (define (make-port name dir type)  `(port ,name ,dir ,type))
 
-;; --- Represents type ---
-;; abstract-type with an encoding strategy
-(define (make-represents-type abs encoding)
-  `(represents-type ,abs ,encoding))
-
-;; Encoding constructors
+;; Encoding constructors — defined in node-encoding-explicit.scm
 (define (make-encoding-named name)       `(encoding-named ,name))
 (define (make-encoding-explicit pairs)   `(encoding-explicit ,@pairs))
 
-;; --- Nil type (synchronization-only channels, zero data) ---
+;; Types without node files
 (define (make-nil-type)                '(nil-type))
-
-;; --- String type ---
 (define (make-string-type)              '(string #f))
-
-;; --- Shared type (wraps an inner data type) ---
 (define (make-shared-type inner)        `(shared-type ,inner))
-
-;; --- Named type reference ---
-(define (make-named-type name)           `(named-type ,name))
 (define (make-qualified-type intf name)  `(qualified-type ,intf ,name))
 
 
@@ -150,20 +131,24 @@
       (cadr (integer-ranges t))
       #f))
 
-(define (record-type? t)   (eq? (type-tag t) 'record-type))
-(define (enum-type? t)     (eq? (type-tag t) 'enum-type))
+;; Predicates defined in node-*.scm (loaded before types.scm):
+;;   record-type?    → node-record-type.scm
+;;   enum-type?      → node-enum-type.scm
+;;   set-type?       → node-set-type.scm
+;;   channel-type?   → node-channel-type.scm
+;;   represents-type? → node-represents-type.scm
+;;   named-type?     → node-named-type.scm
+;;   array-t?        → node-array-type.scm
+;;   open-array-t?   → node-array-type.scm
+;;   integer-type?   → node-integer.scm
+;;   process-type?   → node-process-type.scm
+
+;; Predicates without node files — defined here
 (define (option-type? t)   (eq? (type-tag t) 'option-type))
 (define (map-type? t)      (eq? (type-tag t) 'map-type))
 (define (seq-type? t)      (eq? (type-tag t) 'seq-type))
-(define (set-type? t)      (eq? (type-tag t) 'set-type))
-(define (array-t? t)    (eq? (type-tag t) 'array))
-(define (open-array-t? t) (eq? (type-tag t) 'open-array-type))
-(define (channel-type? t)  (eq? (type-tag t) 'channel-type))
-(define (process-type? t)  (eq? (type-tag t) 'process-type))
-(define (represents-type? t) (eq? (type-tag t) 'represents-type))
 (define (nil-type? t)      (eq? (type-tag t) 'nil-type))
 (define (shared-type? t)   (eq? (type-tag t) 'shared-type))
-(define (named-type? t)    (eq? (type-tag t) 'named-type))
 (define (qualified-type? t)(eq? (type-tag t) 'qualified-type))
 
 ;; True for any concrete (non-reference) type
@@ -189,8 +174,7 @@
 
 ;; record-type — list of (field "name" type)
 (define (record-fields t)  (cdr t))
-(define (field-name f)     (cadr f))
-(define (field-type f)     (caddr f))
+;; field-name, field-type → node-record-type.scm
 
 ;; enum-type — list of value strings
 (define (enum-values t)    (cdr t))
