@@ -1003,51 +1003,6 @@
 ;; and process instance records. Resolves generic parameters on
 ;; instances.
 
-;; Resolve a single subcell instance declaration.
-;; Extracts actuals, bindings, strap ports, and source interface name.
-(define (resolve-subcell-instance item env)
-  (let* ((inst-name (sexp-name (instance-name item)))
-         (proc-type-expr (instance-proc-type item))
-         (rest (cdddr item))
-         (has-actuals (and (pair? rest) (pair? (car rest))
-                           (eq? (car (car rest)) 'actuals)))
-         (actuals-clause (if has-actuals (car rest) '(actuals)))
-         (bindings-clause (if has-actuals
-                              (if (pair? (cdr rest)) (cadr rest) '(bindings))
-                              (if (pair? rest) (car rest) '(bindings))))
-         (resolved-actuals (map (lambda (a) (eval-const a env))
-                                (cdr actuals-clause)))
-         (resolved-bindings (map (lambda (b) (resolve-expr b env))
-                                 (cdr bindings-clause)))
-         (resolved-proc-type (resolve-type proc-type-expr env))
-         (strap-result (extract-strap-from-instance resolved-proc-type
-                                                     resolved-actuals
-                                                     resolved-bindings env))
-         (strap-bindings (car strap-result))
-         (real-bindings (cdr strap-result))
-         (orig-intf-name
-          (cond
-           ((and (pair? proc-type-expr)
-                 (eq? (sexp-tag proc-type-expr) 'qualified-type))
-            (qualified-type-intf proc-type-expr))
-           ((and (pair? proc-type-expr)
-                 (memq (car proc-type-expr) '(inst-type inst-qualified-type)))
-            (cadr proc-type-expr))
-           ((and (pair? proc-type-expr)
-                 (eq? (sexp-tag proc-type-expr) 'member-access)
-                 (pair? (cadr proc-type-expr))
-                 (eq? (sexp-tag (node-arg1 proc-type-expr)) 'id))
-            (get-id-name (node-arg1 proc-type-expr)))
-           (else #f))))
-    `(instance ,inst-name ,resolved-proc-type
-               (actuals ,@resolved-actuals)
-               (bindings ,@real-bindings)
-               ,@(if (null? strap-bindings) '()
-                     (list `(strap-bindings ,@strap-bindings)))
-               ,@(if orig-intf-name
-                     (list `(source-intf ,orig-intf-name))
-                     '()))))
-
 ;; Resolve a chan-decl subcell item.
 ;; Handles both new format (chan-decl name (slack N)) and old format
 ;; (chan-decl name type [(slack N)]).
@@ -1082,7 +1037,73 @@
                  (loop (cdr items) (cons (resolve-chan-decl item env) acc)))
 
                 ((instance new-instance)
-                 (loop (cdr items) (cons (resolve-subcell-instance item env) acc)))
+                 ;; Parser may emit either:
+                 ;;   (instance "name" type (actuals ...) (bindings ...))
+                 ;;   (new-instance "name" type (bindings ...))  — no actuals
+                 (let* ((inst-name (sexp-name (instance-name item)))
+                        (proc-type-expr (instance-proc-type item))
+                        (rest (cdddr item))
+                        ;; Check if first remaining element is (actuals ...)
+                        (has-actuals (and (pair? rest)
+                                          (pair? (car rest))
+                                          (eq? (car (car rest)) 'actuals)))
+                        (actuals-clause (if has-actuals (car rest) '(actuals)))
+                        (bindings-clause (if has-actuals
+                                             (if (pair? (cdr rest)) (cadr rest)
+                                                 '(bindings))
+                                             (if (pair? rest) (car rest)
+                                                 '(bindings))))
+                        ;; Resolve actuals
+                        (resolved-actuals
+                         (map (lambda (a) (eval-const a env))
+                              (cdr actuals-clause)))
+                        ;; Resolve bindings
+                        (resolved-bindings
+                         (map (lambda (b) (resolve-expr b env))
+                              (cdr bindings-clause)))
+                        ;; Resolve the process type (may be qualified)
+                        (resolved-proc-type
+                         (resolve-type proc-type-expr env))
+                        ;; Extract strap bindings: B's Phase 3 logic splits
+                        ;; strap entries from actuals + bindings, leaving
+                        ;; real (non-strap) port bindings.
+                        (strap-result
+                         (extract-strap-from-instance resolved-proc-type
+                                                      resolved-actuals
+                                                      resolved-bindings
+                                                      env))
+                        (strap-bindings (car strap-result))
+                        (real-bindings (cdr strap-result)))
+                   ;; Extract the original interface name for cross-file
+                   ;; module body lookup (D's multi-file Phase 1 work).
+                   (let ((orig-intf-name
+                           (cond
+                            ((and (pair? proc-type-expr)
+                                  (eq? (sexp-tag proc-type-expr) 'qualified-type))
+                             (qualified-type-intf proc-type-expr))
+                            ((and (pair? proc-type-expr)
+                                  (memq (car proc-type-expr)
+                                        '(inst-type inst-qualified-type)))
+                             (cadr proc-type-expr))
+                            ;; Structured name: (member-access (id Mod) field)
+                            ((and (pair? proc-type-expr)
+                                  (eq? (sexp-tag proc-type-expr) 'member-access)
+                                  (pair? (cadr proc-type-expr))
+                                  (eq? (sexp-tag (node-arg1 proc-type-expr)) 'id))
+                             (get-id-name (node-arg1 proc-type-expr)))
+                            (else #f))))
+                   (loop (cdr items)
+                         (cons `(instance ,inst-name
+                                         ,resolved-proc-type
+                                         (actuals ,@resolved-actuals)
+                                         (bindings ,@real-bindings)
+                                         ,@(if (null? strap-bindings) '()
+                                               (list `(strap-bindings
+                                                        ,@strap-bindings)))
+                                         ,@(if orig-intf-name
+                                               (list `(source-intf ,orig-intf-name))
+                                               '()))
+                               acc))))))
 
                 ((elab-loop sequential-loop)
                  ;; (elab-loop "i" range-expr stmt ...)
@@ -1117,7 +1138,7 @@
                  (loop (cdr items) (cons item acc)))
 
                 (else
-                 (loop (cdr items) (cons item acc)))))))))
+                 (loop (cdr items) (cons item acc))))))))
 
 
 ;; Extract strap-port bindings from actuals list.

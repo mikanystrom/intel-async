@@ -2064,7 +2064,131 @@
 
 
 ;; ===================================================================
-;; 5. cast3c -c entry point: compile a single .cast3 file
+;; 5. User-facing entry points
+;; ===================================================================
+
+;; Compile from a pre-parsed S-expression file.
+;;
+;; If the file contains generic-* + interface-inst declarations, expand
+;; them into concrete (interface ...)/(module ...) pairs first (via
+;; cast3c-generics.scm).  Each concrete module gets compiled in turn so
+;; that a file like `Buf(8), Buf(16), Buf(32)` emits Buf8, Buf16, Buf32
+;; separately.  Files without generics go through the normal single-
+;; module path unchanged.
+(define (cast3c-compile-file! cast3-sexp-file)
+  (display (string-append "cast3c: reading " cast3-sexp-file))
+  (newline)
+  (let* ((sexp (call-with-input-file cast3-sexp-file read))
+         (has-generics (cast3c-sexp-has-generics? sexp)))
+    (if has-generics
+        (cast3c-compile-generics-file! sexp)
+        (cast3c-compile-sexp! sexp))))
+
+;; Detect whether a cast3-file sexp contains any generic or instance
+;; declarations.  If so, we route through the generics expander.
+(define (cast3c-sexp-has-generics? sexp)
+  (and (pair? sexp)
+       (eq? (car sexp) 'cast3-file)
+       (let loop ((decls (cdr sexp)))
+         (cond
+           ((null? decls) #f)
+           ((and (pair? (car decls))
+                 (memq (car (car decls))
+                       '(generic-interface generic-module interface-inst)))
+            #t)
+           (else (loop (cdr decls)))))))
+
+;; Expand generics, then compile each resulting concrete module.
+;; Collects emitted module names for reporting.
+(define (cast3c-compile-generics-file! sexp)
+  (display "cast3c: expanding generics...") (newline)
+  (let* ((expanded (cast3c-expand-generics sexp))
+         (decls    (cdr expanded))
+         (modules  (filter (lambda (d)
+                             (and (pair? d) (module? d)))
+                           decls))
+         (count    (length modules)))
+    (display (string-append
+              "cast3c: expanded to " (number->string count)
+              " concrete module(s)"))
+    (newline)
+    (for-each
+     (lambda (mod)
+       (let ((mod-name (module-name mod)))
+         (display (string-append "cast3c: compiling " mod-name))
+         (newline)
+         ;; Wrap the single module (with all its matching concrete
+         ;; interfaces + any type-def/const-def decls) as a cast3-file
+         ;; so the existing pipeline sees exactly what it expects.
+         (let ((wrapper (cast3c-wrap-module-as-file mod expanded)))
+           (cast3c-compile-sexp! wrapper))))
+     modules)))
+
+;; Build a (cast3-file ...) containing a single module + the matching
+;; concrete interface (if any) + all shared declarations (type-def,
+;; const-def, func-def, task-def).  Skips other modules so that
+;; cast3c-extract-process returns the one we want.
+(define (cast3c-wrap-module-as-file mod full-file)
+  (let* ((mod-name (module-name mod))
+         (decls    (cdr full-file))
+         (iface    (let loop ((rest decls))
+                     (cond
+                       ((null? rest) #f)
+                       ((and (pair? (car rest))
+                             (interface? (car rest))
+                             (equal? (interface-name (car rest)) mod-name))
+                        (car rest))
+                       (else (loop (cdr rest))))))
+         ;; Include ALL interfaces (not just the matching one) so
+         ;; that qualified constant references like `Width.W` can be
+         ;; resolved via the symtab even when they come from a
+         ;; DIFFERENT interface in the same file.
+         (all-ifaces (filter
+                      (lambda (d)
+                        (and (pair? d) (interface? d)))
+                      decls))
+         (shared   (filter
+                    (lambda (d)
+                      (and (pair? d)
+                           (memq (car d)
+                                 '(type-def const-def func-def task-def))))
+                    decls)))
+    (append (list 'cast3-file)
+            shared
+            all-ifaces
+            (list mod))))
+
+;; Compile by process name (looks for <name>.sexp)
+(define (cast3c-compile! proc-name)
+  (let ((filename (string-append proc-name ".sexp")))
+    (display (string-append "cast3c: reading " filename))
+    (newline)
+    (let ((sexp (call-with-input-file filename read)))
+      (cast3c-compile-sexp! sexp))))
+
+;; Compile from a .cast3 source file (requires cast3fe)
+(define (cast3c-compile-cast3! cast3-file)
+  (let* ((m3u *m3utils*)
+         (raw (run-command (string-append m3u "/m3arch.sh")))
+         (tgt (substring raw 0 (- (string-length raw) 1)))
+         (fe  (string-append m3u "/cast3/parse/" tgt "/cast3fe"))
+         (tmpdir (let ((t (Env.Get "TMPDIR")))
+                   (if (and (string? t) (> (string-length t) 0)) t "/tmp")))
+         (tmp (string-append tmpdir "/cast3c-parse-output.sexp"))
+         (cmd (string-append fe " " cast3-file " > " tmp))
+         (ret (system cmd)))
+    (if (not (= ret 0))
+        (error (string-append "cast3fe failed (exit "
+                              (number->string ret) ")")))
+    (cast3c-compile-file! tmp)))
+
+;; Multi-process design compilation: cast3c-compile-design! is
+;; defined in cast3c-topology.scm (takes a flat-design sexp).
+;; cast3c-compile-design-file! (also in topology) takes a filename.
+
+
+;; ===================================================================
+;; 6. cast3c -c entry point: compile a single .cast3 file
 ;; ===================================================================
 ;;
 ;; (cast3c-compile-one! "file.cast3" '("dir1" "dir2") "out-dir")

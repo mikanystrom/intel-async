@@ -81,10 +81,38 @@
           ;; Non-CHP-3 or unchecked type: original behavior
           (original-smush-type decl prop)))))
 
-;; Comparison range functions (range-<, range->, etc.) and range-%
-;; are now defined in bigint.scm directly.  The mscheme scoping
-;; issue that previously required redefinition here has been fixed.
-;; bigdiv/bigmod zero-guard is also handled upstream in bigint.scm.
+;; Comparison range functions for CHP-3.
+;; These are defined in bigint.scm but may not survive mscheme's
+;; load-path scoping.  Redefine here to ensure availability.
+(define (range-<  a b) *range-bit*)
+(define (range->  a b) *range-bit*)
+(define (range-<= a b) *range-bit*)
+(define (range->= a b) *range-bit*)
+(define (range-== a b) *range-bit*)
+(define (range-!= a b) *range-bit*)
+
+;; CHP-3 floored div/mod: override bigdiv/bigmod to not crash the
+;; constant folder on division by zero.  The compiled bigdiv/bigmod
+;; from bigint.scm throw (error "div: division by zero") which aborts
+;; the entire compilation.  Return 0 (like big/ for truncated FCSP)
+;; so constant folding doesn't crash.  The runtime zero-check is
+;; emitted by the lowerer for div/mod expressions.
+(let ((orig-bigdiv bigdiv)
+      (orig-bigmod bigmod))
+  (set! bigdiv (lambda (a b) (if (zero? b) 0 (orig-bigdiv a b))))
+  (set! bigmod (lambda (a b) (if (zero? b) 0 (orig-bigmod a b)))))
+
+;; CHP-3 truncated mod range function.
+;; The compiled expr-range dispatches via (eval (symbol-append 'range- op))
+;; for the % operator.  range-% is defined in bigint.scm but may not
+;; survive mscheme's compiled/interpreted boundary (same as range-< etc.).
+(define (range-% a b)
+  (if (or (range-is-zero? b) (range-infinite? a) (range-infinite? b))
+      *range-complete*
+      (let ((bmax (xnum-max (xnum-abs (range-min b))
+                             (xnum-abs (range-max b)))))
+        (make-range (xnum-- 0 (xnum-- bmax 1))
+                    (xnum-- bmax 1)))))
 
 ;; keep->string: alias for symbol->string marking legitimate display uses.
 ;; Must be defined before cast3c-symtab.scm and other modules that use it.
