@@ -1427,145 +1427,117 @@
         (let loop ((defs func-defs) (acc ""))
           (if (null? defs)
               acc
-              (let* ((fd (car defs))
-                     (name (func-def-name fd))
-                     (formals-node-raw (func-def-formals fd))
-                     ;; Resolve named types in formals so the pipeline sees
-                     ;; concrete types (e.g., bits[32]) instead of (id word).
-                     ;; This enables propose-types! to narrow temporaries
-                     ;; derived from formal parameters.
-                     (formals-node
-                      (if (and (pair? formals-node-raw)
-                               (eq? (car formals-node-raw) 'formals))
-                          (cons 'formals
-                            (map (lambda (f)
-                                   ;; (formal "name" dir type) or (formal "name" type)
-                                   (let* ((parts (cdr f))
-                                          (n (length parts)))
-                                     (if (>= n 2)
-                                         (let* ((type-pos (- n 1))
-                                                (raw-type (list-ref parts type-pos))
-                                                (resolved (convert-type-to-csp raw-type)))
-                                           (append (list 'formal)
-                                                   (list-head parts type-pos)
-                                                   (list resolved)))
-                                         f)))
-                                 (cdr formals-node-raw)))
-                          formals-node-raw))
-                     (ret-type-raw (func-def-ret-type fd))
-                     (ret-type (if (pair? ret-type-raw)
-                                   (convert-type-to-csp ret-type-raw)
-                                   ret-type-raw))
-                     (body-raw (func-def-body fd))
-                     (body-const (cast3c-substitute-constants body-raw))
-                     ;; Register open-array formals BEFORE lowering
-                     ;; so number(a)/first(a)/last(a) compile correctly.
-                     (_oaf (cast3c-register-open-array-formals! formals-node))
-                     (cspc-body (chp3-lower body-const name))
-                     )
-                ;; Initialize cspc for this unit
-                (cast3c-init-globals! name)
-                (set! *cellinfo* (list 'cellinfo name name '() '()))
-                (set! *the-prt-tbl* (make-hash-table 1 atom-hash))
-                ;; Re-register struct declarations (cleared by reset)
-                (cast3c-register-structs-with-cspc!)
-                ;; Flag for pass 7 semantic check
-                (set! *compiling-procedure* name)
-                ;; Parameters go in initvars so they're treated as
-                ;; externally initialized (won't be patched to zero
-                ;; by patch-uninitialized-uses in compile4!).
-                ;; Include hidden __len params for open-array formals.
-                (let ((param-names
-                       (if (and (pair? formals-node)
-                                (eq? (car formals-node) 'formals))
-                           (apply append
-                             (map (lambda (f)
-                                    (let* ((fn (cadr f))
-                                           (sym (if (string? fn)
-                                                    (string->symbol fn) fn))
-                                           (rest (cddr f))
-                                           (ftype (cond
-                                                   ((null? rest) #f)
-                                                   ((and (symbol? (car rest))
-                                                         (memq (car rest) '(- + +-)))
-                                                    (if (pair? (cdr rest)) (cadr rest) #f))
-                                                   (else (car rest)))))
-                                      (if (and (pair? ftype)
-                                               (eq? (car ftype) 'open-array))
-                                          (list sym (open-array-len-sym sym))
-                                          (list sym))))
-                                  (cdr formals-node)))
-                           '())))
-                  ;; Also add return variable to initvars so gen-decls
-                  ;; keeps its declared type (must match procedure signature).
-                  (let ((ret-sym (if (string? name)
-                                     (string->symbol name) name)))
-                    (set! *the-initvars*
-                          (cons ret-sym param-names))))
-                ;; Build program text: return-var decl + body
-                (set! *the-text*
-                      (simplify-stmt
-                       (cast3c-build-proc-text
-                        name formals-node ret-type cspc-body)))
-                (set! text0 *the-text*)
-                ;; Protect proc-call argument variables
-                (let ((pcv (cast3c-extract-proc-call-vars *the-text*)))
-                  (if (not (null? pcv))
-                      (begin
-                        (display (string-append "  proc-call vars: "
-                                   (stringify pcv)))
-                        (newline)
-                        (set! *the-initvars*
-                              (append *the-initvars* pcv)))))
-                ;; Protect recv target variables
-                (let ((rvs (cast3c-extract-recv-vars *the-text*)))
-                  (if (pair? rvs)
-                      (set! *the-initvars* (append *the-initvars* rvs))))
-                (display (string-append "cast3c: compiling procedure " name "..."))
-                (newline)
-                (let ((saved-pc-args
-                       (cast3c-save-proc-call-args *the-text*)))
-                  (compile1!)
-                  (compile2!)
-                  (compile3!)
-                  ;; Protect proc-call vars from patch-uninitialized
-                  (let ((pcv (cast3c-extract-proc-call-vars text3)))
-                    (if (not (null? pcv))
-                        (set! *the-initvars*
-                              (append *the-initvars* pcv))))
-                  (compile4!)
-                  ;; Restore proc-call args before dead-code elimination
-                  (if (not (null? saved-pc-args))
-                      (set! text4
-                            (cast3c-restore-proc-call-args
-                             text4 saved-pc-args)))
-                  ;; Skip compile5! (would delete return var assignment)
-                  (set! text5 text4)
-                  ;; Truncate non-integer constants before compile6!.
-                  ;; fold-constants may produce 0.5 etc. from integer
-                  ;; division via Scheme's /; interval analysis can't
-                  ;; handle these.  Truncate to integer.
-                  (set! text5 (cast3c-truncate-floats text5))
-                  (if text5
-                      (set! text5 (cast3c-insert-proc-call-temps text5)))
-                  (compile6!)
-                  (compile7!)
-                  (compile8!)
-                  (compile9!))
-                ;; Boolean normalization for pipeline-generated guard vars.
-                ;; Fix false outer implement-local-if guards.
-                ;; The pipeline wraps procedure bodies in a guard that
-                ;; gets assigned a TYPE expression (integer 0 0 () ())
-                ;; instead of a boolean value.  Replace with 1.
-                (if text9
-                    'ok)  ;; cast3c-fix-outer-guard removed (issue #13)
-                ;; Emit M3 PROCEDURE
-                (let ((m3-text (do-m3-procedure! name formals-node ret-type)))
-                  (display (string-append "cast3c: procedure " name " compiled"))
-                  (newline)
-                  (set! *compiling-procedure* #f)
-                  (cast3c-reset-compile-state!)
-                  (loop (cdr defs) (string-append acc m3-text dnl))))))))))
+              (let ((m3-text (cast3c-compile-one-procedure (car defs))))
+                (loop (cdr defs) (string-append acc m3-text dnl)))))))))
+
+;; Compile a single procedure definition through the full pipeline.
+;; Returns: M3 procedure text (string).
+(define (cast3c-compile-one-procedure fd)
+  (let* ((name (func-def-name fd))
+         (formals-node (cast3c-resolve-formal-types (func-def-formals fd)))
+         (ret-type-raw (func-def-ret-type fd))
+         (ret-type (if (pair? ret-type-raw)
+                       (convert-type-to-csp ret-type-raw)
+                       ret-type-raw))
+         (body-const (cast3c-substitute-constants (func-def-body fd)))
+         (_oaf (cast3c-register-open-array-formals! formals-node))
+         (cspc-body (chp3-lower body-const name)))
+    ;; Initialize cspc for this unit
+    (cast3c-init-globals! name)
+    (set! *cellinfo* (list 'cellinfo name name '() '()))
+    (set! *the-prt-tbl* (make-hash-table 1 atom-hash))
+    (cast3c-register-structs-with-cspc!)
+    (set! *compiling-procedure* name)
+    ;; Build initvars: params + return var (prevents zero-patching)
+    (set! *the-initvars*
+          (cons (if (string? name) (string->symbol name) name)
+                (cast3c-extract-formal-param-names formals-node)))
+    ;; Build and lower program text
+    (set! *the-text*
+          (simplify-stmt
+           (cast3c-build-proc-text name formals-node ret-type cspc-body)))
+    (set! text0 *the-text*)
+    ;; Protect proc-call and recv target variables
+    (let ((pcv (cast3c-extract-proc-call-vars *the-text*)))
+      (if (pair? pcv)
+          (set! *the-initvars* (append *the-initvars* pcv))))
+    (let ((rvs (cast3c-extract-recv-vars *the-text*)))
+      (if (pair? rvs)
+          (set! *the-initvars* (append *the-initvars* rvs))))
+    (display (string-append "cast3c: compiling procedure " name "..."))
+    (newline)
+    ;; Run 9-pass pipeline
+    (cast3c-run-procedure-pipeline!)
+    ;; Emit M3 PROCEDURE
+    (let ((m3-text (do-m3-procedure! name formals-node ret-type)))
+      (display (string-append "cast3c: procedure " name " compiled"))
+      (newline)
+      (set! *compiling-procedure* #f)
+      (cast3c-reset-compile-state!)
+      m3-text)))
+
+;; Resolve named types in formal parameters to cspc format.
+(define (cast3c-resolve-formal-types formals-node-raw)
+  (if (and (pair? formals-node-raw)
+           (eq? (car formals-node-raw) 'formals))
+      (cons 'formals
+        (map (lambda (f)
+               (let* ((parts (cdr f))
+                      (n (length parts)))
+                 (if (>= n 2)
+                     (let* ((type-pos (- n 1))
+                            (raw-type (list-ref parts type-pos))
+                            (resolved (convert-type-to-csp raw-type)))
+                       (append (list 'formal)
+                               (list-head parts type-pos)
+                               (list resolved)))
+                     f)))
+             (cdr formals-node-raw)))
+      formals-node-raw))
+
+;; Extract formal parameter names from a formals node.
+;; Includes hidden __len params for open-array formals.
+(define (cast3c-extract-formal-param-names formals-node)
+  (if (and (pair? formals-node)
+           (eq? (car formals-node) 'formals))
+      (apply append
+        (map (lambda (f)
+               (let* ((fn (cadr f))
+                      (sym (if (string? fn) (string->symbol fn) fn))
+                      (rest (cddr f))
+                      (ftype (cond
+                              ((null? rest) #f)
+                              ((and (symbol? (car rest))
+                                    (memq (car rest) '(- + +-)))
+                               (if (pair? (cdr rest)) (cadr rest) #f))
+                              (else (car rest)))))
+                 (if (and (pair? ftype)
+                          (eq? (car ftype) 'open-array))
+                     (list sym (open-array-len-sym sym))
+                     (list sym))))
+             (cdr formals-node)))
+      '()))
+
+;; Run the 9-pass cspc pipeline for a procedure body.
+(define (cast3c-run-procedure-pipeline!)
+  (let ((saved-pc-args (cast3c-save-proc-call-args *the-text*)))
+    (compile1!)
+    (compile2!)
+    (compile3!)
+    (let ((pcv (cast3c-extract-proc-call-vars text3)))
+      (if (pair? pcv)
+          (set! *the-initvars* (append *the-initvars* pcv))))
+    (compile4!)
+    (if (pair? saved-pc-args)
+        (set! text4 (cast3c-restore-proc-call-args text4 saved-pc-args)))
+    (set! text5 text4)
+    (set! text5 (cast3c-truncate-floats text5))
+    (if text5
+        (set! text5 (cast3c-insert-proc-call-temps text5)))
+    (compile6!)
+    (compile7!)
+    (compile8!)
+    (compile9!)))
 
 
 (define (cast3c-compile-sexp! sexp)
