@@ -1,0 +1,1 @@
+(cast3-file (interface I2bWrongType (type-opaque T (process-type (port L - (boolean #f))))) (module I2bWrongType (exports I2bWrongType) (reveal (id T) (process (chp (sequence (var1 (decl1 (id b) (boolean #f) none)) (sequence (recv (id L) (id b)) (assign (id b) (apply (id i2b) #t)))))))))

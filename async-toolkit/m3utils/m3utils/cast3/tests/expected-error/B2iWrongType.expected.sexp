@@ -1,0 +1,1 @@
+(cast3-file (interface B2iWrongType (type-opaque T (process-type (port R + (integer #f #f 8 (0 255)))))) (module B2iWrongType (exports B2iWrongType) (reveal (id T) (process (chp (send (id R) (apply (id b2i) 42)))))))
