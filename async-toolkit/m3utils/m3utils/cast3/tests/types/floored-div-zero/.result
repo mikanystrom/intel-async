@@ -1,1 +1,1 @@
-PASS floored-div-zero
+FAIL floored-div-zero build-error
