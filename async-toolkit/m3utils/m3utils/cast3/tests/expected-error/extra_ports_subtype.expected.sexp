@@ -1,0 +1,1 @@
+(cast3-file (interface PortBase (type-opaque T (process-type (port L - (integer #f #f 8 (0 255)))))) (module PortBase (exports PortBase) (reveal (id T) (process (process-type (port L - (integer #f #f 8 (0 255))) (port Extra + (integer #f #f 8 (0 255)))) (chp (sequence (recv-discard (id L)) (send (id Extra) 0)))))))

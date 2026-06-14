@@ -8,7 +8,7 @@ end PortBase.
 
 module PortBase;
   reveal T = process
-    (-L : port nat[8]; +Extra : port nat[8])
+    (-L : port nat[8]; +Extra : port nat[8]) =
     chp {
       begin L?; Extra!0 end
     }
