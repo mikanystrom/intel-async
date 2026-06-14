@@ -1,0 +1,1 @@
+interface X; const recv = 5; end X.

@@ -1,0 +1,6 @@
+(* NEGATIVE: two module blocks for the same interface *)
+interface X;
+  type T <: process ();
+end X.
+module X; reveal T = process chp { begin skip end } end; begin end X.
+module X; begin end X.

@@ -1,0 +1,6 @@
+(* NEGATIVE: record type missing closing 'end' keyword *)
+interface X;
+  type R = record x : nat[8];;
+  type T <: process ();
+end X.
+module X; reveal T = process chp { begin skip end } end; begin end X.

@@ -1,0 +1,11 @@
+(* NEGATIVE: procedure end name does not match *)
+interface X;
+  type T <: process ();
+end X.
+module X;
+  reveal T = process chp {
+    procedure foo() : void =
+    begin skip end bar;
+    begin skip end
+  } end;
+begin end X.

@@ -1,0 +1,14 @@
+(* NEGATIVE: procedure calls a task — illegal, tasks may block *)
+interface X;
+  type T <: process (-L : port bits[8]; +R : port bits[8]);
+end X.
+module X;
+  reveal T = process chp {
+    task do_send(-x : bits[8]) : void =
+    begin R!x end do_send;
+    procedure go(-x : bits[8]) : void =
+    begin do_send(x) end go;
+    var x : bits[8];
+    begin L?x; go(x) end
+  } end;
+begin end X.

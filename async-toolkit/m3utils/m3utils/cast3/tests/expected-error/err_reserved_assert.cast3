@@ -1,0 +1,1 @@
+interface X; const assert = 5; end X.

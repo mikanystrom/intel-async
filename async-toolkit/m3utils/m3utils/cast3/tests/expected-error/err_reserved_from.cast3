@@ -1,0 +1,1 @@
+interface X; const from = 5; end X.

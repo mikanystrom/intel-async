@@ -1,0 +1,1 @@
+interface X; const abort = 5; end X.

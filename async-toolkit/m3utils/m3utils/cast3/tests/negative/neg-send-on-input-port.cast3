@@ -1,0 +1,7 @@
+(* NEGATIVE: send on an input port — wrong direction *)
+interface X;
+  type T <: process (-L : port nat[8]);
+end X.
+module X;
+  reveal T = process chp { begin L!5 end } end;
+begin end X.

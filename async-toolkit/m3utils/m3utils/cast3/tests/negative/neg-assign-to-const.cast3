@@ -1,0 +1,7 @@
+interface X;
+  type T <: process ();
+end X.
+module X; reveal T = process chp {
+  const c = 5;
+  begin c := 10 end
+} end; begin end X.

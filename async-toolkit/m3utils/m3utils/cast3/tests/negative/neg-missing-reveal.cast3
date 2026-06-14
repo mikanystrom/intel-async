@@ -1,0 +1,4 @@
+interface X;
+  type T <: process ();
+end X.
+module X; begin end X.

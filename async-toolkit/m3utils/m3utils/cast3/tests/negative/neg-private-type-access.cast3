@@ -1,0 +1,12 @@
+(* NEGATIVE: declare a variable of an opaque type from another module *)
+interface X;
+  type Opaque <: process ();
+  type T <: process ();
+end X.
+module X;
+  reveal Opaque = process chp { begin skip end } end;
+  reveal T = process chp {
+    var v : Opaque;
+    begin skip end
+  } end;
+begin end X.

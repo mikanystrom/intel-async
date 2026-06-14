@@ -1,0 +1,8 @@
+interface X;
+  type R = record x : nat[8]; x : nat[8]; end;
+  type T <: process ();
+end X.
+module X; reveal T = process chp {
+  var r : R;
+  begin r.x := 0 end
+} end; begin end X.
