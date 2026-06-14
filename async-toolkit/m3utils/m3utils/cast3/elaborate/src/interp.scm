@@ -4123,6 +4123,41 @@
                   sprocs))))))))))
 
 ;; Main entry point for multi-process designs.
+;; Build an sproc from a subcell instance by finding its leaf
+;; process, renaming ports to match channel bindings.
+(define (build-sproc-from-instance inst procs)
+  (let* ((inst-name (instance-name inst))
+         (leaf-proc (find-leaf-proc procs inst))
+         (leaf-ports-node (find-tagged-child leaf-proc 'ports))
+         (leaf-ports (if leaf-ports-node (cdr leaf-ports-node) '()))
+         (leaf-chp-node (find-tagged-child leaf-proc 'chp))
+         (leaf-chp (if leaf-chp-node
+                       (let ((ch (cdr leaf-chp-node)))
+                         (if (= (length ch) 1) (car ch)
+                             (cons 'sequence ch)))
+                       (error (string-append "No CHP body for " inst-name))))
+         (bindings-clause (find-tagged-child inst 'bindings))
+         (bindings (if bindings-clause (cdr bindings-clause) '()))
+         (mapping (build-port-mapping leaf-ports bindings))
+         (renamed-chp (rename-ports leaf-chp mapping)))
+    (make-sproc inst-name renamed-chp)))
+
+;; Find names of instances that bind to parent ports.
+(define (find-essential-processes instances parent-port-names)
+  (let loop ((insts instances) (acc '()))
+    (if (null? insts) acc
+        (let* ((inst (car insts))
+               (bc (find-tagged-child inst 'bindings))
+               (bindings (if bc (cdr bc) '()))
+               (has-parent (let bloop ((bs bindings))
+                             (cond ((null? bs) #f)
+                                   ((and (id? (car bs))
+                                         (parent-port? (id-name (car bs))
+                                                       parent-port-names)) #t)
+                                   (else (bloop (cdr bs)))))))
+          (loop (cdr insts)
+                (if has-parent (cons (instance-name inst) acc) acc))))))
+
 (define (run-design-multi-process design channel-inputs max-steps)
   (let* ((procs (parse-flat-design design))
          (top-proc (find-proc-with-subcells procs))
@@ -4130,73 +4165,26 @@
          (top-ports (if top-ports-node (cdr top-ports-node) '()))
          (subcells-node (find-tagged-child top-proc 'subcells))
          (subcells-items (cdr subcells-node))
-         ;; Separate chan-decls from instances
-         (chan-decls (filter (lambda (x) (and (pair? x) (chan-decl? x)))
-                            subcells-items))
          (instances (filter (lambda (x) (and (pair? x) (instance? x)))
                             subcells-items))
-         ;; Parent port names (for auto-accept)
+         (chan-names (map chan-decl-name
+                      (filter (lambda (x) (and (pair? x) (chan-decl? x)))
+                              subcells-items)))
          (parent-port-names (map (lambda (p)
-                                    (let ((n (cadr p)))
-                                      (if (string? n) (string->symbol n) n)))
-                                  top-ports))
-         ;; Internal channel names
-         (chan-names (map chan-decl-name chan-decls)))
-    ;; Build sprocs from instances
-    (let ((sprocs
-           (map
-            (lambda (inst)
-              (let* ((inst-name (instance-name inst))
-                     ;; Find the leaf process with matching ports
-                     (leaf-proc (find-leaf-proc procs inst))
-                     (leaf-ports-node (find-tagged-child leaf-proc 'ports))
-                     (leaf-ports (if leaf-ports-node (cdr leaf-ports-node) '()))
-                     (leaf-chp-node (find-tagged-child leaf-proc 'chp))
-                     (leaf-chp (if leaf-chp-node
-                                   (let ((ch (cdr leaf-chp-node)))
-                                     (if (= (length ch) 1) (car ch)
-                                         (cons 'sequence ch)))
-                                   (error (string-append
-                                           "No CHP body for " inst-name))))
-                     ;; Build port→channel rename mapping
-                     (bindings-clause (find-tagged-child inst 'bindings))
-                     (bindings (if bindings-clause (cdr bindings-clause) '()))
-                     (mapping (build-port-mapping leaf-ports bindings))
-                     ;; Rename ports in the CHP body
-                     (renamed-chp (rename-ports leaf-chp mapping)))
-                (make-sproc inst-name renamed-chp)))
-            instances))
-          ;; Essential processes: those that bind to parent ports
-          (essential-names
-           (let loop ((insts instances) (acc '()))
-             (if (null? insts) acc
-                 (let* ((inst (car insts))
-                        (bindings-clause (find-tagged-child inst 'bindings))
-                        (bindings (if bindings-clause (cdr bindings-clause) '()))
-                        (has-parent
-                         (let bloop ((bs bindings))
-                           (cond
-                             ((null? bs) #f)
-                             ((and (id? (car bs))
-                                   (parent-port? (id-name (car bs))
-                                                 parent-port-names))
-                              #t)
-                             (else (bloop (cdr bs)))))))
-                   (loop (cdr insts)
-                         (if has-parent
-                             (cons (instance-name inst) acc)
-                             acc)))))))
-      (display (string-append "=== Multi-process: "
-                              (number->string (length sprocs))
-                              " processes, "
-                              (number->string (length chan-names))
-                              " channels ===")) (newline)
-      (for-each
-       (lambda (sp)
-         (display (string-append "  [" (sproc-name sp) "]")) (newline))
-       sprocs)
-      (run-multi-scheduler sprocs parent-port-names essential-names
-                            channel-inputs max-steps))))
+                                   (let ((n (cadr p)))
+                                     (if (string? n) (string->symbol n) n)))
+                                 top-ports))
+         (sprocs (map (lambda (i) (build-sproc-from-instance i procs))
+                      instances))
+         (essential-names (find-essential-processes instances parent-port-names)))
+    (display (string-append "=== Multi-process: "
+                            (number->string (length sprocs)) " processes, "
+                            (number->string (length chan-names)) " channels ==="))
+    (newline)
+    (for-each (lambda (sp) (display (string-append "  [" (sproc-name sp) "]"))
+                           (newline)) sprocs)
+    (run-multi-scheduler sprocs parent-port-names essential-names
+                          channel-inputs max-steps)))
 
 ;; ====================================================================
 ;; 10. Simple single-process executor (for testing)
