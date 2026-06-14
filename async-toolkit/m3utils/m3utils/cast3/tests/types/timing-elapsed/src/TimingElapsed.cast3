@@ -1,4 +1,4 @@
-(* Print elapsed nanoseconds between two walltime() calls *)
+(* Verify walltime() returns increasing values *)
 interface TimingElapsed;
   type T <: process ();
 end TimingElapsed.
@@ -8,12 +8,10 @@ module TimingElapsed;
     chp {
       var t0 : nat;
       var t1 : nat;
-      var elapsed : nat;
       begin
         t0 := walltime();
         t1 := walltime();
-        elapsed := t1 - t0;
-        print(elapsed)
+        #[ t1 >= t0 -> print(1) ]
       end
     }
   end;
