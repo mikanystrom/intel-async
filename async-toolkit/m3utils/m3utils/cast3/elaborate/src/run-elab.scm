@@ -8,10 +8,11 @@
 ;; Set this to the absolute path of the elaborate/src/ directory,
 ;; or use MSCHEMEPATH to include it.
 (define *elab-dir*
-  (let ((env-val #f))  ;; could read from env if available
-    ;; Default: assume files are in the same directory as this file,
-    ;; or at this absolute path.  Adjust as needed.
-    "/Users/cast3dev/repo/async-toolkit/m3utils/m3utils/cast3/elaborate/src/"))
+  (let ((m3utils (Env.Get "M3UTILS")))
+    (if (and (string? m3utils) (> (string-length m3utils) 0))
+        (string-append m3utils "/cast3/elaborate/src/")
+        ;; Fallback: assume cwd is the m3utils root
+        "cast3/elaborate/src/")))
 
 (load (string-append *elab-dir* "types.scm"))
 (load (string-append *elab-dir* "env.scm"))
