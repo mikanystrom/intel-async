@@ -1,1 +1,1 @@
-ABORT
+ERROR: Assertion failed : (call-intrinsic assert (id run-pass-temp1))
