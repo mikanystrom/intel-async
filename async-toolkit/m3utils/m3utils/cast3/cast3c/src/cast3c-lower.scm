@@ -1680,88 +1680,57 @@
 ;; Walk a CHP statement tree and rename shadowed variables.
 ;; outer-names: list of symbols declared in ancestor scopes.
 ;; Returns the renamed sexp.
+;; Extract the declared variable name from a var1 or var-decl-init item.
+;; Returns the symbol or #f if not a declaration.
+(define (alpha-extract-decl-name item)
+  (cond
+   ((and (pair? item) (eq? (car item) 'var1)
+         (pair? (cadr item)) (eq? (car (cadr item)) 'decl1)
+         (pair? (cadr (cadr item))) (id? (cadr (cadr item))))
+    (id-name (cadr (cadr item))))
+   ((and (pair? item) (eq? (car item) 'var-decl-init))
+    (cadr item))
+   (else #f)))
+
+;; Build a renamed declaration node with new-sym replacing old-sym.
+(define (alpha-rename-decl item new-sym)
+  (cond
+   ((eq? (car item) 'var1)
+    (list 'var1 (cons 'decl1 (cons (make-id new-sym) (cddr (cadr item))))))
+   ((eq? (car item) 'var-decl-init)
+    (cons 'var-decl-init (cons new-sym (cddr item))))
+   (else item)))
+
 (define (alpha-rename-block sexp outer-names)
   (cond
     ((not (pair? sexp)) sexp)
-
-    ;; Sequence: scan for var1 declarations and process the body.
-    ;; When a var1 is found, check if the name shadows an outer
-    ;; name.  If so, rename it and all references in the rest.
     ((eq? (car sexp) 'sequence)
      (let rename-seq ((items (cdr sexp))
                       (current-names outer-names)
                       (acc '()))
        (if (null? items)
            (cons 'sequence (reverse acc))
-           (let ((item (car items)))
-             (cond
-               ;; var1 declaration: check for shadowing
-               ((and (pair? item)
-                     (eq? (car item) 'var1)
-                     (pair? (cadr item))
-                     (eq? (car (cadr item)) 'decl1)
-                     (pair? (cadr (cadr item)))
-                     (id? (cadr (cadr item))))
-                (let* ((old-sym (id-name (cadr (cadr item))))
-                       (shadows? (memq old-sym outer-names)))
-                  (if shadows?
-                      ;; Rename this variable
-                      (let* ((sfx (alpha-rename-fresh-suffix))
-                             (new-sym (symbol-append old-sym sfx))
-                             ;; Rename the declaration
-                             (new-decl
-                              (list 'var1
-                                    (cons 'decl1
-                                          (cons (make-id new-sym)
-                                                (cddr (cadr item))))))
-                             ;; Rename references in the rest of this sequence
-                             (rest-renamed
-                              (map (lambda (s)
-                                     (alpha-rename-refs s old-sym new-sym))
-                                   (cdr items))))
-                        ;; Continue with renamed rest, new name in scope
-                        (rename-seq rest-renamed
-                                    (cons new-sym current-names)
-                                    (cons new-decl acc)))
-                      ;; No shadowing: add name to scope, continue
-                      (rename-seq (cdr items)
-                                  (cons old-sym current-names)
-                                  (cons item acc)))))
-
-               ;; var-decl-init with same pattern
-               ((and (pair? item)
-                     (eq? (car item) 'var-decl-init))
-                (let* ((old-sym (cadr item))
-                       (shadows? (memq old-sym outer-names)))
-                  (if shadows?
-                      (let* ((sfx (alpha-rename-fresh-suffix))
-                             (new-sym (symbol-append old-sym sfx))
-                             (new-decl
-                              (cons 'var-decl-init
-                                    (cons new-sym
-                                          (cddr item))))
-                             (rest-renamed
-                              (map (lambda (s)
-                                     (alpha-rename-refs s old-sym new-sym))
-                                   (cdr items))))
-                        (rename-seq rest-renamed
-                                    (cons new-sym current-names)
-                                    (cons new-decl acc)))
-                      (rename-seq (cdr items)
-                                  (cons old-sym current-names)
-                                  (cons item acc)))))
-
-               ;; Any other item: recurse into it for nested blocks
-               (else
-                (rename-seq (cdr items)
-                            current-names
-                            (cons (alpha-rename-block item current-names)
-                                  acc))))))))
-
-    ;; Other compound forms: recurse
+           (let* ((item (car items))
+                  (old-sym (alpha-extract-decl-name item)))
+             (if old-sym
+                 ;; Declaration: check for shadowing
+                 (if (memq old-sym outer-names)
+                     (let* ((sfx (alpha-rename-fresh-suffix))
+                            (new-sym (symbol-append old-sym sfx))
+                            (new-decl (alpha-rename-decl item new-sym))
+                            (rest (map (lambda (s)
+                                         (alpha-rename-refs s old-sym new-sym))
+                                       (cdr items))))
+                       (rename-seq rest (cons new-sym current-names)
+                                   (cons new-decl acc)))
+                     (rename-seq (cdr items) (cons old-sym current-names)
+                                 (cons item acc)))
+                 ;; Non-declaration: recurse for nested blocks
+                 (rename-seq (cdr items) current-names
+                             (cons (alpha-rename-block item current-names)
+                                   acc)))))))
     (else
-     (map (lambda (s) (alpha-rename-block s outer-names))
-          sexp))))
+     (map (lambda (s) (alpha-rename-block s outer-names)) sexp))))
 
 ;; ===================================================================
 ;; Main entry point

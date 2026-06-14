@@ -3752,6 +3752,33 @@
 
 ;; Try to match a pending send/recv pair on the same channel.
 ;; Returns #t if a rendezvous occurred, #f otherwise.
+;; Complete a rendezvous: resume sender and receiver, advance sim time.
+(define (complete-rendezvous! sender receiver chan val)
+  (let ((chan-s (if (symbol? chan) (symbol->string chan) chan)))
+    (display (string-append "  ["
+              (sproc-name sender) "] " chan-s "!"
+              (value->string val) " ── ["
+              (sproc-name receiver) "] " chan-s "?"
+              (value->string val) "")) (newline))
+  (sproc-set-status! sender 'ready)
+  (let ((sk (sproc-k sender)))
+    (sproc-set-k! sender (lambda () (sk (sproc-env sender)))))
+  (sproc-set-pending! sender #f)
+  (sproc-set-status! receiver 'ready)
+  (let ((rk (sproc-k receiver)))
+    (sproc-set-k! receiver (lambda () (rk (sproc-env receiver) val))))
+  (sproc-set-pending! receiver #f)
+  (set! *interp-sim-time* (+ *interp-sim-time* 1))
+  #t)
+
+;; Check if process q has a matching pending action on chan.
+(define (matching-pending? q p chan expect-tag)
+  (and (not (eq? q p))
+       (eq? (sproc-status q) 'blocked)
+       (pair? (sproc-pending q))
+       (eq? (car (sproc-pending q)) expect-tag)
+       (equal? (cadr (sproc-pending q)) chan)))
+
 (define (try-rendezvous! procs)
   (let find-pair ((rest procs))
     (if (null? rest) #f
@@ -3760,77 +3787,21 @@
                    (pair? (sproc-pending p)))
               (let ((action (sproc-pending p)))
                 (cond
-                  ;; This process wants to SEND — find matching RECV
                   ((eq? (car action) 'send)
-                   (let ((chan (cadr action))
-                         (val  (caddr action)))
-                     (let find-recv ((others procs))
+                   (let ((chan (cadr action)) (val (caddr action)))
+                     (let find-match ((others procs))
                        (if (null? others) (find-pair (cdr rest))
-                           (let ((q (car others)))
-                             (if (and (not (eq? q p))
-                                      (eq? (sproc-status q) 'blocked)
-                                      (pair? (sproc-pending q))
-                                      (eq? (car (sproc-pending q)) 'recv)
-                                      (equal? (cadr (sproc-pending q)) chan))
-                                 ;; Match! Resume both processes.
-                                 (begin
-                                   (let ((chan-s (if (symbol? chan) (symbol->string chan) chan)))
-                                     (display (string-append "  ["
-                                               (sproc-name p) "] " chan-s "!"
-                                               (value->string val)
-                                               " ── ["
-                                               (sproc-name q) "] " chan-s "?"
-                                               (value->string val) "")) (newline))
-                                   ;; Resume sender (k expects new-env)
-                                   (sproc-set-status! p 'ready)
-                                   (let ((sender-k (sproc-k p)))
-                                     (sproc-set-k! p
-                                       (lambda () (sender-k (sproc-env p)))))
-                                   (sproc-set-pending! p #f)
-                                   ;; Resume receiver (k expects (new-env val))
-                                   (sproc-set-status! q 'ready)
-                                   (let ((recv-k (sproc-k q)))
-                                     (sproc-set-k! q
-                                       (lambda () (recv-k (sproc-env q) val))))
-                                   (sproc-set-pending! q #f)
-                                   (set! *interp-sim-time* (+ *interp-sim-time* 1))
-                                   #t)
-                                 (find-recv (cdr others))))))))
-                  ;; This process wants to RECV — find matching SEND
+                           (if (matching-pending? (car others) p chan 'recv)
+                               (complete-rendezvous! p (car others) chan val)
+                               (find-match (cdr others)))))))
                   ((eq? (car action) 'recv)
                    (let ((chan (cadr action)))
-                     (let find-send ((others procs))
+                     (let find-match ((others procs))
                        (if (null? others) (find-pair (cdr rest))
-                           (let ((q (car others)))
-                             (if (and (not (eq? q p))
-                                      (eq? (sproc-status q) 'blocked)
-                                      (pair? (sproc-pending q))
-                                      (eq? (car (sproc-pending q)) 'send)
-                                      (equal? (cadr (sproc-pending q)) chan))
-                                 (begin
-                                   (let ((val (caddr (sproc-pending q)))
-                                         (chan-s (if (symbol? chan) (symbol->string chan) chan)))
-                                     (display (string-append "  ["
-                                               (sproc-name q) "] " chan-s "!"
-                                               (value->string val)
-                                               " ── ["
-                                               (sproc-name p) "] " chan-s "?"
-                                               (value->string val) "")) (newline)
-                                     ;; Resume sender
-                                     (sproc-set-status! q 'ready)
-                                     (let ((sender-k (sproc-k q)))
-                                       (sproc-set-k! q
-                                         (lambda () (sender-k (sproc-env q)))))
-                                     (sproc-set-pending! q #f)
-                                     ;; Resume receiver
-                                     (sproc-set-status! p 'ready)
-                                     (let ((recv-k (sproc-k p)))
-                                       (sproc-set-k! p
-                                         (lambda () (recv-k (sproc-env p) val))))
-                                     (sproc-set-pending! p #f)
-                                     (set! *interp-sim-time* (+ *interp-sim-time* 1))
-                                     #t))
-                                 (find-send (cdr others))))))))
+                           (if (matching-pending? (car others) p chan 'send)
+                               (complete-rendezvous! (car others) p chan
+                                 (caddr (sproc-pending (car others))))
+                               (find-match (cdr others)))))))
                   (else (find-pair (cdr rest)))))
               (find-pair (cdr rest)))))))
 
