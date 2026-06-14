@@ -1,0 +1,1717 @@
+% Copyright (c) 2026 Mika Nystr\"om.  All rights reserved.
+% SPDX-License-Identifier: Apache-2.0
+
+\documentclass[11pt]{report}
+
+% Page layout
+\usepackage[letterpaper, margin=1in]{geometry}
+\setlength{\headheight}{14pt}
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+
+% Typography
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{fancyvrb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{array}
+
+% Code listings
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    breaklines=true,
+    frame=none,
+    xleftmargin=2em,
+}
+
+% Hyperlinks
+\usepackage[colorlinks=true, linkcolor=blue, citecolor=blue,
+            urlcolor=blue]{hyperref}
+
+% Headers and footers
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\textit{CAST-3 / CHP-3 Test System Manual}}
+\fancyhead[R]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Custom commands
+\newcommand{\Y}{$\checkmark$}
+\newcommand{\N}{$\times$}
+\newcommand{\E}{---}
+\newcommand{\srcdir}[1]{\texttt{#1}}
+\newcommand{\script}[1]{\texttt{#1}}
+\newcommand{\file}[1]{\texttt{#1}}
+
+\title{\textbf{The CAST-3 and CHP-3 Test System}\\[6pt]
+       \large Reference Manual}
+\author{Mika Nystr\"om}
+\date{June 14, 2026\\DRAFT}
+
+\begin{document}
+
+\maketitle
+
+\vspace{1em}
+
+\noindent
+Copyright \copyright\ 2026 Mika Nystr\"om.  All rights reserved.
+
+Licensed under the Apache License, Version 2.0.
+
+\clearpage
+\tableofcontents
+\clearpage
+
+%======================================================================
+\chapter{Introduction}
+\label{ch:intro}
+%======================================================================
+
+\section{Purpose}
+
+The CAST-3/CHP-3 test system verifies the correctness of the entire
+toolchain: the parser (\texttt{cast3fe}), the elaborator, the
+interpreter (\texttt{cast3interp}), and the compiler pipeline
+(\texttt{cast3c} through \texttt{cspc} to native binaries).  It
+provides the primary evidence that the tools implement the language
+defined by the Language Reference Manual (LRM,
+\texttt{cast3-manual.tex}).
+
+This manual documents the test infrastructure, every test directory
+and its purpose, the runner scripts, the expected-file conventions,
+and the coverage matrix mapping LRM sections to tests.
+
+\section{Design Philosophy}
+
+The test system follows several firm principles:
+
+\begin{enumerate}[nosep]
+\item \textbf{Every LRM rule has both positive and negative tests.}
+  A positive test verifies that valid programs are accepted and
+  produce correct output.  A negative test verifies that invalid
+  programs are rejected with an error.
+
+\item \textbf{Tests are PASS, FAIL, or EXPECTED-FAIL.}  There is no
+  ``skip'' category that sweeps failures under the rug.  A test that
+  cannot pass because a feature is unimplemented is marked
+  COMPILE-ERR (compilation failure) or EXPECTED-FAIL, and the
+  unimplemented feature is tracked as a work item.
+
+\item \textbf{Expected output must be correct per the spec.}  The
+  expected output of a test is what the \emph{correct} tool should
+  produce, not whatever the current tool happens to produce.  If the
+  tool produces wrong output, the test \emph{fails}.  Expected output
+  is never adjusted to match buggy behavior.
+
+\item \textbf{Tests are minimal and focused.}  Each test exercises one
+  feature or one error condition.  A test that exercises five features
+  provides poor diagnostic value when it fails.
+
+\item \textbf{Semantic errors are fatal.}  If any tool detects a
+  semantic violation---type mismatch, undeclared variable, invalid
+  guard overlap---it stops and rejects the program.  There are no
+  warnings that continue.
+\end{enumerate}
+
+\section{Test Categories}
+
+The test system has five categories of tests:
+
+\begin{description}[nosep]
+\item[Parser tests] verify that \texttt{cast3fe} accepts valid syntax
+  and produces the correct S-expression parse tree.  Structure:
+  \texttt{.cast3} input + \texttt{.expected.sexp} output.
+
+\item[Compilation tests (type tests)] verify the full pipeline from
+  parsing through elaboration, lowering, CSP compilation, code
+  generation, Modula-3 compilation, execution, and output comparison.
+  Structure: a directory with \texttt{src/} containing source files,
+  an \texttt{m3makefile}, and an \texttt{expected} file.
+
+\item[Interpreter tests] verify the CHP-3 interpreter
+  (\texttt{cast3interp}).  Structure: \texttt{.cast3} input +
+  \texttt{.expected-output} file.
+
+\item[Negative (rejection) tests] verify that invalid programs are
+  rejected.  Three sub-categories: parser rejection
+  (\texttt{.expected-error}), elaborator rejection
+  (\texttt{tests/negative/}), and compiler rejection
+  (\texttt{tests/types/typerr-*}).
+
+\item[Design tests] verify real multi-file designs parse, elaborate,
+  and (for MiniMIPS) produce correct simulation output.
+\end{description}
+
+\section{Scale}
+
+As of June 2026, the test suite contains:
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Category & Count \\
+\midrule
+Total \texttt{.cast3} files in \texttt{tests/} & 2582 \\
+Total \texttt{.cast3} files in \texttt{designs/} & 110 \\
+Compilation test directories (\texttt{tests/types/}) & 609 with \file{expected} \\
+Parser tests (top-level \texttt{tests/}) & 319 \\
+Interpreter tests (\texttt{tests/interp/}) & 178 \\
+Channel tests (\texttt{tests/channels/}) & 189 (across 50 dirs) \\
+Chapter-organized parser tests & 341 \\
+Negative tests (\texttt{tests/negative/}) & 33 \\
+Expected-error parser tests & 35 \\
+Feature-matrix tests & 37 \\
+Interaction tests & 41 \\
+Manual-walk tests & 73 \\
+Multifile tests & 45 (across 7 dirs) \\
+End-to-end tests & 10 \\
+Design directories & 16 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\chapter{Test Infrastructure}
+\label{ch:infra}
+%======================================================================
+
+\section{Directory Layout}
+
+All test-related files live under \srcdir{cast3/tests/} and
+\srcdir{cast3/designs/}.  The directory structure is:
+
+\begin{longtable}{lp{9cm}}
+\toprule
+Directory & Purpose \\
+\midrule
+\endfirsthead
+\toprule
+Directory & Purpose \\
+\midrule
+\endhead
+
+\texttt{tests/} & Top-level parser tests: 319 \texttt{.cast3} files
+  with corresponding \texttt{.expected.sexp} files.  Each file tests
+  one syntactic construct. \\
+
+\texttt{tests/ch03-lexical/} & Parser tests for LRM Chapter 3
+  (Lexical Structure): character set, identifiers, reserved words,
+  literals, operators, comments.  40 files. \\
+
+\texttt{tests/ch04-types/} & Parser tests for LRM Chapter 4 (Types):
+  nat, int, bits, sbits, bool, string, record, enum, set, array, nil,
+  channels, process types.  64 files. \\
+
+\texttt{tests/ch05-subtype/} & Parser tests for LRM Chapter 5
+  (Subtype Relationship): subrange containment, bits/nat, port
+  compatibility.  12 files. \\
+
+\texttt{tests/ch10-proc/} & Parser tests for LRM Chapter 10
+  (Procedures): basic syntax, parameters, restrictions.  8 files. \\
+
+\texttt{tests/ch10-procs/} & Extended procedure parser tests:
+  directions, defaults, return values, declaration sites.
+  27 files. \\
+
+\texttt{tests/ch11-process/} & Parser tests for LRM Chapter 11
+  (Process Bodies): process implementation, shared variables,
+  environment blocks.  23 files. \\
+
+\texttt{tests/ch12-chp/} & Parser tests for LRM Chapter 12
+  (Statements): assignment, composition, selection, repetition,
+  counted loops, reduce expressions, replicated selection.
+  73 files. \\
+
+\texttt{tests/ch13-expr/} & Parser tests for LRM Chapter 13
+  (Expressions): precedence, arithmetic, conditional, constructors,
+  bitwise, shift, relational, postfix, type operations.  70 files. \\
+
+\texttt{tests/ch14-ghost/} & Parser tests for LRM Chapter 14/16
+  (Ghost State): ghost variables, ghost types, contracts.
+  12 files. \\
+
+\texttt{tests/ch15-ghost/} & Additional ghost-type parser tests.
+  4 files. \\
+
+\texttt{tests/ch16-pragmas/} & Parser tests for pragmas.  8 files. \\
+
+\texttt{tests/types/} & \textbf{Compilation tests} (the largest
+  category).  Each subdirectory is one test with its own
+  \texttt{src/} directory, \texttt{m3makefile}, and \texttt{expected}
+  file.  609 directories with expected output (621 total including
+  documentation).  Covers the full pipeline: parse, elaborate, lower,
+  compile, link, run, compare. \\
+
+\texttt{tests/interp/} & \textbf{Interpreter tests.}  Each
+  \texttt{.cast3} file has a matching \texttt{.expected-output}.
+  178 files. \\
+
+\texttt{tests/channels/} & Channel-specific compilation tests.
+  189 \texttt{.cast3} files across 50 subdirectories. \\
+
+\texttt{tests/negative/} & \textbf{Elaborator/compiler rejection
+  tests.}  Programs that must be rejected by the elaborator or
+  compiler (not the parser).  33 files. \\
+
+\texttt{tests/expected-error/} & \textbf{Parser rejection tests.}
+  Programs with intentional syntax errors; the parser must reject
+  them.  Each \texttt{.cast3} has a \texttt{.expected-error} file
+  describing the expected error.  35 files. \\
+
+\texttt{tests/ops/} & Operator-specific parser tests.  27 files. \\
+
+\texttt{tests/procs/} & Procedure-specific tests (parser and
+  negative).  33 files. \\
+
+\texttt{tests/programs/} & Complete program tests exercising multiple
+  features together.  31 files. \\
+
+\texttt{tests/feature-matrix/} & Systematic feature-interaction tests.
+  37 files. \\
+
+\texttt{tests/interactions/} & Interaction tests verifying
+  cross-feature behavior.  41 files. \\
+
+\texttt{tests/e2e/} & End-to-end tests spanning parse through
+  elaboration.  10 files (5 tests, each with \texttt{.expected.sexp}). \\
+
+\texttt{tests/manual-walk/} & Tests organized to walk through the
+  LRM chapter by chapter.  73 files across 6 chapter subdirectories. \\
+
+\texttt{tests/multifile/} & Multi-file import and dependency tests.
+  45 files across 7 subdirectories. \\
+
+\texttt{tests/task-inline/} & Task inlining tests.  13 files. \\
+
+\texttt{tests/compiler-quality/} & Compiler quality regression tests.
+  7 files. \\
+
+\texttt{designs/} & Real design files used as integration tests.
+  16 design directories with 110 total \texttt{.cast3} files. \\
+
+\bottomrule
+\end{longtable}
+
+
+\section{Test Runner Scripts}
+
+Four shell scripts in \srcdir{cast3/scripts/} drive the test system.
+
+\subsection{\script{verify-types.sh}}
+\label{sec:verify-types}
+
+The primary test runner.  Exercises the full compilation pipeline for
+all 609 tests in \texttt{tests/types/}.
+
+\paragraph{Usage.}
+\begin{lstlisting}
+bash cast3/scripts/verify-types.sh             # full clean rebuild + test
+bash cast3/scripts/verify-types.sh --no-clean  # skip rebuild (fast re-run)
+bash cast3/scripts/verify-types.sh --verbose   # print each test result
+bash cast3/scripts/verify-types.sh --fail-list # print FAIL test names only
+bash cast3/scripts/verify-types.sh -j 8        # parallel jobs (default 4)
+\end{lstlisting}
+
+\paragraph{What it does.}
+\begin{enumerate}[nosep]
+\item Rebuilds \texttt{cast3fe} (parser) and \texttt{cast3c}
+  (compiler) from source (unless \texttt{--no-clean}).
+\item Collects all subdirectories of \texttt{tests/types/} that have
+  both a \texttt{src/} directory and an \texttt{expected} file.
+\item Deletes old \texttt{.result} files.
+\item Runs \texttt{run-one-test.sh} for each test directory, in
+  parallel (\texttt{xargs -P}).
+\item Tallies results: PASS, FAIL (wrong output---regressions),
+  COMPILE-ERR (build failures---unimplemented features), SKIP.
+\item Exits 0 if zero FAIL.  COMPILE-ERR is acceptable (tracked
+  separately).
+\end{enumerate}
+
+\paragraph{Exit code.}  0 means no regressions.  1 means at least one
+test produced wrong output.
+
+\subsection{\script{verify-minimips.sh}}
+\label{sec:verify-minimips}
+
+The gold-standard end-to-end test.  Rebuilds the entire toolchain from
+scratch and verifies that MiniMIPS produces the correct output for the
+\texttt{trivial.hex} test program.
+
+\paragraph{Usage.}
+\begin{lstlisting}
+cd $M3UTILS
+bash cast3/scripts/verify-minimips.sh              # compiled binary
+bash cast3/scripts/verify-minimips.sh --interpreted # Scheme from disk
+\end{lstlisting}
+
+\paragraph{What it does.}
+\begin{enumerate}[nosep]
+\item Deletes ALL build artifacts under \texttt{csp/} and
+  \texttt{cast3/} (but not deep dependencies like mscheme, bdd, etc.).
+\item Rebuilds the full dependency chain: cspgrammar, cspsimlib, mdd,
+  cspclib, cspc, cast3fe, cast3c, cast3 templates.
+\item Builds MiniMIPS from \texttt{cast3/designs/minimips/}.
+\item Runs the resulting \texttt{sim} binary with a 30-second timeout
+  (\texttt{gtimeout 30}).
+\item Verifies: (a)~exit code is 0, (b)~stderr contains no runtime
+  errors, (c)~stdout contains the expected value (42).
+\end{enumerate}
+
+\paragraph{Build chain.}  The full rebuild takes 2--3 minutes and
+exercises 10 build steps:
+\begin{enumerate}[nosep]
+\item cspgrammar (AST library)
+\item cspsimlib (simulation runtime)
+\item mdd (BDD library)
+\item cspclib (CSP compiler library)
+\item cspc (CSP compiler)
+\item cast3fe (CHP-3 parser)
+\item cast3c (CHP-3 compiler)
+\item cast3 templates (Quake build integration)
+\item MiniMIPS (the design under test)
+\item Run and verify
+\end{enumerate}
+
+This is the mandatory verification before any merge.
+
+\subsection{\script{run-interp-tests.sh}}
+\label{sec:run-interp}
+
+Runs interpreter tests from \texttt{tests/interp/}.
+
+\paragraph{Usage.}
+\begin{lstlisting}
+./run-interp-tests.sh                    # run all 178 tests
+./run-interp-tests.sh interp_arith       # run one specific test
+./run-interp-tests.sh --update           # regenerate .expected-output files
+./run-interp-tests.sh --verbose          # show diffs on failure
+\end{lstlisting}
+
+\paragraph{What it does.}  For each \texttt{foo.cast3} file:
+\begin{enumerate}[nosep]
+\item Runs \texttt{run-interp.sh} (parse + elaborate + interpret).
+\item Extracts interpreter output by stripping the
+  \texttt{(flat-design ...)} S-expression prefix.
+\item Normalizes output: removes ``Process:'' lines, step-limit
+  warnings, trailing whitespace; collapses blank lines.
+\item Compares against \texttt{foo.expected-output}.
+\item Reports PASS/FAIL/SKIP.
+\end{enumerate}
+
+\subsection{\script{verify-designs.sh}}
+\label{sec:verify-designs}
+
+Parses and elaborates all designs in \texttt{cast3/designs/}.
+
+\paragraph{Usage.}
+\begin{lstlisting}
+bash cast3/scripts/verify-designs.sh
+\end{lstlisting}
+
+\paragraph{What it does.}  For each design directory:
+\begin{enumerate}[nosep]
+\item Finds all \texttt{.cast3} files.
+\item Parses each file with \texttt{cast3fe}.
+\item Reports per-design: PARSE-OK or PARSE-ERR (with failure count).
+\item For designs with elaboration support: attempts elaboration.
+\item For MiniMIPS: also builds and runs the golden test.
+\end{enumerate}
+
+
+\section{Expected File Formats}
+\label{sec:expected-files}
+
+The test system uses four different expected-file conventions,
+depending on the test category.
+
+\subsection{\file{.expected.sexp} --- Parser Expected Output}
+
+Used by top-level parser tests and chapter-organized tests.  Contains
+the exact S-expression that \texttt{cast3fe} should produce for the
+corresponding \texttt{.cast3} input.  The comparison is an exact
+string match (after normalization).
+
+Example (from \texttt{ch04-types/array\_fixed.expected.sexp}):
+\begin{lstlisting}
+(cast3-file (interface ArrayFixed (type-opaque T
+  (process-type (port R + (integer #f #f 8 (0 255)))))) ...)
+\end{lstlisting}
+
+\subsection{\file{.expected-error} --- Parser Rejection Expected}
+
+Used by \texttt{tests/expected-error/}.  Contains a keyword or
+pattern that describes the expected error.  The test passes if
+\texttt{cast3fe} exits with a non-zero status.  The content of
+\texttt{.expected-error} documents the kind of error (e.g.,
+``\texttt{syntax}'') but is primarily for human readers.
+
+Example (from \texttt{branded\_removed.expected-error}):
+\begin{lstlisting}
+syntax
+\end{lstlisting}
+
+\subsection{\file{.expected-output} --- Interpreter Expected Output}
+
+Used by \texttt{tests/interp/}.  Contains the text that the
+interpreter's \texttt{print} statements and channel output should
+produce, after stripping the flat-design S-expression prefix and
+normalizing whitespace.
+
+\subsection{\file{expected} --- Compilation Test Expected Output}
+
+Used by \texttt{tests/types/}.  A plain text file containing the
+expected output of the compiled simulation binary after stripping
+the simulation timestamp prefix.
+
+Two special values:
+\begin{description}[nosep]
+\item[\texttt{ABORT}] The test expects the program to terminate with
+  a non-zero exit code (runtime error, checked overflow, assertion
+  failure, etc.).  The test passes if the binary exits non-zero.
+\item[\texttt{COMPILE-ERROR}] The test expects the build to fail.
+  This is used for negative compilation tests (type errors, semantic
+  violations).  The test passes if \texttt{cm3 -override} exits
+  non-zero.
+\end{description}
+
+\subsection{The \file{.result} File}
+
+Each compilation test directory gets a \texttt{.result} file written
+by \texttt{run-one-test.sh} after the test runs.  It contains one of:
+
+\begin{itemize}[nosep]
+\item \texttt{PASS \textit{name}} --- output matches expected
+\item \texttt{FAIL \textit{name} wrong-output} --- output differs
+\item \texttt{FAIL \textit{name} build-error} --- build failed
+  unexpectedly
+\item \texttt{FAIL \textit{name} no-binary} --- build succeeded but
+  no executable produced
+\item \texttt{FAIL \textit{name} should-abort} --- expected abort but
+  program ran successfully
+\item \texttt{FAIL \textit{name} should-not-compile} --- expected
+  compile error but build succeeded
+\item \texttt{SKIP \textit{name}} --- no \texttt{expected} file
+\end{itemize}
+
+The \texttt{.result} files are deleted at the start of each
+\script{verify-types.sh} run and regenerated.  They are committed to
+the repository as a record of the last test run.
+
+
+\section{How to Add a New Test}
+\label{sec:how-to-add}
+
+\subsection{Adding a Parser Test}
+
+\begin{enumerate}[nosep]
+\item Create \texttt{tests/chNN-\textit{topic}/\textit{name}.cast3}
+  with a minimal program exercising the syntactic construct.
+\item Run \texttt{cast3fe} on it and capture the output:
+\begin{lstlisting}
+cast3fe tests/chNN-topic/name.cast3 > tests/chNN-topic/name.expected.sexp
+\end{lstlisting}
+\item Verify the S-expression is correct per the LRM.
+\item Commit both files.
+\end{enumerate}
+
+\subsection{Adding a Parser Rejection Test}
+
+\begin{enumerate}[nosep]
+\item Create \texttt{tests/expected-error/\textit{name}.cast3}
+  containing the intentionally invalid program.
+\item Create \texttt{tests/expected-error/\textit{name}.expected-error}
+  with a keyword describing the error (e.g., ``\texttt{syntax}'').
+\item Verify that \texttt{cast3fe} rejects the file:
+\begin{lstlisting}
+cast3fe tests/expected-error/name.cast3   # must exit non-zero
+\end{lstlisting}
+\item Commit both files.
+\end{enumerate}
+
+\subsection{Adding a Compilation Test (Type Test)}
+
+\begin{enumerate}[nosep]
+\item Create \texttt{tests/types/\textit{name}/src/} with:
+  \begin{itemize}[nosep]
+  \item \texttt{\textit{Name}.cast3} --- the interface and module
+    defining the process under test.
+  \item \texttt{\textit{Name}Test.cast3} --- a test harness that
+    instantiates the process and wires it to channels.
+  \item \texttt{m3makefile} --- build file using \texttt{cast3\_process},
+    \texttt{cast3\_topology}, and \texttt{cast3\_simulation}.
+  \item \texttt{m3overrides} --- one line:
+    \texttt{include("../../../../../m3overrides")}
+  \end{itemize}
+\item Create \texttt{tests/types/\textit{name}/expected} with the
+  expected simulation output (or \texttt{ABORT} or
+  \texttt{COMPILE-ERROR}).
+\item Verify:
+\begin{lstlisting}
+bash tests/types/run-one-test.sh tests/types/name
+cat tests/types/name/.result    # should say PASS
+\end{lstlisting}
+\item Commit the directory.
+\end{enumerate}
+
+\paragraph{The m3makefile template.}
+\begin{lstlisting}
+% m3makefile -- name-of-test
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("Name")
+cast3_topology("NameTest")
+cast3_simulation("test")
+\end{lstlisting}
+
+\subsection{Adding an Interpreter Test}
+
+\begin{enumerate}[nosep]
+\item Create \texttt{tests/interp/\textit{name}.cast3} with a
+  self-contained CHP-3 program that produces output via
+  \texttt{print}.
+\item Run it through the interpreter and capture output:
+\begin{lstlisting}
+bash scripts/run-interp.sh tests/interp/name.cast3 > /tmp/out.txt
+\end{lstlisting}
+\item Extract and normalize the output (strip flat-design prefix).
+\item Verify the output is correct per the spec.
+\item Save as \texttt{tests/interp/\textit{name}.expected-output}.
+\item Commit both files.
+\end{enumerate}
+
+\subsection{Adding a Compiler Rejection Test}
+
+Compiler rejection tests live in \texttt{tests/types/} with names
+prefixed by \texttt{typerr-}.  The \texttt{expected} file contains
+\texttt{COMPILE-ERROR}.  Structure is identical to other compilation
+tests, but the test passes only if the build fails.
+
+There are currently 62 such tests.
+
+
+%======================================================================
+\chapter{Parser Tests}
+\label{ch:parser}
+%======================================================================
+
+\section{Structure}
+
+Each parser test consists of a \texttt{.cast3} source file and a
+\texttt{.expected.sexp} file containing the expected parse tree in
+S-expression format.  The test passes if \texttt{cast3fe} produces
+output identical to the expected file.
+
+Parser tests are organized in two ways:
+
+\begin{enumerate}[nosep]
+\item \textbf{Top-level} (\texttt{tests/*.cast3}): 319 files, loosely
+  organized by feature.  These are the oldest tests.
+\item \textbf{Chapter-organized} (\texttt{tests/chNN-\textit{topic}/}):
+  341 files organized by LRM chapter.  These provide systematic
+  coverage.
+\end{enumerate}
+
+\section{Chapter-Organized Parser Tests}
+
+\subsection{Chapter 3: Lexical Structure (\texttt{ch03-lexical/}, 40 files)}
+
+Tests for character set, identifiers, reserved words, integer
+literals (decimal, hex, binary, octal, M3-based), boolean literals,
+string literals with escape sequences, operators, and comments
+(block, nested, line).
+
+\textbf{LRM cross-reference:}
+\begin{itemize}[nosep]
+\item \S3.2 Identifiers: \texttt{ident\_letter\_start},
+  \texttt{ident\_underscore\_start}, \texttt{ident\_single\_char},
+  \texttt{ident\_digits\_middle}, \texttt{ident\_case\_sensitive}
+\item \S3.3 Reserved Words: \texttt{err\_reserved\_nat},
+  \texttt{err\_reserved\_begin}, \texttt{err\_reserved\_process},
+  \texttt{err\_reserved\_true}
+\item \S3.4.1 Integer Literals: 10 tests covering decimal,
+  \texttt{16\_FF}, \texttt{0xFF}, \texttt{0b1010}, \texttt{0o177}
+\item \S3.4.2 Boolean Literals: covered implicitly by many tests
+\item \S3.4.3 String Literals: escape sequences
+  (\texttt{\textbackslash n}, \texttt{\textbackslash t},
+  \texttt{\textbackslash xHH})
+\item \S3.5 Operators: 26 operator-specific tests in
+  \texttt{tests/ops/}
+\item \S3.6 Comments: \texttt{comment\_block},
+  \texttt{comment\_block\_nested}, \texttt{comment\_line}
+\end{itemize}
+
+\subsection{Chapter 4: Types (\texttt{ch04-types/}, 64 files)}
+
+Tests for all type constructors: \texttt{nat}, \texttt{int},
+\texttt{bits}, \texttt{sbits}, \texttt{bool}, \texttt{string},
+\texttt{record}, \texttt{enum}, \texttt{set of}, arrays (fixed,
+multi-dimensional, enum-indexed, open), \texttt{nil}, channels,
+process types, named types, type aliases.
+
+\subsection{Chapter 5: Subtype Relationship (\texttt{ch05-subtype/}, 12 files)}
+
+Tests for subrange containment (\texttt{nat\_subrange\_legal},
+\texttt{int\_subrange\_legal}), bits/nat mutual subtyping
+(\texttt{nat\_sugar\_subtype}), and port compatibility
+(\texttt{process\_reveal\_subtype}).
+
+\subsection{Chapters 10--11: Procedures and Processes (\texttt{ch10-proc/}, 8 files; \texttt{ch10-procs/}, 27 files; \texttt{ch11-process/}, 23 files)}
+
+\textbf{Chapter 10} tests cover procedure declarations, parameter
+directions (\texttt{ProcDir*}), default parameters, return values,
+declaration sites, restrictions (no blocking ops), tasks, and external
+procedures.
+
+\textbf{Chapter 11} tests cover process implementation syntax,
+\texttt{chp\{\}} blocks, shared variables (\texttt{Shared*}),
+environment blocks.
+
+\subsection{Chapter 12: Statements (\texttt{ch12-chp/}, 73 files)}
+
+Tests for variable declarations, assignment (including compound
+\texttt{+=}, \texttt{-=} etc.), skip, abort, sequential and parallel
+composition, selection (deterministic \texttt{[]}, nondeterministic
+\texttt{:}), simple if (\texttt{\#[]}), repetition, counted loops
+(sequential and parallel replication), reduce expressions
+(\texttt{reduce\_*}), and replicated selection.
+
+\subsection{Chapter 13: Expressions (\texttt{ch13-expr/}, 70 files)}
+
+Tests for operator precedence (11 \texttt{prec\_*} tests covering
+every adjacent-level boundary), arithmetic, conditional expressions
+(\texttt{(? g -> e1 : e2)}), record/array constructors, bitwise and
+logical operators, shift, exponentiation, relational operators,
+short-circuit operators, postfix operators (field access, indexing,
+bit-range), type operations, and receive expressions.
+
+\subsection{Chapters 14--16: Ghost State and Contracts (\texttt{ch14-ghost/}, 12 files; \texttt{ch15-ghost/}, 4 files; \texttt{ch16-pragmas/}, 8 files)}
+
+Ghost variables, ghost types (\texttt{ghost\_seq}, \texttt{ghost\_set},
+\texttt{ghost\_map}, \texttt{ghost\_option}), and contracts
+(\texttt{assume}, \texttt{guarantee}, \texttt{invariant}).
+
+\section{Positive vs.\ Negative Parser Tests}
+
+\textbf{Positive tests} (majority): the parser accepts the input and
+produces the expected S-expression.  919 \texttt{.expected.sexp} files
+exist across all test directories.
+
+\textbf{Negative tests} (\texttt{tests/expected-error/}, 35 files):
+the parser must reject the input.  Each has a
+\texttt{.expected-error} file documenting the expected error type.
+Examples:
+\begin{itemize}[nosep]
+\item \texttt{branded\_removed.cast3} --- the removed \texttt{branded}
+  keyword must cause a parse error
+\item \texttt{err\_reserved\_nat.cast3} --- using a reserved word as
+  an identifier
+\item \texttt{bytesize\_unbounded.cast3} --- \texttt{bytesize} on
+  unbounded type
+\end{itemize}
+
+\section{Additional Parser Test Collections}
+
+\begin{itemize}[nosep]
+\item \texttt{tests/ops/} (27 files): one test per operator,
+  verifying correct parse-tree node generation.
+\item \texttt{tests/feature-matrix/} (37 files): systematic
+  interaction tests with \texttt{.expected-output} files.
+\item \texttt{tests/interactions/} (41 files): cross-feature
+  interaction tests with \texttt{.expected.sexp} files.
+\item \texttt{tests/e2e/} (10 files): end-to-end tests from parse
+  through elaboration.
+\item \texttt{tests/manual-walk/} (73 files across 6 chapter dirs):
+  tests walking through LRM examples chapter by chapter.
+\end{itemize}
+
+
+%======================================================================
+\chapter{Compilation Tests (Type Tests)}
+\label{ch:types}
+%======================================================================
+
+\section{Structure}
+
+Each compilation test lives in its own directory under
+\texttt{tests/types/\textit{name}/}.  The directory contains:
+
+\begin{description}[nosep]
+\item[\texttt{src/Name.cast3}] The interface and module defining the
+  process under test.
+\item[\texttt{src/NameTest.cast3}] A test harness that instantiates
+  the process, connects it to channels, and observes its output.
+\item[\texttt{src/m3makefile}] Build file using Quake macros:
+  \texttt{cast3\_process} (compile a CHP-3 process),
+  \texttt{cast3\_topology} (compile the test harness),
+  \texttt{cast3\_simulation} (link into a simulation binary).
+\item[\texttt{src/m3overrides}] Includes the top-level
+  \texttt{m3overrides} to resolve intra-repo package dependencies.
+\item[\texttt{expected}] Expected simulation output (see
+  \S\ref{sec:expected-files}).
+\end{description}
+
+After a successful build, the binary lands at
+\texttt{tests/types/\textit{name}/\$TARGET/test}.
+
+\section{The \script{run-one-test.sh} Pipeline}
+\label{sec:run-one-test}
+
+Each test is run by \texttt{tests/types/run-one-test.sh}, which
+performs the following steps:
+
+\begin{enumerate}
+\item \textbf{Read expected file.}  If \texttt{expected} contains
+  \texttt{ABORT}, expect a non-zero exit code.  If it contains
+  \texttt{COMPILE-ERROR}, expect the build to fail.
+
+\item \textbf{Build.}  Run \texttt{cm3 -override} in the
+  \texttt{src/} directory.  The Quake macros invoke \texttt{cast3c}
+  (which calls \texttt{cast3fe} for parsing, then runs the elaborator
+  and lowering in Scheme, then calls \texttt{cspc} for CSP
+  compilation and code generation).  The output is Modula-3 source
+  code, which \texttt{cm3} compiles and links into a native binary.
+
+\item \textbf{Check build result.}  If the build failed:
+  \begin{itemize}[nosep]
+  \item If \texttt{COMPILE-ERROR} was expected: PASS.
+  \item Otherwise: FAIL (build-error).
+  \end{itemize}
+  If the build succeeded but \texttt{COMPILE-ERROR} was expected:
+  FAIL (should-not-compile).
+
+\item \textbf{Run.}  Execute the binary and capture stdout/stderr.
+
+\item \textbf{Strip simulation prefix.}  The simulation output has
+  the format \texttt{N: name: VALUE} where \texttt{N} is a timestamp
+  and \texttt{name} is the process name.  The prefix
+  (\texttt{N: name: }) is stripped, leaving just \texttt{VALUE}.
+
+\item \textbf{Compare.}  If \texttt{ABORT} was expected, check that
+  the exit code is non-zero.  Otherwise, compare the stripped output
+  against the \texttt{expected} file.
+
+\item \textbf{Write result.}  Write PASS or FAIL with details to
+  \texttt{.result}.
+\end{enumerate}
+
+\section{Test Naming Conventions}
+
+Compilation test names follow these patterns:
+
+\begin{longtable}{lp{8cm}}
+\toprule
+Prefix & Purpose \\
+\midrule
+\texttt{abort-*} & Tests for runtime abort behavior \\
+\texttt{abs-*} & Absolute value \\
+\texttt{assert-*} & Assert statement tests \\
+\texttt{bits*-wrap} & Bits type wrap-around behavior \\
+\texttt{bitsize-*} & \texttt{bitsize(T)} type operation \\
+\texttt{bool-*} & Boolean type and operators \\
+\texttt{bytesize-*} & \texttt{bytesize(T)} type operation \\
+\texttt{chp-*} & CHP statement tests \\
+\texttt{covar-*} & Covariance / assignability tests \\
+\texttt{det-*} & Deterministic selection \\
+\texttt{do-*} & Do-loop (while) tests \\
+\texttt{enum-*} & Enumeration type tests \\
+\texttt{ghost-*} & Ghost state tests \\
+\texttt{import-*} & Import-related tests \\
+\texttt{init-*} & Default initializer tests \\
+\texttt{inner-*} & Inner (nested) declarations \\
+\texttt{int-range-*} & Integer range tests \\
+\texttt{nat-*} & Natural number type tests \\
+\texttt{nondet-*} & Nondeterministic selection \\
+\texttt{proc-*} & Procedure tests \\
+\texttt{rec-*} & Record type tests \\
+\texttt{repl-*} & Replication (counted loop/selection) tests \\
+\texttt{repr-*} & Representation type tests \\
+\texttt{scope-*} & Scoping and shadowing tests \\
+\texttt{sel-*} & Selection statement tests \\
+\texttt{seq-*} & Sequence/sequential tests \\
+\texttt{set-*} & Set type tests \\
+\texttt{simple-if-*} & Simple if (\texttt{\#[]}) tests \\
+\texttt{skip-*} & Skip statement tests \\
+\texttt{type-bound-*} & Generic type-bound tests \\
+\texttt{typerr-*} & \textbf{Rejection tests} (expected compile error) \\
+\texttt{while-*} & While-loop tests \\
+\bottomrule
+\end{longtable}
+
+\section{Compilation Test Sub-Categories by LRM Chapter}
+
+\subsection{Types (LRM Ch.\,4)}
+
+\begin{itemize}[nosep]
+\item \textbf{nat:} 112 tests using \texttt{nat[...]} types,
+  including overflow, underflow, default initialization, and
+  range checking.
+\item \textbf{int:} \texttt{int-range-ok}, \texttt{int-range-overflow},
+  \texttt{bitsize-int-range}.
+\item \textbf{bits:} \texttt{bits8-wrap}, \texttt{bits16-wrap},
+  \texttt{bits32-wrap}, bitsize tests.
+\item \textbf{bool:} \texttt{bool-basic}, \texttt{bitsize-bool},
+  various selection tests.
+\item \textbf{record:} 102 tests with \texttt{rec-*} prefix covering
+  field access, set-field, nested records, module-level records,
+  represents, anonymous records, shadowing.
+\item \textbf{enum:} 29 tests: \texttt{enum-comparison},
+  \texttt{enum-repr-*} (custom/gray/onehot/ord),
+  \texttt{enum-set-ops}, \texttt{enum-array-*}.
+\item \textbf{set:} 35+ tests: \texttt{set-*} covering empty sets,
+  union, intersection, difference, membership, equality, inequality,
+  subset, in-record, proc-param.
+\item \textbf{array:} \texttt{proc-array-*}, \texttt{enum-array-*},
+  \texttt{type-bound-array-*}.
+\end{itemize}
+
+\subsection{Procedures (LRM Ch.\,10)}
+
+60+ tests with \texttt{proc-*} prefix: parameter modes
+(\texttt{proc-val-*}, \texttt{proc-var-*}, \texttt{proc-out-*},
+\texttt{proc-mixed-modes}), return values (\texttt{proc-return-*}),
+calling (\texttt{proc-call-*}), scoping, type formals, record
+parameters, set parameters.
+
+\subsection{Statements (LRM Ch.\,12)}
+
+\begin{itemize}[nosep]
+\item \textbf{Selection:} \texttt{sel-*}, \texttt{det-*},
+  \texttt{nondet-*} (14 tests).
+\item \textbf{Repetition:} \texttt{while-*} (33 tests including
+  Euclidean division, nested loops, running max, sequence generation).
+\item \textbf{Counted loops:} \texttt{repl-loop-*} (60 tests covering
+  deterministic/nondeterministic, various iteration counts).
+\item \textbf{Replicated selection:} \texttt{repl-sel-*} (56 tests).
+\item \textbf{Simple if:} \texttt{simple-if-true},
+  \texttt{simple-if-false}.
+\end{itemize}
+
+\subsection{Scoping (LRM Ch.\,13)}
+
+15+ tests with \texttt{scope-*} prefix: block scope, forward types,
+local types, parallel same-name, procedure-local types, reinitialization
+in loops, shadowing (deep, record, same-type, type, var-in-block).
+
+\subsection{Generics (LRM Ch.\,8)}
+
+30+ tests with \texttt{type-bound-*} prefix: constant bounds, computed
+bounds (\texttt{log2}), expressions (\texttt{mul}, \texttt{sub},
+\texttt{shift}, \texttt{exp}), generic parameters (\texttt{nat},
+\texttt{range}, \texttt{signed}, \texttt{expr}), imported constants,
+nested generics.
+
+\subsection{Ghost State (LRM Ch.\,16)}
+
+14 tests with \texttt{ghost-*} prefix: \texttt{ghost\_map\_*},
+\texttt{ghost\_option\_*}, \texttt{ghost\_seq\_*},
+\texttt{ghost\_set\_*}, \texttt{ghost\_var\_*}.
+
+\subsection{Rejection Tests (\texttt{typerr-*})}
+
+62 tests that must fail to compile.  Their \texttt{expected} file
+contains \texttt{COMPILE-ERROR}.  Examples: type mismatches across
+enums, cross-type array indexing, wrong parameter modes.
+
+
+%======================================================================
+\chapter{Interpreter Tests}
+\label{ch:interp}
+%======================================================================
+
+\section{Structure}
+
+Each interpreter test is a single \texttt{.cast3} file in
+\texttt{tests/interp/} paired with a \texttt{.expected-output} file.
+There are 178 test files and 231 \texttt{.expected-output} files
+(some tests have multiple expected-output variants).
+
+The \texttt{.cast3} file is a self-contained CHP-3 program (interface
++ module + process with \texttt{chp\{\}} block).  The interpreter runs
+the program and the test compares the output.
+
+\section{The Interpreter Pipeline}
+
+\script{run-interp-tests.sh} invokes \script{run-interp.sh} for each
+test, which:
+\begin{enumerate}[nosep]
+\item Parses the \texttt{.cast3} file with \texttt{cast3fe}.
+\item Runs the elaborator (Scheme code in \texttt{cast3/elaborate/src/}).
+\item Invokes the interpreter (\texttt{cast3interp}) on the elaborated
+  flat design.
+\item The interpreter produces output: a \texttt{(flat-design ...)}
+  S-expression followed by the actual program output (print statements,
+  channel values).
+\end{enumerate}
+
+The test infrastructure strips the S-expression prefix and normalizes
+the remaining output before comparison.
+
+\section{What the Interpreter Can Test}
+
+The interpreter tests exercise:
+\begin{itemize}[nosep]
+\item Arithmetic operations (all numeric types)
+\item Boolean logic
+\item Variable declarations and assignment
+\item Channel send and receive
+\item Selection (deterministic and nondeterministic)
+\item Repetition (while-loops, infinite loops with exit conditions)
+\item Procedures and tasks
+\item Record and array operations
+\item Ghost state operations
+\item Probes
+\item Assert and print
+\item Simulation built-ins (\texttt{simtime}, \texttt{walltime})
+\item FFI via external procedures
+\end{itemize}
+
+\section{What the Interpreter Cannot Test}
+
+\begin{itemize}[nosep]
+\item Multi-file imports (the interpreter works on single files)
+\item Subcells/structural instantiation
+\item Code generation correctness
+\item Performance characteristics
+\item Interaction with the M3 runtime
+\end{itemize}
+
+
+%======================================================================
+\chapter{Negative Tests (Rejection Tests)}
+\label{ch:negative}
+%======================================================================
+
+Rejection tests verify that the toolchain correctly rejects invalid
+programs.  They are the complement of positive tests: where positive
+tests verify ``valid programs are accepted,'' negative tests verify
+``invalid programs are rejected.''
+
+\section{Parser Rejection Tests}
+
+\textbf{Location:} \texttt{tests/expected-error/} (35 files).
+
+Each test has a \texttt{.cast3} file with intentionally invalid syntax
+and a \texttt{.expected-error} file documenting the expected error
+kind.  The test passes if \texttt{cast3fe} exits with non-zero status.
+
+Examples:
+\begin{itemize}[nosep]
+\item \texttt{branded\_removed.cast3}: uses the removed
+  \texttt{branded} keyword
+\item \texttt{err\_reserved\_nat.cast3}: uses a reserved word as
+  an identifier
+\item \texttt{bytesize\_unbounded.cast3}: applies \texttt{bytesize}
+  to an unbounded type
+\item \texttt{B2iWrongType.cast3}: \texttt{b2i} applied to a
+  non-boolean
+\end{itemize}
+
+\section{Elaborator/Compiler Rejection Tests}
+
+\textbf{Location:} \texttt{tests/negative/} (33 files).
+
+These are programs with valid syntax (they parse successfully) but
+invalid semantics.  They must be rejected by the elaborator or
+compiler.
+
+Examples:
+\begin{itemize}[nosep]
+\item \texttt{neg-bool-to-int.cast3}: implicit bool-to-int coercion
+  (must use \texttt{b2i()})
+\item \texttt{neg-array-type-mismatch.cast3}: array element type
+  mismatch
+\item \texttt{neg-code-in-interface.cast3}: executable code in an
+  interface
+\item \texttt{neg-dot-ambiguity.cast3}: ambiguous field access
+\item \texttt{circular/}: circular import detection
+\end{itemize}
+
+\section{Compiler Rejection Tests (\texttt{typerr-*})}
+
+\textbf{Location:} \texttt{tests/types/typerr-*} (62 directories).
+
+These use the standard compilation test structure but with
+\texttt{COMPILE-ERROR} in the \texttt{expected} file.  They test
+type-level semantic errors that are caught during compilation.
+
+Examples:
+\begin{itemize}[nosep]
+\item \texttt{typerr-enum-array-cross}: using an enum from one type
+  to index an array of another enum type
+\item \texttt{typerr-proc-var-nat8-bits8}: passing \texttt{nat[8]}
+  to a \texttt{var bits[8]} parameter (mode incompatibility)
+\end{itemize}
+
+\section{Rules for Rejection Tests}
+
+\begin{enumerate}[nosep]
+\item \textbf{The \texttt{.expected-error} file means the TEST
+  contains intentional errors.}  It is \emph{never} used for tool
+  bugs.  If the tool has a bug that causes it to reject valid code,
+  that is a FAIL, not an expected error.
+
+\item \textbf{Every LRM rule about invalidity needs a rejection test.}
+  If the LRM says ``X is not permitted,'' there must be a test that
+  attempts X and verifies rejection.
+
+\item \textbf{Rejection tests must be minimal.}  One error per test.
+  A test with multiple errors provides poor diagnostic value.
+\end{enumerate}
+
+
+%======================================================================
+\chapter{Design Tests}
+\label{ch:designs}
+%======================================================================
+
+\section{Overview}
+
+The \texttt{cast3/designs/} directory contains 16 real designs that
+serve as integration tests.  Each design is a multi-file CHP-3 project
+with interfaces, modules, generics, and structural wiring.
+
+\begin{longtable}{lrl}
+\toprule
+Design & Files & Description \\
+\midrule
+\texttt{adder} & -- & Simple adder \\
+\texttt{buf\_pipeline} & -- & Buffer pipeline \\
+\texttt{bundler} & -- & Bundled-data converter \\
+\texttt{cdc} & -- & Clock domain crossing \\
+\texttt{counter} & -- & Counter process \\
+\texttt{fp} & -- & Floating-point unit \\
+\texttt{fp-timing} & -- & FP timing analysis \\
+\texttt{gcd} & -- & Greatest common divisor \\
+\texttt{gcd\_levels} & -- & Multi-level GCD \\
+\texttt{hello} & -- & Hello world \\
+\texttt{minimips} & 2 & MiniMIPS processor (golden test) \\
+\texttt{multipackage-test} & -- & Multi-package import test \\
+\texttt{sha256} & -- & SHA-256 hash \\
+\texttt{token\_ring} & -- & Token ring protocol \\
+\texttt{uart} & -- & UART controller \\
+\texttt{xor\_bench} & -- & XOR benchmark \\
+\bottomrule
+\end{longtable}
+
+\section{MiniMIPS as the Gold Standard}
+
+MiniMIPS (\texttt{designs/minimips/}) is the most important design
+test.  It contains two files:
+\begin{itemize}[nosep]
+\item \texttt{REFERENCE\_STRUCTURE.cast3} --- the golden example of
+  correct CHP-3 structural code
+\item \texttt{REFERENCE\_GENERICS.cast3} --- the golden example of
+  correct CHP-3 generics
+\end{itemize}
+
+The \script{verify-minimips.sh} script (see
+\S\ref{sec:verify-minimips}) builds the entire toolchain from scratch
+and verifies that MiniMIPS produces the correct output (42) for the
+\texttt{trivial.hex} test program.  This is the mandatory verification
+before any code merge.
+
+\section{\script{verify-designs.sh}}
+
+This script (see \S\ref{sec:verify-designs}) parses all \texttt{.cast3}
+files in every design directory and reports per-design pass/fail.  For
+designs with elaboration support, it also attempts elaboration.
+
+
+%======================================================================
+\chapter{Coverage Matrix}
+\label{ch:matrix}
+%======================================================================
+
+This chapter maps every LRM chapter and section to the five test
+categories.  A \Y{} indicates that at least one test exists in that
+category.  A \N{} indicates a gap.  An \E{} indicates the feature is
+not applicable to that category (e.g., parser tests cannot test
+runtime behavior).
+
+\medskip
+
+\begin{longtable}{p{5.5cm}ccccc}
+\toprule
+\textbf{LRM Section} & \textbf{Parse} & \textbf{Elab} & \textbf{Interp} & \textbf{Compile} & \textbf{Neg} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{LRM Section} & \textbf{Parse} & \textbf{Elab} & \textbf{Interp} & \textbf{Compile} & \textbf{Neg} \\
+\midrule
+\endhead
+
+\multicolumn{6}{l}{\textbf{Ch.\,2: Elaboration and Execution}} \\
+\S2.1 Elaboration & \Y & \Y & \N & \Y & \Y \\
+\S2.2 Execution & \Y & \Y & \Y & \Y & \E \\
+\S2.3 The Boundary & \Y & \N & \N & \N & \Y \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,3: Lexical Structure}} \\
+\S3.1 Character Set & \N & \E & \E & \E & \N \\
+\S3.2 Identifiers & \Y & \E & \E & \E & \Y \\
+\S3.3 Reserved Words & \Y & \E & \E & \E & \Y \\
+\S3.4.1 Integer Literals & \Y & \E & \Y & \Y & \N \\
+\S3.4.2 Boolean Literals & \Y & \E & \Y & \Y & \E \\
+\S3.4.3 String Literals & \Y & \E & \N & \N & \N \\
+\S3.5 Operators & \Y & \E & \Y & \Y & \N \\
+\S3.6 Comments & \Y & \E & \E & \E & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,4: Types}} \\
+\S4.1.1 nat[lo..hi] & \Y & \Y & \Y & \Y & \Y \\
+\S4.1.2 int[lo..hi] & \Y & \Y & \N & \Y & \N \\
+\S4.1.3 bits[W] & \Y & \Y & \Y & \Y & \N \\
+\S4.1.4 sbits[W] & \Y & \Y & \N & \Y & \N \\
+\S4.1.5 bool & \Y & \Y & \Y & \Y & \Y \\
+\S4.1.6 string & \Y & \N & \Y & \N & \N \\
+\S4.1.7 Expression Semantics & \Y & \E & \N & \N & \E \\
+\S4.2 Default Initializers & \Y & \Y & \Y & \Y & \E \\
+\S4.3 Assignability & \Y & \Y & \N & \Y & \Y \\
+\S4.4 Type Equivalence & \Y & \Y & \N & \Y & \N \\
+\S4.5 Record Types & \Y & \Y & \Y & \Y & \N \\
+\S4.6 Enumeration Types & \Y & \Y & \Y & \Y & \N \\
+\S4.7 Representation Types & \Y & \Y & \N & \Y & \N \\
+\S4.8 Set Types & \Y & \Y & \Y & \Y & \N \\
+\S4.9 Array Types & \Y & \Y & \Y & \Y & \N \\
+\S4.10 Nil Type & \Y & \N & \Y & \N & \N \\
+\S4.11 Channels & \Y & \Y & \Y & \Y & \N \\
+\S4.12 Process Types & \Y & \Y & \N & \Y & \Y \\
+\S4.13 Named/Qualified Types & \Y & \Y & \N & \Y & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,5: Subtype Relationship}} \\
+\S5.1 Subrange Containment & \Y & \Y & \N & \Y & \N \\
+\S5.2 bits/nat Relationship & \Y & \Y & \N & \Y & \Y \\
+\S5.3 Port Compatibility & \Y & \N & \N & \N & \Y \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,6: Interfaces}} \\
+\S6.1 Syntax & \Y & \Y & \E & \Y & \N \\
+\S6.2 Declarations & \Y & \N & \E & \N & \Y \\
+\S6.3 Process Type Subtyping & \Y & \Y & \N & \Y & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,7: Modules}} \\
+\S7.1 Syntax & \Y & \Y & \E & \Y & \Y \\
+\S7.2 Reveal & \Y & \Y & \N & \Y & \Y \\
+\S7.3 Exports & \Y & \Y & \N & \Y & \Y \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,8: Generics and Parameters}} \\
+\S8.2 Parameter Kinds & \Y & \Y & \N & \Y & \N \\
+\S8.3 Derived Interfaces & \Y & \Y & \N & \Y & \N \\
+\S8.4 Modules and Parameters & \Y & \N & \N & \N & \N \\
+\S8.5 Generic Substitution & \Y & \Y & \N & \Y & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,9: Imports}} \\
+\S9.1 Qualified Import & \Y & \Y & \E & \Y & \Y \\
+\S9.2 Import with Renaming & \Y & \Y & \N & \N & \N \\
+\S9.3 Selective Import & \Y & \Y & \N & \Y & \N \\
+\S9.4 Import Semantics & \Y & \Y & \N & \Y & \Y \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,10: Procedures and Tasks}} \\
+\S10.1 Procedure Restrictions & \Y & \E & \N & \N & \Y \\
+\S10.2 Declaration Sites & \Y & \E & \N & \Y & \N \\
+\S10.4 Parameter Directions & \Y & \E & \N & \Y & \N \\
+\S10.5 Default Parameters & \Y & \N & \N & \N & \Y \\
+\S10.6 Return Value & \Y & \E & \N & \Y & \N \\
+\S10.7 Elab-Time Evaluation & \Y & \Y & \N & \Y & \N \\
+\S10.8 Mutual Recursion & \Y & \Y & \N & \Y & \N \\
+\S10.9 Closure Semantics & \Y & \Y & \N & \Y & \N \\
+\S10.10 Tasks & \Y & \Y & \N & \Y & \Y \\
+\S10.11 External Procedures & \Y & \N & \Y & \N & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,11: Process Bodies}} \\
+\S11.2 Process Implementation & \Y & \Y & \Y & \Y & \N \\
+\S11.4 Shared Variables & \Y & \Y & \Y & \N & \N \\
+\S11.6 Environment Blocks & \Y & \N & \N & \N & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,12: Statements}} \\
+\S12.1 Variable Declaration & \Y & \Y & \Y & \Y & \N \\
+\S12.2 Assignment & \Y & \Y & \Y & \Y & \N \\
+\S12.3 Skip & \Y & \E & \N & \Y & \E \\
+\S12.4 Abort & \Y & \E & \Y & \Y & \E \\
+\S12.5--6 Composition & \Y & \Y & \Y & \Y & \N \\
+\S12.8 Selection & \Y & \Y & \Y & \Y & \N \\
+\S12.9 Simple If & \Y & \N & \Y & \Y & \N \\
+\S12.10 Repetition & \Y & \Y & \Y & \Y & \N \\
+\S12.12 Det vs.\ Ndet & \Y & \N & \Y & \Y & \N \\
+\S12.15 Wait Statement & \N & \N & \N & \N & \N \\
+\S12.16 Assert & \Y & \E & \Y & \Y & \N \\
+\S12.17 Print & \Y & \E & \Y & \Y & \N \\
+\S12.18 Counted Loops & \Y & \Y & \Y & \Y & \N \\
+\S12.19 Reduce Expressions & \Y & \N & \N & \N & \N \\
+\S12.20 Replicated Selection & \Y & \Y & \N & \Y & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,13: Expressions}} \\
+\S13.1 Precedence & \Y & \E & \N & \N & \N \\
+\S13.2 Arithmetic & \Y & \Y & \Y & \Y & \N \\
+\S13.3 Conditional Expr & \Y & \Y & \Y & \Y & \N \\
+\S13.4--5 Constructors & \Y & \Y & \Y & \Y & \N \\
+\S13.6 Ndet Value & \Y & \N & \N & \N & \Y \\
+\S13.7 Bitwise/Logical & \Y & \Y & \Y & \Y & \N \\
+\S13.9 Shift & \Y & \N & \N & \Y & \N \\
+\S13.10 Exponentiation & \Y & \N & \N & \Y & \N \\
+\S13.11 Relational & \Y & \Y & \Y & \Y & \N \\
+\S13.12 Short-Circuit & \Y & \N & \N & \N & \N \\
+\S13.13 Postfix & \Y & \Y & \Y & \Y & \N \\
+\S13.14 Type Operations & \Y & \Y & \Y & \Y & \N \\
+\S13.15 Pack/Unpack & \Y & \N & \N & \N & \N \\
+\S13.16 Bool/Int Conversion & \Y & \Y & \Y & \Y & \Y \\
+\S13.17 Built-In Functions & \Y & \Y & \Y & \Y & \N \\
+\S13.18 Simulation Functions & \N & \N & \Y & \N & \N \\
+\S13.19 Blocks & \Y & \Y & \N & \Y & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,14: Channel Operations}} \\
+\S14.1 Send and Receive & \Y & \Y & \Y & \Y & \Y \\
+\S14.2 Receive-Discard & \Y & \N & \Y & \N & \N \\
+\S14.3 Probe & \Y & \N & \Y & \N & \N \\
+\S14.4 Receive Expression & \Y & \N & \Y & \N & \N \\
+\S14.5 Peek Expression & \Y & \N & \N & \N & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,15: Subcells}} \\
+\S15.1 Channel Creation & \Y & \N & \N & \N & \N \\
+\S15.2 Process Instantiation & \Y & \N & \N & \N & \Y \\
+\S15.3 Elab-Time Loops & \Y & \N & \N & \N & \N \\
+\S15.4 Elab-Time Conditionals & \Y & \N & \N & \N & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,16: Ghost State and Contracts}} \\
+\S16.1 Ghost Variables & \Y & \Y & \N & \Y & \Y \\
+\S16.2 Ghost Types & \Y & \Y & \N & \Y & \N \\
+\S16.3 Contracts & \Y & \N & \N & \N & \N \\
+\midrule
+
+\multicolumn{6}{l}{\textbf{Ch.\,17: Compilation Unit}} \\
+\S17.1 File Naming & \Y & \Y & \E & \Y & \Y \\
+\S17.2 Import Resolution & \Y & \Y & \E & \Y & \Y \\
+\S17.3 Derived Interface Files & \Y & \Y & \E & \Y & \N \\
+\bottomrule
+\end{longtable}
+
+
+%======================================================================
+\chapter{Coverage Gaps and Mitigations}
+\label{ch:gaps}
+%======================================================================
+
+This chapter documents every significant gap identified in the
+coverage matrix, organized by priority.
+
+\section{Critical Gaps}
+
+\begin{description}
+\item[\S6.2: \texttt{var} in interface contradicts LRM.]
+  The test \texttt{neg-var-in-interface.cast3} treats \texttt{var}
+  declarations in interfaces as an error, but LRM~\S6.2 explicitly
+  allows them.  Either the test or the LRM is wrong.
+  \textbf{Action:} Resolve the contradiction; update whichever
+  is incorrect.
+\end{description}
+
+\section{High-Priority Gaps}
+
+\subsection{Elaboration and Execution}
+
+\begin{description}[nosep]
+\item[\S2.3: Runtime vs.\ elab-time boundary.]
+  No test distinguishes runtime \texttt{(; i:N:body)} from
+  elaboration-time \texttt{(, i:N:body)} where \texttt{N} is a
+  runtime variable.  No test for type expressions depending on
+  runtime values.  No test for generic parameters given runtime
+  expressions.
+\end{description}
+
+\subsection{Types}
+
+\begin{description}[nosep]
+\item[\S4.1.6: \texttt{string(x, base)}.]
+  No test for \texttt{string(x, base)} with non-decimal base.
+  No test for string in a port or channel (should error: not
+  fixed-width).  No compilation test for string at all.
+
+\item[\S4.7: \texttt{abstract(r)}.]
+  Rejected by the current parser binary (known bug).
+
+\item[\S4.10: Nil channels.]
+  No compilation test for nil channel type checking.  No negative
+  test for sending a value on a nil channel.
+\end{description}
+
+\subsection{Subtypes}
+
+\begin{description}[nosep]
+\item[\S5.3: Port compatibility.]
+  No test for ``extra ports not allowed'' (process with more ports
+  than interface).  No test for port renaming via
+  \texttt{reveal T <: Q.T (R => ReadPort)}.
+\end{description}
+
+\subsection{Interfaces and Modules}
+
+\begin{description}[nosep]
+\item[\S6.3: Task override in subtype] untested.
+\item[\S7.1: Module init ordering] and re-initialization semantics
+  untested.
+\item[\S7.2: Revelation non-transitivity] untested.
+\item[\S7.3: Completeness check] (bodies for all exported procedures)
+  untested.
+\end{description}
+
+\subsection{Generics and Imports}
+
+\begin{description}[nosep]
+\item[\S8.2: \texttt{enum} parameter as array index] / set base type
+  in multi-file setting untested.
+\item[\S8.3: Extended body in derived interface] untested.  Passing
+  uninstantiated generic as interface parameter untested.
+\item[\S8.4: \texttt{exports I(W)} elaboration] untested.
+\item[\S8.5: Circular same-instantiation generic dependency] untested.
+\item[\S9.3: \texttt{from X import nonexistent\_name}] negative test
+  missing.
+\item[\S9.4: Recursive finite generic import chain] untested.
+\end{description}
+
+\subsection{Procedures and Tasks}
+
+\begin{description}[nosep]
+\item[\S10.4: Literal passed to \texttt{+} param] (error) untested.
+\item[\S10.5: Default parameters at call site:] no type-check or
+  interpreter test.
+\item[\S10.6: Function procedure as bare statement] (unconsumed
+  return value) untested.
+\item[\S10.7: CHP-local procedure in \texttt{const} context]
+  (error) untested.
+\item[\S10.11: External procedure signature mismatch:] no type-check
+  test.
+\end{description}
+
+\subsection{Process Bodies}
+
+\begin{description}[nosep]
+\item[\S11.4: \texttt{shared array}] untested.
+\item[\S11.6: Environment block port direction flip] unenforced
+  in tests.
+\end{description}
+
+\subsection{Statements}
+
+\begin{description}[nosep]
+\item[\S12.9: \texttt{\#[...] else -> S}] (forbidden) has no
+  negative test.
+\item[\S12.12: \texttt{(: ...)} replication in deterministic guard
+  list] untested.
+\item[\S12.15: \texttt{wait(n)}:] no parser, interpreter, or
+  negative test.  Zero coverage across all five contexts.
+\item[\S12.19: Reduce expressions:] no type-check, interpreter,
+  or identity-element test.  Parser-only coverage.
+\item[\S12.20: \texttt{else} alongside replicated guard] untested.
+\end{description}
+
+\subsection{Expressions}
+
+\begin{description}[nosep]
+\item[\S13.2: Division semantics.]
+  No test that truncated \texttt{/} returns 0 on division-by-zero.
+  No test that floored \texttt{div} by zero is a checked runtime
+  error.
+\item[\S13.9: Shift edge cases.]
+  No test for negative shift amount reversing direction.  No test
+  for right shift of negative value (sign extension).
+\item[\S13.14: Type operation errors.]
+  \texttt{succ(last(T))} and \texttt{pred(first(T))} are documented
+  checked errors but untested.  \texttt{decode} with invalid bit
+  pattern untested.  \texttt{bytesize} on unbounded type has no
+  negative test.
+\item[\S13.17: \texttt{log2} errors.]
+  \texttt{log2(0)} and \texttt{log2} of negative are documented
+  checked errors but untested.
+\end{description}
+
+\subsection{Channel Operations}
+
+\begin{description}[nosep]
+\item[\S14.5: Peek non-consuming property] untested (no test that
+  a subsequent \texttt{L?} sees the same value).
+\end{description}
+
+\subsection{Subcells}
+
+\begin{description}[nosep]
+\item[\S15.2: No runtime test of \texttt{subcells} instantiation.]
+\item[\S15.3: Elaboration-time loop instance count] untested at
+  runtime.
+\item[\S15.4: Elaboration-time conditional false-branch behavior]
+  untested.
+\end{description}
+
+\subsection{Ghost State}
+
+\begin{description}[nosep]
+\item[\S16.2: Checked errors.]
+  \texttt{map\_get} with missing key and \texttt{unwrap(none)} are
+  documented runtime errors but untested.
+\item[\S16.2: Operations.]
+  Many ghost operations untested: \texttt{concat},
+  \texttt{seq\_empty()}, \texttt{set\_remove}, \texttt{card},
+  \texttt{map\_has}.
+\end{description}
+
+\section{Medium-Priority Gaps}
+
+A selection of medium-priority gaps (not exhaustive):
+
+\begin{itemize}[nosep]
+\item \S3.2: No negative test for identifier starting with a digit.
+  Only 4 of ${\sim}$80 reserved words tested as rejected identifiers.
+\item \S3.4.1: No negative test for invalid based literal.
+\item \S3.4.3: Missing escape sequences
+  (\texttt{\textbackslash r}, \texttt{\textbackslash b},
+  \texttt{\textbackslash f}).  No negative test for unterminated string.
+\item \S4.1.2: No interpreter test for \texttt{int} overflow error.
+  No test for negative-only range like \texttt{int[-10..-1]}.
+\item \S4.1.4: No interpreter test for \texttt{sbits} wrap-around.
+\item \S4.1.7: No test that large intermediate values succeed when
+  assigned to narrow types (confirming unbounded intermediates).
+\item \S4.4: No test for two generic instantiations producing the
+  same structural type.
+\item \S5.2: No interpreter test for bits$\to$nat assignment
+  succeeding in range, failing out of range.
+\item \S9.2: No test for alias conflicting with existing name.
+\item \S10.6: Only one \texttt{\_ :=} discard-assignment test.
+\item \S10.9: No test for writing to enclosing scope variable
+  from nested procedure.
+\item \S12.18: No test for empty range \texttt{(; i : 5..3 : body)}.
+\item \S13.3: No negative test confirming old \texttt{c ? t : e}
+  ternary form is rejected.
+\item \S13.7: No negative test for mixing bool and int
+  (\texttt{true \& 5}).
+\item \S13.12: No test confirming second operand not evaluated
+  when short-circuited.
+\item \S13.13: No test for bit-range as writable designator.
+\item \S13.15: No test verifying MSB-first field ordering in
+  pack/unpack.
+\item \S14.3: No test for output probe on slack-zero channel.
+\item \S14.4: No test verifying left-to-right evaluation of
+  \texttt{A? + B?}.
+\item \S16.1: Only one negative test for ghost data-flow restriction.
+\item \S16.3: No test for contract in a module.
+\end{itemize}
+
+\section{Summary of Gap Counts}
+
+\begin{center}
+\begin{tabular}{lr}
+\toprule
+Priority & Count \\
+\midrule
+Critical & 1 \\
+High & 42 \\
+Medium & 30+ \\
+Low & 8 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+
+%======================================================================
+\chapter{Test Writing Guide}
+\label{ch:guide}
+%======================================================================
+
+This chapter provides practical guidance for writing new tests.
+
+\section{General Principles}
+
+\begin{enumerate}
+\item \textbf{One feature per test.}  A test should exercise exactly
+  one syntactic construct, one type rule, one semantic check, or one
+  error condition.  If you need to test two things, write two tests.
+
+\item \textbf{Minimal code.}  Include only the declarations needed to
+  exercise the feature.  Every unnecessary line obscures the purpose
+  and makes failures harder to diagnose.
+
+\item \textbf{Expected output is the \emph{correct} output.}  Never
+  write expected output by running the tool and copying what it
+  produces.  Write the expected output by reading the LRM and
+  determining what the correct answer is.  Then run the tool and
+  verify it matches.
+
+\item \textbf{Meaningful names.}  Name tests for what they test:
+  \texttt{nat-range-overflow}, not \texttt{test17}.  Name variables
+  for their role: \texttt{counter}, not \texttt{x}.
+
+\item \textbf{No hardcoded paths.}  Tests use \texttt{m3overrides}
+  to resolve dependencies.  The \texttt{m3overrides} file includes
+  the top-level overrides via a relative path.
+\end{enumerate}
+
+\section{Writing a Parser Positive Test}
+
+\begin{enumerate}[nosep]
+\item Choose the LRM section being tested.  Determine the
+  chapter-organized directory (e.g., \texttt{ch04-types/} for
+  type syntax).
+\item Write a minimal \texttt{.cast3} file.  It must be a valid
+  compilation unit: interface + module (or derived interface).
+\item Run the parser:
+\begin{lstlisting}
+cast3fe mytest.cast3 > mytest.expected.sexp
+\end{lstlisting}
+\item \textbf{Read the S-expression output.}  Verify every node
+  is correct per the sexp-schema (\texttt{contracts/sexp-schema.md}).
+  Check that identifiers, types, and operators map to the right
+  S-expression nodes.
+\item Commit both files.
+\end{enumerate}
+
+\section{Writing a Parser Negative Test}
+
+\begin{enumerate}[nosep]
+\item Identify the LRM rule being violated.
+\item Write a \texttt{.cast3} file that violates \emph{exactly one}
+  rule.  The rest of the program should be valid.
+\item Verify the parser rejects it:
+\begin{lstlisting}
+cast3fe mytest.cast3    # must exit non-zero
+\end{lstlisting}
+\item Write the \texttt{.expected-error} file with a keyword
+  describing the error (e.g., \texttt{syntax}, \texttt{type}).
+\item Commit to \texttt{tests/expected-error/}.
+\end{enumerate}
+
+\section{Writing a Compilation Test (Type Test)}
+
+\begin{enumerate}[nosep]
+\item Create the directory \texttt{tests/types/my-test-name/src/}.
+\item Write \texttt{MyTest.cast3}: an interface declaring a process
+  type with an output port, and a module that reveals the process
+  with a \texttt{chp\{\}} block that computes and sends a result.
+\item Write \texttt{MyTestTest.cast3}: a test harness that
+  instantiates the process, connects a channel, receives the result,
+  and prints it.
+\item Write \texttt{m3makefile}:
+\begin{lstlisting}
+% m3makefile -- my-test-name
+import("cast3")
+import("libm3")
+import("cit_util")
+import("cspsimlib")
+
+cast3_process("MyTest")
+cast3_topology("MyTestTest")
+cast3_simulation("test")
+\end{lstlisting}
+\item Write \texttt{m3overrides}:
+\begin{lstlisting}
+include("../../../../../m3overrides")
+\end{lstlisting}
+\item Write \texttt{../expected}: the value the process sends.
+  This is the value after stripping the simulation prefix.
+\item Build and run:
+\begin{lstlisting}
+bash tests/types/run-one-test.sh tests/types/my-test-name
+\end{lstlisting}
+\item Verify \texttt{.result} says PASS.
+\item Commit the entire directory.
+\end{enumerate}
+
+\textbf{For a rejection test:} write \texttt{COMPILE-ERROR} in the
+\texttt{expected} file.  The process should contain a semantic error
+(type mismatch, undeclared variable, etc.) that the compiler catches.
+Name the test with a \texttt{typerr-} prefix.
+
+\textbf{For an abort test:} write \texttt{ABORT} in the
+\texttt{expected} file.  The process should trigger a checked runtime
+error (overflow, assertion failure, etc.).
+
+\section{Writing an Interpreter Test}
+
+\begin{enumerate}[nosep]
+\item Write a self-contained \texttt{.cast3} file in
+  \texttt{tests/interp/}.  It must be a complete compilation unit
+  with at least one process that produces output via \texttt{print}
+  or channel communication.
+\item Run through the interpreter:
+\begin{lstlisting}
+bash scripts/run-interp.sh tests/interp/mytest.cast3
+\end{lstlisting}
+\item Extract the output (everything after the
+  \texttt{(flat-design ...)} S-expression).
+\item Verify the output is correct per the LRM.
+\item Save as \texttt{tests/interp/mytest.expected-output}.
+\item Commit both files.
+\end{enumerate}
+
+\section{Writing a Design Test}
+
+Design tests are multi-file projects in \texttt{designs/}.  They
+serve as integration tests and are verified by
+\script{verify-designs.sh}.  Adding a design test requires:
+
+\begin{enumerate}[nosep]
+\item Create \texttt{designs/my-design/} with all \texttt{.cast3}
+  files, \texttt{src/m3makefile}, and \texttt{src/m3overrides}.
+\item Ensure all files parse with \texttt{cast3fe}.
+\item If the design should elaborate and run, add build support to
+  the \texttt{m3makefile}.
+\end{enumerate}
+
+\section{Common Mistakes}
+
+\begin{enumerate}
+\item \textbf{Testing the wrong thing.}  A test named
+  \texttt{nat-overflow} that never overflows is useless.  Before
+  committing, verify the test actually exercises the claimed feature.
+
+\item \textbf{Expected output from the tool.}  Never generate
+  expected output by running the tool.  Compute the correct answer
+  from the LRM, then verify the tool agrees.
+
+\item \textbf{Multiple errors in a negative test.}  A negative test
+  with three errors provides no information about which error caused
+  the rejection.  One error per test.
+
+\item \textbf{Missing \texttt{m3overrides}.}  Compilation tests will
+  fail without the proper \texttt{m3overrides} chain.
+
+\item \textbf{Hardcoded target directory.}  Never assume
+  \texttt{ARM64\_DARWIN}.  Use \texttt{\$TARGET}.
+
+\item \textbf{Platform-dependent output.}  Avoid tests whose output
+  depends on word size, endianness, or platform-specific behavior.
+\end{enumerate}
+
+
+%======================================================================
+\chapter*{Acknowledgments}
+\addcontentsline{toc}{chapter}{Acknowledgments}
+%======================================================================
+
+The test system was built incrementally alongside the CAST-3/CHP-3
+compiler.  Test infrastructure scripts were developed to support
+parallel execution and clear pass/fail reporting.  The coverage audit
+(\texttt{lrm-test-coverage-audit.tex}) provided the foundation for
+the gap analysis in this manual.
+
+\end{document}
