@@ -440,137 +440,105 @@
         ((process-type? ty) "process")
         (else (stringify ty))))
 
+;; Check a single formal/actual pair for type compatibility.
+;; Handles open-array element type matching, exact match for +/+-,
+;; and assignability for - mode.
+(define (tc-check-formal-actual! fname fmode resolved-ftype resolved-atype
+                                 proc-name mod-name type-env)
+  (cond
+   ;; Open array formal: check element type
+   ((open-array-t? resolved-ftype)
+    (let ((felem (open-array-elem-type resolved-ftype))
+          (aelem (cond
+                  ((array-t? resolved-atype) (array-elem-type resolved-atype))
+                  ((open-array-t? resolved-atype) (open-array-elem-type resolved-atype))
+                  (else #f))))
+      (if aelem
+          (let ((re-felem (normalize-type (resolve-type-fully felem type-env)))
+                (re-aelem (normalize-type (resolve-type-fully aelem type-env))))
+            (if (memq fmode '(+ +-))
+                (if (not (type-equal? re-felem re-aelem))
+                    (elab-error (string-append
+                     "Type error: exact type match required for '" fmode
+                     "' parameter '" fname "' (element type "
+                     (type->string re-felem) " vs " (type->string re-aelem)
+                     ") in call to '" proc-name "' in module " mod-name ".")))
+                (let ((compat (assignment-compat re-felem re-aelem)))
+                  (if (eq? compat 'error)
+                      (elab-error (string-append
+                       "Type error: element type " (type->string re-aelem)
+                       " is not assignable to " (type->string re-felem)
+                       " for parameter '" fname "' in call to '"
+                       proc-name "' in module " mod-name ".")))))))))
+   ;; Non-open-array: exact match for +/+-
+   ((memq fmode '(+ +-))
+    (if (not (type-equal? resolved-ftype resolved-atype))
+        (elab-error (string-append
+         "Type error: exact type match required for '" fmode
+         "' parameter '" fname "' (expected "
+         (type->string resolved-ftype) ", got " (type->string resolved-atype)
+         ") in call to '" proc-name "' in module " mod-name "."))))
+   ;; Input (-): assignability
+   (else
+    (let ((compat (assignment-compat resolved-ftype resolved-atype)))
+      (if (eq? compat 'error)
+          (elab-error (string-append
+           "Type error: " (type->string resolved-atype)
+           " is not assignable to " (type->string resolved-ftype)
+           " for parameter '" fname "' in call to '"
+           proc-name "' in module " mod-name ".")))))))
+
 (define (tc-call-site! call-stmt type-env mod-name)
   (let* ((raw-name (apply-callee call-stmt))
          (proc-key (cond
                     ((symbol? raw-name) raw-name)
                     ((string? raw-name) (string->symbol raw-name))
-                    ((id? raw-name)
-                     (id-name raw-name))
+                    ((id? raw-name) (id-name raw-name))
                     (else #f)))
          (proc-name proc-key)
          (raw-args  (apply-args call-stmt))
          (info      (if proc-key (env-lookup type-env proc-key) #f)))
-    ;; Check intrinsic argument types: b2i requires bool, i2b requires integer.
     (if proc-name
         (tc-intrinsic-args! proc-name raw-args type-env mod-name))
-    (if (not info) #f   ;; can't check — undefined (warning elsewhere)
+    (if (not info) #f
         (let ((unwrapped (unwrap-type info)))
           (if (not (and (pair? unwrapped)
                         (memq (car unwrapped)
                               '(proc-def task-def func-def func-external))))
-              #f   ;; not a callable — skip
+              #f
               (let* ((formals-clause (caddr unwrapped))
                      (formals (if (and (pair? formals-clause)
                                       (eq? (car formals-clause) 'formals))
-                                  (cdr formals-clause)
-                                  '())))
-                ;; Walk formals and actuals together
+                                  (cdr formals-clause) '())))
                 (let loop ((fs formals) (as raw-args))
-                  (if (or (null? fs) (null? as))
-                      #f   ;; done (arity mismatch handled elsewhere if needed)
+                  (if (or (null? fs) (null? as)) #f
                       (let* ((formal (car fs))
-                             ;; (formal "name" mode type)
-                             (fname (if (and (pair? formal)
-                                            (eq? (car formal) 'formal)
+                             (fname (if (and (pair? formal) (eq? (car formal) 'formal)
                                             (> (length formal) 1))
                                         (formal-name formal) "?"))
-                             (fmode (if (and (pair? formal)
-                                            (eq? (car formal) 'formal)
+                             (fmode (if (and (pair? formal) (eq? (car formal) 'formal)
                                             (> (length formal) 2))
                                         (formal-direction formal) '-))
-                             (ftype (if (and (pair? formal)
-                                            (eq? (car formal) 'formal)
+                             (ftype (if (and (pair? formal) (eq? (car formal) 'formal)
                                             (> (length formal) 3))
                                         (resolve-type-fully (formal-type formal) type-env)
                                         #f))
                              (actual (car as)))
-                        ;; 1. Designator check for + and +-
                         (if (and (memq fmode '(+ +-))
                                  (not (is-designator? actual)))
                             (elab-error (string-append
                              "Semantic error: actual for '" fmode
                              "' parameter '" fname
                              "' must be a variable (designator), not an expression,"
-                             " in call to '" proc-name
-                             "' in module " mod-name ".")))
-                        ;; 2. Type checking by mode
+                             " in call to '" proc-name "' in module " mod-name ".")))
                         (if ftype
                             (let ((atype (static-type-of actual type-env)))
                               (if atype
-                                  (let ((resolved-ftype
-                                         (normalize-type
-                                          (resolve-type-fully ftype type-env)))
-                                        (resolved-atype
-                                         (normalize-type
-                                          (resolve-type-fully atype type-env))))
-                                    ;; Open array formal: check element type
-                                    (cond
-                                     ((open-array-t? resolved-ftype)
-                                      (let ((felem (open-array-elem-type
-                                                    resolved-ftype))
-                                            (aelem
-                                             (cond
-                                              ((array-t? resolved-atype)
-                                               (array-elem-type resolved-atype))
-                                              ((open-array-t? resolved-atype)
-                                               (open-array-elem-type resolved-atype))
-                                              (else #f))))
-                                        (if aelem
-                                            (let ((re-felem
-                                                   (normalize-type
-                                                    (resolve-type-fully felem type-env)))
-                                                  (re-aelem
-                                                   (normalize-type
-                                                    (resolve-type-fully aelem type-env))))
-                                              (if (memq fmode '(+ +-))
-                                                  ;; Exact match for +/+-
-                                                  (if (not (type-equal? re-felem re-aelem))
-                                                      (elab-error (string-append
-                                                       "Type error: exact type match required"
-                                                       " for '" fmode
-                                                       "' parameter '" fname
-                                                       "' (element type "
-                                                       (type->string re-felem)
-                                                       " vs " (type->string re-aelem)
-                                                       ") in call to '" proc-name
-                                                       "' in module " mod-name ".")))
-                                                  ;; Assignability for -
-                                                  (let ((compat (assignment-compat
-                                                                 re-felem re-aelem)))
-                                                    (if (eq? compat 'error)
-                                                        (elab-error (string-append
-                                                         "Type error: element type "
-                                                         (type->string re-aelem)
-                                                         " is not assignable to "
-                                                         (type->string re-felem)
-                                                         " for parameter '" fname
-                                                         "' in call to '" proc-name
-                                                         "' in module " mod-name ".")))))))))
-                                     ;; Non-open-array formal
-                                     ((memq fmode '(+ +-))
-                                      ;; Exact type match
-                                      (if (not (type-equal? resolved-ftype resolved-atype))
-                                          (elab-error (string-append
-                                           "Type error: exact type match required"
-                                           " for '" fmode
-                                           "' parameter '" fname "' (expected "
-                                           (type->string resolved-ftype)
-                                           ", got " (type->string resolved-atype)
-                                           ") in call to '" proc-name
-                                           "' in module " mod-name "."))))
-                                     ;; Input (-): assignability
-                                     (else
-                                      (let ((compat (assignment-compat
-                                                     resolved-ftype resolved-atype)))
-                                        (if (eq? compat 'error)
-                                            (elab-error (string-append
-                                             "Type error: " (type->string resolved-atype)
-                                             " is not assignable to "
-                                             (type->string resolved-ftype)
-                                             " for parameter '" fname
-                                             "' in call to '" proc-name
-                                             "' in module " mod-name "."))))))))))
+                                  (tc-check-formal-actual!
+                                   fname fmode
+                                   (normalize-type (resolve-type-fully ftype type-env))
+                                   (normalize-type (resolve-type-fully atype type-env))
+                                   proc-name mod-name type-env))))
                         (loop (cdr fs) (cdr as)))))))))))
 
 ;;; ================================================================

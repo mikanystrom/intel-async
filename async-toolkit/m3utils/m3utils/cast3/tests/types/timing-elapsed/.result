@@ -1,1 +1,1 @@
-PASS timing-elapsed
+FAIL timing-elapsed wrong-output
