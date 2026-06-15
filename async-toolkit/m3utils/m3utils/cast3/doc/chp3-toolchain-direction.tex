@@ -69,6 +69,45 @@ with records, generics, parallel composition, or probes in the
 synthesis path.  The interpreter works but is not formally
 connected to the compiler output.
 
+\section{Open Items (Pre-Month-1)}
+
+The following items are outstanding from the consolidation phase
+and must be closed before or in parallel with Month~1 work.
+
+\begin{enumerate}[nosep]
+\item \textbf{Full test battery not run on current HEAD.}
+  The last round of merges and reverts left the test suite in
+  an unverified state.  A full battery ($\sim$2{,}000 tests:
+  types, parser, interpreter, designs) must be run and any
+  failures triaged.
+
+\item \textbf{sstubgen warning fix state unclear.}
+  The \texttt{sstubgen} binary was modified (55\% warning
+  reduction), then the source was reverted, then rebuilt.
+  Verify whether the installed binary matches the reverted
+  or modified source.  If modified, verify the changes are
+  correct; if reverted, re-apply the fix properly.
+
+\item \textbf{GitHub issues not audited.}
+  Some issues were closed during the consolidation phase but
+  the underlying work may have been reverted.  Audit all open
+  and recently-closed issues against the current HEAD.
+
+\item \textbf{Range comparison override removal.}
+  The \texttt{range-<}, \texttt{range->}, etc.\ overrides in
+  \texttt{setup.scm} were confirmed identical to
+  \texttt{bigint.scm} and safe to remove, but the removal was
+  bundled with a destructive commit and reverted.  Apply the
+  removal cleanly.
+
+\item \textbf{Coding style: 2 remaining long procedures.}
+  \texttt{resolve-expr} (529 lines) and
+  \texttt{build-interface-record} (241 lines) are dispatch
+  tables that resist simple factoring.  Evaluate whether
+  further factoring is warranted or whether these are
+  acceptable as-is.
+\end{enumerate}
+
 %======================================================================
 \chapter{Core Principle: Do It Right}
 %======================================================================
