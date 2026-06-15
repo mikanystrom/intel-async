@@ -282,6 +282,8 @@ if [ "$DO_LEAN" = 1 ] || [ "$DO_CDB" = 1 ] || [ "$DO_CDB_JSON" = 1 ] || [ "$DO_S
         SV_DIR="$(dirname "$INPUT")/synth"
         mkdir -p "$SV_DIR"
         SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/synth-rtl.scm\") "
+        SCHEME_BODY="${SCHEME_BODY}(synth-register-types-from-parsed! *sexp*) "
+        SCHEME_BODY="${SCHEME_BODY}(synth-register-funcs-from-parsed! *sexp*) "
         SCHEME_BODY="${SCHEME_BODY}(synth-from-elaborated *flat* \"${SV_DIR}\") "
     fi
 

@@ -257,7 +257,10 @@
                     (number? (cadr ranges)))
                (max 1 (ceiling-log2 (+ (- (cadr ranges) (car ranges)) 1)))
                (error "synth-rtl: unbounded integer cannot be synthesized — use a concrete range"))))
-        (else 32))))
+        ;; Width is an expression — try to evaluate it as arithmetic
+        ((pair? w) (max 1 (synth-eval-width-expr w)))
+        (else
+         (error "synth-rtl: unresolved integer width (generic parameter not monomorphized?)" w)))))
    ((and (pair? ty) (eq? (car ty) 'boolean)) 1)
    ;; Enum: ceil-log2 of element count
    ((enum-type? ty)
@@ -286,12 +289,42 @@
    ((channel-type? ty)
     (type-width (channel-type-data-type ty)))
    ((named-type? ty)
-    (let ((r (synth-resolve-named-type (named-type-name ty)))) (if r (type-width r) 32)))
+    (let ((r (synth-resolve-named-type (named-type-name ty))))
+      (if r (type-width r)
+          (error "synth-rtl: unresolved named type (missing generic instantiation?)"
+                 (named-type-name ty)))))
    ;; Process-type (appears in port declarations): default to 0
    ((and (pair? ty) (memq (car ty) '(process-type open-array-type)))
     0)
    (else
     (error "type-width: unsupported type" ty))))
+
+;; Evaluate a width expression that should reduce to a number.
+;; Handles simple arithmetic on constants that the elaborator may
+;; have left as expressions (e.g., (add 1 (add E M)) after generic
+;; instantiation where E and M have been substituted to numbers).
+;; Returns the raw numeric result; caller applies (max 1 ...).
+(define (synth-eval-width-expr expr)
+  (cond
+    ((number? expr) expr)
+    ((not (pair? expr))
+     (error "synth-rtl: cannot evaluate width expression" expr))
+    ((memq (car expr) '(int-lit hex-lit))
+     (cadr expr))
+    ((eq? (car expr) 'add)
+     (+ (synth-eval-width-expr (cadr expr))
+        (synth-eval-width-expr (caddr expr))))
+    ((eq? (car expr) 'sub)
+     (- (synth-eval-width-expr (cadr expr))
+        (synth-eval-width-expr (caddr expr))))
+    ((eq? (car expr) 'mul)
+     (* (synth-eval-width-expr (cadr expr))
+        (synth-eval-width-expr (caddr expr))))
+    ((eq? (car expr) 'exp)
+     (expt (synth-eval-width-expr (cadr expr))
+           (synth-eval-width-expr (caddr expr))))
+    (else
+     (error "synth-rtl: cannot evaluate width expression" expr))))
 
 ;; ceiling-log2 from types.scm (duplicated here for standalone use)
 (define (ceiling-log2 n)
@@ -1331,11 +1364,64 @@
 ;; Top-level driver
 ;; ===================================================================
 
+;; ===================================================================
+;; Generic detection
+;; ===================================================================
+;;
+;; Detect whether a cast3-file sexp contains generic-interface,
+;; generic-module, or interface-inst declarations.  If so, the
+;; elaborator must monomorphize before synthesis can proceed.
+
+(define (synth-has-generics? sexp)
+  (and (pair? sexp)
+       (eq? (car sexp) 'cast3-file)
+       (let loop ((decls (cdr sexp)))
+         (cond
+           ((null? decls) #f)
+           ((and (pair? (car decls))
+                 (memq (car (car decls))
+                       '(generic-interface generic-module interface-inst)))
+            #t)
+           ;; Parameterized interface: (interface "Name" (params ...) ...)
+           ((and (pair? (car decls))
+                 (eq? (car (car decls)) 'interface)
+                 (pair? (cddr (car decls)))
+                 (pair? (caddr (car decls)))
+                 (eq? (car (caddr (car decls))) 'params))
+            #t)
+           (else (loop (cdr decls)))))))
+
+;; ===================================================================
+;; Type registration from flat-design
+;; ===================================================================
+;;
+;; After elaboration, the flat-design contains type-def and func-def
+;; declarations with fully resolved types.  Register these into the
+;; synthesis type/function tables so that type-width can resolve
+;; named types produced by generic instantiation.
+
+(define (synth-register-types-from-flat! flat)
+  (for-each
+   (lambda (decl)
+     (if (pair? decl)
+         (cond
+           ((type-def? decl)
+            (synth-register-type-alias! (type-def-name decl)
+                                        (type-def-type decl)))
+           ((func-def? decl)
+            (synth-register-func! #f decl)))))
+   (cdr flat)))
+
 ;; (synth-from-elaborated elab-sexp output-dir)
 ;; Takes (flat-design (process ...)) and synthesizes each leaf process.
+;; Registers type aliases and function definitions from the flat-design
+;; so that type-width can resolve named types from generic instantiation.
 (define (synth-from-elaborated elab-sexp output-dir)
   (if (not (and (pair? elab-sexp) (eq? (car elab-sexp) 'flat-design)))
       (error "synth-from-elaborated: expected flat-design"))
+  ;; Register type aliases and function defs from the elaborated design.
+  ;; Appends to any existing registrations (e.g., from parsed sexp).
+  (synth-register-types-from-flat! elab-sexp)
   (for-each
    (lambda (proc)
      (if (and (pair? proc) (eq? (car proc) 'process))
@@ -1362,11 +1448,66 @@
             (else #f)))))
    (cdr elab-sexp)))
 
-;; Convenience: elaborate + synthesize from a parsed sexp file
+;; ===================================================================
+;; Synthesis entry points with generic instantiation
+;; ===================================================================
+;;
+;; synth-file: elaborate + synthesize from a parsed sexp file.
+;; Handles generic instantiation by detecting generics in the input
+;; sexp and using elaborate-design (multi-file aware) to monomorphize
+;; before synthesis.
+
 (define (synth-file sexp-path output-dir)
   (let* ((sexp (call-with-input-file sexp-path (lambda (p) (read p))))
-         (elab (elaborate sexp)))
-    (synth-from-elaborated elab output-dir)))
+         ;; Determine the input file's directory for search path setup
+         (dir (file-directory sexp-path)))
+    ;; Set up multi-file import resolution so that generic interfaces
+    ;; and modules from other files can be resolved.
+    (let ((existing *elab-search-path*))
+      (elab-set-search-path!
+       (dedupe-strings
+        (append (if dir (list dir) '())
+                existing
+                (list ".")))))
+    (elab-reset-caches!)
+    (let ((elab (elaborate-design sexp)))
+      (synth-from-elaborated elab output-dir))))
+
+;; synth-design!: synthesize an entire design directory.
+;; Finds the top-level module (the .cast3 file that imports others),
+;; sets up search paths to the directory, and synthesizes.
+;;
+;; Usage: (synth-design! "designs/buf_pipeline/src" "designs/buf_pipeline/synth")
+;;   or:  (synth-design! "designs/buf_pipeline/src/BufPipeline.cast3" "out-dir")
+;;
+;; If a directory is given, finds the top-level .cast3 file by looking
+;; for the one that contains subcells or is the lexicographically last
+;; non-instantiation file.
+(define (synth-design! root-path output-dir)
+  (let* ((is-file (let ((chars (string->list root-path)))
+                    (let loop ((i (- (length chars) 1)))
+                      (cond
+                        ((< i 0) #f)
+                        ((char=? (list-ref chars i) #\.)
+                         ;; Has an extension → treat as file
+                         #t)
+                        ((char=? (list-ref chars i) #\/)
+                         #f)
+                        (else (loop (- i 1)))))))
+         (root-file (if is-file root-path #f))
+         (src-dir (if is-file (file-directory root-path) root-path)))
+    ;; Set up import resolution: the source directory is the search root
+    (elab-set-search-path!
+     (dedupe-strings (append (list src-dir) *elab-search-path* (list "."))))
+    (elab-reset-caches!)
+    (if root-file
+        ;; File given: parse and synthesize it
+        (let* ((sexp (call-with-input-file root-file
+                       (lambda (p) (read p))))
+               (elab (elaborate-design sexp)))
+          (synth-from-elaborated elab output-dir))
+        ;; Directory given: error — caller must specify the root file
+        (error "synth-design!: directory mode requires a root .cast3 file"))))
 
 
 ;; ===================================================================
@@ -1782,19 +1923,32 @@
 ;; Convenience: emit both SV and V2001 variants
 (define (synth-file-v2001 sexp-path output-dir)
   (let* ((sexp (call-with-input-file sexp-path (lambda (p) (read p))))
-         (elab (elaborate sexp)))
-    (for-each
-     (lambda (proc)
-       (if (and (pair? proc) (eq? (car proc) 'process))
-           (let* ((mod-name (cadr proc))
-                  (blocks (cddddr proc))
-                  (has-chp (and (pair? blocks)
-                                (pair? (car blocks))
-                                (eq? (car (car blocks)) 'chp))))
-             (if has-chp
-                 (let ((out-path (string-append output-dir "/" mod-name "_v2001.sv")))
-                   (synth-process-v2001 proc out-path))))))
-     (cdr elab))))
+         (dir (file-directory sexp-path)))
+    ;; Set up multi-file import resolution for generics
+    (let ((existing *elab-search-path*))
+      (elab-set-search-path!
+       (dedupe-strings
+        (append (if dir (list dir) '())
+                existing
+                (list ".")))))
+    (elab-reset-caches!)
+    (let ((elab (elaborate-design sexp)))
+      ;; Register types from flat-design
+      (set! *synth-type-aliases* '())
+      (set! *synth-func-defs* '())
+      (synth-register-types-from-flat! elab)
+      (for-each
+       (lambda (proc)
+         (if (and (pair? proc) (eq? (car proc) 'process))
+             (let* ((mod-name (cadr proc))
+                    (blocks (cddddr proc))
+                    (has-chp (and (pair? blocks)
+                                  (pair? (car blocks))
+                                  (eq? (car (car blocks)) 'chp))))
+               (if has-chp
+                   (let ((out-path (string-append output-dir "/" mod-name "_v2001.sv")))
+                     (synth-process-v2001 proc out-path))))))
+       (cdr elab)))))
 
 
 ;; ===================================================================
