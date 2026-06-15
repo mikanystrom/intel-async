@@ -1,0 +1,393 @@
+\documentclass[11pt]{report}
+\usepackage[letterpaper, margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{parskip}
+\usepackage[colorlinks=true,linkcolor=blue]{hyperref}
+
+\title{\textbf{CHP-3 Toolchain --- Road to Production}\\[6pt]
+       \large Project Direction Document}
+\author{Mika Nystr\"om}
+\date{June 15, 2026\\[4pt]\small Living document --- subject to amendment}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\clearpage
+
+%======================================================================
+\chapter{Introduction}
+%======================================================================
+
+\section{What This Document Is}
+
+This document controls the overall direction of the CHP-3
+toolchain project.  It is a living document, subject to
+amendment as we learn.  All work --- agent tasks, code changes,
+test additions, documentation --- must trace to goals defined
+here.
+
+\section{The Work Product}
+
+\textbf{The work product is the toolchain, not any single
+design.}  We use a RISC-V RV32IMF processor as the forcing
+function that exercises every capability the toolchain needs.
+But each milestone is measured by what the \emph{toolchain}
+gains, not by the processor itself.
+
+The toolchain comprises:
+\begin{itemize}[nosep]
+\item \textbf{Parser} (\texttt{cast3fe}) --- CHP-3 source to
+  S-expression AST.
+\item \textbf{Elaborator} --- type checking, generic
+  instantiation, name resolution.
+\item \textbf{Lowerer} (\texttt{cast3c-lower.scm}) ---
+  CHP-3-specific transformations.
+\item \textbf{cspc pipeline} --- 9-pass integer expression
+  lowering.
+\item \textbf{M3 code generator} (\texttt{codegen-m3.scm}) ---
+  Modula-3 output for simulation binaries.
+\item \textbf{RTL synthesizer} (\texttt{synth-rtl.scm}) ---
+  SystemVerilog output.
+\item \textbf{Lean extractor} (\texttt{extract-lean.scm}) ---
+  formal specifications for verification.
+\item \textbf{Interpreter} (\texttt{interp.scm}) --- golden
+  reference model.
+\item \textbf{Build system} (\texttt{cast3.tmpl}) ---
+  \texttt{cast3\_library}, \texttt{cast3\_simulation},
+  \texttt{cast3\_topology}.
+\end{itemize}
+
+\section{Context}
+
+The CHP-3 toolchain compiles hardware designs from CHP source
+to native simulation binaries.  It has 618 passing type tests,
+a working MiniMIPS processor, and basic SV synthesis for
+sequential processes.  But it cannot yet handle real designs
+with records, generics, parallel composition, or probes in the
+synthesis path.  The interpreter works but is not formally
+connected to the compiler output.
+
+%======================================================================
+\chapter{Core Principle: Do It Right}
+%======================================================================
+
+\textbf{The entire ethos is to do things right, and take the
+time and effort to do that.}  The demonstrator goal (RISC-V)
+must never drive workarounds around a broken toolchain.  If a
+design needs a feature the toolchain does not support, the
+answer is to fix the toolchain --- not to restructure the
+design to avoid the missing feature, not to add a compatibility
+shim, not to hand-edit the generated output.
+
+The quickest path to a demo is \emph{not} the goal.  The goal
+is a correct, complete, reusable toolchain.  The RISC-V
+demonstrates that the toolchain works; it does not justify
+cutting corners to make the RISC-V work.
+
+Concretely:
+\begin{itemize}[nosep]
+\item If the synthesizer cannot handle records $\to$ fix the
+  synthesizer, do not flatten records.
+\item If generics do not synthesize $\to$ fix generic synthesis,
+  do not manually monomorphize.
+\item If probes do not compile to SV $\to$ implement probe
+  synthesis, do not replace probes with polling.
+\item If the build system cannot handle multi-package $\to$ fix
+  the build system, do not put everything in one file.
+\item If Lean extraction misses a construct $\to$ extend
+  extraction, do not hand-write the Lean.
+\end{itemize}
+
+Every shortcut becomes permanent debt.  We own the toolchain
+--- if it is broken, we fix it.
+
+%======================================================================
+\chapter{Toolchain Capabilities}
+%======================================================================
+
+\begin{longtable}{lcc}
+\toprule
+\textbf{Capability} & \textbf{Current} & \textbf{Target} \\
+\midrule
+Parse CHP-3 & $\checkmark$ (618 tests) & $\checkmark$ \\
+Elaborate (generics, imports, types) & $\checkmark$ & $\checkmark$ \\
+Compile to simulation binary & $\checkmark$ (MiniMIPS) & $\checkmark$ (RISC-V + FPU + MMU) \\
+Interpret CHP (golden model) & $\checkmark$ (178 tests) & $\checkmark$ (interp $=$ compiled, proven) \\
+Synthesize to SV (sequential) & $\checkmark$ (143 tests) & $\checkmark$ \\
+Synthesize records to SV structs & $\times$ & $\checkmark$ \\
+Synthesize generics (instantiation) & $\times$ & $\checkmark$ \\
+Synthesize parallel composition & $\times$ & $\checkmark$ (fork/join, subcells) \\
+Synthesize probe-guarded selection & $\times$ & $\checkmark$ \\
+Multi-package library builds & Partial & $\checkmark$ \\
+Lean extraction (structural) & $\checkmark$ (basic) & $\checkmark$ (full, per-module) \\
+Lean refinement proofs & Partial (sorry) & $\checkmark$ (zero sorry) \\
+Verilator/iverilog validation & $\times$ & $\checkmark$ \\
+FPGA target & $\times$ & Stretch goal \\
+\bottomrule
+\end{longtable}
+
+%======================================================================
+\chapter{Six-Month Milestones}
+%======================================================================
+
+%----------------------------------------------------------------------
+\section{Month 1: Synthesis of Records and Generics}
+
+\paragraph{Toolchain work.}
+\begin{itemize}[nosep]
+\item Record types $\to$ SV packed structs in
+  \texttt{synth-rtl.scm}.
+\item Generic instantiation in synthesis driver (monomorphize
+  before synthesis).
+\item Variable name format fix (3-line fix, documented).
+\item Multi-package build verification
+  (\texttt{cast3\_library} end-to-end).
+\end{itemize}
+
+\paragraph{Demonstrated by.}
+\begin{itemize}[nosep]
+\item New RISC-V type library (\texttt{rvtypes}) with record
+  types and enum representations --- synthesizes to SV structs.
+\item RV32I sequential spec (\texttt{rvcore-seq}) compiles to
+  simulation binary, runs test programs.
+\item Existing FP pipeline designs (already generic) elaborate
+  and begin synthesizing.
+\end{itemize}
+
+\paragraph{Toolchain exit criterion.}
+Any CHP-3 design using records and generics can synthesize to
+SV.  Existing 143 SV tests still pass.
+
+%----------------------------------------------------------------------
+\section{Month 2: Compiled Simulation at Scale}
+
+\paragraph{Toolchain work.}
+\begin{itemize}[nosep]
+\item Compiled simulation infrastructure for multi-file designs
+  (hex loader, memory model, I/O stubs).
+\item Interpreter $\leftrightarrow$ compiled simulation
+  differential testing framework.
+\item Elaboration-time evaluation fully through interpreter
+  (\#93 convergence).
+\item External process mechanism for simulation models (FPU via
+  M3 \texttt{LONGREAL} initially).
+\end{itemize}
+
+\paragraph{Demonstrated by.}
+\begin{itemize}[nosep]
+\item C programs (fibonacci, sort) compile and run on RV32IM
+  simulation binary.
+\item FPU attached as external process, F-extension instructions
+  work.
+\item Differential test: interpreter and compiled binary produce
+  identical traces on all programs.
+\end{itemize}
+
+\paragraph{Toolchain exit criterion.}
+Any CHP-3 design can be compiled to a simulation binary that
+matches the interpreter output exactly.  A framework exists to
+test this automatically.
+
+%----------------------------------------------------------------------
+\section{Month 3: Synthesis of Parallel Composition}
+
+\paragraph{Toolchain work.}
+\begin{itemize}[nosep]
+\item Marked-graph IR $\to$ SV emission (roadmap Phase~3.1,
+  currently ``connected'' but not default).
+\item Subcells $\to$ hierarchical SV modules with channel wiring
+  (valid/ready).
+\item Fork/join parallel composition in SV emitter.
+\item Automatic elastic protocol generation (back-pressure from
+  CHP semantics).
+\end{itemize}
+
+\paragraph{Demonstrated by.}
+\begin{itemize}[nosep]
+\item RISC-V 5-stage pipeline (\texttt{rvcore-pipe}) as
+  5~processes connected by channels.
+\item Each stage synthesizes independently; top-level wiring
+  generates interconnect SV.
+\item FPU as parallel pipeline process, channels carry
+  operands/results.
+\end{itemize}
+
+\paragraph{Toolchain exit criterion.}
+Any CHP-3 design with subcells and parallel processes
+synthesizes to hierarchical SV with correct channel protocols.
+
+%----------------------------------------------------------------------
+\section{Month 4: Verilator Validation + Probe Synthesis}
+
+\paragraph{Toolchain work.}
+\begin{itemize}[nosep]
+\item Verilator integration: generated SV compiles and runs in
+  Verilator.
+\item SV testbench generation from CHP test harness.
+\item Probe-guarded selection synthesis
+  (\texttt{\#channel} $\to$ combinational sensitivity).
+\item Complete remaining synthesis gaps (communication in
+  selection guards, \texttt{nat}-unbounded width inference).
+\end{itemize}
+
+\paragraph{Demonstrated by.}
+\begin{itemize}[nosep]
+\item Full RV32IMF processor (with native CHP FPU) synthesizes
+  to SV.
+\item Verilator simulation matches CHP simulation on test
+  programs.
+\item MMU uses probes for TLB hit detection --- compiles to
+  combinational logic.
+\end{itemize}
+
+\paragraph{Toolchain exit criterion.}
+Generated SV is Verilator-clean and simulation-correct for
+designs with probes and multi-process communication.
+
+%----------------------------------------------------------------------
+\section{Month 5: Formal Verification Pipeline}
+
+\paragraph{Toolchain work.}
+\begin{itemize}[nosep]
+\item Lean extraction: per-module automatic extraction from CHP
+  to Lean specs.
+\item Refinement proof framework: sequential spec $\to$ pipeline
+  decomposition.
+\item Per-procedure proof extraction (shared procedures $=$
+  shared Lean defs $=$ refinement by \texttt{rfl}).
+\item Zero-sorry audit across all generated proofs.
+\item CDB-3 contract database: link claims to evidence.
+\end{itemize}
+
+\paragraph{Demonstrated by.}
+\begin{itemize}[nosep]
+\item Pipeline refines sequential spec (Lean proof, zero sorry).
+\item FPU meets IEEE~754 (Lean proof, zero sorry).
+\item MMU translates correctly (Lean proof, zero sorry).
+\item CDB-3 records all claims with machine-checked evidence.
+\end{itemize}
+
+\paragraph{Toolchain exit criterion.}
+Any CHP-3 design can be extracted to Lean and its refinement
+properties proved.  The proof infrastructure is reusable, not
+one-off.
+
+%----------------------------------------------------------------------
+\section{Month 6: Polish, Performance, Documentation}
+
+\paragraph{Toolchain work.}
+\begin{itemize}[nosep]
+\item Performance optimization (compiled simulation speed).
+\item FPGA target integration (Yosys + nextpnr, stretch goal).
+\item User guide covering full flow: design $\to$ simulate $\to$
+  synthesize $\to$ verify.
+\item Design report documenting methodology and results.
+\item Compliance testing infrastructure (\texttt{riscv-tests} as
+  example).
+\item End-to-end demo script.
+\end{itemize}
+
+\paragraph{Demonstrated by.}
+\begin{itemize}[nosep]
+\item Dhrystone/CoreMark benchmarks running on RISC-V.
+\item FPGA bitstream (stretch).
+\item Complete documentation.
+\item Demo script: one command from CHP source to verified RTL.
+\end{itemize}
+
+\paragraph{Toolchain exit criterion.}
+A new user can write a CHP-3 design, compile it, simulate it,
+synthesize it, and verify it using documented tools.
+
+%======================================================================
+\chapter{The Demonstrator: RISC-V RV32IMF}
+%======================================================================
+
+\section{Modular Design Principle}
+
+The RISC-V is built as $\sim$12 independent packages.  Any of
+these can be:
+\begin{itemize}[nosep]
+\item \textbf{Replaced} (swap RV32 for RV64, swap FPU
+  implementation).
+\item \textbf{Reused} (\texttt{rvtypes} in a different
+  processor, \texttt{rvfpu} in a coprocessor).
+\item \textbf{Extended} (add C extension, add D extension).
+\item \textbf{Verified independently} (each package has its own
+  Lean proofs).
+\end{itemize}
+
+This modularity is a toolchain feature, not just a design
+choice.  The build system (\texttt{cast3\_library} /
+\texttt{cast3\_simulation}) and the formal verification
+framework (per-module extraction) must support this.
+
+\section{Package Structure}
+
+\begin{longtable}{lp{9cm}}
+\toprule
+\textbf{Package} & \textbf{Purpose} \\
+\midrule
+\texttt{rvtypes} & Shared types, enums, records (library) \\
+\texttt{rvdecode} & Instruction decode procedures (library) \\
+\texttt{rvarith} & Arithmetic operations, generic over XLEN (library) \\
+\texttt{rvcore-seq} & Sequential spec (one process, golden reference) \\
+\texttt{rvcore-pipe} & 5-stage pipeline decomposition \\
+\texttt{rvfpu} & FP unit (reuses \texttt{FPFMAPipeline}, instantiated for SP) \\
+\texttt{rvmmu} & Sv32 MMU (TLB + page table walker) \\
+\texttt{rvmem} & Memory subsystem (SRAM model, load/store unit) \\
+\texttt{rvio} & I/O (UART TX/RX, timer) \\
+\texttt{rvsoc} & Top-level SoC (wires everything together) \\
+\texttt{rvtests} & Test programs (assembly + C) \\
+\texttt{rvformal} & Lean proofs per module \\
+\bottomrule
+\end{longtable}
+
+%======================================================================
+\chapter{Governance}
+%======================================================================
+
+\section{What This Document Controls}
+
+\begin{itemize}[nosep]
+\item \textbf{Toolchain priorities:} synthesis blockers before
+  new features.
+\item \textbf{Quality bar:} every capability demonstrated with
+  tests, not just ``it compiles.''
+\item \textbf{No shortcuts:} if the synthesizer cannot handle a
+  construct, fix the synthesizer.
+\item \textbf{The RISC-V is a means, not an end:} if the
+  toolchain needs something the RISC-V does not exercise, add a
+  test design that does.
+\item \textbf{Timeline is guidance, not a deadline:} if Month~1
+  takes 6~weeks because records need proper SV struct emission,
+  that is the right call.
+\end{itemize}
+
+\section{Amendment Process}
+
+This document may be amended at any time by the project owner.
+Amendments are committed to \texttt{doc/project-direction.tex}
+with a descriptive commit message.  The git history serves as
+the amendment log.
+
+\section{Related Documents}
+
+\begin{longtable}{lp{8cm}}
+\toprule
+\textbf{Document} & \textbf{Purpose} \\
+\midrule
+\texttt{cast3-manual.tex} & Language Reference Manual (LRM) --- authority on syntax and semantics \\
+\texttt{cast3-user-guide.tex} & User guide --- build, run, m3makefile conventions \\
+\texttt{roadmap-to-production.tex} & Detailed roadmap with sub-phases (predecessor to this document) \\
+\texttt{test-system-manual.tex} & Test system reference (37 pages) \\
+\texttt{project-history.tex} & Retrospective (April--June 2026) \\
+\texttt{coding-practices.tex} & Coding guidelines \\
+\texttt{chp-transformation-catalog.tex} & Correctness-preserving transformations \\
+\texttt{cast3-compiler-architecture.tex} & Compiler pipeline architecture \\
+\bottomrule
+\end{longtable}
+
+\end{document}
