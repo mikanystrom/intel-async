@@ -49,7 +49,7 @@
   (cond
     ((number? v) (number->string v))
     ((string? v) v)
-    ((boolean? v) (if v "true" "false"))
+    ((boolean? v) (if v "1" "0"))
     ((symbol? v) (symbol->string v))
     ((and (pair? v) (pair? (car v))
           (or (string? (caar v)) (symbol? (caar v))))
@@ -1118,16 +1118,19 @@
 
 ;;; ================================================================
 ;;; Ghost built-in functions (seq/set operations)
-;;; Returns the result value, or #f if not a built-in.
+;;; Returns the result value, or *ghost-not-handled* if not a built-in.
+;;; Uses a unique sentinel (not #f) so that #f can be a valid return value.
 ;;; ================================================================
+
+(define *ghost-not-handled* (list 'ghost-not-handled))
 
 (define (ghost-builtin proc-name raw-args env channels)
   (cond
-   ((eq? proc-name 'append)
+   ((memq proc-name '(append seq_append))
     (let ((s (eval-expr (car raw-args) env channels))
           (e (eval-expr (cadr raw-args) env channels)))
       (if (list? s) (append s (list e)) (list e))))
-   ((eq? proc-name 'len)
+   ((memq proc-name '(len seq_length))
     (let ((s (eval-expr (car raw-args) env channels)))
       (if (list? s) (length s) 0)))
    ((eq? proc-name 'concat)
@@ -1138,7 +1141,7 @@
     (let ((s (eval-expr (car raw-args) env channels))
           (e (eval-expr (cadr raw-args) env channels)))
       (if (and (list? s) (not (member e s)))
-          (sort (cons e s) <)
+          (cons e s)
           (if (list? s) s (list e)))))
    ((eq? proc-name 'set_remove)
     (let ((s (eval-expr (car raw-args) env channels))
@@ -1150,7 +1153,12 @@
     (let ((e (eval-expr (car raw-args) env channels))
           (s (eval-expr (cadr raw-args) env channels)))
       (if (and (list? s) (member e s)) 1 0)))
-   ((eq? proc-name 'card)
+   ;; set_member(set, elem) — note arg order is set-first (opposite of member)
+   ((eq? proc-name 'set_member)
+    (let ((s (eval-expr (car raw-args) env channels))
+          (e (eval-expr (cadr raw-args) env channels)))
+      (if (and (list? s) (member e s)) #t #f)))
+   ((memq proc-name '(card set_size))
     (let ((s (eval-expr (car raw-args) env channels)))
       (if (list? s) (length s) 0)))
    ((eq? proc-name 'seq_empty) '())
@@ -1217,7 +1225,7 @@
    ((eq? proc-name 'pred)
     ;; pred(x) — predecessor value
     (- (eval-expr (car raw-args) env channels) 1))
-   (else #f)))
+   (else *ghost-not-handled*)))
 
 (define (eval-expr expr env channels)
   (cond
@@ -1316,13 +1324,13 @@
     ;;           else evaluate and return b.
     ((eq? (car expr) '&&)
      (let ((va (eval-expr (cadr expr) env channels)))
-       (if (= va 0)
-           0  ; short-circuit: a is false, b not evaluated
+       (if (if (boolean? va) (not va) (= va 0))
+           (if (boolean? va) #f 0)
            (eval-expr (caddr expr) env channels))))
     ((eq? (car expr) '||)
      (let ((va (eval-expr (cadr expr) env channels)))
-       (if (not (= va 0))
-           va  ; short-circuit: a is true, b not evaluated
+       (if (if (boolean? va) va (not (= va 0)))
+           va
            (eval-expr (caddr expr) env channels))))
 
     ;; Bitwise (always evaluates both operands)
@@ -1528,7 +1536,7 @@
                                (error "apply: callee must be (id name)"))))
             (raw-args (apply-args expr))
             (builtin (ghost-builtin proc-name raw-args env channels)))
-       (if builtin
+       (if (not (eq? builtin *ghost-not-handled*))
            builtin
        ;; Handle pack/unpack as built-in calls (parser emits them as call nodes)
        (if (eq? proc-name 'unpack)
@@ -2806,9 +2814,9 @@
     ;; Supports string escape sequences: \n, \t, \\, \"
     ((print? stmt)
      (let ((val (eval-expr (print-expr stmt) env channels)))
-       (if (string? val)
-           (display (unescape-string val))
-           (display val))
+       (cond ((string? val) (display (unescape-string val)))
+             ((boolean? val) (display (if val 1 0)))
+             (else (display val)))
        (newline)
        (list 'done env trace)))
 
