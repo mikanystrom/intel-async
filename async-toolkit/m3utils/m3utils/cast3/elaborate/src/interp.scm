@@ -1922,14 +1922,19 @@
           (- (expt 2 (- (integer-type-width ty) 1))))
          ((and (pair? ty) (eq? (car ty) 'boolean))  0)
          ((and (pair? ty) (enum-type? ty))  0)
+         ;; set-type: first is always 0 (empty set)
+         ((and (pair? ty) (eq? (car ty) 'set-type)) 0)
          ;; first on open-array or plain array identifier
          ((and (pair? ty) (eq? (car ty) 'open-array)) (cadr ty))
          ((id? ty)
-          (let ((arr (eval-expr ty env channels)))
-            (cond
-              ((and (pair? arr) (eq? (car arr) 'open-array)) (cadr arr))
-              ((pair? arr) 0)
-              (else 0))))
+          (let ((alias (type-alias-lookup (id-name ty))))
+            (if alias
+                (eval-expr (list 'first alias) env channels)
+                (let ((arr (eval-expr ty env channels)))
+                  (cond
+                    ((and (pair? arr) (eq? (car arr) 'open-array)) (cadr arr))
+                    ((pair? arr) 0)
+                    (else 0))))))
          (else 0))))
 
     ;; last(T): returns the last value of a type
@@ -1954,14 +1959,19 @@
          ((and (pair? ty) (eq? (car ty) 'boolean))  1)
          ((and (pair? ty) (enum-type? ty))
           (- (length (enum-type-vals ty)) 1))
+         ;; set-type: last is 0 (empty set has no meaningful last)
+         ((and (pair? ty) (eq? (car ty) 'set-type)) 0)
          ;; last on open-array or plain array identifier
          ((and (pair? ty) (eq? (car ty) 'open-array)) (caddr ty))
          ((id? ty)
-          (let ((arr (eval-expr ty env channels)))
-            (cond
-              ((and (pair? arr) (eq? (car arr) 'open-array)) (caddr arr))
-              ((pair? arr) (- (length arr) 1))
-              (else 0))))
+          (let ((alias (type-alias-lookup (id-name ty))))
+            (if alias
+                (eval-expr (list 'last alias) env channels)
+                (let ((arr (eval-expr ty env channels)))
+                  (cond
+                    ((and (pair? arr) (eq? (car arr) 'open-array)) (caddr arr))
+                    ((pair? arr) (- (length arr) 1))
+                    (else 0))))))
          (else 0))))
 
     ;; succ(x): next enum/integer value
@@ -4426,6 +4436,47 @@
         (for-each (lambda (child)
                     (if (pair? child)
                         (register-types-from-sexp! child)))
+                  (cdr sexp)))))
+
+;; Scan a parsed S-expression for ALL type-defs and register them
+;; as type aliases so first(T)/last(T) can resolve type names at runtime.
+;; Also registers enum ordinal constants and set-type element types.
+(define (register-all-type-defs-from-sexp! sexp)
+  (if (pair? sexp)
+      (begin
+        (if (and (type-def? sexp)
+                 (> (length sexp) 2))
+            (let* ((name (type-def-name sexp))
+                   (texpr (type-def-type sexp))
+                   (nsym (sexp-name name)))
+              (if (and nsym (pair? texpr))
+                  (begin
+                    ;; Register as type alias for first/last resolution
+                    (type-alias-register! nsym texpr)
+                    ;; For set-type: resolve the element type reference
+                    ;; (set-type (id State)) → look up State and register
+                    ;; the resolved set-type
+                    (if (and (eq? (car texpr) 'set-type)
+                             (pair? (cdr texpr))
+                             (id? (cadr texpr)))
+                        (let* ((elem-name (id-name (cadr texpr)))
+                               (elem-alias (type-alias-lookup elem-name)))
+                          (if elem-alias
+                              (type-alias-register! nsym
+                                (list 'set-type elem-alias)))))
+                    ;; For enum-type: register ordinal constants
+                    (if (enum-type? texpr)
+                        (let eloop ((names (enum-type-vals texpr)) (idx 0))
+                          (if (not (null? names))
+                              (let ((msym (sexp-name (car names))))
+                                (if msym
+                                    (begin
+                                      (interp-constant-set! msym idx)
+                                      (interp-qualified-set! nsym msym idx)))
+                                (eloop (cdr names) (+ idx 1))))))))))
+        (for-each (lambda (child)
+                    (if (pair? child)
+                        (register-all-type-defs-from-sexp! child)))
                   (cdr sexp)))))
 
 ;; ====================================================================
