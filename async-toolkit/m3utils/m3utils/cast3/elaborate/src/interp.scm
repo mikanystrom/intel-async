@@ -2791,8 +2791,8 @@
     ;; Assert: (assert expr)
     ((assert? stmt)
      (let ((val (eval-expr (assert-expr stmt) env channels)))
-       (if (= val 0)
-           (list 'error "Assertion failed")
+       (if (if (boolean? val) (not val) (= val 0))
+           (error "Assertion failed")
            (list 'done env trace))))
 
     ;; Void procedure call: (apply (id name) arg1 arg2 ...)
@@ -3085,10 +3085,16 @@
      (let ((inner (cadr stmt)))
        (if (and (pair? inner) (eq? (node-tag inner) 'apply)
                 (pair? (get-apply-callee inner))
-                (id? (get-apply-callee inner))
-                (eq? (id-name (get-apply-callee inner)) 'print))
-           ;; Delegate to print handler
-           (interp-stmt (make-print (car (get-apply-args inner))) env channels trace)
+                (id? (get-apply-callee inner)))
+           (let ((callee-name (id-name (get-apply-callee inner))))
+             (cond
+               ((eq? callee-name 'print)
+                (interp-stmt (make-print (car (get-apply-args inner))) env channels trace))
+               ((eq? callee-name 'assert)
+                (interp-stmt (make-assert (car (get-apply-args inner))) env channels trace))
+               (else
+                (eval-expr inner env channels)
+                (list 'done env trace))))
            ;; General case: evaluate for side effects
            (begin (eval-expr inner env channels)
                   (list 'done env trace)))))
