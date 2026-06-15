@@ -2687,6 +2687,20 @@
                (pair? (car children))
                (memq (car (car children)) '(sel nondet-if if det-sel sequence seq)))
           (interp-loop (car children) env channels trace))
+         ;; Format 4: (do (#t (nondet-if guards...))) or (do (#t (sel guards...)))
+         ;; The parser wraps *[ [g -> S] ] as (do (#t (nondet-if (g S)))).
+         ;; The #t is the outer do-guard (always true), and the inner selection
+         ;; holds the real guards.  Unwrap: use the inner selection as the loop
+         ;; body so interp-loop can see sel-none when no guard is true and exit.
+         ((and (pair? children)
+               (null? (cdr children))
+               (pair? (car children))
+               (eq? (car (car children)) #t)
+               (pair? (cdr (car children)))
+               (pair? (cadr (car children)))
+               (memq (car (cadr (car children)))
+                     '(sel nondet-if if det-sel)))
+          (interp-loop (cadr (car children)) env channels trace))
          ;; Format 2: bare-pair guards
          (else
           (interp-loop (cons 'det-sel children) env channels trace)))))
