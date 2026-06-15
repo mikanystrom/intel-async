@@ -214,8 +214,10 @@
 (define (get-qualified-name x) (caddr x))
 
 ;; array-access: (array-access BASE INDEX)
-(define (get-array-access-base x) (cadr x))
-(define (get-array-access-index x) (caddr x))
+(define (array-access-base x) (cadr x))
+(define (array-access-index x) (caddr x))
+(define get-array-access-base array-access-base)
+(define get-array-access-index array-access-index)
 
 ;; array-slice: (array-slice BASE LO HI)
 (define (get-array-slice-base x) (cadr x))
