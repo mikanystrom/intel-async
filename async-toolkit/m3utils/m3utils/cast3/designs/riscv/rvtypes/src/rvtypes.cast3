@@ -1,0 +1,218 @@
+// ====================================================================
+// rvtypes.cast3 — RISC-V RV32IMF shared type library
+//
+// Defines word types, instruction format records, opcode enums,
+// and funct3/funct7 enums for the RV32IMF instruction set.
+// ====================================================================
+
+interface RVTypes;
+
+  // --------------------------------------------------------------------
+  // Basic types
+  // --------------------------------------------------------------------
+
+  const XLEN = 32;
+
+  type word     = bits[XLEN];
+  type halfword = bits[XLEN / 2];
+  type byte     = bits[8];
+  type regindex = nat[5];       (* 32 registers: x0–x31 *)
+
+  // --------------------------------------------------------------------
+  // Instruction format records (per RISC-V ISA spec, Vol I §2.2)
+  // --------------------------------------------------------------------
+
+  type rtype_instr = record
+    opcode : bits[7];
+    rd     : regindex;
+    funct3 : bits[3];
+    rs1    : regindex;
+    rs2    : regindex;
+    funct7 : bits[7]
+  end;
+
+  type itype_instr = record
+    opcode : bits[7];
+    rd     : regindex;
+    funct3 : bits[3];
+    rs1    : regindex;
+    imm    : bits[12]
+  end;
+
+  type stype_instr = record
+    opcode  : bits[7];
+    imm4_0  : bits[5];
+    funct3  : bits[3];
+    rs1     : regindex;
+    rs2     : regindex;
+    imm11_5 : bits[7]
+  end;
+
+  type btype_instr = record
+    opcode  : bits[7];
+    imm11   : bits[1];
+    imm4_1  : bits[4];
+    funct3  : bits[3];
+    rs1     : regindex;
+    rs2     : regindex;
+    imm10_5 : bits[6];
+    imm12   : bits[1]
+  end;
+
+  type utype_instr = record
+    opcode   : bits[7];
+    rd       : regindex;
+    imm31_12 : bits[20]
+  end;
+
+  type jtype_instr = record
+    opcode   : bits[7];
+    rd       : regindex;
+    imm19_12 : bits[8];
+    imm11    : bits[1];
+    imm10_1  : bits[10];
+    imm20    : bits[1]
+  end;
+
+  // --------------------------------------------------------------------
+  // Opcodes (bits[6:0] of every RV32 instruction)
+  // --------------------------------------------------------------------
+
+  type opcode_enum = { OP_LUI, OP_AUIPC, OP_JAL, OP_JALR,
+                       OP_BRANCH, OP_LOAD, OP_STORE,
+                       OP_IMM, OP_REG,
+                       OP_FENCE, OP_SYSTEM,
+                       OP_MADD, OP_MSUB, OP_NMSUB, OP_NMADD,
+                       OP_FP };
+
+  type opcode_repr = represents opcode_enum as {
+    OP_LUI    = 55,    (* 0x37 = 0110111 *)
+    OP_AUIPC  = 23,    (* 0x17 = 0010111 *)
+    OP_JAL    = 111,   (* 0x6F = 1101111 *)
+    OP_JALR   = 103,   (* 0x67 = 1100111 *)
+    OP_BRANCH = 99,    (* 0x63 = 1100011 *)
+    OP_LOAD   = 3,     (* 0x03 = 0000011 *)
+    OP_STORE  = 35,    (* 0x23 = 0100011 *)
+    OP_IMM    = 19,    (* 0x13 = 0010011 *)
+    OP_REG    = 51,    (* 0x33 = 0110011 *)
+    OP_FENCE  = 15,    (* 0x0F = 0001111 *)
+    OP_SYSTEM = 115,   (* 0x73 = 1110011 *)
+    OP_MADD   = 67,    (* 0x43 = 1000011 *)
+    OP_MSUB   = 71,    (* 0x47 = 1000111 *)
+    OP_NMSUB  = 75,    (* 0x4B = 1001011 *)
+    OP_NMADD  = 79,    (* 0x4F = 1001111 *)
+    OP_FP     = 83     (* 0x53 = 1010011 *)
+  };
+
+  // --------------------------------------------------------------------
+  // Funct3 for ALU / immediate operations (OP_REG / OP_IMM)
+  // --------------------------------------------------------------------
+
+  type alu_funct3_enum = { ALU_ADD_SUB, ALU_SLL, ALU_SLT, ALU_SLTU,
+                           ALU_XOR, ALU_SRL_SRA, ALU_OR, ALU_AND };
+
+  type alu_funct3_repr = represents alu_funct3_enum as {
+    ALU_ADD_SUB = 0,
+    ALU_SLL     = 1,
+    ALU_SLT     = 2,
+    ALU_SLTU    = 3,
+    ALU_XOR     = 4,
+    ALU_SRL_SRA = 5,
+    ALU_OR      = 6,
+    ALU_AND     = 7
+  };
+
+  // --------------------------------------------------------------------
+  // Funct3 for branch operations (OP_BRANCH)
+  // --------------------------------------------------------------------
+
+  type branch_funct3_enum = { BR_BEQ, BR_BNE, BR_BLT, BR_BGE,
+                              BR_BLTU, BR_BGEU };
+
+  type branch_funct3_repr = represents branch_funct3_enum as {
+    BR_BEQ  = 0,
+    BR_BNE  = 1,
+    BR_BLT  = 4,
+    BR_BGE  = 5,
+    BR_BLTU = 6,
+    BR_BGEU = 7
+  };
+
+  // --------------------------------------------------------------------
+  // Funct3 for load operations (OP_LOAD)
+  // --------------------------------------------------------------------
+
+  type load_funct3_enum = { LD_LB, LD_LH, LD_LW, LD_LBU, LD_LHU };
+
+  type load_funct3_repr = represents load_funct3_enum as {
+    LD_LB  = 0,
+    LD_LH  = 1,
+    LD_LW  = 2,
+    LD_LBU = 4,
+    LD_LHU = 5
+  };
+
+  // --------------------------------------------------------------------
+  // Funct3 for store operations (OP_STORE)
+  // --------------------------------------------------------------------
+
+  type store_funct3_enum = { ST_SB, ST_SH, ST_SW };
+
+  type store_funct3_repr = represents store_funct3_enum as {
+    ST_SB = 0,
+    ST_SH = 1,
+    ST_SW = 2
+  };
+
+  // --------------------------------------------------------------------
+  // Funct7 discriminator for R-type operations
+  // --------------------------------------------------------------------
+
+  type funct7_enum = { F7_NORMAL, F7_SUB_SRA, F7_MUL };
+
+  type funct7_repr = represents funct7_enum as {
+    F7_NORMAL  = 0,
+    F7_SUB_SRA = 32,    (* 0x20 = 0100000 *)
+    F7_MUL     = 1      (* 0x01 = 0000001 *)
+  };
+
+  // --------------------------------------------------------------------
+  // M-extension funct3 (OP_REG with funct7 = F7_MUL)
+  // --------------------------------------------------------------------
+
+  type mul_funct3_enum = { MUL_MUL, MUL_MULH, MUL_MULHSU, MUL_MULHU,
+                           MUL_DIV, MUL_DIVU, MUL_REM, MUL_REMU };
+
+  type mul_funct3_repr = represents mul_funct3_enum as {
+    MUL_MUL    = 0,
+    MUL_MULH   = 1,
+    MUL_MULHSU = 2,
+    MUL_MULHU  = 3,
+    MUL_DIV    = 4,
+    MUL_DIVU   = 5,
+    MUL_REM    = 6,
+    MUL_REMU   = 7
+  };
+
+  // --------------------------------------------------------------------
+  // Opcode classification sets
+  // --------------------------------------------------------------------
+
+  const branch_ops  = set of opcode_enum { OP_BRANCH };
+  const load_ops    = set of opcode_enum { OP_LOAD };
+  const store_ops   = set of opcode_enum { OP_STORE };
+  const jump_ops    = set of opcode_enum { OP_JAL, OP_JALR };
+  const alu_imm_ops = set of opcode_enum { OP_IMM };
+  const alu_reg_ops = set of opcode_enum { OP_REG };
+  const fp_ops      = set of opcode_enum { OP_FP, OP_MADD, OP_MSUB,
+                                           OP_NMSUB, OP_NMADD };
+
+  // --------------------------------------------------------------------
+  // Named register indices
+  // --------------------------------------------------------------------
+
+  const REG_ZERO = 0;    (* x0 — hardwired zero *)
+  const REG_RA   = 1;    (* x1 — return address *)
+  const REG_SP   = 2;    (* x2 — stack pointer *)
+
+end RVTypes.
