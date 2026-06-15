@@ -42,7 +42,7 @@ start)
             # Long scrollback for debugging
             $TMUX set-option -t "$SESSION" history-limit 50000
             # Log all output to file for post-mortem analysis
-            local logdir="${TMPDIR:-/tmp}/cast3-agent-logs"
+            logdir="${TMPDIR:-/tmp}/cast3-agent-logs"
             mkdir -p "$logdir"
             $TMUX pipe-pane -t "$SESSION" "cat >> ${logdir}/agent-${agent}.log"
             # Small delay to let the session initialize
