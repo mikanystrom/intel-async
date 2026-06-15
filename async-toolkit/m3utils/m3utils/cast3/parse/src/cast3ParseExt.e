@@ -767,6 +767,30 @@ guard: { val : SchemeObject.T; }
   wait       { $$.val := List2($1, Sym("skip")) }
   else_guard { $$.val := List2(Sym("else"), $1) }
 
+simple_guard_list: { val : SchemeObject.T; cnt : INTEGER; }
+  single      { $$.val := List1($1); $$.cnt := 0 }
+  nondet_cons {
+    IF $1.cnt = 2 THEN
+      self.getLex().error("mixed deterministic ([]) and nondeterministic (:) guards in the same selection")
+    END;
+    $$.val := Append($1, List1($2)); $$.cnt := 1
+  }
+  det_cons    {
+    IF $1.cnt = 1 THEN
+      self.getLex().error("mixed deterministic ([]) and nondeterministic (:) guards in the same selection")
+    END;
+    $$.val := Append($1, List1($2)); $$.cnt := 2
+  }
+
+simple_guard_element: { val : SchemeObject.T; }
+  plain       { $$.val := $1 }
+  repl_det    { $$.val := List4(Sym("repl-det-guard"), Sym($1), $2, $3) }
+  repl_nondet { $$.val := List4(Sym("repl-nondet-guard"), Sym($1), $2, $3) }
+
+simple_guard: { val : SchemeObject.T; }
+  x          { $$.val := List2($1, $2) }
+  wait       { $$.val := List2($1, Sym("skip")) }
+
 expr: { val : SchemeObject.T; }
   x  { $$.val := $1 }
 

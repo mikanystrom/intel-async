@@ -316,7 +316,7 @@ chp_atomic:
   pragma                   T_PRAGMA T_IDENT '(' pragma_arg_list ')'
   print                    T_PRINT '(' expr ')'
   sel                      '[' guard_list ']'
-  simple_if                T_HASHBRACKET guard_list ']'
+  simple_if                T_HASHBRACKET simple_guard_list ']'
   loop                     '*' '[' chp_body ']'
   loop_guarded             '*' '[' guard_list ']'
   paren                    '(' chp_stmt_seq ')'
@@ -385,6 +385,20 @@ guard:
   x                        expr T_ARROW chp_stmt_seq
   wait                     expr
   else_guard               T_ELSE T_ARROW chp_stmt_seq
+
+simple_guard_list:
+  single                   simple_guard_element
+  nondet_cons              simple_guard_list ':' simple_guard_element
+  det_cons                 simple_guard_list T_DBRACKET simple_guard_element
+
+simple_guard_element:
+  plain                    simple_guard
+  repl_det                 '(' T_DBRACKET T_IDENT ':' range ':' simple_guard ')'
+  repl_nondet              '(' ':' T_IDENT ':' range ':' simple_guard ')'
+
+simple_guard:
+  x                        expr T_ARROW chp_stmt_seq
+  wait                     expr
 
 expr:
   x                        lor_expr
