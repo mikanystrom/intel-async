@@ -29,6 +29,15 @@ Generally, carefully consider how the queue runner works: it is a concurrent
 self-scheduling process that operates entirely concurrently to your wait
 loop and your own actions.
 
+Agent build health is YOUR responsibility.  If an agent's worktree
+cannot build the project (missing libraries, stale binaries, broken
+dependencies, missing SchemeStubs), that is a blocker that must be
+fixed immediately.  Do not dispatch tasks to a broken worktree.
+Do not note "agents have build issues" and move on.  Investigate
+the root cause, fix it, verify the fix builds and tests pass,
+then resume dispatching.  Build issues that are not fixed propagate
+to every subsequent task on that agent.
+
 
 II. DETAILED FLOW PER WAKE-UP
 
@@ -76,19 +85,42 @@ are already busy or worry about "over-enqueuing"---the system takes
 care of the queuing of tasks.  Then stop reading this file and go back and wait for the next cron loop.
 
 
-5. debug agent problems
+5. debug agent problems --- INVESTIGATE, DO NOT JUST REPORT
 
 If any agent has run on a task but has not committed because it ran
 into trouble, or if the commit is bad for some reason (regression,
-violation of coding guidelines, unfixable merge conflicts), re-think
-the issue that caused the trouble and dispatch new work.  If it is
-likely just a temporary issue because the agent started with a stale
-worktree for some reason, just re-issue the same task.  If a violation
-of guidelines, evaluate the prompt that was used last time and make
-sure the prompt is corrected.  If the task turned out to be too
-difficult, analyze the situation and break down the task---if it
-is a very complicated task, submit one or more analysis tasks to
-the agents to analyze the task before dispatching implementation.
+violation of coding guidelines, unfixable merge conflicts), you must
+INVESTIGATE the root cause.  Do not just note "agent A failed" or
+"agent A got rate limited" and move on.  Dig into what happened:
+
+- Read the agent's tmux output (capture-pane).
+- If the agent had build errors, determine WHY.  Is the worktree
+  stale?  Is a dependency missing?  Is a library not built?
+- If the agent had test failures, look at the actual failure output
+  and determine the root cause.
+- If the agent's worktree has build issues (missing libraries,
+  stale binaries, broken dependencies), FIX THEM.  Do not let
+  build problems fester---they will block every future task on
+  that agent.  Rebuild the worktree if necessary.  Verify the
+  fix before re-dispatching.
+- If the failure is a rate limit, send "continue".  But if the
+  agent was rate-limited mid-task and the partial results are
+  corrupt or incomplete, clean up before re-dispatching.
+
+Once you understand the cause, take corrective action:
+
+- If it is a stale worktree: update the worktree, verify it builds,
+  then re-issue the task.
+- If it is a coding guideline violation: fix the prompt to be more
+  specific about the violated guideline.
+- If the task is too difficult: break it down into analysis + impl.
+- If the agent's environment is broken: fix the environment first,
+  verify the fix, then re-dispatch.
+
+Do NOT leave broken agent environments for the next wake-up.
+Do NOT just re-queue the same task hoping it works next time
+without understanding why it failed.
+
 Then stop reading this file and go back and wait for the next cron loop.
 
 6. re-run the full battery of tests

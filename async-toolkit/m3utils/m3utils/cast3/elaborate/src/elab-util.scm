@@ -36,7 +36,7 @@
 ;;
 ;; hashtable.scm is provided by mscheme's standard library.
 ;; require-modules is safe to call multiple times (idempotent).
-(require-modules "hashtable")
+(require-modules "hashtable" "m3")
 
 (define *elab-parsed-files* (make-hash-table 64 Atom.Hash))
 (define *elab-loading-files* '())      ;; cycle detection: list of names
