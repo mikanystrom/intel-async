@@ -81,16 +81,6 @@
           ;; Non-CHP-3 or unchecked type: original behavior
           (original-smush-type decl prop)))))
 
-;; Comparison range functions for CHP-3.
-;; These are defined in bigint.scm but may not survive mscheme's
-;; load-path scoping.  Redefine here to ensure availability.
-(define (range-<  a b) *range-bit*)
-(define (range->  a b) *range-bit*)
-(define (range-<= a b) *range-bit*)
-(define (range->= a b) *range-bit*)
-(define (range-== a b) *range-bit*)
-(define (range-!= a b) *range-bit*)
-
 ;; CHP-3 floored div/mod: override bigdiv/bigmod to not crash the
 ;; constant folder on division by zero.  The compiled bigdiv/bigmod
 ;; from bigint.scm throw (error "div: division by zero") which aborts
@@ -105,7 +95,7 @@
 ;; CHP-3 truncated mod range function.
 ;; The compiled expr-range dispatches via (eval (symbol-append 'range- op))
 ;; for the % operator.  range-% is defined in bigint.scm but may not
-;; survive mscheme's compiled/interpreted boundary (same as range-< etc.).
+;; survive mscheme's compiled/interpreted boundary.
 (define (range-% a b)
   (if (or (range-is-zero? b) (range-infinite? a) (range-infinite? b))
       *range-complete*
