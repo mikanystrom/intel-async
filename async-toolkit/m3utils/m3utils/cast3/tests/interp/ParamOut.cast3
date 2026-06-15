@@ -5,8 +5,8 @@ end ParamOut.
 module ParamOut;
   reveal T = process
     chp {
-      procedure set_val(+x : nat[8]) : nat[8] = begin
-        x := 42; set_val := 0
+      procedure set_val(+x : nat[8]) = begin
+        x := 42
       end set_val;
       var a : nat[8];
     begin

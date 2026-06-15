@@ -18,7 +18,7 @@
 ;; ===================================================================
 
 (define (elab-loop? x)
-  (and (pair? x) (eq? (car x) 'elab-loop)))
+  (and (pair? x) (memq (car x) '(elab-loop sequential-loop))))
 
 ;; ===================================================================
 ;; Constructors

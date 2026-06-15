@@ -1,7 +1,11 @@
-ERROR: Caught Scheme.E : ("Undefined variable: r")
-(called from) eval (env-lookup env (cadr lhs))
-(called from) eval ((lambda (cur) (if (if (pair? cur) (and (eq? (car cur) 'const-binding)) #f) (error (string-append "Semantic error: assignment to constant '" (cadr lhs) "'.")))) (env-lookup env (cadr lhs)))
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt (car stmts) env channels trace)
-(called from) eval (interp-stmt chp env channels '())
-(called from) eval (interp-design *flat* '() 1000)
+ERROR: Caught Scheme.E : ("Elaboration error: Semantic error: undeclared identifier 'r' in assignment in module InterpBitwise.")
+(called from) eval (if (pair? stmt) ((lambda (__exp__) (cond ((memv __exp__ '(var-decl)) (tc-var-decl! stmt type-env mod-name)) ((memv __exp__ '(var1)) ((lambda (decl) ((lambda (id-node) ((lambda (var-key) ((lambda (ty) ((lambda (resolved) ((lambda () (env-bind! type-env var-key resolved)))) (resolve-type-fully ty type-env))) (caddr decl))) (sexp-name id-node))) (cadr decl))) (cadr stmt))) ((memv __exp__ '(var-decl-init)) (tc-var-decl-init! stmt type-env mod-name)) ((memv __exp__ '(assign)) (tc-assign! stmt type-env mod-name) ...
+(called from) eval (if (pair? stmt) ((lambda (__exp__) (cond ((memv __exp__ '(var-decl)) (tc-var-decl! stmt type-env mod-name)) ((memv __exp__ '(var1)) ((lambda (decl) ((lambda (id-node) ((lambda (var-key) ((lambda (ty) ((lambda (resolved) ((lambda () (env-bind! type-env var-key resolved)))) (resolve-type-fully ty type-env))) (caddr decl))) (sexp-name id-node))) (cadr decl))) (cadr stmt))) ((memv __exp__ '(var-decl-init)) (tc-var-decl-init! stmt type-env mod-name)) ((memv __exp__ '(assign)) (tc-assign! stmt type-env mod-name) ...
+(called from) eval (if (pair? stmt) ((lambda (__exp__) (cond ((memv __exp__ '(var-decl)) (tc-var-decl! stmt type-env mod-name)) ((memv __exp__ '(var1)) ((lambda (decl) ((lambda (id-node) ((lambda (var-key) ((lambda (ty) ((lambda (resolved) ((lambda () (env-bind! type-env var-key resolved)))) (resolve-type-fully ty type-env))) (caddr decl))) (sexp-name id-node))) (cadr decl))) (cadr stmt))) ((memv __exp__ '(var-decl-init)) (tc-var-decl-init! stmt type-env mod-name)) ((memv __exp__ '(assign)) (tc-assign! stmt type-env mod-name) ...
+(called from) eval (if (pair? block) ((lambda (__exp__) (cond ((memv __exp__ '(chp)) (type-check-chp! (cdr block) type-env mod-name)) ((memv __exp__ '(subcells)) (type-check-subcells! (cdr block) type-env mod-name global-env)) ((memv __exp__ '(reveal-proc-method)) (let ((method-env (make-env type-env))) (check-proc-body-blocking! (caddr block) (cadr block) mod-name type-env) (type-check-chp! (list (caddr block)) method-env mod-name))) ((memv __exp__ '(reveal-task-method)) (let ((task-env (make-env type-env))) (type-check-chp! ...
+(called from) eval (if (if (pair? proc) (eq? (sexp-tag proc) 'process) #f) (type-check-process! proc global-env))
+(called from) eval (<for-each> (lambda (proc) (if (if (pair? proc) (eq? (sexp-tag proc) 'process) #f) (type-check-process! proc global-env))) (<reverse> processes))
+(called from) eval (elaborate root-sexp)
+(called from) eval (elaborate-design sexp)
+(called from) eval (<elaborate-file> "/tmp/run_interp_PID.sexp")
+(called from) eval (with-output-to-file "/dev/null" (lambda () (elaborate-file "/tmp/run_interp_PID.sexp")))

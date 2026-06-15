@@ -1,3 +1,6 @@
-10
-20
-30
+ERROR: Caught Scheme.E : ("vec-array-set!: index 1 out of range")
+(called from) eval (cond ((vec-array? arr) (vec-array-set! arr idx val)) ((sparse-array? arr) (sparse-array-set! arr idx val)) ((array-slice-view? arr) (array-slice-view-set! arr idx val)) ((and (pair? arr) (list? arr)) (list-set! arr idx val)) (else (error (string-append "Assignment to non-array: " (if (symbol? arr-name) (symbol->string arr-name) arr-name)))))
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt chp env channels '())
+(called from) eval (interp-design *flat* '() 1000)

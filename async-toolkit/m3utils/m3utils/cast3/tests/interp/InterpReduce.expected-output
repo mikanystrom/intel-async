@@ -1,3 +1,4 @@
-10
-120
-  R!10
+ERROR: Caught Scheme.E : Attempt to cdr of a non-Pair:#f
+(called from) eval (cdr node)
+(called from) eval (find-tagged-child proc 'ports)
+(called from) eval (interp-design *flat* '() 1000)

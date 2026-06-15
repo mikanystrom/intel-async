@@ -1,3 +1,9 @@
-3
-1
-0
+ERROR: Caught Scheme.E : Unbound variable in lookup: sort
+(called from) eval sort
+(called from) eval (<ghost-builtin> <proc-name> raw-args <env> <channels>)
+(called from) eval (<eval-expr> rhs <env> <channels>)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt (car stmts) env channels trace)
+(called from) eval (interp-stmt chp env channels '())
+(called from) eval (interp-design *flat* '() 1000)

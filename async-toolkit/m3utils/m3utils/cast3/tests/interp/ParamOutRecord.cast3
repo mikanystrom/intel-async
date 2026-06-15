@@ -6,8 +6,8 @@ end ParamOutRecord.
 module ParamOutRecord;
   reveal T = process
     chp {
-      procedure set_point(+-p : point) : nat[8] =
-      begin p := point { x := 7, y := 11 }; set_point := 0 end set_point;
+      procedure set_point(+-p : point) =
+      begin p := point { x := 7, y := 11 } end set_point;
       var pt : point;
     begin
       set_point(pt);

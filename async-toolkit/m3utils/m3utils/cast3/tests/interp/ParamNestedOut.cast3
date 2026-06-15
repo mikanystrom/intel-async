@@ -5,8 +5,8 @@ end ParamNestedOut.
 module ParamNestedOut;
   reveal T = process
     chp {
-      procedure inner(+x : nat[8]) : nat[8] = begin x := 99; inner := 0 end inner;
-      procedure outer(+y : nat[8]) : nat[8] = begin inner(y); outer := 0 end outer;
+      procedure inner(+x : nat[8]) = begin x := 99 end inner;
+      procedure outer(+y : nat[8]) = begin inner(y) end outer;
       var a : nat[8];
     begin
       a := 0;

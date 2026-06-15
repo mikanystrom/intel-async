@@ -1297,11 +1297,11 @@
 
     ;; Comparison
     ((eq? (car expr) '==)
-     (if (= (eval-expr (cadr expr) env channels)
-            (eval-expr (caddr expr) env channels)) 1 0))
+     (if (equal? (eval-expr (cadr expr) env channels)
+                 (eval-expr (caddr expr) env channels)) 1 0))
     ((eq? (car expr) '!=)
-     (if (not (= (eval-expr (cadr expr) env channels)
-                 (eval-expr (caddr expr) env channels))) 1 0))
+     (if (not (equal? (eval-expr (cadr expr) env channels)
+                      (eval-expr (caddr expr) env channels))) 1 0))
     ((eq? (car expr) '<)
      (if (< (eval-expr (cadr expr) env channels)
             (eval-expr (caddr expr) env channels)) 1 0))
@@ -2200,9 +2200,21 @@
        (let loop ((es elems) (mask 0))
          (if (null? es) mask
              (let* ((e (car es))
-                    ;; Symbol members are constant names — wrap as id for lookup
+                    ;; Symbol members may be qualified (color.red) — split and lookup
                     (v (cond ((symbol? e)
-                              (eval-expr (make-id e) env channels))
+                              (let ((s (symbol->string e)))
+                                (let ((dot (let scan ((i 0))
+                                             (cond ((>= i (string-length s)) #f)
+                                                   ((char=? (string-ref s i) #\.) i)
+                                                   (else (scan (+ i 1)))))))
+                                  (if dot
+                                      (let* ((type-sym (string->symbol (substring s 0 dot)))
+                                             (member-sym (string->symbol (substring s (+ dot 1) (string-length s))))
+                                             (val (interp-qualified-lookup type-sym member-sym)))
+                                        (if (eq? val *env-not-found*)
+                                            (error (string-append "Undefined enum member: " s))
+                                            val))
+                                      (eval-expr (make-id e) env channels)))))
                              ((string? e)
                               (eval-expr (make-id (string->symbol e)) env channels))
                              (else (eval-expr e env channels)))))
@@ -2601,7 +2613,8 @@
             (val-expr (send-val stmt))
             (port-name (if (id? port) (id-name port)
                            (error "Complex port in send")))
-            (val (eval-expr val-expr env channels)))
+            (raw-val (eval-expr val-expr env channels))
+            (val (if (boolean? raw-val) (if raw-val 1 0) raw-val)))
        (list 'blocked (list 'send port-name val) env
              (lambda (new-env)
                (list 'done new-env
