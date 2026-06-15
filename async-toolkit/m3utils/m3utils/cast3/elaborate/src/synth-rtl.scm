@@ -29,6 +29,142 @@
 (define *synth-asserts* '())
 
 ;; ===================================================================
+;; Record type → SV packed struct support
+;; ===================================================================
+;;
+;; Registry of record types that need typedef struct packed declarations.
+;; Each entry: (sv-name . record-type-sexp)
+;; sv-name is the SV typedef name (e.g., "packet_t").
+(define *synth-record-types* '())
+
+;; Reset the record type registry (called per synthesis run).
+(define (synth-reset-record-types!)
+  (set! *synth-record-types* '()))
+
+;; Register a record type for SV typedef emission.
+;; Returns the SV type name for the record.
+;; Deduplicates by structural equality: if an equal record type is already
+;; registered, returns the existing name.
+(define (synth-register-record-type! name ty)
+  (let ((existing (find-record-type-name ty)))
+    (if existing existing
+        (let ((sv-name (string-append (sv-ident name) "_t")))
+          ;; Register nested record fields first
+          (for-each
+           (lambda (f)
+             (if (field? f)
+                 (let ((fty (resolve-to-record (field-type f))))
+                   (if (record-type? fty)
+                       (synth-register-record-type!
+                        (string-append name "_" (field-name f)) fty)))))
+           (record-type-fields ty))
+          (set! *synth-record-types*
+                (cons (cons sv-name ty) *synth-record-types*))
+          sv-name))))
+
+;; Resolve a type to its underlying record-type, if any.
+;; Follows named-type aliases through synth-type-aliases.
+(define (resolve-to-record ty)
+  (cond
+   ((record-type? ty) ty)
+   ((named-type? ty)
+    (let ((r (synth-resolve-named-type (named-type-name ty))))
+      (if r (resolve-to-record r) ty)))
+   (else ty)))
+
+;; Return the SV type string for a type expression.
+;; For record types, returns the struct typedef name.
+;; For everything else, returns logic [N-1:0].
+(define (sv-type-for-ty ty)
+  (let ((resolved (resolve-to-record ty)))
+    (if (record-type? resolved)
+        (let ((name (find-record-type-name resolved)))
+          (if name name (sv-type-for-width (type-width ty))))
+        (sv-type-for-width (type-width ty)))))
+
+;; Find the registered SV type name for a record type sexp.
+(define (find-record-type-name rty)
+  (let loop ((entries *synth-record-types*))
+    (if (null? entries) #f
+        (if (equal? (cdar entries) rty)
+            (caar entries)
+            (loop (cdr entries))))))
+
+;; Emit typedef struct packed declarations for all registered record types.
+;; Fields are packed MSB-first (FCSP convention): first field occupies
+;; the most significant bits.
+(define (emit-sv-record-typedefs)
+  (if (null? *synth-record-types*) ""
+      (string-append
+       "// Record type struct definitions" NL
+       (apply string-append
+              (map (lambda (entry)
+                     (let ((sv-name (car entry))
+                           (rty (cdr entry)))
+                       (emit-one-sv-record-typedef sv-name rty)))
+                   (reverse *synth-record-types*)))
+       NL)))
+
+;; Emit one typedef struct packed for a record type.
+(define (emit-one-sv-record-typedef sv-name rty)
+  (let ((fields (record-type-fields rty)))
+    (string-append
+     "typedef struct packed {" NL
+     (apply string-append
+            (map (lambda (f)
+                   (if (field? f)
+                       (let* ((fname (field-name f))
+                              (fty (field-type f))
+                              (resolved-fty (resolve-to-record fty))
+                              (tstr (if (record-type? resolved-fty)
+                                        (let ((n (find-record-type-name resolved-fty)))
+                                          (if n n (sv-type-for-width (type-width fty))))
+                                        (sv-type-for-width (type-width fty)))))
+                         (string-append "  " tstr " " (sv-ident fname) ";" NL))
+                       ""))
+                 fields))
+     "} " sv-name ";" NL NL)))
+
+;; Determine the best name for a record type, preferring type alias names.
+;; If the type was declared via a named-type alias (e.g., `type packet = record ...`),
+;; use the alias name.  Otherwise use the provided fallback name.
+(define (record-type-best-name fallback ty)
+  (cond
+   ;; Named type: use the alias name
+   ((named-type? ty) (named-type-name ty))
+   ;; Check if any type alias resolves to this exact record type
+   (else
+    (let loop ((aliases *synth-type-aliases*))
+      (if (null? aliases) fallback
+          (let ((resolved (resolve-to-record (cdar aliases))))
+            (if (and (record-type? resolved) (equal? resolved (resolve-to-record ty)))
+                (caar aliases)
+                (loop (cdr aliases)))))))))
+
+;; Register record types found in variable declarations.
+;; Each var is (name type init-or-#f).
+(define (synth-register-record-types-from-vars! vars)
+  (for-each
+   (lambda (v)
+     (let* ((name (car v))
+            (ty (cadr v))
+            (resolved (resolve-to-record ty)))
+       (if (record-type? resolved)
+           (synth-register-record-type! (record-type-best-name name ty) resolved))))
+   vars))
+
+;; Register record types found in port type expressions.
+(define (synth-register-record-types-from-ports! ports)
+  (for-each
+   (lambda (p)
+     (if (port-def? p)
+         (let* ((ty (port-def-type-expr p))
+                (resolved (resolve-to-record ty)))
+           (if (record-type? resolved)
+               (synth-register-record-type! (record-type-best-name (port-def-name p) ty) resolved)))))
+   ports))
+
+;; ===================================================================
 ;; Function / type-alias tables for procedure call synthesis
 ;; ===================================================================
 (define *synth-type-aliases* '())
@@ -474,7 +610,28 @@
 (define (expr->name expr)
   (cond ((id? expr)
          (symbol->string (id-name expr)))
+        ((member-access? expr)
+         (string-append (expr->name (member-access-base expr))
+                        "." (symbol->string (member-access-field expr))))
+        ((and (pair? expr) (eq? (car expr) 'field-access))
+         (string-append (expr->name (cadr expr))
+                        "." (caddr expr)))
         (else (stringify expr))))
+
+;; Emit a LHS expression with _n suffix for next-value registers.
+;; For simple identifiers: "x_n"
+;; For field access: "x_n.field" (suffix goes on the root variable)
+(define (emit-sv-lhs-n expr)
+  (cond
+   ((id? expr)
+    (string-append (sv-ident (symbol->string (id-name expr))) "_n"))
+   ((member-access? expr)
+    (string-append (emit-sv-lhs-n (member-access-base expr))
+                   "." (sv-ident (symbol->string (member-access-field expr)))))
+   ((and (pair? expr) (eq? (car expr) 'field-access))
+    (string-append (emit-sv-lhs-n (cadr expr))
+                   "." (sv-ident (caddr expr))))
+   (else (string-append (sv-ident (stringify expr)) "_n"))))
 
 
 ;; ===================================================================
@@ -491,11 +648,15 @@
               (loop (cdr ss) acc)
               (case (car s)
                 ((var-decl)
-                 (loop (cdr ss)
-                       (cons (list (var-decl-name s) (var-decl-type s) #f) acc)))
+                 (let ((vn (var-decl-name s)))
+                   (loop (cdr ss)
+                         (cons (list (if (symbol? vn) (symbol->string vn) vn)
+                                     (var-decl-type s) #f) acc))))
                 ((var-decl-init)
-                 (loop (cdr ss)
-                       (cons (list (var-decl-init-name s) (var-decl-init-type s) (var-decl-init-expr s)) acc)))
+                 (let ((vn (var-decl-init-name s)))
+                   (loop (cdr ss)
+                         (cons (list (if (symbol? vn) (symbol->string vn) vn)
+                                     (var-decl-init-type s) (var-decl-init-expr s)) acc))))
                 ;; var1 wrapper: (var1 (decl1 (id name) type [init]))
                 ((var1)
                  (let* ((decl (cadr s))
@@ -580,6 +741,27 @@
       ((call-qualified)
        (string-append (sv-ident (call-qualified-proc expr)) "(" (sv-join-args (call-qualified-args expr) emit-sv-expr) ")"))
 
+      ;; Record field access: x.field
+      ((member-access)
+       (string-append (emit-sv-expr (member-access-base expr))
+                      "." (sv-ident (symbol->string (member-access-field expr)))))
+      ((field-access)
+       (string-append (emit-sv-expr (cadr expr))
+                      "." (sv-ident (caddr expr))))
+
+      ;; Record constructor: pack fields into struct literal
+      ((record-constructor)
+       (let ((items (get-record-constructor-items expr)))
+         (string-append "'{"
+           (let loop ((is items) (first #t) (acc ""))
+             (if (null? is) acc
+                 (let ((item (car is)))
+                   (loop (cdr is) #f
+                         (string-append acc (if first "" ", ")
+                                        (sv-ident (get-field-init-name item))
+                                        ": " (emit-sv-expr (get-field-init-expr item)))))))
+           "}")))
+
       (else (string-append "/* ?? " (stringify expr) " */"))))))
 
 (define (sv-binop op a b)
@@ -646,6 +828,27 @@
       ((call-qualified)
        (string-append (sv-ident (call-qualified-proc expr)) "(" (sv-join-args (call-qualified-args expr) (lambda (a) (emit-sv-expr-reg a var-names))) ")"))
 
+      ;; Record field access: x_r.field (read from register)
+      ((member-access)
+       (string-append (emit-sv-expr-reg (member-access-base expr) var-names)
+                      "." (sv-ident (symbol->string (member-access-field expr)))))
+      ((field-access)
+       (string-append (emit-sv-expr-reg (cadr expr) var-names)
+                      "." (sv-ident (caddr expr))))
+
+      ;; Record constructor
+      ((record-constructor)
+       (let ((items (get-record-constructor-items expr)))
+         (string-append "'{"
+           (let loop ((is items) (first #t) (acc ""))
+             (if (null? is) acc
+                 (let ((item (car is)))
+                   (loop (cdr is) #f
+                         (string-append acc (if first "" ", ")
+                                        (sv-ident (get-field-init-name item))
+                                        ": " (emit-sv-expr-reg (get-field-init-expr item) var-names))))))
+           "}")))
+
       (else (emit-sv-expr expr)))))  ;; fallback
 
   )
@@ -662,6 +865,7 @@
 
 (define (synth-process proc-sexp output-path)
   (set! *synth-asserts* '())  ;; reset assert collector
+  (synth-reset-record-types!)
   ;; proc-sexp: (process "ModName" "TypeName" (ports ...) (chp ...))
   (let* ((mod-name (cadr proc-sexp))
          (ports-clause (cadddr proc-sexp))
@@ -693,12 +897,12 @@
         (display (string-append "Wrote " output-path NL))))))
 
 
-;; Flatten nested seq
+;; Flatten nested seq and chp-block wrappers
 (define (flatten-seq stmts)
   (let loop ((ss stmts) (acc '()))
     (if (null? ss) (reverse acc)
         (let ((s (car ss)))
-          (if (and (pair? s) (memq (car s) '(seq sequence)))
+          (if (and (pair? s) (memq (car s) '(seq sequence chp-block)))
               (loop (append (cdr s) (cdr ss)) acc)
               (loop (cdr ss) (cons s acc)))))))
 
@@ -751,6 +955,10 @@
          (var-names (map car vars))
          (func-decls (if (null? opt-funcs) "" (car opt-funcs))))
 
+    ;; Register record types from variables and ports
+    (synth-register-record-types-from-vars! vars)
+    (synth-register-record-types-from-ports! ports)
+
     (string-append
      ;; Header
      "// Auto-generated by synth-rtl.scm from CAST-3 CHP" NL
@@ -764,6 +972,8 @@
      (emit-sv-port-decls ports)
      ");" NL
      NL
+     ;; Record type struct typedefs (before state enum)
+     (emit-sv-record-typedefs)
      ;; State enum
      (emit-sv-state-enum state-names state-bits)
      NL
@@ -909,8 +1119,7 @@
               (map (lambda (v)
                      (let* ((name (car v))
                             (ty (cadr v))
-                            (w (type-width ty))
-                            (tstr (sv-type-for-width w))
+                            (tstr (sv-type-for-ty ty))
                             (sn (sv-ident name)))
                        (string-append tstr " " sn "_r, " sn "_n;" NL)))
                    vars)))))
@@ -983,9 +1192,8 @@
      ;; Emit pre-comm assignments (write to _n, read from _r)
      (apply string-append
             (map (lambda (a)
-                   (let ((lhs (expr->name (assign-lhs a)))
-                         (rhs (assign-rhs a)))
-                     (string-append "      " (sv-ident lhs) "_n"
+                   (let ((rhs (assign-rhs a)))
+                     (string-append "      " (emit-sv-lhs-n (assign-lhs a))
                                     " = " (emit-sv-expr-reg rhs var-names) ";" NL)))
                  actions))
      ;; Emit communication + transition
@@ -1056,7 +1264,7 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              (emit-sv-lhs-n (assign-lhs a))
                                               " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))
@@ -1081,7 +1289,7 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              (emit-sv-lhs-n (assign-lhs a))
                                               " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))
@@ -1101,7 +1309,7 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              (emit-sv-lhs-n (assign-lhs a))
                                               " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))
@@ -1322,9 +1530,8 @@
      ;; Pre-comm assignments
      (apply string-append
             (map (lambda (a)
-                   (let ((lhs (expr->name (assign-lhs a)))
-                         (rhs (assign-rhs a)))
-                     (string-append "      " (sv-ident lhs) "_n"
+                   (let ((rhs (assign-rhs a)))
+                     (string-append "      " (emit-sv-lhs-n (assign-lhs a))
                                     " = " (emit-sv-expr-reg rhs var-names) ";" NL)))
                  actions))
      ;; Communication + transition
@@ -1382,7 +1589,7 @@
                  (apply string-append
                         (map (lambda (a)
                                (string-append "        "
-                                              (sv-ident (expr->name (assign-lhs a))) "_n"
+                                              (emit-sv-lhs-n (assign-lhs a))
                                               " = " (emit-sv-expr-reg (assign-rhs a) var-names)
                                               ";" NL))
                              actions))

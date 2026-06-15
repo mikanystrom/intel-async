@@ -13,6 +13,14 @@ module ChannelRecord (
   input  logic        Out_ready
 );
 
+// Record type struct definitions
+typedef struct packed {
+  logic [7:0] src;
+  logic [7:0] dst;
+  logic [31:0] data;
+} p_t;
+
+
 // States
 typedef enum logic {
   S0,
@@ -23,7 +31,7 @@ typedef enum logic {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-logic [47:0] p_r, p_n;
+p_t p_r, p_n;
 
 // --- Next-state and datapath logic ---
 always_comb begin
@@ -41,8 +49,8 @@ always_comb begin
       end
     end
     S1: begin
-      (field-access (ident "p") "src")_n = p_r.dst;
-      (field-access (ident "p") "dst")_n = 0;
+      p_n.src = p_r.dst;
+      p_n.dst = 0;
       Out_valid = 1'b1;
       Out_data = p_r;
       if (Out_ready) begin

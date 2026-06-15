@@ -1,4 +1,8 @@
 (* GCD shared types *)
 interface GCDTypes(W : nat);
   type word = nat[W];
+  type result = record
+    value : nat[W];
+    steps : nat[W]
+  end;
 end GCDTypes.

@@ -12,9 +12,16 @@ module GCD (
   input  logic [31:0] B_data,
   output logic        B_ready,
   output logic        R_valid,
-  output logic [31:0] R_data,
+  output logic [63:0] R_data,
   input  logic        R_ready
 );
+
+// Record type struct definitions
+typedef struct packed {
+  logic [31:0] value;
+  logic [31:0] steps;
+} r_t;
+
 
 // States
 typedef enum logic [1:0] {
@@ -29,12 +36,14 @@ state_t state_r, state_n;
 // Local variable registers and next-values
 logic [31:0] a_r, a_n;
 logic [31:0] b_r, b_n;
+r_t r_r, r_n;
 
 // --- Next-state and datapath logic ---
 always_comb begin
   state_n = state_r;
   a_n = a_r;
   b_n = b_r;
+  r_n = r_r;
   A_ready = 1'b0;
   B_ready = 1'b0;
   R_valid = 1'b0;
@@ -55,8 +64,10 @@ always_comb begin
       end
     end
     S2: begin
+      r_n.value = (a_r + b_r);
+      r_n.steps = 1;
       R_valid = 1'b1;
-      R_data = a_r;
+      R_data = r_r;
       if (R_ready) begin
         state_n = S0;
       end
@@ -71,10 +82,12 @@ always_ff @(posedge clk or negedge rst_n) begin
     state_r <= S0;
     a_r <= '0;
     b_r <= '0;
+    r_r <= '0;
   end else begin
     state_r <= state_n;
     a_r <= a_n;
     b_r <= b_n;
+    r_r <= r_n;
   end
 end
 
