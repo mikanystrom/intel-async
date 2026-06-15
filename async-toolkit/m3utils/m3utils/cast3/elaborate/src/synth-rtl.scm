@@ -589,6 +589,7 @@
 (define (sv-ident name)
   (let* ((name (cond ((string? name) name)
                      ((symbol? name) (symbol->string name))
+                     ((id? name) (symbol->string (id-name name)))
                      (else (display name) "?"))))
   (let loop ((chars (string->list name)) (acc '()))
     (if (null? chars) (list->string (reverse acc))
