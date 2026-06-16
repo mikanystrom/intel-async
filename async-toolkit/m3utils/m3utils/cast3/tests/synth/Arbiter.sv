@@ -58,16 +58,24 @@ always_comb begin
   Winner_data = '0;
   case (state_r)
     S0: begin
-      if (/* ?? (bit-and (probe (ident "R0")) (eq (ident "priority") (ident "p0"))) */) begin
+      if (/* ?? (band (probe (& (id R0) (== (id priority) 0))) (id R0_valid)) */) begin
+        d_n = R0_data;
+        R0_ready_n = 1;
         state_n = S0;
       end
-      else if (/* ?? (bit-and (probe (ident "R1")) (eq (ident "priority") (ident "p1"))) */) begin
+      else if (/* ?? (band (probe (& (id R1) (== (id priority) 1))) (id R1_valid)) */) begin
+        d_n = R1_data;
+        R1_ready_n = 1;
         state_n = S0;
       end
-      else if (/* ?? (bit-and (probe (ident "R2")) (eq (ident "priority") (ident "p2"))) */) begin
+      else if (/* ?? (band (probe (& (id R2) (== (id priority) 2))) (id R2_valid)) */) begin
+        d_n = R2_data;
+        R2_ready_n = 1;
         state_n = S0;
       end
-      else if (/* ?? (bit-and (probe (ident "R3")) (eq (ident "priority") (ident "p3"))) */) begin
+      else if (/* ?? (band (probe (& (id R3) (== (id priority) 3))) (id R3_valid)) */) begin
+        d_n = R3_data;
+        R3_ready_n = 1;
         state_n = S0;
       end
       else begin
@@ -83,7 +91,7 @@ end
 always_ff @(posedge clk or negedge rst_n) begin
   if (!rst_n) begin
     state_r <= S0;
-    priority_r <= p0;
+    priority_r <= '0;
     d_r <= '0;
     d_r <= '0;
     d_r <= '0;

@@ -206,7 +206,7 @@
                 ((assign ghost-assign) (loop (cdr ss) (append (collect-call-names (caddr s)) acc)))
                 ((send) (loop (cdr ss) (append (collect-call-names (send-val s)) acc)))
                 ((seq loop) (loop (append (cdr s) (cdr ss)) acc))
-                ((sel det-sel simple-if) (loop (append (apply append (map (lambda (g) (cddr g)) (cdr s))) (cdr ss)) acc))
+                ((sel det-sel simple-if) (loop (append (apply append (map (lambda (g) (guard-body g)) (cdr s))) (cdr ss)) acc))
                 (else (loop (cdr ss) acc))))))))
 (define (unique-strings lst)
   (let loop ((r lst) (s '()) (a '()))
@@ -570,17 +570,19 @@
                                        (stringify (car stmt))
                                        "' during synthesis")))))))))
 
-;; Extract a guard arm: (guard cond-expr stmt ...) or (else-guard stmt ...)
+;; Extract a guard arm: bare pair (cond-expr body ...) or (else body ...)
 ;; Returns: (guard-arm cond-expr actions)
 ;; where actions is a list of (assign ...) forms.
-;; For else-guard, cond-expr is (bool-lit #t).
+;; For else guard, cond-expr is (bool-lit #t).
+;;
+;; Guard format (from node-sel.scm): bare pairs where
+;;   (car g) = guard expression (or symbol 'else)
+;;   (cdr g) = list of body statements
 (define (extract-guard-arm guard-sexp next-name)
-  (let ((cond-expr (if (memq (car guard-sexp) '(else-guard else))
+  (let ((cond-expr (if (eq? (guard-expr guard-sexp) 'else)
                        '(bool-lit #t)
-                       (cadr guard-sexp)))
-        (body (if (memq (car guard-sexp) '(else-guard else))
-                  (cdr guard-sexp)
-                  (cddr guard-sexp))))
+                       (guard-expr guard-sexp)))
+        (body (guard-body guard-sexp)))
     ;; Check for communications in guard body
     (let* ((flat-body (flatten-stmts body))
            (has-recv (let loop ((ss flat-body))
@@ -611,9 +613,9 @@
                       ;; Guard is just "true" — use port_valid directly
                       (make-id (string->symbol (string-append port-name "_valid")))
                       ;; Guard has a real condition — AND with port_valid
-                      `(band ,cond-expr (ident ,(string-append port-name "_valid"))))
-                 ,(cons `(assign (ident ,var-name) (ident ,(string-append port-name "_data")))
-                        (cons `(assign (ident ,(string-append port-name "_ready")) (int-lit 1))
+                      `(band ,cond-expr ,(make-id (string->symbol (string-append port-name "_valid")))))
+                 ,(cons `(assign ,(make-id (string->symbol var-name)) ,(make-id (string->symbol (string-append port-name "_data"))))
+                        (cons `(assign ,(make-id (string->symbol (string-append port-name "_ready"))) 1)
                               actions))))
             ;; No communication in guard — normal case
             `(guard-arm ,cond-expr ,actions))))))

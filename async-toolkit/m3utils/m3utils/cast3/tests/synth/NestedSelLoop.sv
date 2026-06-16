@@ -49,18 +49,13 @@ always_comb begin
       end
     end
     S1: begin
-      if ((cmd_r == 0)) begin
+      if (/* ?? (band (== (id cmd) 0) (id Data_valid)) */) begin
+        x_n = Data_data;
+        Data_ready_n = 1;
         acc_n = (acc_r + x_r);
         state_n = S0;
       end
-      else if ((cmd_r == 1)) begin
-        state_n = S0;
-      end
-      else if ((cmd_r == 2)) begin
-        acc_n = 0;
-        state_n = S0;
-      end
-      else if ((cmd_r == 3)) begin
+      else if (1'b1) begin
         state_n = S0;
       end
       else begin

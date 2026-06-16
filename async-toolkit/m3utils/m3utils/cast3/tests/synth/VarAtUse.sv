@@ -45,6 +45,8 @@ always_comb begin
       end
     end
     S1: begin
+      lo_n = (x_r % 256);
+      hi_n = (x_r / 256);
       if ((hi_r > 0)) begin
         state_n = S0;
       end
@@ -65,8 +67,8 @@ always_ff @(posedge clk or negedge rst_n) begin
   if (!rst_n) begin
     state_r <= S0;
     x_r <= '0;
-    lo_r <= (x % 256);
-    hi_r <= (x / 256);
+    lo_r <= '0;
+    hi_r <= '0;
   end else begin
     state_r <= state_n;
     x_r <= x_n;

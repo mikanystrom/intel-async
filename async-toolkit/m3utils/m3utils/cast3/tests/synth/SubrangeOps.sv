@@ -48,7 +48,7 @@ always_comb begin
     end
     S1: begin
       if ((i_r < 10)) begin
-        n_n = /* ?? (succ (ident "i")) */;
+        n_n = /* ?? (apply (id succ) (id i)) */;
         state_n = S2;
       end
       else if ((i_r == 10)) begin
@@ -62,7 +62,7 @@ always_comb begin
     end
     S2: begin
       if ((i_r > 1)) begin
-        p_n = /* ?? (pred (ident "i")) */;
+        p_n = /* ?? (apply (id pred) (id i)) */;
         state_n = S3;
       end
       else if ((i_r == 1)) begin
@@ -76,7 +76,7 @@ always_comb begin
     end
     S3: begin
       R_valid = 1'b1;
-      R_data = (/* ?? (ord (ident "n")) */ + /* ?? (ord (ident "p")) */);
+      R_data = (/* ?? (apply (id ord) (id n)) */ + /* ?? (apply (id ord) (id p)) */);
       if (R_ready) begin
         state_n = S0;
       end

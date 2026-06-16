@@ -39,13 +39,17 @@ always_comb begin
   R_data = '0;
   case (state_r)
     S0: begin
-      if (/* ?? (bit-and (probe (ident "A")) (probe (ident "B"))) */) begin
+      if (/* ?? (probe (& (id A) (probe (id B)))) */) begin
         state_n = S0;
       end
-      else if (/* ?? (bit-and (probe (ident "A")) (bit-not (probe (ident "B")))) */) begin
+      else if (/* ?? (band (probe (& (id A) (not (probe (id B))))) (id A_valid)) */) begin
+        a_n = A_data;
+        A_ready_n = 1;
         state_n = S0;
       end
-      else if (/* ?? (bit-and (bit-not (probe (ident "A"))) (probe (ident "B"))) */) begin
+      else if (/* ?? (band (not (probe (& (id A) (probe (id B))))) (id B_valid)) */) begin
+        b_n = B_data;
+        B_ready_n = 1;
         state_n = S0;
       end
       else begin

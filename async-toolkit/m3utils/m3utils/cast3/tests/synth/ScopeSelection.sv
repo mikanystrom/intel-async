@@ -46,9 +46,11 @@ always_comb begin
     end
     S1: begin
       if ((x_r > 100)) begin
+        big_n = x_r;
         state_n = S0;
       end
       else if ((x_r <= 100)) begin
+        small_n = (x_r + 1);
         state_n = S0;
       end
       else begin
@@ -65,8 +67,8 @@ always_ff @(posedge clk or negedge rst_n) begin
   if (!rst_n) begin
     state_r <= S0;
     x_r <= '0;
-    big_r <= x;
-    small_r <= (x + 1);
+    big_r <= '0;
+    small_r <= '0;
   end else begin
     state_r <= state_n;
     x_r <= x_n;

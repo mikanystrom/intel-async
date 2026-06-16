@@ -41,16 +41,16 @@ always_comb begin
       end
     end
     S1: begin
-      if (/* ?? (send (id R) 0) */) begin
+      if ((cmd_r == 0)) begin
         state_n = S0;
       end
-      else if (/* ?? (send (id R) 1) */) begin
+      else if ((cmd_r == 1)) begin
         state_n = S0;
       end
-      else if (/* ?? (send (id R) 2) */) begin
+      else if ((cmd_r == 2)) begin
         state_n = S0;
       end
-      else if (/* ?? (eval (apply (id abort))) */) begin
+      else if ((cmd_r == 3)) begin
         state_n = S0;
       end
       else begin

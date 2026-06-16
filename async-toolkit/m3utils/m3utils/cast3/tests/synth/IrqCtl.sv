@@ -41,7 +41,9 @@ always_comb begin
   Active_data = '0;
   case (state_r)
     S0: begin
-      if (1'b1) begin
+      if (/* ?? (band #t (id Pending_valid)) */) begin
+        p_n = Pending_data;
+        Pending_ready_n = 1;
         a_n = (p_r * m_r);
         state_n = S0;
       end

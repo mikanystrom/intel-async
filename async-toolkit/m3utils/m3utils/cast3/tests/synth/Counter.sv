@@ -58,7 +58,7 @@ end
 always_ff @(posedge clk or negedge rst_n) begin
   if (!rst_n) begin
     state_r <= S0;
-    n_r <= 0;
+    n_r <= '0;
   end else begin
     state_r <= state_n;
     n_r <= n_n;

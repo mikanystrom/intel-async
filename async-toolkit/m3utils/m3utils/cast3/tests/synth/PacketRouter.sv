@@ -16,6 +16,14 @@ module PacketRouter (
   input  logic        Drop_ready
 );
 
+// Record type struct definitions
+typedef struct packed {
+  logic [7:0] src;
+  logic [7:0] dst;
+  logic [31:0] data;
+} header_t;
+
+
 // States
 typedef enum logic {
   S0,
@@ -26,7 +34,7 @@ typedef enum logic {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-logic [47:0] h_r, h_n;
+header_t h_r, h_n;
 
 // --- Next-state and datapath logic ---
 always_comb begin

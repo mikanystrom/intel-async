@@ -44,11 +44,11 @@ always_comb begin
       end
     end
     S1: begin
-      r_n = /* ?? (ord (ident "d")) */;
-      r_n = /* ?? (ord (int-lit 0)) */;
-      r_n = /* ?? (ord (int-lit 6)) */;
+      r_n = /* ?? (apply (id ord) (id d)) */;
+      r_n = /* ?? (apply (id ord) 0) */;
+      r_n = /* ?? (apply (id ord) 6) */;
       if ((d_r != 6)) begin
-        d_n = /* ?? (succ (ident "d")) */;
+        d_n = /* ?? (apply (id succ) (id d)) */;
         state_n = S2;
       end
       else if ((d_r == 6)) begin
