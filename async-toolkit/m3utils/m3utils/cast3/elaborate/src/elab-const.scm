@@ -127,9 +127,26 @@
                                     (all-input? (cdr fs))))))
                     (eval-const-call proc-key formals evaled-actuals body)
                     `(apply ,proc-expr ,@evaled-actuals)))
-              ;; proc-def not found or not a func-def — fold actuals
-              `(apply ,proc-expr ,@(map (lambda (a) (eval-const a env))
-                                         actuals)))))
+              ;; proc-def not found or not a func-def — check built-ins
+              (let ((evaled-actuals (map (lambda (a) (eval-const a env))
+                                         actuals)))
+                (cond
+                 ;; log2(n): fold to ceiling-log2 if argument is constant
+                 ((and (eq? proc-key 'log2) (= n-actuals 1)
+                       (number? (car evaled-actuals))
+                       (> (car evaled-actuals) 0))
+                  (eval-expr (list 'log2 (car evaled-actuals)) env '()))
+                 ;; min(a, b), max(a, b): fold if both constant
+                 ((and (memq proc-key '(min max)) (= n-actuals 2)
+                       (number? (car evaled-actuals))
+                       (number? (cadr evaled-actuals)))
+                  (eval-expr `(,proc-key ,@evaled-actuals) env '()))
+                 ;; abs(n): fold if constant
+                 ((and (eq? proc-key 'abs) (= n-actuals 1)
+                       (number? (car evaled-actuals)))
+                  (eval-expr (list 'abs (car evaled-actuals)) env '()))
+                 ;; Not a known built-in or non-constant args
+                 (else `(apply ,proc-expr ,@evaled-actuals)))))))
 
        ;; ===== Delegate to eval-expr for arithmetic/comparison =====
        ;; All of these are handled identically by eval-expr.
