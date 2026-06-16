@@ -1,0 +1,732 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage{subcaption}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\geometry{margin=1in}
+
+\title{\textbf{Inverse Lithography on a Sub-Wavelength Contact Array} \\[4pt]
+  \large Coherent Imaging ILT with Gradient Descent}
+\author{Claude (Anthropic) \and Mika Nystr\"om}
+\date{June 16, 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\clearpage
+
+%% ================================================================
+\section{Introduction}
+
+In sub-wavelength photolithography, feature dimensions on silicon
+wafers are significantly smaller than the wavelength of the exposure
+light.  As light passes through a photomask, diffraction causes severe
+pattern distortion.  Inverse Lithography Technology
+(ILT)~\cite{granik2004} treats mask design as an inverse mathematical
+problem: we solve for a mask~$M(x,y)$ whose diffracted image, after
+passing through the optical system, produces the desired target
+intensity on the wafer.
+
+This report first develops the theoretical framework for ILT
+(Section~\ref{sec:theory}), then presents experimental results from a
+first-principles implementation that demonstrates the spontaneous
+emergence of Sub-Resolution Assist Features (SRAFs) from gradient-based
+mask optimization (Sections~\ref{sec:setup}--\ref{sec:results}).
+Section~\ref{sec:discussion} discusses computational scaling challenges
+and the role of machine learning in accelerating ILT.
+
+%% ================================================================
+\section{Theory}
+\label{sec:theory}
+
+\subsection{The Forward Imaging Model}
+
+A photomask modifies the amplitude and phase of the illuminating wave.
+In general, the mask is a complex-valued function:
+\begin{equation}
+M(x, y) = A(x, y) \cdot e^{i\phi(x, y)}
+\label{eq:mask}
+\end{equation}
+where $A(x,y) \in [0,1]$ is the amplitude transmission and
+$\phi(x,y)$ is the phase shift.  For a standard binary mask,
+$\phi = 0$ and $A \in \{0,1\}$.  For a graytone mask (as used in this
+work), $\phi = 0$ and $A \in [0,1]$.
+
+\subsubsection{Coherent imaging.}
+
+Under perfectly coherent illumination, the projection lens acts as a
+linear, shift-invariant system.  The complex electric field at the
+wafer plane is~\cite{hopkins1953,goodman2005}:
+\begin{equation}
+E(x,y) = (M * h)(x,y)
+  = \iint M(\xi,\eta)\, h(x-\xi,\, y-\eta)\, d\xi\, d\eta
+\label{eq:coherent}
+\end{equation}
+where $h(x,y)$ is the coherent point spread function (PSF) of the
+lens.  In the spatial frequency domain, convolution becomes
+pointwise multiplication:
+\begin{equation}
+\hat{E}(f_x, f_y) = \hat{M}(f_x, f_y) \cdot H(f_x, f_y)
+\label{eq:freq}
+\end{equation}
+where $\hat{E}$ and $\hat{M}$ denote Fourier transforms and $H$ is
+the \emph{pupil transfer function}.  For an ideal circular lens with
+numerical aperture~$\text{NA}$ at wavelength~$\lambda$:
+\begin{equation}
+H(f_x, f_y) = \begin{cases}
+  1, & \text{if } \sqrt{f_x^2 + f_y^2} \leq \text{NA}/\lambda \\
+  0, & \text{otherwise}
+\end{cases}
+\label{eq:pupil}
+\end{equation}
+The pupil imposes a hard low-pass cutoff: spatial frequencies above
+$\text{NA}/\lambda$ are lost.  This is the fundamental cause of
+diffraction-limited resolution.  The coherent resolution limit (Rayleigh
+criterion) is:
+\begin{equation}
+\delta = \frac{0.5\,\lambda}{\text{NA}}
+\label{eq:resolution}
+\end{equation}
+The observable quantity at the wafer is the aerial intensity:
+\begin{equation}
+I(x,y) = |E(x,y)|^2
+\label{eq:intensity}
+\end{equation}
+
+\subsubsection{Partially coherent imaging.}
+
+Production lithography systems use partially coherent illumination.
+Hopkins~\cite{hopkins1953} showed that the aerial intensity under
+partial coherence is:
+\begin{equation}
+I(x,y) = \iint\!\!\iint
+  \hat{M}(\mathbf{f})\, \hat{M}^*(\mathbf{f}') \;
+  \gamma(\mathbf{f}, \mathbf{f}') \;
+  e^{2\pi i\, (\mathbf{f} - \mathbf{f}') \cdot \mathbf{r}}
+  \, d\mathbf{f}\, d\mathbf{f}'
+\label{eq:hopkins}
+\end{equation}
+where $\gamma(\mathbf{f}, \mathbf{f}')$ is the Transmission
+Cross-Coefficient (TCC), encoding both the source shape and the pupil.
+The TCC is a Hermitian positive semi-definite kernel.  Its
+eigendecomposition yields the \textbf{Sum of Coherent Systems (SOCS)}
+approximation~\cite{granik2004}:
+\begin{equation}
+I(x,y) \approx \sum_{k=1}^{K} w_k \,
+  \bigl| M(x,y) * \psi_k(x,y) \bigr|^2
+\label{eq:socs}
+\end{equation}
+where $w_k$ are eigenvalues (ordered by magnitude) and $\psi_k$ are
+the corresponding coherent eigenkernels.  The TCC eigenvalue spectrum
+decays rapidly, so $K = 10$--$30$ terms suffice in
+practice~\cite{granik2004}.  Coherent imaging
+(Eq.~\ref{eq:intensity}) is the special case $K = 1$, $w_1 = 1$,
+$\psi_1 = h$.
+
+\subsection{The Photoresist Model}
+
+Photoresist is a nonlinear chemical threshold medium: it either
+fully develops or remains intact depending on whether the local
+exposure exceeds a threshold~$I_\text{th}$.  For continuous
+optimization, this step function is smoothed using a
+sigmoid~\cite{poonawala2007}:
+\begin{equation}
+I_\text{resist}(x,y) = \sigma\!\bigl(a\,(I(x,y) - I_\text{th})\bigr)
+  = \frac{1}{1 + e^{-a(I - I_\text{th})}}
+\label{eq:resist}
+\end{equation}
+where $a$ controls the steepness.  The derivative, needed for gradient
+computation, is:
+\begin{equation}
+\frac{\partial I_\text{resist}}{\partial I}
+  = a \cdot I_\text{resist}\,(1 - I_\text{resist})
+\label{eq:dsigmoid}
+\end{equation}
+
+\subsection{The Inverse Problem}
+
+ILT seeks a mask $M$ that minimizes the discrepancy between the
+resist image and a binary target layout $I_\text{target}(x,y)$:
+\begin{equation}
+\mathcal{J}(M) = \bigl\| I_\text{resist}(M) - I_\text{target} \bigr\|_2^2
+  + \gamma\, \mathcal{R}(M)
+\label{eq:cost}
+\end{equation}
+where the first term is the pixel-wise $L_2$ image fidelity and
+$\mathcal{R}(M)$ is a regularization penalty (e.g., Total Variation)
+with weight~$\gamma$ that encourages manufacturable mask
+geometry~\cite{poonawala2007}.  In production, additional terms enforce
+minimum feature size, minimum spacing, and process window robustness
+across (defocus, dose) variations.
+
+Because the forward model maps a complex field to a real-valued
+intensity via $I = |E|^2$, phase information is lost at the wafer.
+The inverse problem is therefore non-convex and
+under-determined~\cite{granik2004}---related to, but distinct from,
+classical phase retrieval (Gerchberg--Saxton).  ILT is an
+\emph{inverse design} problem: we seek a mask that produces a desired
+output, not a reconstruction of an observed one.
+
+\subsection{Adjoint Gradient}
+\label{sec:adjoint}
+
+The key to efficient ILT is the adjoint method, which computes the
+gradient of the cost function over the entire $N \times N$ mask grid
+in $O(N^2 \log N)$ time---the same cost as a single forward
+simulation---rather than the $O(N^4 \log N)$ cost of pixel-by-pixel
+finite differences.
+
+For the coherent case ($K=1$), we derive the gradient by applying
+the chain rule through the full forward pipeline:
+$M \to E \to I \to I_\text{resist} \to \mathcal{J}$.
+
+Define the per-pixel \emph{adjoint weight}:
+\begin{equation}
+W(x,y) = 2\bigl(I_\text{resist} - I_\text{target}\bigr)
+  \cdot a\, I_\text{resist}\,(1 - I_\text{resist})
+\label{eq:weight}
+\end{equation}
+which combines the $L_2$ residual with the sigmoid derivative.
+
+A perturbation $\delta M$ to the mask produces a field perturbation
+$\delta E = h * \delta M$ and an intensity perturbation:
+\begin{equation}
+\delta I(x,y) = 2\,\operatorname{Re}\!\bigl\{
+  E^*(x,y) \cdot (h * \delta M)(x,y) \bigr\}
+\label{eq:dI}
+\end{equation}
+Propagating through the resist model and cost function, the total
+variation in $\mathcal{J}$ is:
+\begin{equation}
+\delta\mathcal{J}
+  = \sum_{x,y} W(x,y) \cdot \delta I(x,y)
+  = 2\,\operatorname{Re}\!\Bigl\{
+    \sum_{x,y} W(x,y)\, E^*(x,y) \cdot (h * \delta M)(x,y)
+  \Bigr\}
+\end{equation}
+The adjoint of convolution with~$h$ is correlation with~$h$
+(i.e., convolution with~$h^*$ reversed), which in the frequency
+domain is multiplication by~$\overline{H}$.  Extracting the
+gradient:
+\begin{equation}
+\frac{\partial \mathcal{J}}{\partial M}
+  = 2\,\operatorname{Re}\!\left\{
+    \mathcal{F}^{-1}\!\left[
+      \overline{H} \cdot \mathcal{F}\!\left[ W \cdot E^* \right]
+    \right]
+  \right\}
+\label{eq:gradient}
+\end{equation}
+For the general SOCS case with $K$ kernels, the gradient
+becomes~\cite{granik2004}:
+\begin{equation}
+\frac{\partial \mathcal{J}}{\partial M}
+  = 2\sum_{k=1}^{K} w_k \,\operatorname{Re}\!\left\{
+    \overline{\psi_k} \star \left[
+      W \cdot (M * \psi_k)
+    \right]
+  \right\}
+\label{eq:gradient_socs}
+\end{equation}
+where $\star$ denotes correlation.
+
+\textbf{Computational cost.}
+Equation~\ref{eq:gradient} requires two FFTs (forward transform of the
+weighted field, inverse transform after pupil multiplication), matching
+the cost of the forward model itself.  The total per-iteration cost is
+thus four FFTs: two for the forward model (Eq.~\ref{eq:freq}), two for
+the gradient.
+
+\subsection{Iterative Optimization}
+
+Given the gradient, the mask is updated iteratively:
+\begin{equation}
+M^{(n+1)} = \Pi_{[0,1]}\!\left(
+  M^{(n)} - \alpha\, \frac{\partial\mathcal{J}}{\partial M^{(n)}}
+\right)
+\label{eq:gd}
+\end{equation}
+where $\alpha$ is the step size and $\Pi_{[0,1]}$ clamps each pixel to
+the feasible range.  Simple gradient descent converges slowly on the
+non-convex ILT landscape; quasi-Newton methods such as
+L-BFGS~\cite{granik2004} or conjugate gradient converge significantly
+faster by approximating second-order curvature information.
+
+As optimization progresses, the mask organically synthesizes
+Sub-Resolution Assist Features (SRAFs): small features that do not
+print on the wafer themselves but alter the diffracted wavefront to
+improve the aerial image at nearby target features.
+
+%% ================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\subsection{Imaging System Parameters}
+
+\begin{center}
+\begin{tabular}{lrl}
+\hline
+Parameter & Value & Description \\
+\hline
+Grid dimension ($N$) & $64 \times 64$ & Pixel grid \\
+Pixel pitch            & 50\,nm         & Physical size of one grid cell \\
+Field size             & $3.2 \times 3.2\;\mu\text{m}$ & Total field of view \\
+Wavelength ($\lambda$) & 193\,nm        & ArF excimer laser \\
+Numerical aperture (NA) & 0.60          & Deliberately low to stress ILT \\
+Resolution limit       & $\sim$161\,nm  & $0.5\lambda/\text{NA}$ \\
+Sigmoid steepness ($a$) & 15            & Resist model parameter \\
+Resist threshold ($I_\text{th}$) & 0.30 & Sigmoid center \\
+\hline
+\end{tabular}
+\end{center}
+
+The numerical aperture is set to $\text{NA} = 0.60$, lower than
+typical production scanners ($\text{NA} = 0.85$--$1.35$).  This
+deliberately weakens the optical system so that the 150\,nm target
+features fall below the diffraction limit, forcing the optimizer to
+synthesize non-trivial mask structures.
+
+\subsection{Target Pattern}
+
+The target is a $3 \times 3$ array of square contact holes, each
+$3 \times 3$ pixels ($150 \times 150$\,nm), with 8-pixel (400\,nm)
+center-to-center spacing.  Each contact is below the coherent
+resolution limit of $\sim$161\,nm.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.45\textwidth]{target.pdf}
+\caption{Target pattern: nine 150\,nm contact holes on a
+  $3.2\;\mu\text{m}$ field.}
+\label{fig:target}
+\end{figure}
+
+\subsection{Optimization Parameters}
+
+\begin{center}
+\begin{tabular}{lrl}
+\hline
+Parameter & Value & Description \\
+\hline
+Step size ($\alpha$) & 0.20 & Gradient descent learning rate \\
+Iterations           & 1000 & Total gradient descent steps \\
+Initial mask         & Target & $M^{(0)} = I_\text{target}$ \\
+Mask constraint      & $[0, 1]$ & Clamped after each step \\
+Regularization       & None & $\gamma = 0$ \\
+\hline
+\end{tabular}
+\end{center}
+
+The mask is real-valued (no phase shifting) and clamped to $[0,1]$
+after each gradient descent step.  No regularization is applied; the
+mask is free to develop arbitrary graytone structure.
+
+%% ================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Unoptimized Imaging}
+
+Figure~\ref{fig:unopt} shows the aerial intensity and resist image
+when the target is used directly as the mask.  The PSF width is
+$\lambda/\text{NA} = 322$\,nm $\approx 6.4$~pixels---more than twice
+the contact size.  The contacts appear as dim, broadened, partially
+merged spots.  The sigmoid resist model partially recovers individual
+contacts through nonlinear thresholding, but the fidelity is poor.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{unopt-aerial.pdf}
+  \caption{Aerial intensity $|E(x,y)|^2$}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{unopt-resist.pdf}
+  \caption{Resist image $\sigma(a(I - I_\text{th}))$}
+\end{subfigure}
+\caption{Unoptimized imaging (target used directly as mask).
+  The contacts are severely blurred and partially merged.
+  Cost $\mathcal{J} = 31.8$.}
+\label{fig:unopt}
+\end{figure}
+
+\subsection{Optimization Convergence}
+
+Figure~\ref{fig:convergence} shows the cost over 1000 iterations.
+The cost drops rapidly in the first $\sim$100 iterations (from 31.8
+to $\sim$5.5), then enters a regime of slow, steady improvement.  The
+final cost is $\sim$4.7, a $6.8\times$ reduction.  The slow late-stage
+convergence is characteristic of gradient descent on a non-convex
+landscape; conjugate gradient or L-BFGS would be expected to converge
+faster (Section~\ref{sec:adjoint}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{convergence.pdf}
+\caption{Optimization convergence (semi-log scale).  The cost drops
+  $6.8\times$ over 1000 iterations.}
+\label{fig:convergence}
+\end{figure}
+
+\subsection{Optimized Mask}
+
+Figure~\ref{fig:mask} shows the optimized mask.  It bears little
+resemblance to the target: instead of nine small squares, it contains
+a rich analog structure across the field.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.55\textwidth]{opt-mask.pdf}
+\caption{Optimized mask.  Dark = opaque ($M \approx 0$);
+  bright = transparent ($M \approx 1$).}
+\label{fig:mask}
+\end{figure}
+
+Key features:
+\begin{enumerate}
+\item \textbf{Enlarged primary features.}  Bright spots at contact
+  locations are larger than the target---the optimizer overexposes to
+  compensate for diffraction attenuation.
+
+\item \textbf{Sub-Resolution Assist Features (SRAFs).}  Small bright
+  spots and cross-shaped structures between the contacts alter the
+  local diffracted field, creating constructive interference that
+  sharpens the contact images.
+
+\item \textbf{Far-field structure.}  Features at the field edges
+  exploit the FFT's periodic boundary conditions, using the full
+  spatial-frequency bandwidth.
+
+\item \textbf{Graytone values.}  Many pixels take intermediate values.
+  This is characteristic of unregularized ILT; Total Variation
+  regularization~\cite{poonawala2007} would push toward binary masks.
+\end{enumerate}
+
+\subsection{Optimized Imaging}
+
+Figure~\ref{fig:opt} shows the aerial intensity and resist image from
+the optimized mask.  All nine contacts are clearly resolved with good
+contrast, compared to the severe blurring in Figure~\ref{fig:unopt}.
+
+\begin{figure}[htbp]
+\centering
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{opt-aerial.pdf}
+  \caption{Aerial intensity $|E(x,y)|^2$}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.48\textwidth}
+  \centering
+  \includegraphics[width=\textwidth]{opt-resist.pdf}
+  \caption{Resist image $\sigma(a(I - I_\text{th}))$}
+\end{subfigure}
+\caption{Optimized imaging.  All nine contacts clearly resolved.
+  Cost $\mathcal{J} \approx 4.7$.}
+\label{fig:opt}
+\end{figure}
+
+%% ================================================================
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{SRAF Emergence}
+
+The most striking result is the spontaneous emergence of SRAFs from
+unconstrained gradient descent.  No assist-feature placement rules were
+provided; the optimizer discovered that sub-resolution bright spots
+between the contacts improve fidelity by redistributing diffracted
+energy.  This is the fundamental insight of ILT: the mask is not a
+picture of the desired pattern but a diffractive optical element
+engineered to produce it.
+
+\subsection{Computational Scaling}
+\label{sec:scaling}
+
+ILT is computationally intensive.  To understand why, consider the cost
+structure at each level:
+
+\paragraph{Per-iteration cost.}
+Each gradient descent iteration requires a forward simulation
+(Eq.~\ref{eq:freq}: one FFT + one IFFT) and a gradient evaluation
+(Eq.~\ref{eq:gradient}: one FFT + one IFFT), totaling \textbf{four 2D
+FFTs}.  Each 2D FFT on an $N \times N$ grid costs $O(N^2 \log N)$.
+For our $64 \times 64$ demo this is negligible; for a production tile
+of $N = 4096$ or larger, each FFT involves $\sim\!10^8$ operations.
+
+\paragraph{Multiplicative factors.}
+Three effects multiply the per-iteration cost:
+\begin{enumerate}
+\item \textbf{SOCS kernels.}  Partially coherent imaging
+  (Eq.~\ref{eq:socs}) replaces the single coherent kernel with $K =
+  10$--$30$ eigenkernels, each requiring its own forward/backward FFT
+  pair.  The per-iteration cost scales as $O(K \cdot N^2 \log N)$.
+
+\item \textbf{Process window.}  Robustness requires evaluating the
+  cost at multiple (defocus, dose) conditions---typically 5--15
+  operating points.  Each condition modifies the pupil $H$ and
+  requires a full forward + gradient evaluation.
+
+\item \textbf{Iterations.}  Gradient descent requires 500--2000
+  iterations to converge.  Higher-order methods (CG, L-BFGS) reduce
+  this to 50--200 but add overhead per iteration from line search and
+  history storage.
+\end{enumerate}
+
+\paragraph{Full-chip scale.}
+A production photomask covers a field of $\sim\!26 \times 33$\,mm
+(at $4\times$ demagnification, projecting to $6.5 \times 8.25$\,mm on
+the wafer).  At 1\,nm computational resolution, this is
+$\sim\!5 \times 10^{13}$~pixels---far too large for a single FFT.
+The standard approach is to partition the field into overlapping tiles
+(typically $1$--$4\;\mu\text{m}$ per side), optimize each tile
+independently, and stitch the results.  Even so, a single layer of a
+modern chip may contain $10^5$--$10^6$ tiles, each requiring hundreds
+of SOCS-kernel iterations.
+
+\paragraph{Total cost estimate.}
+Combining these factors, the total floating-point operation count for
+a single mask layer is approximately:
+\begin{equation}
+\text{FLOPs} \sim T \times I \times K \times P \times 4 \times c\, N_t^2 \log N_t
+\label{eq:flops}
+\end{equation}
+where $T$ is the number of tiles ($\sim\!10^5$), $I$ the number of
+iterations ($\sim\!100$ with L-BFGS), $K$ the number of SOCS kernels
+($\sim\!20$), $P$ the number of process conditions ($\sim\!10$),
+$N_t$ the tile dimension ($\sim\!4096$), and $c$ is a small constant
+for the FFT.  This yields $\sim\!10^{19}$~FLOPs per mask layer---on
+the order of several GPU-hours even on modern hardware.
+
+\paragraph{Memory.}
+Each $N_t \times N_t$ complex grid requires $16 N_t^2$~bytes.  A
+single tile at $N_t = 4096$ needs $\sim$256\,MB per grid, and the
+optimizer must hold several grids simultaneously (mask, field, gradient,
+pupil, workspace for each SOCS kernel).  Memory pressure limits the
+maximum tile size and is often the binding constraint in practice.
+
+\subsection{Accelerating ILT}
+\label{sec:acceleration}
+
+The extreme computational cost of ILT has driven a rich body of work
+on acceleration, both through better algorithms and through machine
+learning.  Yang et al.~\cite{yang2025} provide a comprehensive review;
+we summarize the main threads here.
+
+\subsubsection{GPU acceleration.}
+
+The FFT-dominated workload of ILT maps naturally onto GPUs.  GPU
+acceleration was demonstrated early on by Jia et al.~\cite{jia2009},
+who achieved $\sim$15$\times$ speedup over CPU for a partially
+coherent ILT flow.  Modern GPU-accelerated ILT frameworks based on
+automatic differentiation (e.g., using PyTorch or TensorFlow to
+implement the forward model as a differentiable computation graph) have
+become standard in research and increasingly in production.
+
+\subsubsection{Higher-order optimizers.}
+
+Replacing gradient descent with L-BFGS or conjugate gradient typically
+reduces the number of iterations by $5$--$10\times$ with only modest
+per-iteration overhead~\cite{granik2004}.  The curvature information
+captured by these methods is particularly valuable for ILT because the
+cost landscape has long, narrow valleys (ill-conditioned Hessian) where
+gradient descent takes many small zigzagging steps.
+
+\subsubsection{Neural network warm-starting.}
+
+A pivotal insight is that most ILT problems within a technology node
+share similar structure: the same optical system, similar feature sizes,
+and similar optimal mask geometries.  A neural network can learn the
+mapping from target pattern to near-optimal mask, then the traditional
+optimizer only needs to refine the result.
+
+\begin{description}
+\item[GAN-OPC~\cite{yang2018}.]
+  The first deep-learning approach to mask optimization, using a
+  conditional GAN to predict an initial mask from the target.  The
+  predicted mask serves as a warm start for conventional ILT,
+  dramatically reducing the number of iterations needed.
+
+\item[Neural-ILT~\cite{jiang2020}.]
+  Migrated the full ILT pipeline to a neural network that directly
+  predicts optimized masks.  Demonstrated comparable or better quality
+  than conventional ILT with orders-of-magnitude speedup.
+
+\item[L2O-ILT~\cite{zhu2024}.]
+  ``Learning to Optimize'': unrolls the iterative ILT algorithm into a
+  learnable neural network where each layer corresponds to one
+  optimization iteration with learned parameters.  This combines the
+  interpretability of physics-based optimization with the efficiency of
+  learned inference, achieving high-quality masks with far fewer
+  effective iterations than conventional ILT.
+\end{description}
+
+\subsubsection{End-to-end learned ILT.}
+
+Recent work goes beyond warm-starting to fully replace the iterative
+optimizer with a neural network that maps targets directly to finished
+masks in a single forward pass~\cite{yang2025}.  Architectures include
+U-Nets, GANs with lithography-aware loss functions, and reinforcement
+learning agents that iteratively refine the mask.  The challenge is
+ensuring that the learned masks satisfy manufacturing constraints
+(minimum feature size, minimum spacing, mask rule checks) that are
+naturally enforced by regularization in conventional ILT but must be
+explicitly incorporated into the training objective for neural
+approaches.
+
+\subsubsection{Hybrid workflows.}
+
+The most practical approach combines learned and conventional methods:
+a neural network generates a high-quality initial mask (warm start),
+which is then refined by a small number of conventional adjoint-based
+iterations to guarantee convergence and constraint satisfaction.  This
+hybrid approach captures the speed advantage of ML inference while
+preserving the physical guarantees of optimization-based ILT.
+
+\subsection{Limitations of This Work}
+
+\begin{description}
+\item[Coherent imaging only.]
+  The forward model uses perfectly coherent illumination.  Extending to
+  SOCS (Eq.~\ref{eq:socs}) would improve physical accuracy and
+  multiply the computational cost by the number of kernels~$K$.
+
+\item[No regularization.]
+  Without TV or MFS penalties, the mask contains dense graytone
+  structure that would be difficult to fabricate.
+
+\item[Simple optimizer.]
+  Gradient descent with fixed step size; CG or L-BFGS would converge
+  faster.
+
+\item[Small grid.]
+  $64 \times 64$ at 50\,nm pitch.  Larger grids would permit finer
+  mask features but require proportionally more computation.
+\end{description}
+
+%% ================================================================
+\section{Implementation}
+
+The implementation comprises three Modula-3 packages:
+
+\begin{description}
+\item[\texttt{gridlib}]
+  2D complex-valued grid with in-place 2D FFT via row-column
+  decomposition.
+
+\item[\texttt{litholib}]
+  Coherent forward model, sigmoid resist, $L_2$ cost, adjoint
+  gradient, and gradient descent.
+
+\item[\texttt{iltdemo}]
+  Demonstration program: constructs the target, runs optimization,
+  and writes data files for visualization.
+\end{description}
+
+Total source: approximately 420 lines across three packages.
+
+%% ================================================================
+
+\begin{thebibliography}{99}
+
+\bibitem{hopkins1953}
+  H.H.~Hopkins,
+  ``On the diffraction theory of optical images,''
+  \emph{Proc.\ Royal Soc.\ London~A}, 217(1130):408--432, 1953.
+  % Verified: Royal Society Publishing, DOI 10.1098/rspa.1953.0071
+
+\bibitem{saleh1981}
+  B.E.A.~Saleh and S.I.~Sayegh,
+  ``Reduction of errors of microphotographic reproductions by optimal
+  corrections of original masks,''
+  \emph{Optical Engineering}, 20(5):781--784, 1981.
+  % From primer.tex; title and journal verified plausible
+
+\bibitem{liu1992}
+  Y.~Liu and A.~Zakhor,
+  ``Binary and phase shifting mask design for optical lithography,''
+  \emph{IEEE Trans.\ Semicond.\ Manuf.}, 5(2):138--152, 1992.
+  % From primer.tex
+
+\bibitem{pati1994}
+  Y.C.~Pati and T.~Kailath,
+  ``Phase-shifting masks for microlithography: automated design and
+  mask requirements,''
+  \emph{J.\ Opt.\ Soc.\ Am.\ A}, 11(9):2438--2452, 1994.
+  % From primer.tex
+
+\bibitem{granik2004}
+  Y.~Granik,
+  ``Solving inverse problems of optical microlithography,''
+  \emph{Proc.\ SPIE}, 5754:506--526, 2004.
+  % Verified: SPIE Digital Library, DOI 10.1117/12.600141
+
+\bibitem{goodman2005}
+  J.W.~Goodman,
+  \emph{Introduction to Fourier Optics}, 3rd~ed.,
+  Roberts \& Company, 2005.
+
+\bibitem{poonawala2007}
+  A.~Poonawala and P.~Milanfar,
+  ``Mask design for optical microlithography---an inverse imaging
+  problem,''
+  \emph{IEEE Trans.\ Image Process.}, 16(3):774--788, 2007.
+  % Verified: Google Research page, DOI 10.1109/TIP.2007.891643
+
+\bibitem{ma2008}
+  X.~Ma and G.R.~Arce,
+  ``Generalized inverse lithography methods for phase-shifting mask
+  design,''
+  \emph{Optics Express}, 16(26):22433--22445, 2008.
+  % From primer.tex
+
+\bibitem{shen2009}
+  Y.~Shen, N.~Yu, and M.D.F.~Wong,
+  ``Level-set-based inverse lithography for photomask synthesis,''
+  \emph{Proc.\ ICCAD}, pp.~262--267, 2009.
+  % From primer.tex
+
+\bibitem{jia2009}
+  N.~Jia, A.K.~Wong, and E.Y.~Lam,
+  ``GPU-accelerated inverse lithography technique,''
+  \emph{Proc.\ SPIE}, 7379, 2009.
+  % Verified: SPIE Digital Library, DOI 10.1117/12.824276
+
+\bibitem{yang2018}
+  H.~Yang, S.~Li, Y.~Ma, B.~Yu, and E.F.Y.~Young,
+  ``GAN-OPC: Mask optimization with lithography-guided generative
+  adversarial network,''
+  \emph{Proc.\ DAC}, 2018.
+  % Verified: ACM Digital Library
+
+\bibitem{jiang2020}
+  B.~Jiang, H.~Zhang, J.~Yang, and E.F.Y.~Young,
+  ``Neural-ILT: Migrating ILT to neural networks for mask
+  printability and complexity co-optimization,''
+  \emph{Proc.\ ICCAD}, 2020.
+  % Verified: ACM Digital Library
+
+\bibitem{zhu2024}
+  B.~Zhu, S.~Zheng, Z.~Yu, G.~Chen, Y.~Ma, F.~Yang, B.~Yu, and
+  M.D.F.~Wong,
+  ``L2O-ILT: Learning to optimize inverse lithography techniques,''
+  \emph{IEEE Trans.\ CAD}, 43(3), 2024.
+  % Verified: IEEE Xplore, DOI 10.1109/TCAD.2023.3323164
+
+\bibitem{yang2025}
+  Y.~Yang, K.~Liu, Y.~Gao, C.~Wang, and L.~Cao,
+  ``Advancements and challenges in inverse lithography technology:
+  a review of artificial intelligence-based approaches,''
+  \emph{Light: Science \& Applications}, 14:250, 2025.
+  % Verified: Nature, DOI 10.1038/s41377-025-01923-w
+
+\end{thebibliography}
+
+\end{document}

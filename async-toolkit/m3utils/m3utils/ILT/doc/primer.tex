@@ -1,0 +1,318 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{geometry}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue]{hyperref}
+
+\geometry{margin=1in}
+
+\title{\textbf{Theoretical Framework of Computational Interference Masks \\ and Inverse Lithography (ILT)}}
+\author{Mika Nystr\"om}
+\date{June 2026}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+\clearpage
+
+\section{Introduction}
+In sub-wavelength photolithography, feature dimensions on silicon wafers are
+significantly smaller than the wavelength of the exposure light~($\lambda$).
+As light passes through a photomask, heavy diffraction causes severe pattern
+distortion.  The goal of computational lithography---specifically Inverse
+Lithography Technology (ILT)---is to treat mask design as an inverse
+mathematical problem.  We solve for a complex mask layout~$M(x,y)$ that
+utilizes constructive and destructive wave interference to project a highly
+accurate, target intensity distribution~$I_{\text{target}}(x,y)$ onto the
+wafer.
+
+\section{The Forward Imaging Model}
+The forward model mathematically simulates the transformation of the complex
+mask layout into the physical light intensity pattern arriving at the wafer
+plane.
+
+\subsection{Mathematical Representation of the Mask}
+A generalized interference mask alters both the amplitude (transmission) and
+the phase of the incoming electromagnetic wave.  It is represented as a
+continuous or discrete complex function:
+\begin{equation}
+M(x, y) = A(x, y) \cdot e^{i \phi(x, y)}
+\end{equation}
+where:
+\begin{itemize}
+    \item $A(x, y) \in [0, 1]$ represents the local continuous or binary
+      amplitude transmission.
+    \item $\phi(x, y) \in [0, 2\pi)$ represents the continuous or discrete
+      phase shift applied to the wavefront.
+\end{itemize}
+For a standard binary mask, $\phi(x,y) = 0$ and $A(x,y) \in \{0, 1\}$.  For
+an alternating phase-shifting mask (Alt-PSM), $\phi(x,y) \in \{0, \pi\}$,
+yielding a real-valued mask space where $M(x,y) \in \{-1, 0, 1\}$.
+
+\subsection{Coherent Imaging Framework (Abb\'e Principle)}
+Under idealized, perfectly coherent illumination, the optical projection tool
+behaves as a linear, shift-invariant system.  The complex electric field at
+the wafer plane, $E(x,y)$, is evaluated by convolving the mask function with
+the system's coherent point spread function (PSF),~$h(x,y)$:
+\begin{equation}
+E(x, y) = M(x, y) * h(x, y) = \iint_{-\infty}^{\infty}
+  M(\xi, \eta)\, h(x-\xi, y-\eta) \, d\xi \, d\eta
+\end{equation}
+In the spatial frequency domain, this convolution simplifies to a direct
+point-wise multiplication with the pupil function~$H(f_x, f_y)$ via the
+Fourier Transform~($\mathcal{F}$):
+\begin{equation}
+\mathcal{F}\{E(x, y)\} = \mathcal{F}\{M(x, y)\} \cdot H(f_x, f_y)
+\end{equation}
+For an ideal circular projection lens system, the low-pass pupil filtering
+function is defined by the system's Numerical Aperture~($NA$) and exposure
+wavelength~($\lambda$):
+\begin{equation}
+H(f_x, f_y) = \begin{cases}
+  1, & \text{if } \sqrt{f_x^2 + f_y^2} \leq \dfrac{NA}{\lambda} \\[6pt]
+  0, & \text{otherwise}
+\end{cases}
+\end{equation}
+
+\subsection{Partially Coherent Imaging (Hopkins' Theory)}
+Industrial lithography systems do not use perfectly coherent light.  Instead,
+they leverage partially coherent illumination systems where light impinges on
+the mask from an array of angles defined by a structured source.  According
+to Hopkins' formulation, the total aerial intensity~$I(x,y)$ on the wafer is
+represented as:
+\begin{equation}
+I(x, y) = \iint\!\!\iint
+  \hat{M}(\mathbf{f})\, \hat{M}^*(\mathbf{f}') \;
+  \gamma(\mathbf{f},\, \mathbf{f}') \;
+  e^{2\pi i\, (\mathbf{f} - \mathbf{f}') \cdot \mathbf{r}}
+  \, d\mathbf{f} \, d\mathbf{f}'
+\end{equation}
+where $\mathbf{f} = (f_x, f_y)$ and $\mathbf{f}' = (f_x', f_y')$ are 2D
+spatial frequency vectors, $\mathbf{r} = (x, y)$ is the wafer-plane
+coordinate, $\hat{M}$ is the Fourier transform of the mask, $\hat{M}^*$ is
+its complex conjugate, and $\gamma(\mathbf{f}, \mathbf{f}')$ is the
+Transmission Cross-Coefficient (TCC) function capturing both the source
+profile and the objective pupil.
+
+To make this computationally tractable for full-chip layouts, the TCC matrix
+is decomposed via eigendecomposition into an optimal set of orthogonal
+coherent kernels.  This is the \textbf{Sum of Coherent Systems (SOCS)}
+approximation:
+\begin{equation}
+I(x, y) \approx \sum_{k=1}^{N} w_k
+  \left\lvert M(x, y) * \psi_k(x, y) \right\rvert^2
+\end{equation}
+where $w_k$ are the real-valued eigenvalues (ordered by magnitude) and
+$\psi_k(x, y)$ are the corresponding coherent eigenkernels of the TCC.  In
+practice, $N$ can be kept small (typically 10--30 terms) because the TCC
+eigenvalue spectrum decays rapidly.
+
+\section{The Inverse Problem Formulation}
+The physical goal is to configure $M(x,y)$ such that the resulting wafer
+intensity matches a predefined binary circuit layout
+target,~$I_{\text{target}}(x,y)$.
+
+\subsection{The Photoresist Model}
+Photoresist behaves as a highly nonlinear chemical switch.  It either fully
+develops or remains completely intact based on whether the local light dose
+crosses a specific chemical exposure threshold~($I_{\text{th}}$).  To
+accurately compute gradients during continuous numerical optimization, this
+step function is smoothly approximated using a continuous sigmoid function:
+\begin{equation}
+I_{\text{resist}}(x,y)
+  = \sigma\!\bigl(a\,(I(x,y) - I_{\text{th}})\bigr)
+  = \frac{1}{1 + e^{-a(I(x,y) - I_{\text{th}})}}
+\end{equation}
+where $a$ dictates the steepness or contrast of the simulated photoresist
+profile.  The derivative of the sigmoid, needed for the adjoint gradient, is:
+\begin{equation}
+\frac{\partial I_{\text{resist}}}{\partial I}
+  = a \cdot I_{\text{resist}}\,(1 - I_{\text{resist}})
+\end{equation}
+
+\subsection{The Mathematical Objective Function}
+We cast ILT as an optimization problem by minimizing a continuous cost
+function~$\mathcal{J}(M)$, which balances image fidelity against mask
+manufacturability constraints:
+\begin{equation}
+\mathcal{J}(M) = \bigl\| I_{\text{resist}}(M) - I_{\text{target}} \bigr\|_2^2
+  + \gamma\, \mathcal{R}(M)
+\end{equation}
+where:
+\begin{itemize}
+    \item $\bigl\| \cdot \bigr\|_2^2$ is the $L_2$ norm representing the
+      pixel-by-pixel squared error across the spatial layout grid.
+    \item $\mathcal{R}(M)$ is a regularization penalty function (e.g., Total
+      Variation regularization) used to eliminate chaotic, unmanufacturable
+      mask geometries.
+    \item $\gamma$ is a scalar hyperparameter that adjusts regularization
+      stringency.
+\end{itemize}
+
+In industrial practice, this objective is augmented with additional terms to
+enforce mask manufacturability constraints.  These include minimum feature
+size (MFS) and minimum spacing penalties to ensure the mask can be written by
+an electron-beam tool, as well as shot-count regularization to control
+e-beam write time.  Process window co-optimization adds defocus and dose
+variation terms:
+\begin{equation}
+\mathcal{J}_{\text{PW}}(M) = \sum_{(d,\epsilon) \in \mathcal{S}}
+  \bigl\| I_{\text{resist}}^{(d,\epsilon)}(M) - I_{\text{target}} \bigr\|_2^2
+\end{equation}
+where $\mathcal{S}$ is a discrete set of (defocus, dose) process conditions
+and $I_{\text{resist}}^{(d,\epsilon)}$ denotes the resist image simulated
+under defocus~$d$ and dose offset~$\epsilon$.
+
+\section{Numerical Optimization}
+Because the forward problem maps a complex field to a purely real-valued
+intensity matrix ($I = |E|^2$), the phase information of the diffracted light
+wavefront is physically lost at the detector plane.  Reconstructing the mask
+from a target intensity is therefore a non-convex, under-determined inverse
+problem---related to, but distinct from, classical phase retrieval
+(Gerchberg--Saxton), which recovers phase from intensity measurements.  ILT
+is more precisely an \emph{inverse design} problem: we seek a mask that
+produces a desired output, rather than recovering the input that produced an
+observed output.
+
+\subsection{Adjoint State Method (Gradient Calculations)}
+To update a pixel grid containing millions of points without performing slow,
+individual finite-difference iterations, we utilize the Adjoint State Method
+to compute analytical gradients across the full grid simultaneously.  The
+continuous spatial derivative of the cost function with respect to variations
+in the mask layout is given by:
+\begin{equation}
+\frac{\partial \mathcal{J}}{\partial M}
+  = 2 \sum_{k=1}^{N} w_k \cdot
+  \operatorname{Re}\!\left\{
+    \psi_k^* * \left[
+      \bigl( I_{\text{resist}}(M) - I_{\text{target}} \bigr)
+      \cdot a\, I_{\text{resist}}\,(1 - I_{\text{resist}})
+      \cdot \bigl( M * \psi_k \bigr)
+    \right]
+  \right\}
+\end{equation}
+where the sigmoid derivative has been expanded explicitly.
+
+\subsection{Iterative Mask Correction}
+Using the computed analytical gradient~$\frac{\partial \mathcal{J}}{\partial M}$,
+the layout grid is continuously manipulated over hundreds of iterations via
+gradient descent or quasi-Newton schemes (such as L-BFGS):
+\begin{equation}
+M^{(n+1)} = M^{(n)} - \alpha \frac{\partial \mathcal{J}}{\partial M^{(n)}}
+\end{equation}
+where $\alpha$ represents the adaptive optimization step-size.
+
+As optimization converges, this mathematical loop organically synthesizes
+non-intuitive, continuous curvilinear paths and isolated Sub-Resolution
+Assist Features (SRAFs).  Though these sub-resolution shapes do not print
+directly onto the wafer themselves, they dynamically alter the local phase
+profile, creating constructive interference paths that form exceptionally
+crisp, rectangular, sub-wavelength patterns in the photoresist layer.
+
+\section{Historical Notes and Key References}
+
+The idea of treating mask design as an optimization problem dates to the
+early 1990s.  The key milestones include:
+
+\begin{itemize}
+\item \textbf{Saleh and Sayegh (1981).}  Among the earliest proposals to
+  compute optimal mask patterns by formulating lithographic imaging as a
+  linear inverse problem.  B.E.A.\ Saleh and S.I.\ Sayegh, ``Reduction of
+  errors of microphotographic reproductions by optimal corrections of
+  original masks,'' \emph{Optical Engineering}, 20(5):781--784, 1981.
+
+\item \textbf{Liu and Zakhor (1992).}  Formalized mask optimization as a
+  constrained inverse problem with binary mask constraints and developed
+  branch-and-bound algorithms.  Y.\ Liu and A.\ Zakhor, ``Binary and phase
+  shifting mask design for optical lithography,'' \emph{IEEE Trans.\
+  Semicond.\ Manuf.}, 5(2):138--152, 1992.
+
+\item \textbf{Pati and Kailath (1994).}  Introduced the phase-retrieval
+  perspective and gradient-based continuous optimization of phase-shifting
+  masks.  Y.C.\ Pati and T.\ Kailath, ``Phase-shifting masks for
+  microlithography: automated design and mask requirements,''
+  \emph{J.\ Opt.\ Soc.\ Am.\ A}, 11(9):2438--2452, 1994.
+
+\item \textbf{Granik (2004).}  The paper that established modern ILT as a
+  practical methodology by combining the SOCS imaging model with fast
+  adjoint-based gradient computation on pixel-level mask representations.
+  Y.\ Granik, ``Solving inverse problems of optical microlithography,''
+  \emph{Proc.\ SPIE}, 5754:506--526, 2004.
+
+\item \textbf{Poonawala and Milanfar (2007).}  Introduced Total Variation
+  regularization and demonstrated its effectiveness in producing smoother,
+  more manufacturable ILT mask solutions.  A.\ Poonawala and P.\ Milanfar,
+  ``Mask design for optical microlithography---an inverse imaging problem,''
+  \emph{IEEE Trans.\ Image Process.}, 16(3):774--788, 2007.
+
+\item \textbf{Ma and Arce (2008).}  Extended ILT to partially coherent
+  imaging with pixel-based mask representations and rigorous gradient
+  computation.  X.\ Ma and G.R.\ Arce, ``Generalized inverse lithography
+  methods for phase-shifting mask design,'' \emph{Optics Express},
+  16(26):22433--22445, 2008.
+
+\item \textbf{Shen, Yu, and Wong (2009).}  Addressed manufacturability by
+  incorporating minimum feature size and minimum spacing constraints
+  directly into the ILT objective.  Y.\ Shen, N.\ Yu, and M.D.F.\ Wong,
+  ``Level-set-based inverse lithography for photomask synthesis,''
+  \emph{Proc.\ ICCAD}, pp.\ 262--267, 2009.
+\end{itemize}
+
+The field continues to evolve rapidly.  Recent work applies deep learning to
+accelerate ILT (replacing or warm-starting the iterative optimization),
+extends the framework to EUV lithography at 13.5\,nm, and integrates
+source-mask co-optimization (SMO) where both the illumination source shape
+and the mask are jointly optimized.
+
+\section{Toward a Modula-3 Implementation}
+
+The CM3 tree provides a strong foundation for a first-principles ILT
+implementation:
+
+\begin{description}
+\item[Complex arithmetic.]
+  \texttt{m3-libs/arithmetic/src/basictypes/complex/} provides generic
+  complex number types with full arithmetic operations.
+
+\item[FFT.]
+  \texttt{m3-libs/fftw/} wraps FFTW for high-performance 1D/2D/3D Fourier
+  transforms; \texttt{m3-libs/fft/} offers a simpler pure-M3 fallback.
+
+\item[Linear algebra and SVD.]
+  \texttt{caltech-other/matrix/} includes SVD, LU decomposition, and
+  eigensolvers; \texttt{m3-libs/arithmetic/src/linearalgebra/} provides
+  generic matrix/vector types with eigendecomposition.
+
+\item[Optimization.]
+  \texttt{caltech-other/minimize/} provides conjugate gradient and line
+  search methods suitable for gradient-based ILT; \texttt{caltech-other/newuoa/}
+  offers derivative-free optimization as a fallback.
+
+\item[Convolution and signal processing.]
+  \texttt{m3-libs/wellfett/src/signal/} includes convolution routines,
+  useful for the SOCS forward model.
+
+\item[2D grids.]
+  \texttt{caltech-other/simplegrid/} provides regular grid data structures
+  well-suited to discretized mask and wafer-plane representations.
+\end{description}
+
+A minimal first implementation would proceed as follows:
+\begin{enumerate}
+\item Implement the coherent forward model (Eq.~2--4) using FFT-based
+  convolution on a 2D grid.
+\item Add the sigmoid resist model (Eq.~7--8) and $L_2$ cost function
+  (Eq.~9).
+\item Compute the adjoint gradient (Eq.~11) and run simple gradient descent
+  (Eq.~12).
+\item Validate on a toy target (e.g., a single contact hole or a pair of
+  dense lines).
+\item Extend to partially coherent imaging via SOCS (Eq.~6) and add
+  regularization.
+\end{enumerate}
+
+\end{document}
