@@ -140,11 +140,12 @@
                  ((and (memq proc-key '(min max)) (= n-actuals 2)
                        (number? (car evaled-actuals))
                        (number? (cadr evaled-actuals)))
-                  (eval-expr `(,proc-key ,@evaled-actuals) env '()))
+                  (let ((a (car evaled-actuals)) (b (cadr evaled-actuals)))
+                    (if (eq? proc-key 'min) (if (< a b) a b) (if (> a b) a b))))
                  ;; abs(n): fold if constant
                  ((and (eq? proc-key 'abs) (= n-actuals 1)
                        (number? (car evaled-actuals)))
-                  (eval-expr (list 'abs (car evaled-actuals)) env '()))
+                  (abs (car evaled-actuals)))
                  ;; Not a known built-in or non-constant args
                  (else `(apply ,proc-expr ,@evaled-actuals)))))))
 
@@ -265,6 +266,14 @@
           (if (and (number? v) (> v 0))
               (eval-expr (list 'log2 v) env '())
               `(log2 ,v))))
+
+       ;; min/max as bare nodes: (min a b), (max a b)
+       ((memq tag '(min max))
+        (let ((a (eval-const (cadr expr) env))
+              (b (eval-const (caddr expr) env)))
+          (if (and (number? a) (number? b))
+              (if (eq? tag 'min) (if (< a b) a b) (if (> a b) a b))
+              `(,tag ,a ,b))))
 
        ;; Anything else: return as-is
        (else expr))))))
