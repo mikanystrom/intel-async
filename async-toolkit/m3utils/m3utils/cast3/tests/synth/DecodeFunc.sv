@@ -43,7 +43,7 @@ always_comb begin
       end
     end
     S1: begin
-      o_n = /* ?? (decode (ident "raw") (named-type "op")) */;
+      o_n = /* ?? (decode (id raw) (id op)) */;
       Op_valid = 1'b1;
       Op_data = o_r;
       if (Op_ready) begin

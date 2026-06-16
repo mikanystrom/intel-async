@@ -13,6 +13,19 @@ module RecordNested (
   input  logic        Area_ready
 );
 
+// Record type struct definitions
+typedef struct packed {
+  logic [15:0] x;
+  logic [15:0] y;
+} r_origin_t;
+
+typedef struct packed {
+  r_origin_t origin;
+  logic [15:0] width;
+  logic [15:0] height;
+} r_t;
+
+
 // States
 typedef enum logic {
   S0,
@@ -23,7 +36,7 @@ typedef enum logic {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-logic [63:0] r_r, r_n;
+r_t r_r, r_n;
 logic [31:0] a_r, a_n;
 
 // --- Next-state and datapath logic ---

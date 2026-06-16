@@ -57,10 +57,10 @@ always_comb begin
       end
     end
     S2: begin
-      r_n = /* ?? (bit-and (ident "a") (ident "b")) */;
-      r_n = /* ?? (bit-or (ident "a") (ident "b")) */;
-      r_n = /* ?? (bit-xor (ident "a") (ident "b")) */;
-      r_n = /* ?? (bit-not (ident "a")) */;
+      r_n = (a_r & b_r);
+      r_n = (a_r | b_r);
+      r_n = (a_r ^ b_r);
+      r_n = ~a_r;
       r_n = (a_r << 4);
       r_n = (a_r >> 4);
       R_valid = 1'b1;

@@ -13,6 +13,15 @@ module BitsizeBytesize (
   input  logic        R_ready
 );
 
+// Record type struct definitions
+typedef struct packed {
+  logic [7:0] r;
+  logic [7:0] g;
+  logic [7:0] b;
+  logic [7:0] a;
+} pixel_t;
+
+
 // States
 typedef enum logic {
   S0,
@@ -23,7 +32,7 @@ typedef enum logic {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-logic [31:0] p_r, p_n;
+pixel_t p_r, p_n;
 logic [31:0] raw_r, raw_n;
 
 // --- Next-state and datapath logic ---

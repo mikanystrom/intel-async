@@ -41,8 +41,8 @@ always_comb begin
       end
     end
     S1: begin
-      x_n = /* ?? (bit-and (ident "x") (hex-lit 255)) */;
-      x_n = /* ?? (bit-or (ident "x") (hex-lit 160)) */;
+      x_n = (x_r & 255);
+      x_n = (x_r | 160);
       R_valid = 1'b1;
       R_data = x_r;
       if (R_ready) begin

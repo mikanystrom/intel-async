@@ -42,7 +42,7 @@ always_comb begin
     end
     S1: begin
       R_valid = 1'b1;
-      R_data = /* ?? (call "double" (ident "x")) */;
+      R_data = /* ?? (apply (id double) (id x)) */;
       if (R_ready) begin
         state_n = S0;
       end

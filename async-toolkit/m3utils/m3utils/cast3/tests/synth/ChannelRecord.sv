@@ -18,7 +18,7 @@ typedef struct packed {
   logic [7:0] src;
   logic [7:0] dst;
   logic [31:0] data;
-} p_t;
+} packet_t;
 
 
 // States
@@ -31,7 +31,7 @@ typedef enum logic {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-p_t p_r, p_n;
+packet_t p_r, p_n;
 
 // --- Next-state and datapath logic ---
 always_comb begin

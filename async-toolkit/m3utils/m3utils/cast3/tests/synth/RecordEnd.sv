@@ -13,6 +13,25 @@ module RecordEnd (
   input  logic        Out_ready
 );
 
+// Record type struct definitions
+typedef struct packed {
+  logic [15:0] x;
+  logic [15:0] y;
+} p_pos_t;
+
+typedef struct packed {
+  logic [7:0] r;
+  logic [7:0] g;
+  logic [7:0] b;
+} p_col_t;
+
+typedef struct packed {
+  p_pos_t pos;
+  p_col_t col;
+  logic [7:0] alpha;
+} p_t;
+
+
 // States
 typedef enum logic {
   S0,
@@ -23,7 +42,7 @@ typedef enum logic {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-logic [63:0] p_r, p_n;
+p_t p_r, p_n;
 
 // --- Next-state and datapath logic ---
 always_comb begin

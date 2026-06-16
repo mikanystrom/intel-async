@@ -57,11 +57,11 @@ always_comb begin
       end
     end
     S2: begin
-      r_n = /* ?? (bit-or (bit-and (ident "a") (hex-lit 255)) (bit-xor (ident "b") (hex-lit 240))) */;
+      r_n = ((a_r & 255) | (b_r ^ 240));
       r_n = (a_r + (b_r * 2));
-      r_n = /* ?? (bit-or (bit-not (bit-and (ident "a") (ident "b"))) (bit-xor (ident "a") (ident "b"))) */;
-      r_n = /* ?? (bit-or (lshift (ident "a") (int-lit 8)) (rshift (ident "b") (int-lit 24))) */;
-      r_n = /* ?? (exp (add (ident "a") (int-lit 1)) (int-lit 2)) */;
+      r_n = (~(a_r & b_r) | (a_r ^ b_r));
+      r_n = ((a_r << 8) | (b_r >> 24));
+      r_n = /* ?? (** (+ (id a) 1) 2) */;
       R_valid = 1'b1;
       R_data = r_r;
       if (R_ready) begin

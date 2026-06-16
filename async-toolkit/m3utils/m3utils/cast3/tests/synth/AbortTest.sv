@@ -5,9 +5,12 @@
 module AbortTest (
   input  logic clk,
   input  logic rst_n,
-  input  logic        L_valid,
-  input  logic [7:0] L_data,
-  output logic        L_ready
+  input  logic        Cmd_valid,
+  input  logic [1:0] Cmd_data,
+  output logic        Cmd_ready,
+  output logic        R_valid,
+  output logic [7:0] R_data,
+  input  logic        R_ready
 );
 
 // States
@@ -20,28 +23,34 @@ typedef enum logic {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-logic [7:0] x_r, x_n;
-logic [7:0] x_r, x_n;
+logic [1:0] cmd_r, cmd_n;
 
 // --- Next-state and datapath logic ---
 always_comb begin
   state_n = state_r;
-  x_n = x_r;
-  x_n = x_r;
-  L_ready = 1'b0;
+  cmd_n = cmd_r;
+  Cmd_ready = 1'b0;
+  R_valid = 1'b0;
+  R_data = '0;
   case (state_r)
     S0: begin
-      L_ready = 1'b1;
-      if (L_valid) begin
-        x_n = L_data;
+      Cmd_ready = 1'b1;
+      if (Cmd_valid) begin
+        cmd_n = Cmd_data;
         state_n = S1;
       end
     end
     S1: begin
-      if ((x_r > 200)) begin
+      if (/* ?? (send (id R) 0) */) begin
         state_n = S0;
       end
-      else if ((x_r <= 200)) begin
+      else if (/* ?? (send (id R) 1) */) begin
+        state_n = S0;
+      end
+      else if (/* ?? (send (id R) 2) */) begin
+        state_n = S0;
+      end
+      else if (/* ?? (eval (apply (id abort))) */) begin
         state_n = S0;
       end
       else begin
@@ -57,12 +66,10 @@ end
 always_ff @(posedge clk or negedge rst_n) begin
   if (!rst_n) begin
     state_r <= S0;
-    x_r <= '0;
-    x_r <= '0;
+    cmd_r <= '0;
   end else begin
     state_r <= state_n;
-    x_r <= x_n;
-    x_r <= x_n;
+    cmd_r <= cmd_n;
   end
 end
 

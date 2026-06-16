@@ -10,6 +10,11 @@ module TaskBlocking (
   input  logic        Out_ready
 );
 
+// States
+typedef enum logic {
+  S0
+} state_t;
+
 
 state_t state_r, state_n;
 
@@ -25,6 +30,14 @@ always_comb begin
   Out_valid = 1'b0;
   Out_data = '0;
   case (state_r)
+    S0: begin
+      x_n = 42;
+      Out_valid = 1'b1;
+      Out_data = x_r;
+      if (Out_ready) begin
+        state_n = S0;
+      end
+    end
     default: ;
   endcase
 end

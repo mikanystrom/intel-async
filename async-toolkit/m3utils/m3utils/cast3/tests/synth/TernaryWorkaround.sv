@@ -42,7 +42,7 @@ always_comb begin
     end
     S1: begin
       R_valid = 1'b1;
-      R_data = /* ?? (call "clamp" (ident "x") (int-lit 10) (int-lit 200)) */;
+      R_data = /* ?? (apply (id clamp) (id x) 10 200) */;
       if (R_ready) begin
         state_n = S0;
       end

@@ -43,7 +43,7 @@ always_comb begin
       end
     end
     S1: begin
-      v_n = /* ?? (val (ord (ident "r")) (named-type "virt_addr")) */;
+      v_n = /* ?? (val (apply (id ord) (id r)) (id virt_addr)) */;
       V_valid = 1'b1;
       V_data = v_r;
       if (V_ready) begin

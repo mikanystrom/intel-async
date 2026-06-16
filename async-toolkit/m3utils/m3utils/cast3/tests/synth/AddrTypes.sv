@@ -42,7 +42,7 @@ always_comb begin
     end
     S1: begin
       V_valid = 1'b1;
-      V_data = /* ?? (val (ord (ident "r")) (named-type "virt_addr")) */;
+      V_data = /* ?? (val (apply (id ord) (id r)) (id virt_addr)) */;
       if (V_ready) begin
         state_n = S0;
       end

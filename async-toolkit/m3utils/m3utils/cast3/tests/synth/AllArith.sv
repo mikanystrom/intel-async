@@ -62,7 +62,7 @@ always_comb begin
       r_n = (a_r * b_r);
       r_n = (a_r / b_r);
       r_n = (a_r % b_r);
-      r_n = /* ?? (exp (ident "a") (int-lit 2)) */;
+      r_n = /* ?? (** (id a) 2) */;
       R_valid = 1'b1;
       R_data = r_r;
       if (R_ready) begin

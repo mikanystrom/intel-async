@@ -6,13 +6,13 @@ module Adder (
   input  logic clk,
   input  logic rst_n,
   input  logic        A_valid,
-  input  logic [7:0] A_data,
+  input  logic [31:0] A_data,
   output logic        A_ready,
   input  logic        B_valid,
-  input  logic [7:0] B_data,
+  input  logic [31:0] B_data,
   output logic        B_ready,
   output logic        S_valid,
-  output logic [7:0] S_data,
+  output logic [31:0] S_data,
   input  logic        S_ready
 );
 
@@ -27,8 +27,8 @@ typedef enum logic [1:0] {
 state_t state_r, state_n;
 
 // Local variable registers and next-values
-logic [7:0] a_r, a_n;
-logic [7:0] b_r, b_n;
+logic [31:0] a_r, a_n;
+logic [31:0] b_r, b_n;
 
 // --- Next-state and datapath logic ---
 always_comb begin
