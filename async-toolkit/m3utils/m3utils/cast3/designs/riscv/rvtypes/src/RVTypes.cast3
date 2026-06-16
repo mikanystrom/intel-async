@@ -208,11 +208,26 @@ interface RVTypes;
                                            OP_NMSUB, OP_NMADD };
 
   // --------------------------------------------------------------------
+  // Machine constants
+  // --------------------------------------------------------------------
+
+  const MASK     = 2**XLEN - 1;
+  const SIGN_BIT = 2**(XLEN - 1);
+  const MEM_SIZE = 65536;
+
+  // --------------------------------------------------------------------
   // Named register indices
   // --------------------------------------------------------------------
 
   const REG_ZERO = 0;    (* x0 — hardwired zero *)
   const REG_RA   = 1;    (* x1 — return address *)
   const REG_SP   = 2;    (* x2 — stack pointer *)
+
+  // --------------------------------------------------------------------
+  // Memory and register file types
+  // --------------------------------------------------------------------
+
+  type mem_t     = array [0..MEM_SIZE - 1] of byte;
+  type regfile_t = array [0..31] of word;
 
 end RVTypes.

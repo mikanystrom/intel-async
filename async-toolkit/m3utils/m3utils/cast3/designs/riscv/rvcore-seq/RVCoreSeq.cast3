@@ -112,19 +112,19 @@ module RVCoreSeq;
   (* Compute one ALU operation.  is_alt distinguishes SUB/SRA
      from ADD/SRL (funct7 bit 5). *)
   begin
-    [ funct3 = RVTypes.F3_ADD ->
+    [ funct3 = RVTypes.ALU_ADD_SUB ->
         [ is_alt -> exec_alu := (a - b) & RVTypes.MASK
         [] else  -> exec_alu := (a + b) & RVTypes.MASK
         ]
-    [] funct3 = RVTypes.F3_SLL ->
+    [] funct3 = RVTypes.ALU_SLL ->
         exec_alu := (a << (b & 16_1F)) & RVTypes.MASK
-    [] funct3 = RVTypes.F3_SLT ->
+    [] funct3 = RVTypes.ALU_SLT ->
         exec_alu := b2i(signed_lt(a, b))
-    [] funct3 = RVTypes.F3_SLTU ->
+    [] funct3 = RVTypes.ALU_SLTU ->
         exec_alu := b2i(a < b)
-    [] funct3 = RVTypes.F3_XOR ->
+    [] funct3 = RVTypes.ALU_XOR ->
         exec_alu := (a ^ b) & RVTypes.MASK
-    [] funct3 = RVTypes.F3_SRL ->
+    [] funct3 = RVTypes.ALU_SRL_SRA ->
         [ is_alt ->
             (* Arithmetic right shift: sign-extend. *)
             [ a >= RVTypes.SIGN_BIT ->
@@ -141,9 +141,9 @@ module RVCoreSeq;
         [] else ->
             exec_alu := (a >> (b & 16_1F)) & RVTypes.MASK
         ]
-    [] funct3 = RVTypes.F3_OR ->
+    [] funct3 = RVTypes.ALU_OR ->
         exec_alu := (a | b) & RVTypes.MASK
-    [] funct3 = RVTypes.F3_AND ->
+    [] funct3 = RVTypes.ALU_AND ->
         exec_alu := (a & b) & RVTypes.MASK
     [] else ->
         exec_alu := 0
@@ -156,17 +156,17 @@ module RVCoreSeq;
 
   procedure eval_branch(-a : nat; -b : nat; -funct3 : nat) : bool =
   begin
-    [ funct3 = RVTypes.F3_BEQ ->
+    [ funct3 = RVTypes.BR_BEQ ->
         eval_branch := (a = b)
-    [] funct3 = RVTypes.F3_BNE ->
+    [] funct3 = RVTypes.BR_BNE ->
         eval_branch := (a # b)
-    [] funct3 = RVTypes.F3_BLT ->
+    [] funct3 = RVTypes.BR_BLT ->
         eval_branch := signed_lt(a, b)
-    [] funct3 = RVTypes.F3_BGE ->
+    [] funct3 = RVTypes.BR_BGE ->
         eval_branch := ~signed_lt(a, b)
-    [] funct3 = RVTypes.F3_BLTU ->
+    [] funct3 = RVTypes.BR_BLTU ->
         eval_branch := (a < b)
-    [] funct3 = RVTypes.F3_BGEU ->
+    [] funct3 = RVTypes.BR_BGEU ->
         eval_branch := (a >= b)
     [] else ->
         eval_branch := false
@@ -300,8 +300,8 @@ module RVCoreSeq;
               var is_shift : bool;
                   alt      : bool;
               begin
-                is_shift := (funct3 = RVTypes.F3_SLL)
-                          | (funct3 = RVTypes.F3_SRL);
+                is_shift := (funct3 = RVTypes.ALU_SLL)
+                          | (funct3 = RVTypes.ALU_SRL_SRA);
                 alt := is_shift & ((funct7 & 16_20) # 0);
                 [ is_shift ->
                     result := exec_alu(rs1_val, rs2, funct3, alt)
