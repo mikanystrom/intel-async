@@ -1,0 +1,336 @@
+(* RVCoreSeq — RV32I sequential golden reference model.
+   Single process, no pipeline.  This is the spec that
+   the pipelined version must refine. *)
+
+interface RVCoreSeq;
+  import RVTypes;
+
+  type T <: process (
+    +MemAddr  : port RVTypes.word;
+    +MemWData : port RVTypes.word;
+    +MemWen   : port bool;
+    -MemRData : port RVTypes.word
+  );
+end RVCoreSeq.
+
+module RVCoreSeq;
+  import RVTypes;
+
+  (* ================================================================ *)
+  (* Helpers: sign extension and immediate extraction                 *)
+  (* ================================================================ *)
+
+  procedure sign_ext(-x : nat; -n : nat) : nat =
+  (* Sign-extend the low n bits of x to XLEN bits. *)
+  var mask     : nat;
+      sign_bit : nat;
+  begin
+    mask := (1 << n) - 1;
+    sign_bit := 1 << (n - 1);
+    [ (x & sign_bit) # 0 ->
+        sign_ext := (x | (RVTypes.MASK ^ mask)) & RVTypes.MASK
+    [] else ->
+        sign_ext := x & mask
+    ]
+  end sign_ext;
+
+  procedure signed_lt(-a : nat; -b : nat) : bool =
+  (* Signed less-than comparison. *)
+  begin
+    [ a >= RVTypes.SIGN_BIT & b < RVTypes.SIGN_BIT ->
+        signed_lt := true
+    [] a < RVTypes.SIGN_BIT & b >= RVTypes.SIGN_BIT ->
+        signed_lt := false
+    [] a < b ->
+        signed_lt := true
+    [] else ->
+        signed_lt := false
+    ]
+  end signed_lt;
+
+  procedure i_imm(-instr : RVTypes.word) : nat =
+  (* I-type immediate: instr[31:20], sign-extended. *)
+  begin
+    i_imm := sign_ext((instr >> 20) & 16_FFF, 12)
+  end i_imm;
+
+  procedure s_imm(-instr : RVTypes.word) : nat =
+  (* S-type immediate: {instr[31:25], instr[11:7]}, sign-extended. *)
+  var hi : nat;
+      lo : nat;
+  begin
+    hi := (instr >> 25) & 16_7F;
+    lo := (instr >> 7)  & 16_1F;
+    s_imm := sign_ext((hi << 5) | lo, 12)
+  end s_imm;
+
+  procedure b_imm(-instr : RVTypes.word) : nat =
+  (* B-type immediate: {instr[31], instr[7], instr[30:25], instr[11:8], 0},
+     sign-extended to XLEN bits. *)
+  var bit12 : nat;
+      bit11 : nat;
+      hi    : nat;
+      lo    : nat;
+  begin
+    bit12 := (instr >> 31) & 1;
+    bit11 := (instr >> 7)  & 1;
+    hi    := (instr >> 25) & 16_3F;
+    lo    := (instr >> 8)  & 16_0F;
+    b_imm := sign_ext((bit12 << 12) | (bit11 << 11)
+                       | (hi << 5) | (lo << 1), 13)
+  end b_imm;
+
+  procedure u_imm(-instr : RVTypes.word) : nat =
+  (* U-type immediate: instr[31:12] << 12. *)
+  begin
+    u_imm := (instr & 16_FFFFF000) & RVTypes.MASK
+  end u_imm;
+
+  procedure j_imm(-instr : RVTypes.word) : nat =
+  (* J-type immediate: {instr[31], instr[19:12], instr[20],
+     instr[30:21], 0}, sign-extended to XLEN bits. *)
+  var bit20  : nat;
+      hi     : nat;
+      bit11  : nat;
+      lo     : nat;
+  begin
+    bit20 := (instr >> 31) & 1;
+    hi    := (instr >> 12) & 16_FF;
+    bit11 := (instr >> 20) & 1;
+    lo    := (instr >> 21) & 16_3FF;
+    j_imm := sign_ext((bit20 << 20) | (hi << 12)
+                       | (bit11 << 11) | (lo << 1), 21)
+  end j_imm;
+
+  (* ================================================================ *)
+  (* ALU operations                                                   *)
+  (* ================================================================ *)
+
+  procedure exec_alu(
+    -a : nat; -b : nat; -funct3 : nat; -is_alt : bool
+  ) : nat =
+  (* Compute one ALU operation.  is_alt distinguishes SUB/SRA
+     from ADD/SRL (funct7 bit 5). *)
+  begin
+    [ funct3 = RVTypes.F3_ADD ->
+        [ is_alt -> exec_alu := (a - b) & RVTypes.MASK
+        [] else  -> exec_alu := (a + b) & RVTypes.MASK
+        ]
+    [] funct3 = RVTypes.F3_SLL ->
+        exec_alu := (a << (b & 16_1F)) & RVTypes.MASK
+    [] funct3 = RVTypes.F3_SLT ->
+        exec_alu := b2i(signed_lt(a, b))
+    [] funct3 = RVTypes.F3_SLTU ->
+        exec_alu := b2i(a < b)
+    [] funct3 = RVTypes.F3_XOR ->
+        exec_alu := (a ^ b) & RVTypes.MASK
+    [] funct3 = RVTypes.F3_SRL ->
+        [ is_alt ->
+            (* Arithmetic right shift: sign-extend. *)
+            [ a >= RVTypes.SIGN_BIT ->
+                var amt : nat;
+                begin
+                  amt := b & 16_1F;
+                  exec_alu := ((a >> amt)
+                    | (RVTypes.MASK << (RVTypes.XLEN - amt)))
+                    & RVTypes.MASK
+                end
+            [] else ->
+                exec_alu := (a >> (b & 16_1F)) & RVTypes.MASK
+            ]
+        [] else ->
+            exec_alu := (a >> (b & 16_1F)) & RVTypes.MASK
+        ]
+    [] funct3 = RVTypes.F3_OR ->
+        exec_alu := (a | b) & RVTypes.MASK
+    [] funct3 = RVTypes.F3_AND ->
+        exec_alu := (a & b) & RVTypes.MASK
+    [] else ->
+        exec_alu := 0
+    ]
+  end exec_alu;
+
+  (* ================================================================ *)
+  (* Branch evaluation                                                *)
+  (* ================================================================ *)
+
+  procedure eval_branch(-a : nat; -b : nat; -funct3 : nat) : bool =
+  begin
+    [ funct3 = RVTypes.F3_BEQ ->
+        eval_branch := (a = b)
+    [] funct3 = RVTypes.F3_BNE ->
+        eval_branch := (a # b)
+    [] funct3 = RVTypes.F3_BLT ->
+        eval_branch := signed_lt(a, b)
+    [] funct3 = RVTypes.F3_BGE ->
+        eval_branch := ~signed_lt(a, b)
+    [] funct3 = RVTypes.F3_BLTU ->
+        eval_branch := (a < b)
+    [] funct3 = RVTypes.F3_BGEU ->
+        eval_branch := (a >= b)
+    [] else ->
+        eval_branch := false
+    ]
+  end eval_branch;
+
+  (* ================================================================ *)
+  (* Memory access helpers                                            *)
+  (* ================================================================ *)
+
+  procedure mem_read_word(-mem : RVTypes.mem_t; -addr : nat) : nat =
+  (* Little-endian 32-bit read. *)
+  var a : nat;
+  begin
+    a := addr & (RVTypes.MEM_SIZE - 1);
+    mem_read_word := mem[a]
+                   | (mem[a + 1] << 8)
+                   | (mem[a + 2] << 16)
+                   | (mem[a + 3] << 24)
+  end mem_read_word;
+
+  procedure mem_write_word(+-mem : RVTypes.mem_t; -addr : nat; -data : nat) =
+  (* Little-endian 32-bit write. *)
+  var a : nat;
+  begin
+    a := addr & (RVTypes.MEM_SIZE - 1);
+    mem[a]     := data & 16_FF;
+    mem[a + 1] := (data >> 8) & 16_FF;
+    mem[a + 2] := (data >> 16) & 16_FF;
+    mem[a + 3] := (data >> 24) & 16_FF
+  end mem_write_word;
+
+  (* ================================================================ *)
+  (* The process: fetch-decode-execute-writeback loop                 *)
+  (* ================================================================ *)
+
+  reveal T = process (
+    +MemAddr  : port RVTypes.word;
+    +MemWData : port RVTypes.word;
+    +MemWen   : port bool;
+    -MemRData : port RVTypes.word
+  ) =
+  chp {
+    var reg     : RVTypes.regfile_t;
+    var pc      : nat;
+    var running : bool;
+    begin
+      pc := 0;
+      running := true;
+
+      *[ running ->
+        var instr   : nat;
+            opcode  : nat;
+            rd      : nat;
+            rs1     : nat;
+            rs2     : nat;
+            funct3  : nat;
+            funct7  : nat;
+            rs1_val : nat;
+            rs2_val : nat;
+            result  : nat;
+            next_pc : nat;
+            wr_reg  : bool;
+        begin
+          (* ---- Fetch ---- *)
+          MemAddr ! pc;
+          MemWen  ! false;
+          MemWData ! 0;
+          MemRData ? instr;
+
+          (* ---- Decode ---- *)
+          opcode := instr & 16_7F;
+          rd     := (instr >> 7)  & 16_1F;
+          funct3 := (instr >> 12) & 16_07;
+          rs1    := (instr >> 15) & 16_1F;
+          rs2    := (instr >> 20) & 16_1F;
+          funct7 := (instr >> 25) & 16_7F;
+          rs1_val := reg[rs1];
+          rs2_val := reg[rs2];
+          next_pc := (pc + 4) & RVTypes.MASK;
+          result  := 0;
+          wr_reg  := false;
+
+          (* ---- Execute ---- *)
+          [ opcode = RVTypes.OP_LUI ->
+              result := u_imm(instr);
+              wr_reg := true
+
+          [] opcode = RVTypes.OP_AUIPC ->
+              result := (pc + u_imm(instr)) & RVTypes.MASK;
+              wr_reg := true
+
+          [] opcode = RVTypes.OP_JAL ->
+              result := next_pc;
+              next_pc := (pc + j_imm(instr)) & RVTypes.MASK;
+              wr_reg := true
+
+          [] opcode = RVTypes.OP_JALR ->
+              result := next_pc;
+              next_pc := (rs1_val + i_imm(instr)) & (RVTypes.MASK ^ 1);
+              wr_reg := true
+
+          [] opcode = RVTypes.OP_BRANCH ->
+              [ eval_branch(rs1_val, rs2_val, funct3) ->
+                  next_pc := (pc + b_imm(instr)) & RVTypes.MASK
+              [] else -> skip
+              ]
+
+          [] opcode = RVTypes.OP_LOAD ->
+              var addr : nat;
+              begin
+                addr := (rs1_val + i_imm(instr)) & RVTypes.MASK;
+                MemAddr ! addr;
+                MemWen  ! false;
+                MemWData ! 0;
+                MemRData ? result;
+                wr_reg := true
+              end
+
+          [] opcode = RVTypes.OP_STORE ->
+              var addr : nat;
+              begin
+                addr := (rs1_val + s_imm(instr)) & RVTypes.MASK;
+                MemAddr ! addr;
+                MemWen  ! true;
+                MemWData ! rs2_val;
+                MemRData ? result  (* acknowledge *)
+              end
+
+          [] opcode = RVTypes.OP_IMM ->
+              var is_shift : bool;
+                  alt      : bool;
+              begin
+                is_shift := (funct3 = RVTypes.F3_SLL)
+                          | (funct3 = RVTypes.F3_SRL);
+                alt := is_shift & ((funct7 & 16_20) # 0);
+                [ is_shift ->
+                    result := exec_alu(rs1_val, rs2, funct3, alt)
+                [] else ->
+                    result := exec_alu(rs1_val, i_imm(instr), funct3, false)
+                ];
+                wr_reg := true
+              end
+
+          [] opcode = RVTypes.OP_REG ->
+              result := exec_alu(rs1_val, rs2_val, funct3,
+                                 (funct7 & 16_20) # 0);
+              wr_reg := true
+
+          [] else ->
+              (* Illegal instruction: halt. *)
+              running := false
+          ];
+
+          (* ---- Writeback ---- *)
+          #[ wr_reg & (rd # 0) -> reg[rd] := result ];
+
+          (* ---- Advance PC ---- *)
+          pc := next_pc
+        end
+      ]
+    end
+  }
+  end;
+
+begin
+end RVCoreSeq.

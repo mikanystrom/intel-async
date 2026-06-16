@@ -1,0 +1,134 @@
+(* RVTypes — Shared types for RV32I *)
+interface RVTypes;
+
+  (* ---------------------------------------------------------------- *)
+  (* Scalar types                                                     *)
+  (* ---------------------------------------------------------------- *)
+
+  const XLEN = 32;
+  type word    = bits[XLEN];
+  type half    = bits[XLEN / 2];
+  type byte_t  = bits[8];
+
+  const NUM_REGS = 32;
+  type regindex = bits[log2(NUM_REGS)];
+
+  (* Instruction field widths *)
+  type opfield  = bits[7];
+  type funct3_t = bits[3];
+  type funct7_t = bits[7];
+
+  (* ---------------------------------------------------------------- *)
+  (* Instruction format records (MSB-first packing)                   *)
+  (* ---------------------------------------------------------------- *)
+
+  (* R-type: funct7 | rs2 | rs1 | funct3 | rd | opcode *)
+  type rtype_fields = record
+    funct7 : funct7_t;
+    rs2    : regindex;
+    rs1    : regindex;
+    funct3 : funct3_t;
+    rd     : regindex;
+    opcode : opfield;
+  end;
+
+  (* I-type: imm[11:0] | rs1 | funct3 | rd | opcode *)
+  type itype_fields = record
+    imm    : bits[12];
+    rs1    : regindex;
+    funct3 : funct3_t;
+    rd     : regindex;
+    opcode : opfield;
+  end;
+
+  (* S-type: imm[11:5] | rs2 | rs1 | funct3 | imm[4:0] | opcode *)
+  type stype_fields = record
+    imm_hi : funct7_t;
+    rs2    : regindex;
+    rs1    : regindex;
+    funct3 : funct3_t;
+    imm_lo : regindex;
+    opcode : opfield;
+  end;
+
+  (* B-type: imm[12|10:5] | rs2 | rs1 | funct3 | imm[4:1|11] | opcode *)
+  type btype_fields = record
+    imm_hi : funct7_t;
+    rs2    : regindex;
+    rs1    : regindex;
+    funct3 : funct3_t;
+    imm_lo : regindex;
+    opcode : opfield;
+  end;
+
+  (* U-type: imm[31:12] | rd | opcode *)
+  type utype_fields = record
+    imm    : bits[20];
+    rd     : regindex;
+    opcode : opfield;
+  end;
+
+  (* J-type: imm[20|10:1|11|19:12] | rd | opcode *)
+  type jtype_fields = record
+    imm    : bits[20];
+    rd     : regindex;
+    opcode : opfield;
+  end;
+
+  (* ---------------------------------------------------------------- *)
+  (* Opcode constants (bits[7] values per RISC-V spec)                *)
+  (* ---------------------------------------------------------------- *)
+
+  const OP_LUI      = 16_37;
+  const OP_AUIPC    = 16_17;
+  const OP_JAL      = 16_6F;
+  const OP_JALR     = 16_67;
+  const OP_BRANCH   = 16_63;
+  const OP_LOAD     = 16_03;
+  const OP_STORE    = 16_23;
+  const OP_IMM      = 16_13;
+  const OP_REG      = 16_33;
+
+  (* ---------------------------------------------------------------- *)
+  (* Funct3 constants                                                 *)
+  (* ---------------------------------------------------------------- *)
+
+  (* ALU funct3 (shared by OP_REG and OP_IMM) *)
+  const F3_ADD  = 0;
+  const F3_SLL  = 1;
+  const F3_SLT  = 2;
+  const F3_SLTU = 3;
+  const F3_XOR  = 4;
+  const F3_SRL  = 5;
+  const F3_OR   = 6;
+  const F3_AND  = 7;
+
+  (* Branch funct3 *)
+  const F3_BEQ  = 0;
+  const F3_BNE  = 1;
+  const F3_BLT  = 4;
+  const F3_BGE  = 5;
+  const F3_BLTU = 6;
+  const F3_BGEU = 7;
+
+  (* Load/store funct3 *)
+  const F3_LW   = 2;
+  const F3_SW   = 2;
+
+  (* Funct7 discriminators *)
+  const F7_NORMAL = 16_00;
+  const F7_ALT    = 16_20;
+
+  (* ---------------------------------------------------------------- *)
+  (* Machine constants                                                *)
+  (* ---------------------------------------------------------------- *)
+
+  const MASK     = 2**XLEN - 1;
+  const SIGN_BIT = 2**(XLEN - 1);
+  const MEM_SIZE = 65536;
+
+  (* Memory: byte-addressed array *)
+  type mem_t     = array [0..MEM_SIZE - 1] of byte_t;
+  type regfile_t = array [0..NUM_REGS - 1] of word;
+
+end RVTypes.
