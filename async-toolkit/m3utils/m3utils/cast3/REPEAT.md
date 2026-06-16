@@ -3,7 +3,7 @@ WORK METHODOLOGY FOR TASK LEADER AGENT
 
 I. GENERAL PRINCIPLES
 
-The long-term plan is called doc/chp3-toolchain-direction.tex 
+The long-term plan is called doc/chp3-toolchain-direction.tex
 Re-read that if it has changed since your last wakeup.
 
 Do the following again, even if you feel you have done it before.
@@ -11,7 +11,7 @@ In all cases, when we say to review something from the filesystem
 or another external source, read the information in question from
 the filesystem.  Do NOT trust your memories, context, etc.  It may
 be wrong in some subtle way, or more likely, it may be stale.  Always
-re-read the instructions and re-do checks.  Do not assume that you 
+re-read the instructions and re-do checks.  Do not assume that you
 are the only entity editing collaterals, either.
 
 Under no conditions, cancel the cron loop.  If there is no work to
@@ -23,7 +23,7 @@ committed with proper commit messages.  Ensure agents' results are properly
 merged.  Ensure agents are started with clean, up-to-date git databases.
 
 If agents are being re-tasked for tasks different from what they were
-doing before, you can clear the agents, but ONLY via the queue runner.  
+doing before, you can clear the agents, but ONLY via the queue runner.
 
 Generally, carefully consider how the queue runner works: it is a concurrent
 self-scheduling process that operates entirely concurrently to your wait
@@ -37,6 +37,24 @@ Do not note "agents have build issues" and move on.  Investigate
 the root cause, fix it, verify the fix builds and tests pass,
 then resume dispatching.  Build issues that are not fixed propagate
 to every subsequent task on that agent.
+
+"Known work" includes ANYTHING traceable to the project direction
+document that hasn't been completed.  The direction doc has six months
+of milestones.  If you think there is no known work, you have not
+read the goals carefully enough.  Re-read chp3-toolchain-direction.tex
+and derive tasks from the next uncompleted milestone.
+
+ANTI-STALL RULE: If you reach the end of the flow and find nothing
+to do for 3 consecutive cycles, something is wrong.  Either:
+(a) agents are stuck and you haven't noticed,
+(b) you are not planning aggressively enough --- re-read the project
+    goals and derive new tasks,
+(c) agents have stale sessions that need restarting, or
+(d) the project is genuinely blocked on a user decision --- in this
+    case, leave a clear note describing the blocker and what decision
+    you need.
+Idle cycling is NEVER acceptable.  Every cycle must either produce
+work, dispatch work, or identify a specific blocker.
 
 
 II. DETAILED FLOW PER WAKE-UP
@@ -70,12 +88,22 @@ in order to make progress on the long-term plan.
 If any agent is stalled (rate limit), send that agent "continue"
 via tmux.
 
+If any agent has a stale self-typed prompt at its input line that
+would duplicate already-completed work (e.g., "fix InterpLoop" when
+InterpLoop is already fixed on csp-decomposition), send Escape to
+clear it.  The agent is then idle and available for new tasks.
+
 3. debug misbehaving task queues
 
 If the queues are down for any reason, debug and repair.  Make sure
 agents A B C D are up and running.  Make sure the mode is 3 (maximum
 3 tasks running at once).  In any case, ensure that the queue manipulation
 scripts are operational.
+
+If all agents have been idle for 3+ cycles, their sessions may have
+degraded (stale prompts, hanging shells, full contexts).  Restart
+them: tmux-agents.sh stop, then tmux-agents.sh start.  Verify each
+agent reaches a clean prompt before dispatching new work.
 
 4. enqueue next tasks
 
@@ -130,12 +158,23 @@ If all tasks are done, dispatch a re-run of the FULL battery of tests
 run the types or minimips tests---run ALL tests.
 Then stop reading this file and go back and wait for the next cron loop.
 
-7. do medium-term planning
+7. do medium-term planning --- THIS IS NOT A ONE-TIME STEP
 
 If all work is done and all tests are done, re-read the overall
 project goals, evaluate whether we have truly closed everything
 open.  If anything remains open from the high-level goals, build a
 new set of medium and low-level goals, and enqueue as new tasks for
-the agents.  Then stop reading this file and go back and wait for
-the next cron loop.
+the agents.
 
+This step is NOT one-and-done.  Every time you reach it, re-read
+chp3-toolchain-direction.tex from scratch and find the NEXT piece
+of uncompleted work.  The direction doc has six months of milestones.
+If Month 1 is done, plan Month 2.  If Month 2 is done, plan Month 3.
+There is always a next milestone.
+
+If you genuinely cannot find work to derive from the goals --- for
+example, if the next milestone requires a design decision that only
+the user can make --- then leave a specific note: "BLOCKED: need
+user decision on X before Y can proceed."  Do not silently idle.
+
+Then stop reading this file and go back and wait for the next cron loop.
