@@ -19,9 +19,9 @@ set -e
 # Locate tools
 # ====================================================================
 
-# Auto-detect CAST3_ROOT from script location
+# Auto-detect CAST3_ROOT from script location (script is in cast3/cast3c/)
 if [ -z "$CAST3_ROOT" ]; then
-    CAST3_ROOT="$(cd "$(dirname "$0")" && pwd)"
+    CAST3_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 fi
 
 ELAB_DIR="$CAST3_ROOT/elaborate/src"
@@ -183,6 +183,13 @@ fi
 # Build the Scheme expression to evaluate
 SCHEME_EXPR=""
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/cast3-accessors.scm\") "
+
+# Load all node-*.scm accessor modules before types.scm (which depends
+# on predicates like enum-type?, record-type?, etc. defined in them).
+for nf in "${ELAB_DIR}"/node-*.scm; do
+    [ -f "$nf" ] && SCHEME_EXPR="${SCHEME_EXPR}(load \"${nf}\") "
+done
+
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/types.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/env.scm\") "
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/generics.scm\") "

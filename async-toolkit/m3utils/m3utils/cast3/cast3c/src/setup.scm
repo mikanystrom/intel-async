@@ -291,6 +291,7 @@
         ;; node-nat-type.scm and node-int-type.scm deleted (legacy tags removed)
         (load (string-append *m3utils* "/cast3/elaborate/src/node-unpack.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-qualified.scm"))
+        (load (string-append *m3utils* "/cast3/elaborate/src/node-ghost-assign.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-ghost-var-decl.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-elab-loop.scm"))
         (load (string-append *m3utils* "/cast3/elaborate/src/node-range.scm"))
