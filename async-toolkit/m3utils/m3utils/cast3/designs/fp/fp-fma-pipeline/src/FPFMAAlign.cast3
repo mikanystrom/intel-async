@@ -65,7 +65,7 @@ module FPFMAAlign;
              var exp_diff : nat := exp_a - exp_b;
              begin
 
-             #[ exp_diff > M + 1 -> mant_b := 0
+             [ exp_diff > M + 1 -> mant_b := 0
              [] exp_diff > 0 -> mant_b := mant_b >> exp_diff
              [] else -> skip
              ]

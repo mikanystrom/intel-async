@@ -114,7 +114,7 @@ module FPAddIntf;
 
          var exp_diff : nat := a_exp - b_exp;
          begin
-         #[ exp_diff > Types.MANT_HI + 1 -> b_mant := 0
+         [ exp_diff > Types.MANT_HI + 1 -> b_mant := 0
          [] exp_diff > 0 -> b_mant := b_mant >> exp_diff
          [] else -> skip
          ];
