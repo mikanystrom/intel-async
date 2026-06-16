@@ -182,6 +182,27 @@ fi
 
 # Build the Scheme expression to evaluate
 SCHEME_EXPR=""
+
+# Define Env.Get for the standalone mscheme interpreter.
+# The compiled cast3c binary has this via SchemeStubs("Env"), but bare
+# mscheme does not.  We implement it by writing the env var to a temp
+# file and reading it back — the same pattern used in setup.scm for
+# target detection.
+SCHEME_EXPR="${SCHEME_EXPR}(define (Env.Get name) "
+SCHEME_EXPR="${SCHEME_EXPR}  (let* ((tmp (string-append \"/tmp/cast3-env-\" name)) "
+SCHEME_EXPR="${SCHEME_EXPR}         (ret (system (string-append \"printf '%s' \\\"\\\$\" name \"\\\" > \" tmp))) "
+SCHEME_EXPR="${SCHEME_EXPR}         (val (if (= ret 0) "
+SCHEME_EXPR="${SCHEME_EXPR}                  (call-with-input-file tmp "
+SCHEME_EXPR="${SCHEME_EXPR}                    (lambda (p) "
+SCHEME_EXPR="${SCHEME_EXPR}                      (let loop ((acc (quote ()))) "
+SCHEME_EXPR="${SCHEME_EXPR}                        (let ((c (read-char p))) "
+SCHEME_EXPR="${SCHEME_EXPR}                          (if (eof-object? c) "
+SCHEME_EXPR="${SCHEME_EXPR}                              (list->string (reverse acc)) "
+SCHEME_EXPR="${SCHEME_EXPR}                              (loop (cons c acc))))))) "
+SCHEME_EXPR="${SCHEME_EXPR}                  \"\"))) "
+SCHEME_EXPR="${SCHEME_EXPR}    (system (string-append \"rm -f \" tmp)) "
+SCHEME_EXPR="${SCHEME_EXPR}    val)) "
+
 SCHEME_EXPR="${SCHEME_EXPR}(load \"${ELAB_DIR}/cast3-accessors.scm\") "
 
 # Load all node-*.scm accessor modules before types.scm (which depends
