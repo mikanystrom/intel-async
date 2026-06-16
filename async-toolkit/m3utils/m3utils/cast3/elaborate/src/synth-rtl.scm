@@ -730,6 +730,7 @@
 (define (emit-sv-expr expr)
   (cond
    ((number? expr) (number->string expr))
+   ((boolean? expr) (if expr "1'b1" "1'b0"))
    ((not (pair? expr)) (stringify expr))
 
    (else
@@ -743,7 +744,11 @@
       ((bool-lit) (if (get-val-n expr) "1'b1" "1'b0"))
 
       ((add +) (sv-binop "+" (get-binop-lhs expr) (get-binop-rhs expr)))
-      ((sub -) (sv-binop "-" (get-binop-lhs expr) (get-binop-rhs expr)))
+      ((sub -)
+       ;; Unary minus: (- expr), binary: (- lhs rhs)
+       (if (null? (cddr expr))
+           (string-append "-" (emit-sv-expr (cadr expr)))
+           (sv-binop "-" (get-binop-lhs expr) (get-binop-rhs expr))))
       ((mul *) (sv-binop "*" (get-binop-lhs expr) (get-binop-rhs expr)))
       ((div /) (sv-binop "/" (get-binop-lhs expr) (get-binop-rhs expr)))
       ((mod %) (sv-binop "%" (get-binop-lhs expr) (get-binop-rhs expr)))
@@ -766,7 +771,7 @@
        (string-append (emit-sv-expr (array-access-base expr))
                       "[" (emit-sv-expr (array-access-index expr)) "]"))
 
-      ((bit-range)
+      ((bit-range bits)
        (string-append (emit-sv-expr (get-bits-expr expr))
                       "[" (emit-sv-expr (get-bits-hi expr))
                       ":" (emit-sv-expr (get-bits-lo expr)) "]"))
@@ -818,6 +823,7 @@
 (define (emit-sv-expr-reg expr var-names)
   (cond
    ((number? expr) (number->string expr))
+   ((boolean? expr) (if expr "1'b1" "1'b0"))
    ((not (pair? expr)) (stringify expr))
    (else
     (case (car expr)
@@ -831,7 +837,10 @@
       ((bool-lit) (if (get-val-n expr) "1'b1" "1'b0"))
 
       ((add +) (sv-binop-reg "+" (get-binop-lhs expr) (get-binop-rhs expr) var-names))
-      ((sub -) (sv-binop-reg "-" (get-binop-lhs expr) (get-binop-rhs expr) var-names))
+      ((sub -)
+       (if (null? (cddr expr))
+           (string-append "-" (emit-sv-expr-reg (cadr expr) var-names))
+           (sv-binop-reg "-" (get-binop-lhs expr) (get-binop-rhs expr) var-names)))
       ((mul *) (sv-binop-reg "*" (get-binop-lhs expr) (get-binop-rhs expr) var-names))
       ((div /) (sv-binop-reg "/" (get-binop-lhs expr) (get-binop-rhs expr) var-names))
       ((mod %) (sv-binop-reg "%" (get-binop-lhs expr) (get-binop-rhs expr) var-names))
@@ -853,7 +862,7 @@
       ((array-access)
        (string-append (emit-sv-expr-reg (array-access-base expr) var-names)
                       "[" (emit-sv-expr-reg (array-access-index expr) var-names) "]"))
-      ((bit-range)
+      ((bit-range bits)
        (string-append (emit-sv-expr-reg (get-bits-expr expr) var-names)
                       "[" (emit-sv-expr-reg (get-bits-hi expr) var-names)
                       ":" (emit-sv-expr-reg (get-bits-lo expr) var-names) "]"))

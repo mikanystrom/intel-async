@@ -17,9 +17,10 @@ module DetSel (
 );
 
 // States
-typedef enum logic {
+typedef enum logic [1:0] {
   S0,
-  S1
+  S1,
+  S2
 } state_t;
 
 
@@ -51,6 +52,21 @@ always_comb begin
       if (B_valid) begin
         b_n = B_data;
         state_n = S2;
+      end
+    end
+    S2: begin
+      if ((a_r > b_r)) begin
+        state_n = S0;
+      end
+      else if ((b_r > a_r)) begin
+        state_n = S0;
+      end
+      else if ((a_r == b_r)) begin
+        state_n = S0;
+      end
+      else begin
+        // synthesis: non-exhaustive guard fallback
+        state_n = S0;
       end
     end
     default: ;

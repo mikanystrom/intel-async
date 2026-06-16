@@ -48,7 +48,7 @@ always_comb begin
         n_n = (n_r + 1);
         state_n = S2;
       end
-      else if ((cmd_r == 1'b1)) begin
+      else if ((cmd_r == 1'b0)) begin
         state_n = S2;
       end
       else begin
@@ -71,7 +71,7 @@ end
 always_ff @(posedge clk or negedge rst_n) begin
   if (!rst_n) begin
     state_r <= S0;
-    n_r <= 0;
+    n_r <= '0;
     cmd_r <= '0;
   end else begin
     state_r <= state_n;

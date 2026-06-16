@@ -49,9 +49,9 @@ always_comb begin
     S1: begin
       hi_n = x_r[31:16];
       lo_n = x_r[15:0];
-      swapped_n = /* ?? (bit-or (lshift (ident "lo") (int-lit 16)) (ident "hi")) */;
+      swapped_n = ((lo_r << 16) | hi_r);
       R_valid = 1'b1;
-      R_data = /* ?? (bit-xor (ident "swapped") (hex-lit 3735928559)) */;
+      R_data = (swapped_r ^ 3735928559);
       if (R_ready) begin
         state_n = S0;
       end
